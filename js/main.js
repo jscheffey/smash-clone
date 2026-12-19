@@ -108,12 +108,7 @@ function startMatch(m = mode) {
   });
   if (window.__game) window.__game.game = game;
   for (const s of inputs) s.sample(); // drop presses latched before the switch
-  renderer.effects.length = 0; // their frame numbers belong to the old match
-  renderer.labels.clear();
-  renderer.ragdolls.clear();
-  renderer.shake = { mag: 0, at: -Infinity };
-  renderer.particles.length = 0;
-  renderer.shieldFlash.clear();
+  renderer.reset(); // effects, ragdolls, particles, rally pops: they belong to the old match
   const maps = players === 2 ? KEY_BINDINGS_2P : [KEY_BINDINGS, {}];
   keyboards.forEach((k, i) => k.setBindings(maps[i]));
   document.body.classList.toggle('two-player', players === 2);
@@ -129,9 +124,7 @@ function showMenu() {
   // A quiet scene behind the title: a fresh game that never steps.
   game = new Game({ players: 1, opponent: 'cpu' });
   if (window.__game) window.__game.game = game;
-  renderer.effects.length = 0;
-  renderer.labels.clear();
-  renderer.ragdolls.clear();
+  renderer.reset();
   show('menu');
 }
 

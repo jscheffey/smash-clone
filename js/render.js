@@ -205,6 +205,21 @@ export class Renderer {
       typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
+  /**
+   * Forget everything that belongs to the match being shown (a new match, rematch or the title
+   * scene): effects and words, percent labels, ragdolls, particles, shake, shield wobbles and rally
+   * pops are keyed by fighter id and frame, which a new Game reuses.
+   */
+  reset() {
+    this.effects.length = 0;
+    this.labels.clear();
+    this.ragdolls.clear();
+    this.particles.length = 0;
+    this.shake = { mag: 0, at: -Infinity };
+    this.shieldFlash.clear();
+    this.rallyPop.clear();
+  }
+
   ragdollOf(id) {
     let r = this.ragdolls.get(id);
     if (!r) this.ragdolls.set(id, (r = new Ragdoll()));
@@ -524,9 +539,11 @@ export class Renderer {
     this.effects = this.effects.filter((e) => t - e.frame < EFFECTS[e.type].frames);
     for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
     drawParticles(ctx, this.particles, alpha, (p) => p.kind === 'puff');
-    // Back to front, so the player (fighters[0]) is drawn on top.
-    for (let i = game.fighters.length - 1; i >= 0; i--) {
-      const f = game.fighters[i];
+    // Back to front, so the player (fighters[0]) is drawn on top; a held fighter goes over its
+    // holder, so a big grabber can't hide a small catch.
+    const order = [...game.fighters].reverse();
+    order.sort((a, b) => (a.state === 'grabbed') - (b.state === 'grabbed'));
+    for (const f of order) {
       if (f.out) continue;
       const ragdoll = this.ragdolls.get(f.id);
       const held = f.holding ? game.fighters.find((v) => v.id === f.holding) : null;
@@ -1181,9 +1198,9 @@ function drawFighter(ctx, f, game, alpha, t, ragdollPose, held = null) {
     }
     if (dummy) drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY, ragdollPose);
     else {
-      // On a ledge the hands hold the corner (relative to the feet).
+      // On a ledge the hands grip the top of the edge, just in from the corner (relative to the feet).
       const corner = ledgeCorner(f, stage);
-      const extra = corner ? { hand: [corner.x - x, corner.y - y] } : grip ? { grip } : null;
+      const extra = corner ? { hand: [corner.x - x + f.facing * 10 * L.scale, corner.y - y - 4] } : grip ? { grip } : null;
       const pose = poseFigure(f, L, t, alpha, extra);
       drawFigure(ctx, f, L, pose, look, t);
     }

@@ -66,17 +66,62 @@ body {
 .cluster {
   position: absolute;
   bottom: calc(var(--edge) + var(--safe-bottom));
-  display: flex;
-  align-items: flex-end;
-  gap: var(--gap);
 }
 
+.cluster .btn {
+  position: absolute;
+}
+
+/* Left: a d-pad cross. ▲ and ▼ stacked in the middle, ◀ and ▶ either side at mid height, so it is
+   only two small buttons tall. */
 .cluster.left {
   left: calc(var(--edge) + var(--safe-left));
+  width: calc(var(--btn) * 2 + var(--btn-small) + var(--gap) * 2);
+  height: calc(var(--btn-small) * 2 + var(--gap));
 }
 
+.cluster.left [data-action='left'],
+.cluster.left [data-action='right'] {
+  bottom: calc((var(--btn-small) * 2 + var(--gap) - var(--btn)) / 2);
+}
+
+.cluster.left [data-action='left'] {
+  left: 0;
+}
+
+.cluster.left [data-action='right'] {
+  right: 0;
+}
+
+.cluster.left .up,
+.cluster.left .down {
+  left: calc(var(--btn) + var(--gap));
+}
+
+.cluster.left .up {
+  top: 0;
+}
+
+.cluster.left .down {
+  bottom: 0;
+}
+
+/* Right: Jump in the corner; Shield, Attack and Special on an arc around it, along the thumb's
+   sweep (left, up-left, up). Offsets are r·cos θ / r·sin θ from Jump's centre, θ = 186°, 142°, 88°;
+   every size scales with vmin, so the arc keeps its shape on every phone. */
 .cluster.right {
   right: calc(var(--edge) + var(--safe-right));
+  width: var(--btn-big);
+  height: var(--btn-big);
+  --jh: calc(var(--btn-big) / 2);
+  --r-shield: calc(var(--jh) + var(--gap) + var(--btn-small) / 2 + var(--btn) * 0.07);
+  --r-attack: calc(var(--jh) + var(--gap) + var(--btn) * 0.72);
+  --r-special: calc(var(--jh) + var(--gap) + var(--btn) * 0.5);
+}
+
+.cluster.right .jump {
+  right: 0;
+  bottom: 0;
 }
 
 .btn {
@@ -111,17 +156,25 @@ body {
   font-size: calc(var(--btn-big) * 0.2);
 }
 
-/* Attack sits up and to the left of Jump, along the right thumb's arc; Shield further along it. */
-.btn.attack {
-  margin-bottom: calc(var(--btn) * 0.55);
-}
-
-.btn.shield {
+.cluster.right .shield {
   width: var(--btn-small);
   height: var(--btn-small);
   font-size: calc(var(--btn-small) * 0.19);
-  margin-bottom: calc(var(--btn) * 0.1);
+  right: calc(var(--jh) + var(--r-shield) * 0.995 - var(--btn-small) / 2);
+  bottom: calc(var(--jh) - var(--r-shield) * 0.105 - var(--btn-small) / 2);
   border-color: rgba(127, 231, 255, 0.55);
+}
+
+.cluster.right .attack {
+  right: calc(var(--jh) + var(--r-attack) * 0.788 - var(--btn) / 2);
+  bottom: calc(var(--jh) + var(--r-attack) * 0.616 - var(--btn) / 2);
+}
+
+.cluster.right .special {
+  right: calc(var(--jh) + var(--r-special) * 0.035 - var(--btn) / 2);
+  bottom: calc(var(--jh) + var(--r-special) * 0.999 - var(--btn) / 2);
+  font-size: calc(var(--btn) * 0.16);
+  border-color: rgba(255, 216, 74, 0.6);
 }
 
 .btn.pressed {

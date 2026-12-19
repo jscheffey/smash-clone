@@ -67,14 +67,16 @@ js/body.js     body rigs: BASE_BODY, bodyLayout (where everything sits), deriveB
 js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
 js/game.js     Game: stage + fighters (player + CPU or dummy, or 2 players), step, stocks/KO/respawn, countdown, winner, hits, events (pure)
 js/render.js   Renderer: camera fit, screen shake, background, stage, fighters (upright or ragdoll),
-               effects (sparks, comic words, bounce puffs, KO flare), box view, name tags, HUD
-               cards, countdown/GAME! banner, respawn bubble, off-screen marker
-js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles), drawFigure, drawRagdollFigure
+               effects (sparks, comic words, bounce puffs, KO flare, rally flames, splats, speed
+               lines), box view, name tags, HUD cards, match clock, overtime frame,
+               countdown/GAME! banner, respawn bubble, off-screen marker; reset() per match
+js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles, incl. ledge hang/climb and
+               grab/hold/pummel/throw via its `extra` { hand, grip }), drawFigure, drawRagdollFigure
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
 js/debug.js    DebugOverlay
 tests/sim.test.js      movement, collision, buffers, determinism
-tests/cpu.test.js      CPU movement, attacks, recovery, determinism
+tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash, armored moves), Kettle/Pip recovery, determinism
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
@@ -83,16 +85,17 @@ tests/match.test.js    stocks, four-sided blast zone, respawn invincibility, cou
 tests/defense.test.js  shield, shield hits and breaks, roll, air dodge, intangibility, lying-flat hurtbox
 tests/moves.test.js    move slots, tap-jump, charge, several hitboxes/groups, motion, landing lag, helpless, onLand, armor, fast-fall, weight
 tests/projectile.test.js  spawning, bounces, fizzles, hits, shields, clanks, blast zone
-tests/grab.test.js     grabs (vs shields, attacks, intangible), hold time and mashing, pummel, throws, body hits, releases, CPU grabs
 tests/mechanics.test.js  momentum hits, rally, wall/ceiling splat, flail, CPU flail, determinism
-tests/tuning.test.js   jump heights/airtimes, KO percents and combo advantage stay in their design ranges
-tests/roster.test.js   every move of every character vs every character, deriveBoxes, sizes on the stage, seed shot, leaf-a-rang, pair fights
+tests/tuning.test.js   jump heights/airtimes, KO percents (strongs, bair, bthrow, rally x3, weight classes) and combo advantage stay in their design ranges
+tests/roster.test.js   every move of every character vs every character, deriveBoxes, sizes on the stage, seed shot, leaf-a-rang, pair fights,
+                       grab/pummel/four throws for every pair, ledge grab + getup attack for every character
 tests/ledge.test.js    ledge grab/hang/climb/getup attack/ledge jump/let go, regrab rules, one per ledge, grab box scaling
 tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
-tools/numbers.js       `node tools/numbers.js` prints every physics/KO number
-tools/matchlength.js   `node tools/matchlength.js [n] [seed]`: n CPU-vs-CPU matches under MATCH; length and KO-percent stats
+tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
+tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster]`: n CPU-vs-CPU matches under MATCH; length and KO-percent stats
+                       (tools/ is served by Pages too; harmless: the page never loads it)
 ```
 
 **Pure modules** (stage, fighter, combat, projectile, game, input's `InputState`, loop's `FixedStepper`, config)
@@ -207,9 +210,9 @@ rollback netcode possible later. Rendering reads simulation state and never writ
   - **Overtime squeeze** (`squeezeStart`, `squeezeFrames`, `squeezeMin`, `squeezeLaunch`; stock
     matches only, `game.squeeze` is null otherwise): from clock `squeezeStart` (2400 = 40 s) the
     current blast zone `game.blastZone` moves linearly from `stage.blastZone` (unchanged) to
-    `squeezeMin` (±470, top −380, bottom 280) over `squeezeFrames` (900 = 15 s)
+    `squeezeMin` (±470, top −380, bottom 280) over `squeezeFrames` (720 = 12 s)
     (`Game.squeezedZone(orig, min, t)`, `game.squeezeT`, `game.squeezing`), and knockback growth
-    rises to × `squeezeLaunch` (3) via `game.hitCombat()`. Event `squeeze` when it starts. The
+    rises to × `squeezeLaunch` (5) via `game.hitCombat()`. Event `squeeze` when it starts. The
     renderer tints outside the zone red and runs crawling hazard stripes along its edges (a faint
     band at the screen edge while an edge is still off screen), with an "OVERTIME!" banner.
   - main.js plays the last `MATCH.slowMoFrames` after the final KO at half speed (it skips every
@@ -335,7 +338,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   1. `percent += damage × chargeMul`.
   2. `speed = (baseKnockback + percent × knockbackGrowth × COMBAT.growthScale) × chargeMul ×
      weightFactor`, using the percent after this hit (`launchSpeed(hit, percent, { weight, mul, c })`).
-     `growthScale` (1.4) is the one knob for how early things KO (tuned with tools/matchlength.js).
+     `growthScale` (1.15) is the one knob for how early things KO (tuned for people playing; see below).
   3. The victim's velocity becomes `(dir × speed × cos angle, −speed × sin angle)`. From there its
      normal gravity and air friction take over. An upward launch lifts a grounded victim off the
      ground; a flat or downward one makes it skid.
@@ -348,7 +351,34 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   The knobs in steps 4 and 5 are in `COMBAT`.
 - **What the defaults give** (`node tools/numbers.js`; victim at mid-stage, no DI, KO = leaves the
   blast zone while still in hitstun; `tests/tuning.test.js` keeps these in range):
-BALANCE_PLACEHOLDER
+  - Brawler vs brawler: side strong KOs at 98% uncharged, 64% fully charged (charge × 1.25; 44% /
+    73% near the edge). Up strong 117% / 79%, down strong 106% / 71%. Bair 90% (67% near the edge),
+    fair 123%, nair 235%, sspecial 128%. Jab and uair never before ~300%. Back throw 155% (118%
+    near the edge), forward throw 260%; up and down throws never KO.
+  - Combos: uair is +6 frames on hit at 0%, +12 at 30%; fair/bair/nair turn plus from ~30%; up
+    and down throws are +10 / +13 at 0%.
+  - Every character (attacker → victim, mid-stage KO %; `full` = fully charged side strong,
+    `x3` = the side strong as a rally x3 finisher):
+
+    | attacker → victim | side | full | up | down | fair | bair | bthrow | x3 side |
+    |---|---|---|---|---|---|---|---|---|
+    | brawler → brawler | 98 | 64 | 117 | 106 | 123 | 90 | 155 | 80 |
+    | brawler → kettle | 133 | 92 | 176 | 142 | 162 | 122 | 203 | 110 |
+    | brawler → pip | 82 | 51 | 95 | 88 | 104 | 75 | 132 | 65 |
+    | kettle → brawler | 71 | 46 | 104 | 84 | 102 | 81 | 115 | 56 |
+    | kettle → kettle | 101 | 70 | 159 | 117 | 138 | 113 | 154 | 82 |
+    | kettle → pip | 57 | 34 | 78 | 68 | 84 | 65 | 95 | 43 |
+    | pip → brawler | 157 | 113 | 188 | 181 | 210 | 134 | >300 | 132 |
+    | pip → kettle | 204 | 151 | 273 | 236 | 270 | 176 | >300 | 173 |
+    | pip → pip | 134 | 95 | 149 | 155 | 181 | 114 | 259 | 112 |
+
+    The heavy dies ~35% later and the small one ~16% earlier than the brawler; Kettle hits ~25%
+    harder, Pip far softer (it wins on rally chains, projectiles and its two air jumps).
+  - **Match length** (`node tools/matchlength.js 30 1 roster`, CPU vs CPU, 2 stocks, every
+    pairing): mean ~55 s, p90 ~67 s, max ~82 s (Pip mirror, the longest pairing: mean ~66 s);
+    `node tools/matchlength.js 100` (brawler mirror): mean ~54 s, max ~77 s. The CPU deals only
+    a few %/s, so ~90% of its KOs come in overtime; people deal damage faster and mostly finish
+    before it.
 - **Projectiles** (js/projectile.js, kinds in `PROJECTILES` in config.js, data only: `w, h, gravity,
   maxFall, lifetime, bounces, restitution, bounceKeep, pierce`, hit data, `radius`, `color`).
   `game.projectiles` holds live ones; ids are `proj0, proj1…` from `game.projectileCount`. A move's
@@ -402,9 +432,17 @@ BALANCE_PLACEHOLDER
     ground drops the link; `syncGrabs` frees the other (victim → `air`, grabber → `idle`/`air`).
     Links are ids, so `JSON.stringify(game)` works.
   - **Brawler numbers** (`node tools/numbers.js`): grab box 6–8, 32 frames. Pummel 2%. fthrow 8%,
-    KOs 283% (209% near the edge). bthrow 11%, the KO throw: 169% mid-stage, 128% near the edge.
+    KOs 260% (192% near the edge). bthrow 11%, the KO throw: 155% mid-stage, 118% near the edge.
     uthrow 6%, straight up, +10 frames at 0% (uair juggles). dthrow 7%, floor bounce up and forward,
-    +13 at 0%, +16 at 30% (combo starter). Neither up nor down throw KOs.
+    +13 at 0%, +17 at 30% (combo starter). Neither up nor down throw KOs.
+  - **Kettle**: a slow, wide hug (grab box 9–12, reaching 92 wu, 44 frames: very punishable),
+    belly-bonk pummel 3%, heavy throws (fthrow 11%, bthrow 13% KOs a brawler at ~115%, uthrow
+    10%, dthrow 10% squash-and-bounce). **Pip**: a quick snatch (4–5, reaching 41 wu, 22 frames),
+    1% nibble, weak throws (4–6%) with ×1.15–1.4 hitstun: combo starters, never KOs a brawler.
+  - **Rally:** a throw counts as an attack in the victim's rally (`${thrower}:${attackSeq}`; launch
+    × rallyMul, no momentum bonus: the thrower is standing still); the thrown body's hit on a third
+    fighter counts as that same throw (`bodyHit.key`). Being held isn't hitstun, so a rally usually
+    resets during a grab and a throw starts a fresh one; the follow-ups count.
 - **Angles.** With gravity 0.42 and air friction, upward launches carry much further than
   sideways ones, and launches under ~35° are flat skids.
 - **Determinism.** `angleVector` rounds cos and sin to 1e-6 so V8 and JavaScriptCore agree. Round
@@ -462,6 +500,15 @@ BALANCE_PLACEHOLDER
     `bthrowPercent` (fthrow if that edge is in front), uthrow under `uthrowPercent`, else fthrow;
     when held, mashes with `mashChance` per step. Its grab/mash coin flips use their own seeded
     stream, so they don't shift the other decisions.
+  - Specials (`chooseSpecial`, after no attack reaches, on think steps, from a third seeded
+    stream): a projectile special (nspecial/sspecial that has a `spawn`: Pip's seed shot and
+    leaf-a-rang, the brawler's ball) at a roughly level target `projectileMin..projectileMax` away
+    (`projectileChance`), then no special for `projectileCooldown` steps; an armored burst that
+    reaches (Kettle's steam burst); a dashing side special from `dashMin..dashMax` with room before
+    the edge (`dashChance`); rarely the down special at a close target well inside the stage
+    (`slamChance`). Armored ground moves (Kettle's strongs) are swung as soon as they reach on
+    `armorChance`. Recovery works for every character (Pip uses both air jumps; Kettle's short
+    rise is its weak spot: from deep below the stage with no jump left it doesn't make it).
   - All its tunables are `CPU` in config.js. For an easier CPU raise `reactionFrames` and
     `attackCooldown`.
 
@@ -502,9 +549,10 @@ the strongest-hit choice, hit-pause and the `hit` event's `strength` use the fin
   (yellow → orange → red → pink → violet); splat → flattened body against the surface, "SPLAT!",
   a crack decal, a peel puff. Sounds: `splat`, `unsplat`, a rising ping per rally hit, a whoosh
   on momentum hits.
-- **Numbers** (`node tools/numbers.js`, mid-stage): side strong standing 115%, running 106%, as a
-  rally x3 finisher 94%, running + x3 89%; bair x3 86% (106% alone); on a splatted victim fair
-  115% (143%), side 91%, side + x3 74%. `kos()` in tools/measure.js takes `vx`, `rally`, `splat`.
+- **Numbers** (`node tools/numbers.js`, mid-stage, brawler vs brawler): side strong standing 98%,
+  running 91%, as a rally x3 finisher 80% (~18% earlier), running + x3 75%; bair x3 74% (90%
+  alone); on a splatted victim fair 98% (123%), side 78%, side + x3 63%. `kos()` in
+  tools/measure.js takes `vx`, `rally`, `splat`.
 
 ## Defence: shield, roll, air dodge
 
@@ -574,7 +622,7 @@ rematches and the 2-key switch.
   attack + `;` `'` Numpad2 special + `,` Right Shift Numpad1 shield; no key is in both maps or in
   `UI_KEYS`. One key may drive several actions (`attachKeyboard` maps code → actions) and
   returns `setBindings(map)` for the switch. Touch always drives P1, so on a phone P2 stands
-  still; touch has no up/special buttons yet.
+  still. Touch ▲ is `up` only (no tap-jump): JUMP is its own button.
 - The keyboard binds by `KeyboardEvent.code` (physical keys), ignores keys
   pressed with Ctrl/Cmd/Alt, and releases everything on blur or when the tab is hidden.
 - Attack (J or X, the ATTACK button) and special (L or C) are one action each. The fighter picks
@@ -590,17 +638,26 @@ rematches and the 2-key switch.
 ## Touch and iPhone
 
 - Controls:
-  - ◀ ▼ ▶ bottom-left.
-  - Shield, Attack and Jump bottom-right, along the thumb's arc. Shield + ◀/▶ rolls.
+  - Bottom-left, a d-pad cross: ▲ and ▼ (smaller) stacked in the middle, ◀ and ▶ either side at
+    mid height, so it is only two small buttons tall. ▲ is the up direction (up attacks, up
+    special, up throw, ledge climb), not jump.
+  - Bottom-right: JUMP (big) in the corner and SHIELD, ATTACK, SPECIAL on an arc around it along
+    the thumb's sweep (left, up-left, up: θ 186°, 142°, 88° from Jump's centre, radii from the
+    `--btn*` sizes, so the arc keeps its shape on every phone). Shield + ◀/▶ rolls; **grab = hold
+    SHIELD and tap ATTACK**, then a direction (◀ ▶ ▲ ▼) throws and ATTACK pummels.
   - Small sound and hitbox/hurtbox toggles top-right, and a ☰ button top-left that goes back to the
     title screen.
+  - Checked on iPhone SE landscape (568×320 CSS viewport in Playwright; buttons 46–71 px) and
+    iPhone 14 Pro landscape: no buttons overlap, and they cover less of the main platform's ends
+    than the old three-button rows did.
 
   They show when `(pointer: coarse)` matches, or on the first touch.
 - touch.js uses Touch Events for fingers (cancelling them stops iOS scrolling, zoom and the
   magnifier) and Pointer Events for mouse/pen. After every event, every finger is re-hit-tested
   against padded button rects (nearest centre wins), so multi-touch and sliding between buttons
-  work. ▼ only counts for a finger that started on it, so sliding ◀ ↔ ▶ never drops you through a
-  platform.
+  work. ▲ and ▼ only count for a finger that started on them (and hasn't left them), so sliding
+  ◀ ↔ ▶ across the middle of the cross keeps steering (left of the centre = ◀) instead of dropping
+  through a platform or turning an attack into an up attack.
 - Tap toggles are `[data-toggle]` elements. A contact that *starts* on one calls
   `onToggle(name)` once, and that contact is then ignored. A finger sliding from the toggle onto
   ATTACK doesn't attack, and holding ◀ with one finger while tapping the toggle with another keeps
@@ -655,7 +712,7 @@ input frames, spawns and colours, P1/P2 percent tags.
 **Data-driven characters (done):** stats and moves per character in `CHARACTERS`,
 `makeCharacter`, per-slot characters in `Game`; self-hit and same-frame hit rules tested.
 
-**Match loop (done):** 3 stocks, blast zones on all four sides, respawn invincibility (bubble),
+**Match loop (done):** 3 stocks (now 2), blast zones on all four sides, respawn invincibility (bubble),
 HUD cards with percent and stocks along the top centre, a name tag over each fighter, title screen
 (VS CPU, 2 players, training), 3-2-1-GO countdown, slow-motion GAME! finish, winner screen,
 rematch.
@@ -663,27 +720,30 @@ rematch.
 **Feel and polish (done):** launch particles, shield (with breaks), roll, air dodge, a lying-flat
 hurtbox, synthesised sound effects, idle/run/fall/attack/hurt poses; tests.
 
-**Mechanics v2 foundation (in progress on integration branch):** up/special inputs with
-tap-jump, 13-slot movesets with fallbacks, multi-hitbox moves (sweet spots, hit groups), charge,
-motion, landing lag, helpless, armor, onLand, weight, fast-fall, projectiles (bouncing ball),
-the full brawler moveset, floaty physics and KO retune with measured numbers, CPU move choice,
-placeholder poses and projectile drawing; tests. Grabs, pummels, four throws, thrown-body hits and
-CPU grabs (B2). Next stages: more projectile
-specials, new characters and a body-rig renderer, ledges, novel mechanics, overtime, CPU and
-touch updates.
-
-**Characters of different sizes (done, branch mech-b3):** data body rigs (`body`,
-`deriveBoxes`), a rig-driven renderer (figure.js) with real attack poses, scaled ragdolls and
-effects, slot rims, Kettle (heavy) and Pip (small) with full movesets, seed shot and
-leaf-a-rang projectiles, the character select, `?p1`/`?p2`; roster tests.
-
-**Match pace and recovery (done, mech-b1):** ledges (auto grab, hang, climb, getup attack, ledge
-jump, anti-stall), 2 stocks, overtime squeeze with hazard frame and banner, match clock, CPU vs
-CPU games and tools/matchlength.js, knockback retune (`growthScale`), CPU ledge recovery; tests.
+**Mechanics v2 (on integration branch, awaiting John's playtest):** everything below, merged
+on `claude/project-thread-mo5s0m` and retuned together; not on `main` yet.
+- Foundation: up/special inputs with tap-jump, full movesets with fallbacks, multi-hitbox moves
+  (sweet spots, hit groups), charge, motion, landing lag, helpless, armor, onLand, weight,
+  fast-fall, projectiles, floaty physics (full hop ~1.1 s).
+- Characters of different sizes: body rigs (`body`, `deriveBoxes`), the rig-driven renderer
+  (figure.js), scaled ragdolls and effects, slot rims, Kettle (heavy) and Pip (small, seed shot and
+  leaf-a-rang), the character select, `?p1`/`?p2`.
+- Match pace and recovery: ledges (auto grab, hang, climb, getup attack, ledge jump, anti-stall),
+  2 stocks, match clock, overtime squeeze, CPU vs CPU games and tools/matchlength.js, CPU ledge
+  recovery.
+- Grabs and throws for every character: grab, pummel, four throws, thrown-body hits, CPU grabs;
+  Kettle's slow wide grab and heavy throws, Pip's quick grab and combo throws; ledge attacks for
+  all.
+- Signature mechanics: momentum hits, rally (throws and thrown bodies count), wall splat, flail.
+- Balance for people (growthScale 1.15, charge × 1.25, overtime to × 5 in 12 s): see "What the
+  defaults give". CPU specials (projectiles from range, dashes, armored swings, rare slams).
+- Touch: a ◀ ▲ ▼ ▶ cross and SHIELD / ATTACK / SPECIAL / JUMP on the right; grab = SHIELD + ATTACK.
+- Needs a human playtest: feel of the floatiness, whether KOs at ~100% feel right, Kettle's and
+  Pip's balance, overtime pressure, and the touch layout on a real iPhone.
 
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs; CPU shielding.
 - Ledge trumping, ledge rolls; a respawn platform.
-- Crouch; touch buttons for up/special.
-- A moving camera.
-- Music; gamepad support; CPU use of specials (its pair fights only use its normal moves).
+- Crouch.
+- A moving camera; more stages.
+- Music; gamepad support.

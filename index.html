@@ -19,21 +19,29 @@
 
   <!-- On-screen controls. touch.js hit-tests them by position; size and placement are in style.css. -->
   <div id="touch" hidden>
+    <!-- Left thumb: a d-pad cross. ▲ is the up direction (up moves, up special, ledge climb), not
+         jump. ▲ and ▼ only count for a finger that came down on them. -->
     <div class="cluster left">
       <div class="btn" data-action="left" aria-label="Move left">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5 7 12l8.5 7z"/></svg>
       </div>
-      <div class="btn small" data-action="down" aria-label="Drop through platform">
+      <div class="btn small up" data-action="up" aria-label="Up (up attacks and specials, climb a ledge)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15.5h14L12 7z"/></svg>
+      </div>
+      <div class="btn small down" data-action="down" aria-label="Down (down attacks, fast-fall, drop through a platform)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h14L12 17z"/></svg>
       </div>
       <div class="btn" data-action="right" aria-label="Move right">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5 17 12l-8.5 7z"/></svg>
       </div>
     </div>
+    <!-- Right thumb: Shield, Attack and Special on an arc around Jump. Hold SHIELD + tap ATTACK
+         to grab. -->
     <div class="cluster right">
-      <div class="btn shield" data-action="shield" aria-label="Shield (with a direction: roll; in the air: dodge)">SHIELD</div>
+      <div class="btn shield" data-action="shield" aria-label="Shield (with a direction: roll; in the air: dodge; with attack: grab)">SHIELD</div>
       <div class="btn attack" data-action="attack" aria-label="Attack">ATTACK</div>
-      <div class="btn big" data-action="jump" aria-label="Jump">JUMP</div>
+      <div class="btn special" data-action="special" aria-label="Special">SPECIAL</div>
+      <div class="btn big jump" data-action="jump" aria-label="Jump">JUMP</div>
     </div>
     <!-- Tap button: leave the match for the title screen. -->
     <div class="btn toggle menu" data-toggle="menu" role="button" aria-label="Back to the title screen">
@@ -65,10 +73,12 @@
       Attack <kbd>J</kbd> <kbd>X</kbd> (+ direction; hold to charge) ·
       Special <kbd>L</kbd> <kbd>C</kbd> (+ direction) ·
       Shield <kbd>K</kbd> <kbd>Z</kbd> (+ direction: roll, in the air: dodge) ·
+      Grab: shield + attack, then a direction throws ·
     </span>
     <span class="hint-2p">
       <b>P1</b> <kbd>A</kbd><kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop, <kbd>F</kbd> attack, <kbd>E</kbd> special, <kbd>G</kbd> shield ·
       <b>P2</b> <kbd>←</kbd><kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop, <kbd>/</kbd> attack, <kbd>;</kbd> special, <kbd>,</kbd> shield ·
+      shield + attack grabs ·
     </span>
     Menu <kbd>Esc</kbd> ·
     Hitboxes <kbd>H</kbd> ·
@@ -82,7 +92,7 @@
       <h1 class="logo"><span>PLATFORM</span><span>FIGHTER</span></h1>
       <p class="tagline">Three lives. Big launches. Last one standing wins.</p>
       <div class="choices">
-        <button type="button" data-start="cpu"><b>VS CPU</b><small>3 stocks</small></button>
+        <button type="button" data-start="cpu"><b>VS CPU</b><small>2 stocks</small></button>
         <button type="button" data-start="2p" class="keyboard-only"><b>2 PLAYERS</b><small>one keyboard</small></button>
         <button type="button" data-start="training"><b>TRAINING</b><small>endless, vs the dummy</small></button>
       </div>
