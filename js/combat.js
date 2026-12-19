@@ -73,10 +73,10 @@ export const weightFactor = (weight = COMBAT.weightRef, c = COMBAT) => (2 * c.we
 /**
  * Launch speed in wu/frame for a victim at `percent` (the hit's damage already added). `hit` is any
  * object with baseKnockback and knockbackGrowth (a move, a hitbox entry, a projectile). `weight` is
- * the victim's, `mul` a charge multiplier.
+ * the victim's, `mul` a charge multiplier. The growth part is × COMBAT.growthScale.
  */
 export const launchSpeed = (hit, percent, { weight, mul = 1, c = COMBAT } = {}) =>
-  (hit.baseKnockback + percent * hit.knockbackGrowth) * mul * (weight === undefined ? 1 : weightFactor(weight, c));
+  (hit.baseKnockback + percent * hit.knockbackGrowth * (c.growthScale ?? 1)) * mul * (weight === undefined ? 1 : weightFactor(weight, c));
 
 /** Frames a victim launched at `speed` can't act. */
 export const hitstunFrames = (speed, c = COMBAT, mul = 1) => Math.floor(speed * c.hitstunPerSpeed * mul);

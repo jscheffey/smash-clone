@@ -85,6 +85,9 @@ export const COMBAT = {
   bounceMinSpeed: 6,
   bounceRestitution: 0.6, // share of the normal speed kept, reversed
   bounceKeep: 0.85, // share of the speed along the surface kept
+  // × every hit's knockbackGrowth (the part of the launch that grows with percent): one knob for
+  // how early things KO, tuned with tools/matchlength.js for ~60 s matches.
+  growthScale: 1.4,
   // A hit on a shield: no damage or launch. The shield loses damage × shieldDamage, the defender
   // slides back by shieldPushBase + damage × shieldPushPerDamage (wu/frame), and both freeze for
   // hitpauseBase + damage × shieldPausePerDamage frames.
@@ -209,7 +212,24 @@ export const CHARACTERS = {
       sspecial: 'sspecial',
       uspecial: 'uspecial',
       dspecial: 'dspecial',
+      ledgeAttack: 'ledgeAttack', // attack while hanging on a ledge (missing: attack climbs)
     },
+
+    // Ledges (stage.ledges). Falling (vy ≥ 0) in `air` or `helpless`, facing a ledge point that
+    // is inside the grab box, snaps to `ledge`, hanging below the edge. The grab box is given in
+    // ECB units so other body sizes scale: centre (x × ecbWidth in front, y × ecbHeight from the
+    // feet), size (w × ecbWidth, h × ecbHeight). For the brawler: centre (12, -84), 54 × 48, so
+    // the hands reach 24 wu past the body and catch the corner while the feet are 60–108 below it. An absolute `ledgeGrab`
+    // box ({ x, y, w, h } in wu) overrides it. Hanging, the feet are ledgeHang × ecbHeight below.
+    ledgeGrabScale: { x: 0.4, y: -1.05, w: 1.8, h: 0.6 },
+    ledgeHang: 0.85,
+    ledgeIntangible: 40, // frames intangible after a fresh grab (none on a regrab without landing or being hit)
+    ledgeHangMax: 150, // lets go by itself after hanging this long (2.5 s)
+    ledgeActDelay: 6, // frames after grabbing before it reacts to input (presses stay buffered)
+    ledgeRegrabFrames: 30, // after letting go or jumping off, can't grab again for this long
+    ledgeClimbFrames: 20, // climb from hanging to standing on the edge...
+    ledgeClimbIntangible: 14, // ...intangible for the first this many frames
+    ledgeJumpVelocity: 13, // jump from the ledge: straight up, like a full hop
 
     // Shield (hold shield on the ground): blocks every hit, but each blocked hit and every frame
     // held wears it down, and it grows back while it's down. Worn out, it breaks: the fighter pops
@@ -430,6 +450,19 @@ export const CHARACTERS = {
         landingLag: 18,
         pose: 'slam',
       },
+      // Ledge getup attack: hops up from the ledge onto the edge and sweeps in front. Started
+      // standing at the edge; intangible while it gets up.
+      ledgeAttack: {
+        damage: 7,
+        baseKnockback: 6,
+        knockbackGrowth: 0.05,
+        angle: 30,
+        launchDir: 'facing',
+        hitboxes: [{ x: 34, y: -20, w: 56, h: 34, frames: [12, 16] }],
+        frames: 34,
+        intangible: [0, 14],
+        pose: 'sweep',
+      },
       // The ground pound's landing shockwave. Not on the moveset: dspecial's onLand starts it.
       dspecialLand: {
         damage: 10,
@@ -506,10 +539,19 @@ export const MOVES = FIGHTER.moves;
  * training with none of them). Leaving the blast zone on any side costs a stock.
  */
 export const MATCH = {
-  stocks: 3, // lives each; the last fighter with any left wins
+  stocks: 2, // lives each; the last fighter with any left wins (2 keeps a match around a minute)
   // After a KO a fighter drops back in and attacks pass through it for this long (2.5 s), or
   // until it attacks.
   respawnInvincibleFrames: 150,
+  // Overtime squeeze: after squeezeStart frames of play (40 s) the blast zone closes in linearly
+  // over squeezeFrames (15 s) to squeezeMin (game.blastZone; stage.blastZone stays the original),
+  // and knockback growth rises with it to × squeezeLaunch, so any solid hit KOs and long matches
+  // end. Stock matches only. Tuned with `node tools/matchlength.js` (CPU vs CPU: mean ~57 s,
+  // nothing past ~80 s; people deal damage faster and mostly finish before overtime).
+  squeezeStart: 2400,
+  squeezeFrames: 900,
+  squeezeMin: { left: -470, right: 470, top: -380, bottom: 280 },
+  squeezeLaunch: 3,
   // "3, 2, 1, GO!" before a match: fighters can't act for this long.
   countdownFrames: 150,
   // After the last KO: the game runs at half speed for this many real steps' worth of frames,
@@ -547,4 +589,19 @@ export const CPU = {
   dropHeight: 60,
   // Never walk closer than this to an edge of the main platform.
   edgeMargin: 24,
+  // Recovery (off the stage): aim the feet this far outside the ledge so the hands catch it.
+  ledgeAim: 10,
+  // Drift straight onto the stage when this far above the ledge.
+  recoverHigh: 120,
+  // Double jump once falling and no more than this far above the ledge.
+  recoverJumpAbove: 40,
+  // With the double jump spent, up special once falling this far below the ledge.
+  recoverUpSpecialBelow: 40,
+  // Further out than this past the ledge: double jump / up special as soon as it's falling.
+  recoverFar: 140,
+  // On a ledge: wait a seeded ledgeWaitMin..ledgeWaitMax steps, then climb, jump or attack.
+  ledgeWaitMin: 6,
+  ledgeWaitMax: 40,
+  ledgeClimbChance: 0.5,
+  ledgeJumpChance: 0.3, // the rest: getup attack
 };

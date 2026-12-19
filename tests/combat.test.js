@@ -76,7 +76,7 @@ test('every character is well-formed: its moves are complete and its moveset nam
 test('formulas: launch speed is linear in percent; hitstun and hit-pause grow with it', () => {
   const m = { baseKnockback: 5, knockbackGrowth: 0.1 };
   assert.equal(launchSpeed(m, 0), 5);
-  near(launchSpeed(m, 100), 15, 'speed at 100%');
+  near(launchSpeed(m, 100), 5 + 10 * COMBAT.growthScale, 'speed at 100% (growth × COMBAT.growthScale)');
   assert.equal(hitstunFrames(10), Math.floor(10 * COMBAT.hitstunPerSpeed));
   assert.ok(hitpauseFrames(15) > hitpauseFrames(4));
   assert.equal(hitpauseFrames(1e6), COMBAT.hitpauseMax);
@@ -93,7 +93,7 @@ test('a jab hits the dummy once per use: damage added, then launched by the form
   assert.deepEqual([hit.id, hit.by], ['dummy', 'player']);
   assert.equal(d.percent, jab.damage);
   // The launch uses the percent after this hit's damage.
-  const speed = jab.baseKnockback + jab.damage * jab.knockbackGrowth;
+  const speed = jab.baseKnockback + jab.damage * jab.knockbackGrowth * COMBAT.growthScale;
   const [ux, uy] = angleVector(jab.angle);
   near(hit.strength, speed, 'strength');
   near(d.vx, speed * ux, 'vx (toward the attacker’s facing)');

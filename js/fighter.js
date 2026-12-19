@@ -5,6 +5,18 @@ const approach = (value, target, delta) =>
   value < target ? Math.min(value + delta, target) : Math.max(value - delta, target);
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const inWindow = (frame, window) => !!window && frame >= window[0] && frame < window[1];
+// Ledge numbers for a character that leaves any out (see the ledge block in config.js).
+const LEDGE_DEFAULTS = {
+  ledgeGrabScale: { x: 0.4, y: -1.05, w: 1.8, h: 0.6 },
+  ledgeHang: 0.85,
+  ledgeIntangible: 40,
+  ledgeHangMax: 150,
+  ledgeActDelay: 6,
+  ledgeRegrabFrames: 30,
+  ledgeClimbFrames: 20,
+  ledgeClimbIntangible: 14,
+  ledgeJumpVelocity: 13,
+};
 /** Vertical direction of an InputFrame: -1 up, 1 down, 0. Accepts frames without dirY. */
 const dirYOf = (input) => input.dirY ?? (input.up ? -1 : input.down ? 1 : 0);
 
@@ -101,6 +113,15 @@ export class Fighter {
     this.hitstunFrames = 0; // length of the current hitstun
     this.invincible = 0; // frames left of respawn invincibility: attacks pass through the hurtbox
     this.stocks = null; // lives left in a stock match (game.js sets it); null = endless
+    // Ledges: the one held (state 'ledge'), its side (-1 left, 1 right), frames before another grab
+    // is allowed, whether the next grab gives intangibility (reset by landing, being hit or
+    // respawning), how long this hang is intangible, and the climb's path.
+    this.ledgeId = null;
+    this.ledgeSide = 0;
+    this.ledgeRegrab = 0;
+    this.ledgeFresh = true;
+    this.ledgeInvuln = 0;
+    this.climb = null; // { fromX, fromY, toX, toY, surfaceId } while climbing
     this.out = false; // lost its last stock: Game stops stepping it and it can't be hit
     // Cosmetic only: read by the renderer, never by gameplay.
     this.runPhase = 0;
@@ -135,6 +156,7 @@ export class Fighter {
     this.frozen = false;
     this.airDodgeUsed = false;
     this.fastFalling = false;
+    this.resetLedge();
     this.setState('idle');
   }
 
@@ -157,14 +179,19 @@ export class Fighter {
     this.hitpause = 0;
     this.frozen = false;
     this.hitIds.length = 0;
+    this.resetLedge();
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
     this.invincible = invincibleFrames;
     this.emit('respawn');
   }
 
-  /** Advance one fixed 1/60 s step. `input` is an InputFrame (see input.js). */
-  step(input, stage) {
+  /**
+   * Advance one fixed 1/60 s step. `input` is an InputFrame (see input.js). `ledgesTaken` (a Set
+   * of ledge ids, optional) holds the ledges other fighters hang on; Game passes it so only one
+   * fighter holds a ledge, and a grab here adds to it.
+   */
+  step(input, stage, ledgesTaken = null) {
     const p = this.p;
     this.events.length = 0;
     this.spawns.length = 0;
@@ -191,7 +218,8 @@ export class Fighter {
       (this.state === 'hitstun' && this.stateFrame >= this.hitstunFrames) ||
       (this.state === 'landing' && this.stateFrame >= this.landingFrames) ||
       (this.state === 'roll' && this.stateFrame >= p.rollFrames) ||
-      (this.state === 'airdodge' && this.stateFrame >= p.airDodgeFrames)
+      (this.state === 'airdodge' && this.stateFrame >= p.airDodgeFrames) ||
+      (this.state === 'ledgeclimb' && this.grounded)
     ) {
       if (this.state === 'roll') this.facing = -this.dodgeDir; // rolled past: face back the other way
       const helpless = this.state === 'attack' && this.move.helpless && !this.grounded;
@@ -231,12 +259,24 @@ export class Fighter {
       case 'airdodge':
         this.updateAirDodge();
         break;
+      case 'ledge':
+        this.updateLedge(input, stage);
+        break;
+      case 'ledgeclimb':
+        this.updateLedgeClimb();
+        break;
     }
 
-    this.moveAndCollide(stage);
+    // Hanging and climbing follow their own path, not physics.
+    if (this.state !== 'ledge' && this.state !== 'ledgeclimb') this.moveAndCollide(stage);
+    if (this.ledgeRegrab > 0) this.ledgeRegrab--;
+    if (this.grounded) this.ledgeFresh = true;
+    this.checkLedgeGrab(stage, ledgesTaken);
 
-    // Presses wait out landing lag (like hit-pause), so they come out on the first free frame.
-    if (this.state !== 'landing') {
+    // Presses wait out landing lag (like hit-pause) and the first frames on a ledge, so they come
+    // out on the first free frame.
+    const ledgeWait = this.state === 'ledge' && this.stateFrame < this.ledgeParam('ledgeActDelay');
+    if (this.state !== 'landing' && !ledgeWait) {
       if (this.jumpBuffer > 0) this.jumpBuffer--;
       if (this.attackBuffer > 0) this.attackBuffer--;
       if (this.shieldBuffer > 0) this.shieldBuffer--;
@@ -420,6 +460,9 @@ export class Fighter {
 
   /** Can't be hit: the intangible part of a roll or an air dodge. */
   get intangible() {
+    if (this.state === 'ledge') return this.stateFrame < this.ledgeInvuln;
+    if (this.state === 'ledgeclimb') return this.stateFrame < this.ledgeParam('ledgeClimbIntangible');
+    if (this.state === 'attack') return inWindow(this.stateFrame, this.move.intangible); // a move's `intangible: [start, end)`
     const window =
       this.state === 'roll' ? this.p.rollIntangible : this.state === 'airdodge' ? this.p.airDodgeIntangible : null;
     return window !== null && this.stateFrame >= window[0] && this.stateFrame < window[1];
@@ -563,6 +606,179 @@ export class Fighter {
     this.emit('attack', { move: id });
   }
 
+  // ---- Ledges ---------------------------------------------------------------------------------
+
+  /** A ledge number from the character, or its default (LEDGE_DEFAULTS). */
+  ledgeParam(name) {
+    return this.p[name] ?? LEDGE_DEFAULTS[name];
+  }
+
+  /** The hands' grab box relative to the feet (x mirrored by facing), in wu. */
+  get ledgeGrabBox() {
+    const p = this.p;
+    if (p.ledgeGrab) return p.ledgeGrab;
+    const s = this.ledgeParam('ledgeGrabScale');
+    return { x: s.x * p.ecbWidth, y: s.y * p.ecbHeight, w: s.w * p.ecbWidth, h: s.h * p.ecbHeight };
+  }
+
+  /** The grab box in world coordinates (in front of `facing`, by default the way it faces). */
+  ledgeGrabRect(facing = this.facing) {
+    return boxRect(this.x, this.y, facing, this.ledgeGrabBox);
+  }
+
+  /** Where the feet are while hanging on `ledge`: just outside the wall, below the edge. */
+  hangPoint(ledge) {
+    return {
+      x: ledge.x + ledge.side * (this.p.ecbWidth / 2),
+      y: ledge.y + Math.round(this.ledgeParam('ledgeHang') * this.p.ecbHeight),
+    };
+  }
+
+  /** Where the feet are after climbing `ledge`: standing on the edge. */
+  standPoint(ledge) {
+    return { x: ledge.x - ledge.side * (this.p.ecbWidth / 2 + 4), y: ledge.y };
+  }
+
+  resetLedge() {
+    this.ledgeId = null;
+    this.ledgeSide = 0;
+    this.ledgeRegrab = 0;
+    this.ledgeFresh = true;
+    this.ledgeInvuln = 0;
+    this.climb = null;
+  }
+
+  /**
+   * Auto ledge grab: falling in `air` or `helpless`, facing a free ledge (helpless: either way)
+   * whose point is inside the grab box, from the outside of the stage, not in the regrab cooldown.
+   */
+  checkLedgeGrab(stage, taken) {
+    if (!stage.ledges || this.ledgeRegrab > 0 || this.grounded || this.vy < 0) return;
+    if (this.state !== 'air' && this.state !== 'helpless') return;
+    for (const l of stage.ledges) {
+      if ((this.x - l.x) * l.side <= 0 || taken?.has(l.id)) continue;
+      if (this.facing !== -l.side && this.state !== 'helpless') continue; // helpless grabs facing either way
+      const box = this.ledgeGrabRect(-l.side);
+      if (l.x < box.left || l.x > box.right || l.y < box.top || l.y > box.bottom) continue;
+      this.grabLedge(l);
+      taken?.add(l.id);
+      return;
+    }
+  }
+
+  /** Snap onto `ledge`: hanging, air jump and air dodge back, intangible if the grab is fresh. */
+  grabLedge(ledge) {
+    const p = this.p;
+    const hang = this.hangPoint(ledge);
+    this.ledgeId = ledge.id;
+    this.ledgeSide = ledge.side;
+    this.facing = -ledge.side;
+    this.x = hang.x;
+    this.y = hang.y;
+    this.vx = this.vy = 0;
+    this.airJumpsLeft = p.airJumps;
+    this.airDodgeUsed = false;
+    this.fastFalling = false;
+    this.doubleJumpTimer = 0;
+    const fresh = this.ledgeFresh;
+    this.ledgeInvuln = fresh ? this.ledgeParam('ledgeIntangible') : 0;
+    this.ledgeFresh = false; // regrabs without landing or being hit give no intangibility
+    this.setState('ledge');
+    this.emit('ledgegrab', { ledge: ledge.id, side: ledge.side, fresh });
+  }
+
+  /**
+   * Hanging. After `ledgeActDelay` frames: jump → ledge jump, attack → getup attack (or climb
+   * without a `ledgeAttack` move), ▼ or away → let go, ▲ or toward the stage → climb. Lets go by
+   * itself after `ledgeHangMax` frames. Special and shield presses are eaten.
+   */
+  updateLedge(input, stage) {
+    this.vx = this.vy = 0;
+    const ledge = stage.ledges?.find((l) => l.id === this.ledgeId);
+    if (!ledge || this.stateFrame >= this.ledgeParam('ledgeHangMax')) {
+      this.letGoOfLedge();
+      return;
+    }
+    if (this.stateFrame < this.ledgeParam('ledgeActDelay')) return;
+    const side = ledge.side;
+    const dirY = dirYOf(input);
+    this.specialBuffer = this.shieldBuffer = 0;
+    if (this.jumpBuffer > 0) {
+      this.jumpBuffer = 0;
+      this.ledgeJump(ledge);
+    } else if (this.attackBuffer > 0) {
+      this.attackBuffer = 0;
+      if (this.moveIdFor('ledgeAttack')) this.ledgeGetupAttack(ledge);
+      else this.startLedgeClimb(ledge);
+    } else if (dirY > 0 || input.dirX === side) {
+      this.letGoOfLedge();
+    } else if (dirY < 0 || input.dirX === -side) {
+      this.startLedgeClimb(ledge);
+    }
+  }
+
+  letGoOfLedge() {
+    this.ledgeId = null;
+    this.ledgeRegrab = this.ledgeParam('ledgeRegrabFrames');
+    this.vx = this.vy = 0;
+    this.setState('air');
+    this.emit('ledgedrop');
+  }
+
+  ledgeJump(ledge) {
+    this.ledgeId = null;
+    this.ledgeRegrab = this.ledgeParam('ledgeRegrabFrames');
+    this.vy = -this.ledgeParam('ledgeJumpVelocity');
+    this.vx = 0; // straight up the wall; air control steers it in once it clears the edge
+    this.setState('air');
+    this.emit('jump', { ledge: ledge.id });
+  }
+
+  startLedgeClimb(ledge) {
+    const stand = this.standPoint(ledge);
+    this.climb = { fromX: this.x, fromY: this.y, toX: stand.x, toY: stand.y, surfaceId: ledge.surfaceId };
+    this.ledgeId = null;
+    this.setState('ledgeclimb');
+    this.emit('ledgeclimb', { ledge: ledge.id });
+  }
+
+  /**
+   * Climbing: straight up the wall for the first 60% of `ledgeClimbFrames`, then in onto the edge.
+   * Standing on the last frame (grounded), which hands over to idle on the next.
+   */
+  updateLedgeClimb() {
+    const c = this.climb;
+    const n = this.ledgeParam('ledgeClimbFrames');
+    const rise = Math.max(1, Math.ceil(n * 0.6));
+    const k = Math.min(this.stateFrame, n);
+    this.vx = this.vy = 0;
+    if (k <= rise) {
+      this.x = c.fromX;
+      this.y = c.fromY + ((c.toY - c.fromY) * k) / rise;
+    } else {
+      this.y = c.toY;
+      this.x = c.fromX + ((c.toX - c.fromX) * (k - rise)) / (n - rise);
+    }
+    if (k >= n) {
+      this.x = c.toX;
+      this.y = c.toY;
+      this.groundId = c.surfaceId;
+      this.climb = null;
+    }
+  }
+
+  /** Attack on the ledge: up onto the edge and straight into the `ledgeAttack` move. */
+  ledgeGetupAttack(ledge) {
+    const stand = this.standPoint(ledge);
+    this.x = stand.x;
+    this.y = stand.y;
+    this.groundId = ledge.surfaceId;
+    this.ledgeId = null;
+    this.emit('ledgeclimb', { ledge: ledge.id, attack: true });
+    this.attackButton = 'attack';
+    this.startMove(this.moveIdFor('ledgeAttack'));
+  }
+
   /** Touched down with no actions for `frames` (landing lag). */
   startLanding(frames) {
     if (frames > 0) {
@@ -587,6 +803,9 @@ export class Fighter {
     this.fastFalling = false;
     this.charging = false;
     this.airDodgeUsed = false; // launched: gets its air dodge back to recover with
+    this.ledgeFresh = true; // and its next ledge grab is intangible again
+    this.ledgeId = null; // knocked off a ledge
+    this.climb = null;
     // An upward launch leaves the ground. A flat or downward one on the ground skids along it.
     if (vy < 0) this.groundId = null;
     else if (this.grounded) this.vy = 0;

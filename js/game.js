@@ -9,7 +9,8 @@ import { createStage } from './stage.js';
 /**
  * The whole simulation: stage + fighters, advanced one fixed step at a time.
  * fighters[0] is player 1. With `players: 2`, fighters[1] is player 2, a second fighter driven by
- * its own input. With one player, fighters[1] is the opponent, picked by `opponent`:
+ * its own input. With `players: 0`, both are CPUs ('cpu1', 'cpu2', seeds cpuSeed and
+ * cpuSeed + 7919) that fight each other. With one player, fighters[1] is the opponent, picked by `opponent`:
  *   'dummy' (the default) a training dummy: an ordinary Fighter that never gets input, so it
  *           stands still and takes hits.
  *   'cpu'   a CPU fighter: an ordinary Fighter whose InputFrames come from a CpuController.
@@ -47,9 +48,13 @@ export class Game {
     stocks = null,
     invincibleFrames = 0,
     countdownFrames = 0,
+    squeezeStart = null,
+    squeezeFrames = 0,
+    squeezeMin = null,
+    squeezeLaunch = 1,
   } = {}) {
-    if (players !== 1 && players !== 2) throw new RangeError(`players must be 1 or 2, got ${players}`);
-    if (players === 2 && opponent) throw new RangeError('a two-player game has no training dummy or CPU');
+    if (players !== 0 && players !== 1 && players !== 2) throw new RangeError(`players must be 0, 1 or 2, got ${players}`);
+    if (players !== 1 && opponent) throw new RangeError(`a ${players}-player game has no training dummy or opponent`);
     if (characters.length > 2) throw new RangeError(`at most 2 characters, got ${characters.length}`);
     this.stage = stage;
     this.combat = combat;
@@ -57,6 +62,14 @@ export class Game {
     this.stocks = stocks; // null: endless
     this.invincibleFrames = invincibleFrames;
     this.countdownFrames = countdownFrames;
+    // Overtime squeeze (stock matches only): after `squeezeStart` frames of play the blast zone
+    // closes in linearly to `squeezeMin` over `squeezeFrames`, and knockback growth rises with it
+    // to × `squeezeLaunch`. `blastZone` is the current one; `stage.blastZone` stays the original.
+    this.squeeze = stocks !== null && squeezeStart !== null && squeezeMin
+      ? { start: squeezeStart, frames: squeezeFrames, min: squeezeMin, launch: squeezeLaunch }
+      : null;
+    this.blastZone = { ...stage.blastZone };
+    this.clock = 0; // frames of play since GO (stops when the match is over): the match timer
     this.phase = countdownFrames > 0 ? 'countdown' : 'play'; // 'countdown' → 'play' → 'over'
     this.winner = null; // id of the fighter that won, once phase is 'over' (null there = a draw)
     this.overFrame = null; // frame the match ended on
@@ -78,11 +91,58 @@ export class Game {
     if (players === 2) {
       add('p1', 'player', stage.duelSpawns[0]);
       add('p2', 'player', stage.duelSpawns[1]);
+    } else if (players === 0) {
+      // CPU vs CPU (tools/matchlength.js, demos): two CPUs at the duel spawns, each with its own seed.
+      add('cpu1', 'cpu', stage.duelSpawns[0]);
+      add('cpu2', 'cpu', stage.duelSpawns[1]);
+      this.fighters.forEach((f, i) => this.cpus.set(f, new CpuController({ params: cpu, seed: cpuSeed + i * 7919 })));
     } else {
       add('player', 'player', stage.spawn);
       if (opponent) add(opponent, opponent, stage.dummySpawn);
       const cpuFighter = this.cpu;
       if (cpuFighter) this.cpus.set(cpuFighter, new CpuController({ params: cpu, seed: cpuSeed }));
+    }
+  }
+
+  /** Overtime has started: the blast zone is closing in (or has closed). */
+  get squeezing() {
+    return !!this.squeeze && this.clock >= this.squeeze.start;
+  }
+
+  /** 0 before overtime, rising linearly to 1 when the blast zone reaches its minimum. */
+  get squeezeT() {
+    const sq = this.squeeze;
+    if (!sq || this.clock < sq.start) return 0;
+    return sq.frames > 0 ? Math.min(1, (this.clock - sq.start) / sq.frames) : 1;
+  }
+
+  /** The blast zone at squeeze progress t: the stage's, moved linearly toward squeezeMin. */
+  static squeezedZone(original, min, t) {
+    const lerp = (a, b) => a + (b - a) * t;
+    return {
+      left: lerp(original.left, min.left),
+      right: lerp(original.right, min.right),
+      top: lerp(original.top, min.top),
+      bottom: lerp(original.bottom, min.bottom),
+    };
+  }
+
+  /** The combat rules for this step's hits: in overtime, knockback growth × up to squeezeLaunch. */
+  hitCombat() {
+    const t = this.squeezeT;
+    if (t === 0 || this.squeeze.launch === 1) return this.combat;
+    const mul = 1 + (this.squeeze.launch - 1) * t;
+    return { ...this.combat, growthScale: (this.combat.growthScale ?? 1) * mul };
+  }
+
+  /** Advance the match clock and, in overtime, shrink the blast zone. */
+  updateClock() {
+    if (this.phase !== 'play') return;
+    this.clock++;
+    if (!this.squeeze) return;
+    if (this.clock === this.squeeze.start) this.events.push({ type: 'squeeze', frames: this.squeeze.frames });
+    if (this.clock >= this.squeeze.start) {
+      this.blastZone = Game.squeezedZone(this.stage.blastZone, this.squeeze.min, this.squeezeT);
     }
   }
 
@@ -111,19 +171,25 @@ export class Game {
       this.phase = 'play';
       this.events.push({ type: 'go' });
     }
+    this.updateClock();
     const list = this.phase === 'countdown' ? [] : Array.isArray(inputs) ? inputs : [inputs];
     // Every CPU decides from the same pre-step state, before anyone moves.
     const frames = this.fighters.map((f, i) => {
       const brain = this.cpus.get(f);
       if (list[i] || !brain || this.phase === 'countdown') return list[i] ?? NO_INPUT;
-      const target = this.fighters[0] === f || this.fighters[0].out ? null : this.fighters[0];
+      // Its target: the first other fighter still in (player 1 in a one-player game).
+      const target = this.fighters.find((o) => o !== f && !o.out) ?? null;
       return brain.think(f, target, this.stage);
     });
     const live = this.fighters.filter((f) => !f.out);
-    for (const f of live) f.step(frames[f.slot], this.stage);
+    // One fighter per ledge: a ledge someone hangs on can't be grabbed; on the same step the
+    // lower slot grabs first.
+    const ledgesTaken = new Set(live.filter((f) => f.state === 'ledge').map((f) => f.ledgeId));
+    for (const f of live) f.step(frames[f.slot], this.stage, ledgesTaken);
 
     // Projectiles: the ones already out move, then this step's throws appear where they were fired.
-    const { blastZone: bz, respawn } = this.stage;
+    const { respawn } = this.stage;
+    const bz = this.blastZone;
     for (const pr of this.projectiles) {
       pr.step(this.stage, this.events);
       if (!pr.dead && (pr.x < bz.left || pr.x > bz.right || pr.y < bz.top || pr.y > bz.bottom)) pr.dead = true;
@@ -164,7 +230,7 @@ export class Game {
     resolveHits(
       this.fighters.filter((f) => !f.out),
       this.events,
-      this.combat,
+      this.hitCombat(),
       this.projectiles,
     );
     this.projectiles = this.projectiles.filter((pr) => !pr.dead);

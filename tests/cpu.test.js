@@ -163,15 +163,16 @@ test('in a real game, the CPU fights the player and its hits land', () => {
   assert.equal(game.dummy, null);
   let hits = 0;
   let kos = 0;
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 900; i++) {
     game.step(IDLE);
     for (const e of game.events) {
       if (e.type === 'hit' && e.id === 'player' && e.by === 'cpu') hits++;
       if (e.type === 'ko' && e.id === 'player') kos++;
     }
   }
-  // A player who stands still gets beaten up and launched off the stage.
-  assert.ok(hits >= 5, `only ${hits} hits landed in 10 s`);
+  // A player who stands still gets beaten up and launched off the stage (the auto ledge grab
+  // keeps it hanging on for a while first).
+  assert.ok(hits >= 5, `only ${hits} hits landed in 15 s`);
   assert.ok(kos >= 1, 'never KO\'d the player');
 });
 

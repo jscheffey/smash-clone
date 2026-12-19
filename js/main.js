@@ -85,6 +85,10 @@ function startMatch(m = mode) {
       stocks: MATCH.stocks,
       invincibleFrames: MATCH.respawnInvincibleFrames,
       countdownFrames: MATCH.countdownFrames,
+      squeezeStart: MATCH.squeezeStart,
+      squeezeFrames: MATCH.squeezeFrames,
+      squeezeMin: MATCH.squeezeMin,
+      squeezeLaunch: MATCH.squeezeLaunch,
     }),
   });
   if (window.__game) window.__game.game = game;

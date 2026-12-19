@@ -422,6 +422,7 @@ export class Renderer {
 
     this.setWorldTransform();
     drawStage(ctx, game.stage, t);
+    if (game.squeezing) this.drawSqueeze(game, t);
     this.effects = this.effects.filter((e) => t - e.frame < EFFECTS[e.type].frames);
     for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
     drawParticles(ctx, this.particles, alpha, (p) => p.kind === 'puff');
@@ -448,6 +449,73 @@ export class Renderer {
       this.drawHud(game, t);
       this.drawBanner(game, t);
     }
+  }
+
+  /**
+   * Overtime: the current blast zone (game.blastZone) as a hazard frame closing in. Outside it is
+   * tinted red; along each edge that is on screen runs a band of black-and-yellow warning stripes
+   * that crawl and pulse. World space (after setWorldTransform).
+   */
+  drawSqueeze(game, t) {
+    const ctx = this.ctx;
+    const bz = game.blastZone;
+    // The world rectangle on screen.
+    const v = {
+      left: -this.ox / this.scale,
+      top: -this.oy / this.scale,
+      right: (this.w - this.ox) / this.scale,
+      bottom: (this.h - this.oy) / this.scale,
+    };
+    const band = 22;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 0.18);
+    ctx.save();
+    // Red tint outside the zone.
+    ctx.fillStyle = `rgba(255, 50, 80, ${0.14 + 0.08 * pulse})`;
+    ctx.beginPath();
+    ctx.rect(v.left, v.top, v.right - v.left, v.bottom - v.top);
+    ctx.rect(bz.left, bz.top, bz.right - bz.left, bz.bottom - bz.top);
+    ctx.fill('evenodd');
+    // Stripe bands just inside each visible edge.
+    const bands = [];
+    if (bz.left > v.left) bands.push([bz.left, Math.max(v.top, bz.top), band, Math.min(v.bottom, bz.bottom) - Math.max(v.top, bz.top)]);
+    if (bz.right < v.right) bands.push([bz.right - band, Math.max(v.top, bz.top), band, Math.min(v.bottom, bz.bottom) - Math.max(v.top, bz.top)]);
+    if (bz.top > v.top) bands.push([Math.max(v.left, bz.left), bz.top, Math.min(v.right, bz.right) - Math.max(v.left, bz.left), band]);
+    if (bz.bottom < v.bottom) bands.push([Math.max(v.left, bz.left), bz.bottom - band, Math.min(v.right, bz.right) - Math.max(v.left, bz.left), band]);
+    // An edge still beyond the screen: a thinner, fainter band along the screen edge, so the
+    // closing frame is always in sight.
+    const thin = band * 0.45;
+    const off = [];
+    if (bz.left <= v.left) off.push([v.left, v.top, thin, v.bottom - v.top]);
+    if (bz.right >= v.right) off.push([v.right - thin, v.top, thin, v.bottom - v.top]);
+    if (bz.top <= v.top) off.push([v.left, v.top, v.right - v.left, thin]);
+    const crawl = (t * 0.8) % 40;
+    for (const [x, y, w, h, faint] of [...bands, ...off.map((b) => [...b, true])]) {
+      if (w <= 0 || h <= 0) continue;
+      ctx.save();
+      if (faint) ctx.globalAlpha = 0.35 + 0.25 * pulse;
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+      ctx.fillStyle = '#ffd84a';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = COLORS.ink;
+      ctx.beginPath();
+      // Diagonal stripes, 20 wu wide every 40, crawling along.
+      for (let d = Math.floor((x + y) / 40) * 40 - 80 + crawl; d < x + y + w + h + 40; d += 40) {
+        ctx.moveTo(d - y, y);
+        ctx.lineTo(d + 20 - y, y);
+        ctx.lineTo(d + 20 - (y + h), y + h);
+        ctx.lineTo(d - (y + h), y + h);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.restore();
+      if (faint) continue;
+      ctx.strokeStyle = `rgba(255, 80, 100, ${0.6 + 0.4 * pulse})`;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x, y, w, h);
+    }
+    ctx.restore();
   }
 
   /**
@@ -585,6 +653,35 @@ export class Renderer {
       ctx.restore();
       left += cardW + gap;
     }
+    if (game.stocks !== null) this.drawClock(game, t, top + cardH + cardH * 0.12, cardH);
+  }
+
+  /** The match clock (m:ss of play) under the HUD cards; red and pulsing once overtime starts. */
+  drawClock(game, t, y, cardH) {
+    const ctx = this.ctx;
+    const secs = Math.floor(game.clock / 60);
+    const text = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    const ot = game.squeezing;
+    const size = cardH * 0.3 * (ot && !this.reduceMotion ? 1 + 0.08 * Math.sin(t * 0.3) : 1);
+    ctx.save();
+    ctx.font = `900 ${size.toFixed(1)}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = COLORS.ink;
+    const label = ot ? `OVERTIME ${text}` : text;
+    if (ot) {
+      // A dark pill behind it, so it reads over the hazard frame's stripes.
+      const w = ctx.measureText(label).width + size;
+      roundRect(ctx, this.w / 2 - w / 2, y - size * 0.15, w, size * 1.3, size * 0.4);
+      ctx.fillStyle = 'rgba(18, 20, 43, 0.85)';
+      ctx.fill();
+    }
+    ctx.strokeText(label, this.w / 2, y);
+    ctx.fillStyle = ot ? '#ff5e7a' : '#e8ecff';
+    ctx.fillText(label, this.w / 2, y);
+    ctx.restore();
   }
 
   /** Big centred text: the "3, 2, 1, GO!" countdown and "GAME!" when the match ends. */
@@ -605,6 +702,10 @@ export class Renderer {
     } else if (game.phase === 'over') {
       age = t - game.overFrame;
       if (age < 110) text = 'GAME!';
+    } else if (game.squeezing && game.clock - game.squeeze.start < 100) {
+      age = game.clock - game.squeeze.start + (t - game.frame);
+      text = 'OVERTIME!';
+      color = '#ff5e7a';
     }
     if (!text) return;
     const ctx = this.ctx;
@@ -615,7 +716,7 @@ export class Renderer {
     ctx.scale(scale, scale);
     ctx.rotate(-0.06);
     ctx.globalAlpha = clamp01(age / 3);
-    ctx.font = `900 120px ${FONT}`;
+    ctx.font = `900 ${text.length > 6 ? 96 : 120}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
@@ -778,6 +879,14 @@ function drawBoxes(ctx, fighters, alpha, px) {
   for (const f of fighters) {
     for (const { rect } of f.activeHitboxes()) box(f, rect, COLORS.hitFill, COLORS.hitLine);
   }
+  // Ledge grab boxes (the hands' reach), dashed yellow, while the fighter could grab.
+  ctx.setLineDash([4 * px, 3 * px]);
+  for (const f of fighters) {
+    if (f.out || !f.ledgeGrabRect) continue;
+    if (f.state === 'air' || f.state === 'helpless' || f.state === 'ledge') {
+      box(f, f.ledgeGrabRect(), 'rgba(255, 216, 74, 0.12)', 'rgba(255, 216, 74, 0.9)');
+    }
+  }
   ctx.restore();
 }
 
@@ -885,7 +994,9 @@ function drawFighter(ctx, f, stage, alpha, t, pose) {
       ctx.scale(0.85, 0.85);
       ctx.translate(0, 36);
     }
-    if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY, pose);
+    const corner = ledgeCorner(f, stage);
+    if (corner) drawLedgePose(ctx, f, alpha, t, pal, corner.x - x, corner.y - y);
+    else if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY, pose);
     else drawPlayer(ctx, f, alpha, t, frozen ? palFlash : pal);
   };
   if (pose && f.kind !== 'dummy') {
@@ -906,6 +1017,104 @@ function drawFighter(ctx, f, stage, alpha, t, pose) {
     upright(x, y);
   }
   ctx.restore();
+}
+
+/** The ledge corner a hanging or climbing fighter holds (world coordinates), or null. */
+function ledgeCorner(f, stage) {
+  if (f.state === 'ledge') {
+    const l = stage.ledges?.find((e) => e.id === f.ledgeId);
+    return l ? { x: l.x, y: l.y } : null;
+  }
+  if (f.state === 'ledgeclimb' && f.climb) {
+    return { x: f.climb.fromX + f.facing * (f.p.ecbWidth / 2), y: f.climb.toY };
+  }
+  return null;
+}
+
+/**
+ * Hanging on a ledge (arms up, hands on the corner, legs dangling) and climbing up (pulling up
+ * with the hands on the edge, a knee coming up). (hx, hy) is the corner relative to the feet.
+ * Placeholder art drawn from primitives, facing right after the flip.
+ */
+function drawLedgePose(ctx, f, alpha, t, pal, hx, hy) {
+  ctx.scale(f.facing, 1);
+  hx *= f.facing;
+  const climbing = f.state === 'ledgeclimb';
+  const k = climbing ? clamp01((f.stateFrame + alpha) / (f.p.ledgeClimbFrames ?? 20)) : 0;
+  const sway = climbing || f.state !== 'ledge' ? 0 : Math.sin((t + f.slot * 30) * 0.08) * 2;
+  // The body leans in toward the wall as it climbs.
+  const lean = climbing ? 0.35 * Math.sin(k * Math.PI) : 0.05;
+  // Hanging, the body dangles lower (arms at full stretch); climbing pulls it back up.
+  const drop = climbing ? 14 * (1 - k) : 14;
+  ctx.save();
+  ctx.translate(0, drop);
+  ctx.rotate(lean);
+
+  // Scarf, hanging down behind.
+  ctx.strokeStyle = pal.scarf;
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-6, -52);
+  ctx.quadraticCurveTo(-16, -40 + sway, -14 + sway, -20);
+  ctx.stroke();
+
+  // Legs: dangling while hanging, one knee up while climbing.
+  ctx.fillStyle = pal.ink;
+  roundRect(ctx, -13 + sway, -16, 11, 20, 5);
+  ctx.fill();
+  if (climbing) roundRect(ctx, 4, -34 + 6 * (1 - k), 16, 11, 5);
+  else roundRect(ctx, 3 - sway, -14, 11, 19, 5);
+  ctx.fill();
+
+  // Body and visor (looking up at the edge while hanging).
+  ctx.fillStyle = pal.body;
+  ctx.strokeStyle = pal.ink;
+  ctx.lineWidth = 3;
+  roundRect(ctx, -20, -66, 40, 58, 16);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = pal.ink;
+  ctx.fillRect(-19, -24, 38, 5);
+  roundRect(ctx, 1, climbing ? -58 : -60, 19, 13, 6);
+  ctx.fill();
+  ctx.fillStyle = pal.glint;
+  roundRect(ctx, 11, climbing ? -54 : -58, 6, 4, 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Arms: from the shoulders to the hands on the corner (reach capped so a climb's last frames
+  // don't stretch them).
+  for (const [sx, dx, fill] of [
+    [-4, -5, pal.shade],
+    [8, 3, pal.body],
+  ]) {
+    const ax = sx;
+    const ay = -50 + drop;
+    let tx = hx + dx;
+    let ty = hy - 2;
+    const len = Math.hypot(tx - ax, ty - ay);
+    if (len > 44) {
+      tx = ax + ((tx - ax) * 44) / len;
+      ty = ay + ((ty - ay) * 44) / len;
+    }
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(Math.atan2(ty - ay, tx - ax));
+    const l = Math.hypot(tx - ax, ty - ay);
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, -5, -5, l + 5, 10, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = pal.ink;
+    ctx.beginPath();
+    ctx.arc(l, 0, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 /**

@@ -18,14 +18,14 @@ test('floaty jumps: full hop ~1.1 s and 200–220 wu, short hop under the side p
   assert.ok(jumpStats('fastfall').airtime < full.airtime - 10, 'fast-fall lands much sooner');
 });
 
-test('KO percents from mid-stage: charged side strong 60–80%, jabs never before 150%', () => {
-  between(koPercent('side', { charge: 80 }), 60, 80, 'fully charged side strong');
+test('KO percents from mid-stage: charged side strong 35–50%, uncharged 75–95%, jabs never before 150%', () => {
+  between(koPercent('side', { charge: 80 }), 35, 50, 'fully charged side strong');
   const side = koPercent('side');
-  between(side, 100, 140, 'uncharged side strong');
+  between(side, 75, 95, 'uncharged side strong');
   const jab = koPercent('jab');
   assert.ok(jab === null || jab >= 150, `jab KOs at ${jab}%`);
-  between(koPercent('up', { charge: 80 }), 60, 90, 'fully charged up strong');
-  between(koPercent('bair'), 90, 130, 'back aerial');
+  between(koPercent('up', { charge: 80 }), 40, 60, 'fully charged up strong');
+  between(koPercent('bair'), 60, 85, 'back aerial');
 });
 
 test('combos: an up aerial at low percent leaves time to follow up', () => {
