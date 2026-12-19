@@ -32,6 +32,8 @@ const COLORS = {
 
 // Fighter colours, and white-hot versions for a hit victim frozen in hit-pause.
 const PLAYER = { body: '#ffb347', shade: '#e58a2e', ink: '#1d1a33', glint: '#7fe7ff', scarf: '#ff5e7a' };
+// Player 2 in two-player mode (there is no dummy then, so its blue can't be confused with it).
+const PLAYER2 = { body: '#8fd3ff', shade: '#4f9be0', ink: '#1d1a33', glint: '#ffe45e', scarf: '#ffe45e' };
 const DUMMY = {
   body: '#8fa6d6',
   shade: '#7189bd',
@@ -51,6 +53,8 @@ const flashOf = (pal) => ({
   target: '#ffc2cc',
 });
 const PLAYER_FLASH = flashOf(PLAYER);
+const PLAYER2_FLASH = flashOf(PLAYER2);
+const paletteOf = (f) => (f.kind === 'dummy' ? DUMMY : f.slot === 1 ? PLAYER2 : PLAYER);
 const DUMMY_FLASH = flashOf(DUMMY);
 
 // Moves drawn as a spin with the limbs spread. Every other move is drawn as a punch.
@@ -170,7 +174,10 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     for (const f of game.fighters) {
       const offscreen = this.drawOffscreenMarker(f, alpha);
-      if (!offscreen && f.kind === 'dummy') this.drawPercentLabel(f, alpha, t);
+      // Two players: both show percent, tagged P1/P2. Training: only the dummy does.
+      if (offscreen) continue;
+      if (game.players === 2) this.drawPercentLabel(f, alpha, t, `P${f.slot + 1}`);
+      else if (f.kind === 'dummy') this.drawPercentLabel(f, alpha, t);
     }
   }
 
@@ -197,7 +204,7 @@ export class Renderer {
     ctx.lineTo(-7, -9);
     ctx.lineTo(-7, 9);
     ctx.closePath();
-    ctx.fillStyle = f.kind === 'dummy' ? DUMMY.body : PLAYER.body;
+    ctx.fillStyle = paletteOf(f).body;
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 2;
     ctx.fill();
@@ -206,8 +213,11 @@ export class Renderer {
     return true;
   }
 
-  /** The dummy's damage percent in a pill above its head. Screen space, so it stays readable. */
-  drawPercentLabel(f, alpha, t) {
+  /**
+   * A fighter's damage percent in a pill above its head, after an optional player tag drawn in
+   * the fighter's colour. Screen space, so it stays readable.
+   */
+  drawPercentLabel(f, alpha, t, tag = '') {
     const ctx = this.ctx;
     const value = Math.floor(f.percent);
     let label = this.labels.get(f.id);
@@ -217,7 +227,9 @@ export class Renderer {
     const size = Math.max(13, Math.min(18, 22 * this.scale)) * pop;
     const text = `${value}%`;
     ctx.font = `800 ${size.toFixed(1)}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
-    const w = ctx.measureText(text).width + size * 0.9;
+    const tagW = tag ? ctx.measureText(tag).width + size * 0.4 : 0;
+    const textW = ctx.measureText(text).width;
+    const w = tagW + textW + size * 0.9;
     const h = size * 1.4;
     const cx = this.ox + lerp(f.prevX, f.x, alpha) * this.scale;
     const bottom = this.oy + (lerp(f.prevY, f.y, alpha) - LABEL_LIFT) * this.scale;
@@ -229,10 +241,16 @@ export class Renderer {
     ctx.lineWidth = 2;
     ctx.strokeStyle = color;
     ctx.stroke();
-    ctx.fillStyle = color;
-    ctx.textAlign = 'center';
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, cx, bottom - h / 2 + size * 0.04);
+    const left = cx - w / 2 + size * 0.45;
+    const midY = bottom - h / 2 + size * 0.04;
+    if (tag) {
+      ctx.fillStyle = paletteOf(f).body;
+      ctx.fillText(tag, left, midY);
+    }
+    ctx.fillStyle = color;
+    ctx.fillText(text, left + tagW, midY);
     ctx.restore();
   }
 
@@ -433,6 +451,7 @@ function drawFighter(ctx, f, stage, alpha, t) {
   if (f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0) ctx.globalAlpha = 0.4;
   ctx.translate(x + (frozen ? (Math.floor(t) % 2 ? 4 : -4) : 0), y);
   if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY);
+  else if (f.slot === 1) drawPlayer(ctx, f, alpha, t, frozen ? PLAYER2_FLASH : PLAYER2);
   else drawPlayer(ctx, f, alpha, t, frozen ? PLAYER_FLASH : PLAYER);
   ctx.restore();
 }

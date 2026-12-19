@@ -79,9 +79,13 @@ export class InputState {
 /** Feed keyboard events into `input` using `bindings` ({ action: [KeyboardEvent.code, ...] }). */
 export function attachKeyboard(input, bindings, target = window) {
   const actionByCode = new Map();
-  for (const [action, codes] of Object.entries(bindings)) {
-    for (const code of codes) actionByCode.set(code, action);
-  }
+  const bind = (map) => {
+    actionByCode.clear();
+    for (const [action, codes] of Object.entries(map)) {
+      for (const code of codes) actionByCode.set(code, action);
+    }
+  };
+  bind(bindings);
   const down = new Set();
 
   const refresh = (action) => {
@@ -123,4 +127,12 @@ export function attachKeyboard(input, bindings, target = window) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) releaseAll();
   });
+
+  return {
+    /** Swap the key map (e.g. switching between one and two players). Releases every key. */
+    setBindings(map) {
+      releaseAll();
+      bind(map);
+    },
+  };
 }
