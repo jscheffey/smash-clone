@@ -51,7 +51,8 @@ export const KEY_BINDINGS_2P = [
 export const UI_KEYS = {
   debug: ['Backquote'], // debug overlay
   boxes: ['KeyH'], // hitboxes (red) and hurtboxes (blue)
-  players: ['Digit2'], // switch between training (1 player + dummy) and 2 players; restarts the match
+  players: ['Digit2'], // on the title screen: start 2 players. In a match: switch 1 ↔ 2 players and restart
+  menu: ['Escape'], // back to the title screen
 };
 
 export const FIGHTER = {
@@ -151,6 +152,23 @@ export const MOVES = {
     recovery: 14,
     hitbox: { x: 0, y: -40, w: 92, h: 80 },
   },
+};
+
+/**
+ * The match the page plays (game.js takes these as options; a bare `new Game()` is endless
+ * training with none of them). Leaving the blast zone on any side costs a stock.
+ */
+export const MATCH = {
+  stocks: 3, // lives each; the last fighter with any left wins
+  // After a KO a fighter drops back in and attacks pass through it for this long (2.5 s), or
+  // until it attacks.
+  respawnInvincibleFrames: 150,
+  // "3, 2, 1, GO!" before a match: fighters can't act for this long.
+  countdownFrames: 150,
+  // After the last KO: the game runs at half speed for this many real steps' worth of frames,
+  // then main.js shows the winner screen.
+  slowMoFrames: 60,
+  resultsDelayFrames: 120,
 };
 
 /** Rule-based CPU opponent (js/cpu.js). All values in frames or world units. */

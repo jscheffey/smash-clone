@@ -13,6 +13,14 @@ import { createStage } from './stage.js';
  *           stands still and takes hits.
  *   'cpu'   a CPU fighter: an ordinary Fighter whose InputFrames come from a CpuController.
  *   null    no opponent (same as `dummy: false`).
+ *
+ * Match rules (all off by default, which is endless training; the page passes config.MATCH):
+ *   stocks            lives per fighter. Leaving the blast zone costs one; with none left the
+ *                     fighter is `out` (no longer stepped, can't be hit). When one fighter (or
+ *                     none) is left, `phase` becomes 'over' and `winner` is its id (null: a draw).
+ *   invincibleFrames  respawn invincibility (fighter.invincible).
+ *   countdownFrames   `phase` is 'countdown' for this many steps first, and every fighter gets
+ *                     NO_INPUT (CPUs included), so nobody moves before "GO!".
  * Pure (no DOM, no timers), so it runs the same in the browser and in Node tests.
  */
 export class Game {
@@ -26,12 +34,21 @@ export class Game {
     opponent = dummy ? 'dummy' : null,
     cpu = CPU,
     cpuSeed = 1,
+    stocks = null,
+    invincibleFrames = 0,
+    countdownFrames = 0,
   } = {}) {
     if (players !== 1 && players !== 2) throw new RangeError(`players must be 1 or 2, got ${players}`);
     if (players === 2 && opponent) throw new RangeError('a two-player game has no training dummy or CPU');
     this.stage = stage;
     this.combat = combat;
     this.players = players;
+    this.stocks = stocks; // null: endless
+    this.invincibleFrames = invincibleFrames;
+    this.countdownFrames = countdownFrames;
+    this.phase = countdownFrames > 0 ? 'countdown' : 'play'; // 'countdown' → 'play' → 'over'
+    this.winner = null; // id of the fighter that won, once phase is 'over' (null there = a draw)
+    this.overFrame = null; // frame the match ended on
     this.frame = 0; // simulation steps taken
     this.events = []; // effects-worthy events from the latest step, for the renderer
     this.fighters = [];
@@ -40,6 +57,7 @@ export class Game {
       const f = new Fighter({ id, kind, slot: this.fighters.length, params: fighterParams, moves, combat });
       f.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
       if (spawn.facing) f.facing = spawn.facing;
+      f.stocks = stocks;
       this.fighters.push(f);
     };
     if (players === 2) {
@@ -74,26 +92,52 @@ export class Game {
   step(inputs) {
     this.frame++;
     this.events.length = 0;
-    const list = Array.isArray(inputs) ? inputs : [inputs];
+    if (this.phase === 'countdown' && this.frame > this.countdownFrames) {
+      this.phase = 'play';
+      this.events.push({ type: 'go' });
+    }
+    const list = this.phase === 'countdown' ? [] : Array.isArray(inputs) ? inputs : [inputs];
     // Every CPU decides from the same pre-step state, before anyone moves.
     const frames = this.fighters.map((f, i) => {
       const brain = this.cpus.get(f);
-      if (list[i] || !brain) return list[i] ?? NO_INPUT;
-      return brain.think(f, this.fighters[0] === f ? null : this.fighters[0], this.stage);
+      if (list[i] || !brain || this.phase === 'countdown') return list[i] ?? NO_INPUT;
+      const target = this.fighters[0] === f || this.fighters[0].out ? null : this.fighters[0];
+      return brain.think(f, target, this.stage);
     });
-    this.fighters.forEach((f, i) => f.step(frames[i], this.stage));
+    const live = this.fighters.filter((f) => !f.out);
+    for (const f of live) f.step(frames[f.slot], this.stage);
 
     const { blastZone: bz, respawn } = this.stage;
-    for (const f of this.fighters) {
+    for (const f of live) {
       if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) {
+        if (f.stocks !== null) f.stocks--;
         // Where it left the arena, for the KO flare.
-        this.events.push({ type: 'ko', id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy });
-        f.respawn(respawn.x, respawn.y);
+        this.events.push({ type: 'ko', id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, stocks: f.stocks });
+        if (f.stocks === 0) {
+          f.out = true;
+          f.vx = f.vy = 0;
+          f.hitpause = 0;
+        } else {
+          f.respawn(respawn.x, respawn.y, this.invincibleFrames);
+        }
+      }
+    }
+    if (this.phase === 'play' && this.stocks !== null && this.fighters.length > 1) {
+      const left = this.fighters.filter((f) => !f.out);
+      if (left.length <= 1) {
+        this.phase = 'over';
+        this.overFrame = this.frame;
+        this.winner = left[0]?.id ?? null;
+        this.events.push({ type: 'gameover', winner: this.winner });
       }
     }
 
     // After everyone has moved, so hits use this step's positions (the ones that get drawn).
-    resolveHits(this.fighters, this.events, this.combat);
-    for (const f of this.fighters) for (const e of f.events) this.events.push(e);
+    resolveHits(
+      this.fighters.filter((f) => !f.out),
+      this.events,
+      this.combat,
+    );
+    for (const f of live) for (const e of f.events) this.events.push(e);
   }
 }

@@ -164,6 +164,179 @@ body {
   fill: rgba(255, 114, 114, 0.55);
 }
 
+/* The menu button sits top-left, mirroring the hitbox toggle. */
+.btn.toggle.menu {
+  right: auto;
+  left: calc(var(--edge) + var(--safe-left));
+}
+
+.btn.toggle.menu path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+/* ---- Title and winner screens ------------------------------------------ */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 5; /* above the touch layer, so taps reach the buttons */
+  display: grid;
+  place-items: center;
+  padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom))
+    calc(12px + var(--safe-left));
+  touch-action: manipulation;
+}
+
+.screen[hidden] {
+  display: none;
+}
+
+#menu {
+  background: radial-gradient(ellipse at 50% 40%, rgba(42, 37, 87, 0.75), rgba(18, 20, 43, 0.94));
+}
+
+#results {
+  background: rgba(18, 20, 43, 0.55);
+  animation: fade-in 250ms ease-out;
+}
+
+.panel {
+  text-align: center;
+}
+
+.logo {
+  margin: 0;
+  font-size: clamp(38px, 11vmin, 92px);
+  font-weight: 900;
+  line-height: 0.9;
+  letter-spacing: 0.02em;
+  color: #ffd84a;
+  text-shadow: 0 0.06em 0 #1d1a33, 0.05em 0.1em 0 #ff5e7a;
+  transform: rotate(-4deg);
+}
+
+.logo span {
+  display: block;
+}
+
+.logo span + span {
+  color: #7fe7ff;
+  transform: translateX(0.5em);
+}
+
+.tagline {
+  margin: clamp(10px, 4vmin, 26px) 0 clamp(10px, 4vmin, 24px);
+  font-size: clamp(13px, 3.6vmin, 18px);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.winner {
+  margin: 0 0 clamp(12px, 5vmin, 30px);
+  font-size: clamp(44px, 15vmin, 120px);
+  font-weight: 900;
+  line-height: 1;
+  color: var(--winner, #ffd84a);
+  text-shadow: 0 0.06em 0 #1d1a33, 0.05em 0.1em 0 rgba(0, 0, 0, 0.45);
+  transform: rotate(-4deg);
+  animation: slam 380ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(8px, 2.5vmin, 16px);
+}
+
+.choices button {
+  min-width: clamp(120px, 26vmin, 190px);
+  min-height: 48px;
+  padding: clamp(8px, 2.4vmin, 14px) 18px;
+  border: 3px solid #1d1a33;
+  border-radius: 16px;
+  background: #ffb347;
+  box-shadow: 0 5px 0 #1d1a33;
+  color: #1d1a33;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 80ms, box-shadow 80ms;
+}
+
+.choices button:nth-child(2) {
+  background: #8fd3ff;
+}
+
+.choices button:nth-child(3) {
+  background: #62d6b4;
+}
+
+.choices button b {
+  display: block;
+  font-size: clamp(16px, 4.6vmin, 24px);
+  font-weight: 900;
+}
+
+.choices button small {
+  display: block;
+  margin-top: 2px;
+  font-size: clamp(11px, 2.8vmin, 13px);
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.choices button:focus-visible,
+.choices button:hover {
+  outline: none;
+  transform: translateY(-3px) rotate(-1.5deg);
+  box-shadow: 0 8px 0 #1d1a33, 0 0 0 4px #fff;
+}
+
+.choices button:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #1d1a33;
+}
+
+.keys {
+  margin: clamp(10px, 4vmin, 22px) 0 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* Touch screens have no second keyboard player. */
+body.touch-ui .keyboard-only {
+  display: none;
+}
+
+/* The game's own hint and touch buttons hide behind a screen. */
+body.on-screen #hint,
+body.on-screen #touch .cluster,
+body.on-screen #touch .toggle {
+  visibility: hidden;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slam {
+  from {
+    transform: rotate(-4deg) scale(2.4);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winner,
+  #results {
+    animation: none;
+  }
+}
+
 /* ---- Keyboard hint, debug readout, rotate prompt ------------------------ */
 
 #hint {

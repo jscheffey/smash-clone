@@ -41,7 +41,8 @@ export const overlaps = (a, b) =>
  * Check every active hitbox against every other fighter's hurtbox, then apply all the hits found.
  * Finding before applying means two fighters that hit each other on the same frame both get hit.
  * A fighter that spent this step frozen in hit-pause hits nothing (its move didn't advance), and a
- * move hits each target at most once per use (attacker.hitIds). Pushes one 'hit' event per hit
+ * move hits each target at most once per use (attacker.hitIds). A victim with respawn invincibility
+ * can't be hit. Pushes one 'hit' event per hit
  * into `events`.
  */
 export function resolveHits(fighters, events, c = COMBAT) {
@@ -51,7 +52,7 @@ export function resolveHits(fighters, events, c = COMBAT) {
     const hitbox = attacker.hitboxRect();
     if (!hitbox) continue;
     for (const victim of fighters) {
-      if (victim === attacker || attacker.hitIds.includes(victim.id)) continue;
+      if (victim === attacker || victim.invincible > 0 || attacker.hitIds.includes(victim.id)) continue;
       const hurtbox = victim.hurtboxRect();
       if (overlaps(hitbox, hurtbox)) {
         hits.push({ attacker, victim, move: attacker.move, hitbox, hurtbox });

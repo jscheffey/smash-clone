@@ -30,10 +30,12 @@ competitive-fighter systems (DI, techs, frame-perfect options are low priority).
   (blue). It's a view setting, `renderer.showBoxes`, set with `__game.setBoxes(on)`. It isn't
   simulation state.
 - `?touch=1` shows the on-screen controls on desktop (the mouse can press them); `?touch=0` hides them.
-- `?cpu=0` replaces the CPU opponent with the training dummy.
-- `?players=2` or the 2 key switches to two players on one keyboard; 2 again goes back to one player
-  (against the CPU, or the dummy with `?cpu=0`). Switching restarts the match. `__game.setPlayers(n)` does the same.
-- `window.__game` is `{ game, input, inputs, renderer, loop, debug, setBoxes, setPlayers }` (`input`
+- The page opens on the title screen. These flags skip it: `?menu=0` starts a match vs the CPU,
+  `?cpu=0` starts training against the dummy, `?players=2` starts a two-player match.
+- In a match the 2 key switches between one and two players (restarting the match); on the title
+  screen it starts two players. Esc (on touch, the top-left ☰ button) goes back to the title.
+  `__game.startMatch('cpu' | '2p' | 'training')`, `__game.showMenu()`; `__game.setPlayers(n)` still works.
+- `window.__game` is `{ game, input, inputs, renderer, loop, debug, setBoxes, setPlayers, startMatch, showMenu }` (`input`
   is player 1's `InputState`, `inputs` has one per player). `__game.loop.stop()` freezes
   the loop so you can call `game.step(frame)` by hand and then `renderer.draw(game, 1)`, which is
   handy for frame-exact screenshots. `game.step(frame)` drives player 1 only. For scripted
@@ -43,10 +45,10 @@ competitive-fighter systems (DI, techs, frame-perfect options are low priority).
 ## Layout
 
 ```
-index.html            canvas, touch-control DOM, keyboard hint, debug readout, rotate prompt
+index.html            canvas, touch-control DOM, title and winner screens, keyboard hint, debug readout, rotate prompt
 style.css             full-screen layout, touch buttons (sizes/positions), safe-area insets
 manifest.webmanifest  Add to Home Screen: fullscreen, landscape
-js/main.js     entry point: wires everything together, resize/DPR, URL flags, view keys, window.__game
+js/main.js     entry point: screens (title → match → winner → rematch), resize/DPR, URL flags, view keys, window.__game
 js/loop.js     FixedStepper (pure accumulator) + startLoop (requestAnimationFrame driver)
 js/config.js   every tunable: physics, moves, combat rules, key bindings, loop and render settings
 js/input.js    InputState (pure), NO_INPUT, keyboard listeners
@@ -55,10 +57,10 @@ js/stage.js    stage geometry, spawn points, respawn, blast zone, camera box (pu
 js/fighter.js  Fighter: state machine, movement, stage collision, hurtbox/hitbox, hit reactions (pure)
 js/combat.js   hit resolution: hitboxes vs hurtboxes, damage, launch, hitstun, hit-pause (pure)
 js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
-js/game.js     Game: stage + fighters (player + CPU or dummy, or 2 players), step, KO/respawn, hits, events (pure)
+js/game.js     Game: stage + fighters (player + CPU or dummy, or 2 players), step, stocks/KO/respawn, countdown, winner, hits, events (pure)
 js/render.js   Renderer: camera fit, screen shake, background, stage, fighters (upright or ragdoll),
-               effects (sparks, comic words, bounce puffs, KO flare), box view, percent label,
-               off-screen marker
+               effects (sparks, comic words, bounce puffs, KO flare), box view, name tags, HUD
+               cards, countdown/GAME! banner, respawn bubble, off-screen marker
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters
 js/debug.js    DebugOverlay
 tests/sim.test.js      movement, collision, buffers, determinism
@@ -66,6 +68,7 @@ tests/cpu.test.js      CPU movement, attacks, recovery, determinism
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
+tests/match.test.js    stocks, four-sided blast zone, respawn invincibility, countdown, winner, draw
 ```
 
 **Pure modules** (stage, fighter, combat, game, input's `InputState`, loop's `FixedStepper`, config)
@@ -118,6 +121,19 @@ rollback netcode possible later. Rendering reads simulation state and never writ
   the feet cross the top while moving down). X is resolved before Y. A grounded fighter stays
   supported while its ECB overlaps the ground surface horizontally. Fighters pass through each
   other; attacks use the hurtbox, not the ECB.
+- **Match rules** (game.js options, all off in a bare `new Game()`, which is endless training; the
+  page passes `MATCH` from config.js for VS CPU and 2 players, not for training):
+  - `stocks`: lives each (3). Leaving the blast zone on any side costs one (`ko` event carries
+    `stocks`). At 0 the fighter is `out`: no longer stepped, drawn or hittable. When one fighter or
+    none is left, `game.phase` becomes `'over'`, `game.winner` is its id (null = draw, both out on
+    one step), `game.overFrame` is set and a `gameover` event goes out. The winner keeps playing.
+  - `invincibleFrames`: respawn invincibility (`fighter.invincible`, 150 = 2.5 s). Hitboxes pass
+    through; it counts down only on unfrozen steps and ends early when the fighter attacks.
+  - `countdownFrames`: `phase` is `'countdown'` first and every fighter (CPUs too) gets `NO_INPUT`;
+    a `go` event marks the start.
+  - main.js plays the last `MATCH.slowMoFrames` after the final KO at half speed (it skips every
+    other step; the simulation itself is unchanged), then shows the winner screen after
+    `resultsDelayFrames`. Rematch builds a new Game with the next CPU seed.
 - `runPhase`, `landTimer`, `doubleJumpTimer` and `respawnTimer` on `Fighter` are cosmetic. Only
   the renderer reads them; gameplay logic must not.
 
@@ -190,9 +206,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     the centre, with 0%.
   - `new Game({ opponent: 'dummy' })` (the Game default; `?cpu=0` in the page) picks it;
     `new Game({ dummy: false })` or `opponent: null` leaves the opponent out.
-  - The renderer shows its percent in a pill above its head. The pill is drawn last, in screen
-    space, so it stays readable. On phones it overlaps the right platform's underside, which the
-    dummy stands under.
+  - Its percent is in the HUD like everyone's.
 
 - **CPU opponent** (js/cpu.js). The page's default opponent: `new Game({ opponent: 'cpu' })`.
   A normal `Fighter` with `kind: 'cpu'` (mint body, violet scarf, percent pill like the dummy's).
@@ -234,7 +248,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 - Controls:
   - ◀ ▼ ▶ bottom-left.
   - Attack and Jump bottom-right.
-  - A small hitbox/hurtbox toggle top-right.
+  - A small hitbox/hurtbox toggle top-right, and a ☰ button top-left that goes back to the title screen.
 
   They show when `(pointer: coarse)` matches, or on the first touch.
 - touch.js uses Touch Events for fingers (cancelling them stops iOS scrolling, zoom and the
@@ -293,10 +307,14 @@ input frames, spawns and colours, P1/P2 percent tags.
 
 **CPU opponent (done):** a rule-based CPU, the default one-player opponent (`?cpu=0` brings back the dummy).
 
+**Match loop (done):** 3 stocks, blast zones on all four sides, respawn invincibility (bubble),
+HUD cards with percent and stocks along the top centre, a name tag over each fighter, title screen
+(VS CPU, 2 players, training), 3-2-1-GO countdown, slow-motion GAME! finish, winner screen,
+rematch.
+
 **Not built yet (deliberately):**
 - Landing lag; directional influence (DI); shields; knockdowns and techs; grabs.
-- Ledges; respawn invulnerability.
-- A damage HUD for player 1 in one-player mode.
+- Ledges; a respawn platform.
 - Fast-fall; crouch.
 - A moving camera.
 - Sound; menus; gamepad support.
