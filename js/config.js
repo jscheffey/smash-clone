@@ -125,3 +125,23 @@ export const MOVES = {
     hitbox: { x: 0, y: -40, w: 92, h: 80 },
   },
 };
+
+/** Rule-based CPU opponent (js/cpu.js). All values in frames or world units. */
+export const CPU = {
+  // The CPU sees where its target was this many steps ago, so it reacts like a person would
+  // instead of perfectly. Raise it for an easier opponent.
+  reactionFrames: 12,
+  // Steps between the end of one jab and the next press, so it doesn't jab every frame.
+  attackCooldown: 20,
+  // Start a jab when the target is within this horizontal reach and this vertical band.
+  attackReachX: 50, // jab hitbox reaches about 52 wu in front of the feet
+  attackReachY: 40,
+  // Stop walking this close to the target (just inside jab reach).
+  closeEnough: 36,
+  // Target this far above (feet to feet) means "it's on a higher platform": go up.
+  climbHeight: 60,
+  // Target this far below means "it's under us": drop through a pass-through platform.
+  dropHeight: 60,
+  // Never walk closer than this to an edge of the main platform.
+  edgeMargin: 24,
+};

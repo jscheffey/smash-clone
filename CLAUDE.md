@@ -46,11 +46,13 @@ js/touch.js    on-screen buttons and tap toggles
 js/stage.js    stage geometry, spawn points, respawn, blast zone, camera box (pure)
 js/fighter.js  Fighter: state machine, movement, stage collision, hurtbox/hitbox, hit reactions (pure)
 js/combat.js   hit resolution: hitboxes vs hurtboxes, damage, launch, hitstun, hit-pause (pure)
+js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
 js/game.js     Game: stage + fighters (player, training dummy), step, KO/respawn, hits, events (pure)
 js/render.js   Renderer: camera fit, background, stage, fighters, effects, box view, percent label,
                off-screen marker
 js/debug.js    DebugOverlay
 tests/sim.test.js      movement, collision, buffers, determinism
+tests/cpu.test.js      CPU movement, attacks, recovery, determinism
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy
 ```
 
