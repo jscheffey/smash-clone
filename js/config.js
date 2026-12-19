@@ -1633,3 +1633,68 @@ export const CPU_LEVEL_NAMES = ['easy', 'normal', 'hard'];
 
 /** CPU params for a difficulty level (a key of CPU_LEVELS; anything else is 'normal'). */
 export const cpuParams = (level = 'normal') => ({ ...CPU, ...(CPU_LEVELS[level] ?? {}) });
+
+/**
+ * Items (js/items.js): silly things that drop into a match when it has `items` on. Each kind is
+ * data; items.js holds the rules. Sizes in wu, times in frames. They fall onto the main platform
+ * and the pass-through platforms and are gone after `lifetime` (or once used).
+ *   bomb    sits with its fuse burning; any attack whacks it flying (its fuse shortens), and it
+ *           blows up when the fuse runs out or when, flying, it touches someone: a blast that
+ *           launches everyone within `radius` away from it, whoever whacked it too.
+ *   soap    a bar of soap on the floor: run over it and your feet fly out (a short tumble, no
+ *           damage) while it squirts away. Attacks knock it sliding.
+ *   spring  a springboard: land on it and you are flung high (`launch`); a launched fighter
+ *           bounces off even higher.
+ *   anvil   a shadow marks the spot for `warn` frames, then it drops from the sky and flattens
+ *           anyone under it. Shields hold it off (and take a beating).
+ *   glove   a giant boxing glove: touch it and your hits launch × `mul` for `frames`.
+ */
+export const ITEM_KINDS = {
+  bomb: {
+    w: 26, h: 26, gravity: 0.45, maxFall: 11, lifetime: 900, fuse: 300, whackedFuse: 110, whackSpeed: 13,
+    damage: 16, baseKnockback: 9, knockbackGrowth: 0.12, angle: 55, radius: 100, weight: 3,
+  },
+  soap: { w: 30, h: 12, gravity: 0.6, maxFall: 12, lifetime: 900, friction: 0.08, slipSpeed: 1.5, slipVx: 5, slipVy: 7, slipStun: 34, squirt: 7, weight: 3 },
+  spring: { w: 46, h: 16, gravity: 0.6, maxFall: 12, lifetime: 900, launch: 18, stunLaunch: 22, weight: 2 },
+  anvil: {
+    w: 44, h: 34, warn: 70, fallSpeed: 16, restFrames: 45,
+    damage: 18, baseKnockback: 8, knockbackGrowth: 0.1, angle: 70, shieldDamage: 30, weight: 2,
+  },
+  glove: { w: 32, h: 30, gravity: 0.5, maxFall: 10, lifetime: 600, frames: 480, mul: 1.35, weight: 2 },
+};
+
+/** How often items appear: one every `every` frames of play while fewer than `max` are out. */
+export const ITEM_RATES = {
+  off: null,
+  some: { every: 420, max: 2, first: 240 },
+  lots: { every: 200, max: 4, first: 120 },
+};
+
+/**
+ * Mutators: one silly rule for a whole match (`new Game({ mutator })`; js/mutators.js applies them).
+ * `stats` scales character numbers, `combat` scales COMBAT numbers (both multiply), `mechanics`
+ * sets MECHANICS values. 'random' in the menu picks one per match.
+ */
+export const MUTATORS = {
+  moon: {
+    name: 'MOON',
+    blurb: 'Low gravity: huge jumps, slow falls, long launches',
+    stats: { gravity: 0.5, maxFallSpeed: 0.7, fastFallSpeed: 0.75 },
+  },
+  bouncy: {
+    name: 'BOUNCY CASTLE',
+    blurb: 'Everything bounces, harder and higher',
+    combat: { bounceMinSpeed: 0.5, bounceRestitution: 1.45, bounceKeep: 1.1 },
+    mechanics: { splatsPerRally: 0 },
+  },
+  bighits: {
+    name: 'BIG HITS',
+    blurb: 'Every hit launches much further',
+    combat: { growthScale: 1.4 },
+  },
+  ice: {
+    name: 'ICE RINK',
+    blurb: 'The floor is slippery: no stopping on a dime',
+    stats: { groundFriction: 0.12, runAccel: 0.5, turnAccel: 0.35 },
+  },
+};

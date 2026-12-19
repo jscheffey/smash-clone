@@ -150,6 +150,9 @@ export class Fighter {
     // Wriggle free (the victim's escape): uses left this stock, and frames left of its intangibility.
     this.escapes = mechanics.escapesPerStock ?? 0;
     this.escapeInvuln = 0;
+    // Power-up (the glove item): frames left, and its launch multiplier for this fighter's hits.
+    this.powerFrames = 0;
+    this.powerMul = 1;
     // Cosmetic only: read by the renderer, never by gameplay.
     this.runPhase = 0;
     this.landTimer = 0;
@@ -216,6 +219,7 @@ export class Fighter {
     this.flailDir.x = this.flailDir.y = 0;
     this.escapes = this.mech.escapesPerStock ?? 0;
     this.escapeInvuln = 0;
+    this.powerFrames = 0;
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
     this.invincible = invincibleFrames;
@@ -248,6 +252,7 @@ export class Fighter {
 
     this.flailDir.x = this.flailDir.y = 0;
     if (this.escapeInvuln > 0) this.escapeInvuln--;
+    if (this.powerFrames > 0) this.powerFrames--;
     // Wriggle free: a shield press in the middle of a combo (rally 2+), once per stock.
     if (this.shieldBuffer > 0 && this.canEscape) this.wriggleFree();
     // Stuck to a wall or ceiling: hold there (the hitstun clock waits), then peel off.

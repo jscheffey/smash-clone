@@ -308,7 +308,9 @@ function bonusLaunch(hit) {
   hit.rally = victim.rally + (hit.rallyKey === victim.rallyLast ? 0 : 1);
   hit.rallyMul = round6(rallyMultiplier(hit.rally, m));
   hit.momentum = projectile || hit.body ? 0 : momentumBonus(attacker, data, dir, attacker.mech ?? m);
-  hit.speed = hit.baseSpeed * hit.rallyMul * (hit.splatted ? m.splatHitMul : 1) + hit.momentum;
+  // A powered-up attacker (the glove item) launches harder with its own hits.
+  const power = attacker && !projectile && !hit.body && attacker.powerFrames > 0 ? attacker.powerMul : 1;
+  hit.speed = hit.baseSpeed * hit.rallyMul * (hit.splatted ? m.splatHitMul : 1) * power + hit.momentum;
 }
 
 /** Sideways launch direction (-1 or 1) for a hit. A target dead centre goes the way it faces. */

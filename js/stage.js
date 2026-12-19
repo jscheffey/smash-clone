@@ -39,3 +39,14 @@ export function createStage() {
     camera: { left: -600, right: 600, top: -440, bottom: 170 },
   };
 }
+
+/**
+ * Where n fighters start (free-for-all): 1 the spawn, 2 the duel spawns, 3–4 spread along the
+ * main platform, each facing the centre.
+ */
+export function spawnsFor(stage, n) {
+  if (n <= 1) return [stage.spawn];
+  if (n === 2) return stage.duelSpawns;
+  const xs = n === 3 ? [-220, 0, 220] : [-250, -85, 85, 250];
+  return xs.map((x, i) => ({ x, groundId: 'main', facing: x < 0 || (x === 0 && i === 0) ? 1 : -1 }));
+}
