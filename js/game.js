@@ -29,7 +29,7 @@ export class Game {
     this.events = []; // effects-worthy events from the latest step, for the renderer
     this.fighters = [];
     const add = (id, kind, spawn) => {
-      const f = new Fighter({ id, kind, slot: this.fighters.length, params: fighterParams, moves });
+      const f = new Fighter({ id, kind, slot: this.fighters.length, params: fighterParams, moves, combat });
       f.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
       if (spawn.facing) f.facing = spawn.facing;
       this.fighters.push(f);
@@ -65,6 +65,8 @@ export class Game {
     const { blastZone: bz, respawn } = this.stage;
     for (const f of this.fighters) {
       if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) {
+        // Where it left the arena, for the KO flare.
+        this.events.push({ type: 'ko', id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy });
         f.respawn(respawn.x, respawn.y);
       }
     }

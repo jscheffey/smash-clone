@@ -37,6 +37,8 @@ function setPlayers(n) {
   for (const s of inputs) s.sample(); // drop presses latched before the switch
   renderer.effects.length = 0; // their frame numbers belong to the old match
   renderer.labels.clear();
+  renderer.ragdolls.clear();
+  renderer.shake = { mag: 0, at: -Infinity };
   const maps = n === 2 ? KEY_BINDINGS_2P : [KEY_BINDINGS, {}];
   keyboards.forEach((k, i) => k.setBindings(maps[i]));
   document.body.classList.toggle('two-player', n === 2);
@@ -70,7 +72,7 @@ const loop = startLoop({
     // Exactly one InputFrame per player per step. With one player the training dummy gets none.
     const frames = inputs.slice(0, game.players).map((s) => s.sample());
     game.step(frames);
-    renderer.addEvents(game.events, game.frame);
+    renderer.addEvents(game.events, game.frame, game); // effects, and a step of the ragdolls
     debug.onStep(frames);
   },
   render(alpha, now) {

@@ -1,6 +1,7 @@
 // Canvas 2D drawing. Reads simulation state, never changes it. Everything is drawn from
 // primitives (no image assets). Positions are interpolated between the last two simulation
 // steps (alpha), so motion stays smooth whatever the display's refresh rate.
+import { Ragdoll, torsoToWorld } from './ragdoll.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -69,7 +70,20 @@ const EFFECTS = {
   doublejump: { frames: 18 },
   respawn: { frames: 40 },
   hit: { frames: 14, front: true },
+  bounce: { frames: 16 },
+  ko: { frames: 50, front: true },
+  word: { frames: 36, front: true },
 };
+
+// Comic words for big hits and bounces. Picked by frame, so a replay shows the same ones.
+const HIT_WORDS = ['BONK!', 'WHAP!', 'POW!', 'THWACK!', 'BAM!', 'SMACK!'];
+const BOUNCE_WORDS = ['BOING!', 'BOINK!', 'SPROING!'];
+const WORD_MIN_HIT = 7; // launch speed (wu/frame) from which a hit gets a word
+const WORD_MIN_BOUNCE = 8;
+const WORD_COLORS = ['#ffd84a', '#ff7aa2', '#7fe7ff', '#b6ff6a'];
+
+// Screen shake, in CSS pixels per wu/frame of hit strength, with a cap, and how long it lasts.
+const SHAKE = { perHit: 0.7, perBounce: 0.5, ko: 20, max: 16, frames: 18 };
 
 // The dummy's percent label: its bottom sits this far above the feet (wu), just clear of the
 // antenna. The dummy stands under the right platform, so on small screens the label overlaps the
@@ -118,6 +132,28 @@ export class Renderer {
     this.backgroundKey = '';
     this.showBoxes = false; // hitboxes (red) and hurtboxes (blue); main.js toggles it
     this.labels = new Map(); // fighter id → { value, at }: percent shown and when it last changed
+    this.ragdolls = new Map(); // fighter id → Ragdoll: launched fighters flop around
+    this.shake = { mag: 0, at: -Infinity };
+    this.reduceMotion =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  ragdollOf(id) {
+    let r = this.ragdolls.get(id);
+    if (!r) this.ragdolls.set(id, (r = new Ragdoll()));
+    return r;
+  }
+
+  /** One comic word per fighter at a time: a new one replaces the last, so they never pile up. */
+  addWord(word) {
+    this.effects = this.effects.filter((e) => !(e.type === 'word' && e.id === word.id));
+    this.effects.push({ type: 'word', ...word });
+  }
+
+  addShake(mag, frame) {
+    // A new shake replaces a weaker one that's still running, never stacks into a blur.
+    const left = this.shake.mag * clamp01(1 - (frame - this.shake.at) / SHAKE.frames);
+    if (mag >= left) this.shake = { mag: Math.min(SHAKE.max, mag), at: frame };
   }
 
   /** Canvas size in CSS pixels, and the device pixel ratio to render at. */
@@ -145,10 +181,38 @@ export class Renderer {
     this.ctx.setTransform(k, 0, 0, k, this.dpr * this.ox, this.dpr * this.oy);
   }
 
-  /** Queue effects for the simulation events of one step. */
-  addEvents(events, frame) {
+  /**
+   * Queue effects for the simulation events of one step, and advance the ragdolls a step. Call it
+   * once per simulation step; without `game` the ragdolls stay off and fighters draw upright.
+   */
+  addEvents(events, frame, game = null) {
     for (const e of events) {
       if (EFFECTS[e.type]) this.effects.push({ ...e, frame });
+      if (e.type === 'hit') {
+        this.addShake(e.strength * SHAKE.perHit, frame);
+        if (e.strength >= WORD_MIN_HIT) {
+          const word = HIT_WORDS[Math.abs(Math.floor(frame + e.x)) % HIT_WORDS.length];
+          this.addWord({ word, id: e.id, x: e.x, y: e.y - 110, dir: e.dir, size: e.strength, frame });
+        }
+        const victim = game?.fighters.find((f) => f.id === e.id);
+        if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
+      } else if (e.type === 'bounce') {
+        this.addShake(e.strength * SHAKE.perBounce, frame);
+        if (e.strength >= WORD_MIN_BOUNCE) {
+          const word = BOUNCE_WORDS[Math.abs(Math.floor(frame + e.x)) % BOUNCE_WORDS.length];
+          this.addWord({ word, id: e.id, x: e.x, y: e.y - 150, dir: e.nx || 1, size: e.strength, frame });
+        }
+        this.ragdolls.get(e.id)?.bounce(e.strength);
+      } else if (e.type === 'ko') {
+        this.addShake(SHAKE.ko, frame);
+      } else if (e.type === 'respawn') {
+        const r = this.ragdolls.get(e.id);
+        if (r) r.active = false;
+      }
+    }
+    if (game) {
+      const floorAt = (x, y) => surfaceBelow(game.stage, x, y);
+      for (const f of game.fighters) this.ragdolls.get(f.id)?.step(f, floorAt);
     }
   }
 
@@ -156,6 +220,13 @@ export class Renderer {
     const ctx = this.ctx;
     const t = game.frame + alpha; // render time in frames
     this.fitCamera(game.stage.camera);
+    const shakeLeft = clamp01(1 - (t - this.shake.at) / SHAKE.frames);
+    if (shakeLeft > 0 && !this.reduceMotion) {
+      // World only: the backdrop stays put, which reads as the stage itself jolting.
+      const m = this.shake.mag * shakeLeft * shakeLeft;
+      this.ox += Math.sin(t * 2.9) * m;
+      this.oy += Math.cos(t * 3.7) * m * 0.7;
+    }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.getBackground(), 0, 0);
@@ -163,12 +234,14 @@ export class Renderer {
     this.setWorldTransform();
     drawStage(ctx, game.stage, t);
     this.effects = this.effects.filter((e) => t - e.frame < EFFECTS[e.type].frames);
-    for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame);
+    for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
     // Back to front, so the player (fighters[0]) is drawn on top.
     for (let i = game.fighters.length - 1; i >= 0; i--) {
-      drawFighter(ctx, game.fighters[i], game.stage, alpha, t);
+      const f = game.fighters[i];
+      const ragdoll = this.ragdolls.get(f.id);
+      drawFighter(ctx, f, game.stage, alpha, t, ragdoll?.active ? ragdoll.pose(alpha) : null);
     }
-    for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame);
+    for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
     if (this.showBoxes) drawBoxes(ctx, game.fighters, alpha, 1 / this.scale);
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -431,7 +504,7 @@ function hitstunLean(f, alpha, amount, rock) {
   return -amount * left * (rock ? Math.cos(fr * 0.5) : 1);
 }
 
-function drawFighter(ctx, f, stage, alpha, t) {
+function drawFighter(ctx, f, stage, alpha, t, pose) {
   const x = lerp(f.prevX, f.x, alpha);
   const y = lerp(f.prevY, f.y, alpha);
 
@@ -449,11 +522,115 @@ function drawFighter(ctx, f, stage, alpha, t) {
   const frozen = f.state === 'hitstun' && (f.hitpause > 0 || f.frozen);
   ctx.save();
   if (f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0) ctx.globalAlpha = 0.4;
-  ctx.translate(x + (frozen ? (Math.floor(t) % 2 ? 4 : -4) : 0), y);
-  if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY);
-  else if (f.slot === 1) drawPlayer(ctx, f, alpha, t, frozen ? PLAYER2_FLASH : PLAYER2);
-  else drawPlayer(ctx, f, alpha, t, frozen ? PLAYER_FLASH : PLAYER);
+  const shakeX = frozen ? (Math.floor(t) % 2 ? 4 : -4) : 0;
+  const pal = f.slot === 1 ? PLAYER2 : PLAYER;
+  const palFlash = f.slot === 1 ? PLAYER2_FLASH : PLAYER_FLASH;
+  if (pose && f.kind !== 'dummy') {
+    ctx.translate(shakeX, 0);
+    drawRagdollPlayer(ctx, f, pose, t, frozen ? palFlash : pal);
+  } else {
+    ctx.translate(x + shakeX, y);
+    if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY, pose);
+    else drawPlayer(ctx, f, alpha, t, frozen ? palFlash : pal);
+  }
   ctx.restore();
+}
+
+/**
+ * The player as a ragdoll (see ragdoll.js): the torso spun by the pose's angle, limbs and scarf
+ * hanging from it wherever their own physics put them. World coordinates.
+ */
+function drawRagdollPlayer(ctx, f, pose, t, pal) {
+  const { cx, cy, theta, facing, limbs } = pose;
+  const anchor = (l) => torsoToWorld(cx, cy, theta, facing, l.anchor);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Scarf.
+  ctx.strokeStyle = pal.scarf;
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  const [nx, ny] = torsoToWorld(cx, cy, theta, facing, pose.scarfAnchor);
+  ctx.moveTo(nx, ny);
+  for (const [px, py] of pose.scarf.slice(1)) ctx.lineTo(px, py);
+  ctx.stroke();
+
+  const limb = (l, color, width, outline) => {
+    const [ax, ay] = anchor(l);
+    const [ex, ey] = l.at;
+    if (outline) {
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = width + 5;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+  };
+  limb(limbs.backLeg, pal.ink, 11, false);
+  limb(limbs.frontLeg, pal.ink, 11, false);
+  limb(limbs.backArm, pal.shade, 10, false);
+
+  // Torso, belt and visor with dizzy eyes.
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(theta);
+  ctx.scale(facing, 1);
+  ctx.fillStyle = pal.body;
+  ctx.strokeStyle = pal.ink;
+  ctx.lineWidth = 3;
+  roundRect(ctx, -20, -36, 40, 62, 16);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = pal.ink;
+  ctx.fillRect(-19, 10, 38, 5);
+  roundRect(ctx, 1, -26, 19, 13, 6);
+  ctx.fill();
+  ctx.strokeStyle = pal.glint;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  for (const ex of [7, 14]) {
+    ctx.moveTo(ex - 2.5, -22);
+    ctx.lineTo(ex + 2.5, -17);
+    ctx.moveTo(ex + 2.5, -22);
+    ctx.lineTo(ex - 2.5, -17);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  limb(limbs.frontArm, pal.body, 9, true);
+  const [hx, hy] = limbs.frontArm.at;
+  ctx.fillStyle = pal.ink;
+  ctx.beginPath();
+  ctx.arc(hx, hy, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (f.state === 'hitstun') drawDizzyStars(ctx, ...torsoToWorld(cx, cy, theta, facing, [0, -46]), t);
+}
+
+/** Three little stars circling a point: seeing stars. */
+function drawDizzyStars(ctx, x, y, t) {
+  ctx.fillStyle = '#ffe98a';
+  for (let i = 0; i < 3; i++) {
+    const a = t * 0.18 + (i * Math.PI * 2) / 3;
+    const sx = x + Math.cos(a) * 20;
+    const sy = y + Math.sin(a) * 6;
+    const r = 4 + Math.sin(a) * 1.2;
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const rr = k % 2 ? r * 0.45 : r;
+      const ang = (k / 10) * Math.PI * 2 - Math.PI / 2;
+      ctx.lineTo(sx + Math.cos(ang) * rr, sy + Math.sin(ang) * rr);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 /** The player, drawn at its feet (the context is already translated there). */
@@ -612,9 +789,14 @@ function drawPlayer(ctx, f, alpha, t, pal) {
  * The training dummy: a steel-blue post on a weighted base, a target on its chest, a sensor band
  * for eyes and a short antenna. Drawn at its feet (the context is already translated there).
  */
-function drawDummy(ctx, f, alpha, pal) {
+function drawDummy(ctx, f, alpha, pal, pose) {
   ctx.scale(f.facing, 1); // drawn facing right
-  if (f.state === 'hitstun') {
+  if (pose) {
+    // Ragdolling: the whole post tumbles around its middle (and lies flat while it skids).
+    ctx.translate(0, -42);
+    ctx.rotate(pose.theta * f.facing);
+    ctx.translate(0, 42);
+  } else if (f.state === 'hitstun') {
     // Rocks back and forth from a hit, settling as the hitstun runs out: around its base on the
     // ground, around its middle in the air. Longer hitstun (a harder hit) rocks harder.
     const pivot = f.grounded ? 0 : -40;
@@ -679,7 +861,7 @@ function drawDummy(ctx, f, alpha, pal) {
   }
 }
 
-function drawEffect(ctx, e, age) {
+function drawEffect(ctx, e, age, stage) {
   const k = clamp01(age / EFFECTS[e.type].frames);
   switch (e.type) {
     case 'jump':
@@ -714,6 +896,50 @@ function drawEffect(ctx, e, age) {
       ctx.fillRect(e.x - 26 * a, e.y - 420, 52 * a, 420);
       break;
     }
+    case 'bounce': {
+      // A puff where it struck: on the floor under the feet, a wall at the side, a ceiling above.
+      const px = e.x - e.nx * 15;
+      const py = e.ny < 0 ? e.y : e.ny > 0 ? e.y - 80 : e.y - 40;
+      const a = 1 - k;
+      ctx.strokeStyle = `rgba(${COLORS.dust}, ${0.8 * a})`;
+      ctx.lineWidth = 4 * a + 1;
+      ctx.beginPath();
+      const r = 10 + k * (20 + e.strength * 3);
+      if (e.nx !== 0) ctx.ellipse(px, py, r * 0.35, r, 0, 0, Math.PI * 2);
+      else ctx.ellipse(px, py, r, r * 0.35, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'ko': {
+      // A flare at the edge of the view where the fighter left, fanning back toward the stage.
+      const cam = stage.camera;
+      const x = Math.max(cam.left, Math.min(cam.right, e.x));
+      const y = Math.max(cam.top, Math.min(cam.bottom, e.y));
+      const a = 1 - k;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(-y - 100, -x));
+      const len = 700;
+      const beam = ctx.createLinearGradient(0, 0, len, 0);
+      beam.addColorStop(0, `rgba(255, 255, 255, ${0.9 * a})`);
+      beam.addColorStop(0.25, `rgba(${COLORS.spark}, ${0.55 * a})`);
+      beam.addColorStop(1, `rgba(${COLORS.spark}, 0)`);
+      ctx.fillStyle = beam;
+      const spread = 30 + k * 220;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(len, -spread);
+      ctx.lineTo(len, spread);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      const ko = { word: 'KO!', x: x * 0.8, y: Math.min(y * 0.8, -60), dir: 1, size: 18 };
+      drawWord(ctx, ko, age, EFFECTS.ko.frames, '#ffd84a');
+      break;
+    }
+    case 'word':
+      drawWord(ctx, e, age, EFFECTS.word.frames, WORD_COLORS[e.word.length % WORD_COLORS.length]);
+      break;
     case 'hit': {
       // A flash, spikes flying out, and a streak along the launch direction. Bigger for
       // stronger hits.
@@ -749,4 +975,29 @@ function drawEffect(ctx, e, age) {
       break;
     }
   }
+}
+
+/**
+ * A comic word that pops in big, settles, drifts up and fades. `size` is the hit's strength,
+ * which sets the lettering size. World space.
+ */
+function drawWord(ctx, e, age, frames, color) {
+  const k = clamp01(age / frames);
+  const pop = age < 4 ? 0.4 + 0.25 * age : 1 + 0.08 * Math.sin(age * 0.6) * (1 - k);
+  const px = Math.round(Math.min(48, 20 + e.size * 1.8) * pop);
+  const a = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+  ctx.save();
+  ctx.translate(e.x + e.dir * age * 0.6, e.y - age * 1.2);
+  ctx.rotate(-0.18 * e.dir);
+  ctx.globalAlpha *= a;
+  ctx.font = `900 ${px}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(5, px * 0.2);
+  ctx.strokeStyle = COLORS.ink;
+  ctx.strokeText(e.word, 0, 0);
+  ctx.fillStyle = color;
+  ctx.fillText(e.word, 0, 0);
+  ctx.restore();
 }
