@@ -15,6 +15,10 @@ Hard rules:
   imitate another game's characters, stages, logos, music or look. All art is currently drawn
   from canvas primitives; there are no image assets.
 
+**Design direction:** fun, arcade-like play with ragdoll, slapstick physics. It is not trying to
+copy Smash or be realistic. Prefer big launches, bounces, floppy bodies and comic hit effects over
+competitive-fighter systems (DI, techs, frame-perfect options are low priority).
+
 ## Run, test, debug
 
 - Serve: `python3 -m http.server 8000` and open http://localhost:8000. ES modules don't load from `file://`.
@@ -47,11 +51,14 @@ js/stage.js    stage geometry, spawn points, respawn, blast zone, camera box (pu
 js/fighter.js  Fighter: state machine, movement, stage collision, hurtbox/hitbox, hit reactions (pure)
 js/combat.js   hit resolution: hitboxes vs hurtboxes, damage, launch, hitstun, hit-pause (pure)
 js/game.js     Game: stage + fighters (player, training dummy), step, KO/respawn, hits, events (pure)
-js/render.js   Renderer: camera fit, background, stage, fighters, effects, box view, percent label,
+js/render.js   Renderer: camera fit, screen shake, background, stage, fighters (upright or ragdoll),
+               effects (sparks, comic words, bounce puffs, KO flare), box view, percent label,
                off-screen marker
+js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters
 js/debug.js    DebugOverlay
 tests/sim.test.js      movement, collision, buffers, determinism
-tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy
+tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
+tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
 ```
 
 **Pure modules** (stage, fighter, combat, game, input's `InputState`, loop's `FixedStepper`, config)
@@ -67,8 +74,8 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 - **Units:** distance in world units (wu), time in frames, speed in wu/frame. +y is down. The
   origin is the centre of the main platform's top. A fighter's `(x, y)` is its feet.
 - **One step:** `input.sample()` → `game.step(frame)` → every `fighter.step(input, stage)` →
-  blast-zone check (KO and respawn) → `resolveHits` (combat.js) → `game.events` →
-  `renderer.addEvents()` for dust, rings, hit sparks and respawn beams.
+  blast-zone check (`ko` event, then respawn) → `resolveHits` (combat.js) → `game.events` →
+  `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
 - **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `hitstun`. `stateFrame` counts
   frames in the current state. A timed state (`attack`, `hitstun`) that ends hands over *before*
   that frame's state logic runs, so there are no dead frames. Physics constants are in `config.js`
@@ -83,6 +90,11 @@ rollback netcode possible later. Rendering reads simulation state and never writ
     aerial) in the air. Landing cancels an aerial; there is no landing lag yet.
   - **Hitstun** ignores all input. The fighter falls under normal gravity and air friction, or
     slides to a stop under ground friction. Landing and skidding off an edge keep it in hitstun.
+  - **Bounces.** A fighter in hitstun that hits a floor, platform top, wall or ceiling at
+    `COMBAT.bounceMinSpeed` or faster (along the surface's normal) bounces: that speed reverses
+    and is scaled by `bounceRestitution`, the speed along the surface by `bounceKeep`. It stays
+    airborne and in hitstun, and emits a `bounce` event (`nx`, `ny`: the surface normal;
+    `strength`). Slower impacts land (and skid) as normal. Each bounce is lower, so it settles.
     It ends after `hitstunFrames`, counted once the hit-pause is over. A jump or attack pressed
     near the end of hitstun is buffered as usual and acts on the first free frame.
   - **Hit-pause** (`hitpause > 0`) freezes a fighter completely: position, `stateFrame` and timers.
@@ -129,10 +141,10 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   6. A `hit` event goes out at the centre of the overlap, with `strength` = speed.
 
   The knobs in steps 4 and 5 are in `COMBAT`.
-- **What the defaults give:**
-  - A jab on 0% launches at 4.1 wu/frame, with 10 frames of hitstun and 3 of hit-pause.
-  - A neutral aerial on 100% launches at 14.2, with 35 frames of hitstun and 7 of hit-pause.
-  - From the dummy's spawn, a neutral aerial KOs from about 128% and a jab from about 231%.
+- **What the defaults give** (tuned for arcade pace: KOs come early):
+  - A jab on 0% launches at 4.2 wu/frame, with 10 frames of hitstun and 3 of hit-pause.
+  - A neutral aerial on 100% launches at 17.4, with 43 frames of hitstun and 8 of hit-pause.
+  - From the dummy's spawn, a neutral aerial KOs from about 78% and a jab from about 144%.
 - **Angles.** With gravity 0.8, a launch arc's height is about tan(angle)/4 of its length
   (ignoring air friction). Launches under ~40° are therefore flat skids, which is why the jab uses
   30° and the neutral aerial 60°.
@@ -145,6 +157,19 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   3. In render.js, moves are drawn as a punch timed from their frame data. Moves listed in
      `SPIN_MOVES` get the spread-limb spin pose instead.
   4. Add tests.
+- **Slapstick presentation** (render.js and ragdoll.js; cosmetic, the simulation never reads it):
+  - **Ragdoll.** A hit starts a `Ragdoll` for the victim. Its torso follows the fighter's position
+    exactly and spins (kicked by the hit's strength and direction, reversed and kicked again by each
+    bounce). Limbs and the scarf are verlet points with their own gravity and inertia, so they trail
+    a launch and flop. While skidding in hitstun it lies flat; when hitstun ends it springs upright
+    and hands back to the normal drawing. It freezes during hit-pause. The hurtbox and ECB stay
+    upright whatever the drawing shows. The player gets dizzy eyes and circling stars; the dummy
+    tumbles as a rigid post. Tunables: `RAGDOLL` in ragdoll.js.
+  - **Comic words** (`HIT_WORDS`, `BOUNCE_WORDS`) pop over hits from launch speed 7 and bounces from
+    8, picked by frame so a replay shows the same ones. One per fighter at a time.
+  - **Screen shake** on hits, bounces and KOs (`SHAKE`), world only, skipped with
+    `prefers-reduced-motion`.
+  - **KO flare**: a beam and a "KO!" at the screen edge where the fighter left.
 - **Training dummy.** A normal `Fighter` (`{ id: 'dummy', kind: 'dummy' }`) that always gets
   `NO_INPUT`, so it has the same physics, hurtbox, hitstun and hit-pause as the player.
   - It starts at `stage.dummySpawn` (x 160, facing the player), out of jab range from the player's
@@ -226,6 +251,10 @@ simulation; keyboard and touch controls; debug overlay; tests.
   a KO.
 - A hitbox/hurtbox view (H key, touch toggle, `?boxes`).
 - Tests.
+
+**Slapstick pass (done):** bouncing launches off floors, platforms, walls and ceilings; faster KO
+tuning; cosmetic ragdoll tumbling with floppy limbs; comic hit and bounce words; screen shake; KO
+flare and `ko` event; tests.
 
 **Not built yet (deliberately):**
 - Landing lag; directional influence (DI); shields; knockdowns and techs; grabs.

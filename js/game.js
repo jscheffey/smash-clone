@@ -22,12 +22,12 @@ export class Game {
     this.combat = combat;
     this.frame = 0; // simulation steps taken
     this.events = []; // effects-worthy events from the latest step, for the renderer
-    const player = new Fighter({ id: 'player', kind: 'player', params: fighterParams, moves });
+    const player = new Fighter({ id: 'player', kind: 'player', params: fighterParams, moves, combat });
     player.placeOnGround(stage.spawn.x, stage.byId[stage.spawn.groundId]);
     this.fighters = [player];
     if (dummy) {
       const spawn = stage.dummySpawn;
-      const d = new Fighter({ id: 'dummy', kind: 'dummy', params: fighterParams, moves });
+      const d = new Fighter({ id: 'dummy', kind: 'dummy', params: fighterParams, moves, combat });
       d.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
       d.facing = spawn.facing;
       this.fighters.push(d);
@@ -55,6 +55,8 @@ export class Game {
     const { blastZone: bz, respawn } = this.stage;
     for (const f of this.fighters) {
       if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) {
+        // Where it left the arena, for the KO flare.
+        this.events.push({ type: 'ko', id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy });
         f.respawn(respawn.x, respawn.y);
       }
     }

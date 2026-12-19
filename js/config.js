@@ -86,6 +86,11 @@ export const COMBAT = {
   hitpauseBase: 2, // frames both fighters freeze on every hit...
   hitpausePerSpeed: 0.4, // ...plus this many per wu/frame of launch speed...
   hitpauseMax: 16, // ...up to this
+  // A launched fighter (in hitstun) that slams into the floor, a wall or a ceiling at least this
+  // fast (wu/frame, along the surface's normal) bounces off it like a pinball instead of stopping.
+  bounceMinSpeed: 6,
+  bounceRestitution: 0.6, // share of the normal speed kept, reversed
+  bounceKeep: 0.85, // share of the speed along the surface kept
 };
 
 /**
@@ -104,7 +109,7 @@ export const MOVES = {
   jab: {
     damage: 3,
     baseKnockback: 4,
-    knockbackGrowth: 0.04,
+    knockbackGrowth: 0.06,
     angle: 30,
     launchDir: 'facing',
     startup: 3,
@@ -115,8 +120,8 @@ export const MOVES = {
   // Neutral aerial: a spin with one hitbox around the whole body.
   nair: {
     damage: 9,
-    baseKnockback: 6,
-    knockbackGrowth: 0.075,
+    baseKnockback: 6.5,
+    knockbackGrowth: 0.1,
     angle: 60,
     launchDir: 'away',
     startup: 4,

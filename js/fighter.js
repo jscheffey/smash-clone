@@ -1,5 +1,5 @@
 import { boxRect, moveFrames } from './combat.js';
-import { FIGHTER, MOVES } from './config.js';
+import { COMBAT, FIGHTER, MOVES } from './config.js';
 
 const approach = (value, target, delta) =>
   value < target ? Math.min(value + delta, target) : Math.max(value - delta, target);
@@ -12,11 +12,12 @@ const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
  * bottom-centre of the collision box (the feet). Hits are found and applied by combat.js.
  */
 export class Fighter {
-  constructor({ id = 'player', kind = 'player', params = FIGHTER, moves = MOVES } = {}) {
+  constructor({ id = 'player', kind = 'player', params = FIGHTER, moves = MOVES, combat = COMBAT } = {}) {
     this.id = id; // unique in a game; hit bookkeeping stores ids, not references
     this.kind = kind; // which look the renderer draws: 'player' or 'dummy'
     this.p = params;
     this.moves = moves;
+    this.combat = combat;
     this.x = 0;
     this.y = 0;
     this.prevX = 0; // position after the previous step, for render interpolation
@@ -290,8 +291,10 @@ export class Fighter {
     this.x += this.vx;
     for (const s of stage.solids) {
       if (!this.overlaps(s)) continue;
-      this.x = x0 < (s.left + s.right) / 2 ? s.left - hw : s.right + hw;
-      this.vx = 0;
+      const side = x0 < (s.left + s.right) / 2 ? -1 : 1; // which side of the solid we hit
+      this.x = side < 0 ? s.left - hw : s.right + hw;
+      if (this.bounces(this.vx)) this.bounce(side, 0);
+      else this.vx = 0;
     }
 
     if (this.grounded) {
@@ -310,7 +313,8 @@ export class Fighter {
         if (!landOn || s.top < landOn.top) landOn = s;
       } else if (this.vy < 0 && feet0 - h >= s.bottom) {
         this.y = s.bottom + h; // head hits the underside
-        this.vy = 0;
+        if (this.bounces(this.vy)) this.bounce(0, 1);
+        else this.vy = 0;
       }
     }
     if (this.vy >= 0) {
@@ -321,7 +325,35 @@ export class Fighter {
         }
       }
     }
-    if (landOn) this.land(landOn);
+    if (!landOn) return;
+    if (this.bounces(this.vy)) {
+      this.y = landOn.top;
+      this.bounce(0, -1);
+    } else {
+      this.land(landOn);
+    }
+  }
+
+  /** A launched fighter hitting a surface this fast (along its normal) bounces off it. */
+  bounces(normalSpeed) {
+    return this.state === 'hitstun' && Math.abs(normalSpeed) >= this.combat.bounceMinSpeed;
+  }
+
+  /**
+   * Bounce off a surface whose normal is (nx, ny): the speed into it reverses and shrinks, the
+   * speed along it is mostly kept. Stays airborne and in hitstun.
+   */
+  bounce(nx, ny) {
+    const c = this.combat;
+    const strength = Math.abs(nx !== 0 ? this.vx : this.vy);
+    if (nx !== 0) {
+      this.vx = -this.vx * c.bounceRestitution;
+      this.vy *= c.bounceKeep;
+    } else {
+      this.vy = -this.vy * c.bounceRestitution;
+      this.vx *= c.bounceKeep;
+    }
+    this.emit('bounce', { nx, ny, strength });
   }
 
   overlaps(s) {
