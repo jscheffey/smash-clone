@@ -103,11 +103,12 @@ const CONFETTI = ['#ffd84a', '#ff7aa2', '#7fe7ff', '#b6ff6a', '#ffffff', '#ffb34
 // Screen shake, in CSS pixels per wu/frame of hit strength, with a cap, and how long it lasts.
 const SHAKE = { perHit: 0.7, perBounce: 0.5, ko: 20, shieldBreak: 12, max: 16, frames: 18 };
 
-// The dummy's percent label: its bottom sits this far above the feet (wu), just clear of the
-// antenna. The dummy stands under the right platform, so on small screens the label overlaps the
-// platform's underside; it is drawn last, on top, so it stays readable.
-const LABEL_LIFT = 96;
-// Label colour by percent: cool at 0%, warming to red as launches get dangerous.
+// Name tags (P1, CPU...) sit this far above the feet (wu), just clear of the dummy's antenna.
+const TAG_LIFT = 96;
+const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const nameOf = (f) =>
+  f.kind === 'cpu' ? 'CPU' : f.kind === 'dummy' ? 'DUMMY' : `P${f.slot + 1}`;
+// Percent colour by percent: cool at 0%, warming to red as launches get dangerous.
 const PERCENT_COLORS = [
   [0, [214, 255, 247]],
   [50, [255, 226, 110]],
@@ -148,6 +149,7 @@ export class Renderer {
     this.effects = [];
     this.background = null;
     this.backgroundKey = '';
+    this.hud = true; // percent/stock cards and countdown; main.js turns it off behind the title screen
     this.showBoxes = false; // hitboxes (red) and hurtboxes (blue); main.js toggles it
     this.labels = new Map(); // fighter id → { value, at }: percent shown and when it last changed
     this.ragdolls = new Map(); // fighter id → Ragdoll: launched fighters flop around
@@ -420,9 +422,11 @@ export class Renderer {
     // Back to front, so the player (fighters[0]) is drawn on top.
     for (let i = game.fighters.length - 1; i >= 0; i--) {
       const f = game.fighters[i];
+      if (f.out) continue;
       const ragdoll = this.ragdolls.get(f.id);
       drawFighter(ctx, f, game.stage, alpha, t, ragdoll?.active ? ragdoll.pose(alpha) : null);
-      if (f.state === 'shield') drawShield(ctx, f, alpha, t, paletteOf(f), t - (this.shieldFlash.get(f.id) ?? -Infinity));
+      if (f.state === 'shield') drawGuardBubble(ctx, f, alpha, t, paletteOf(f), t - (this.shieldFlash.get(f.id) ?? -Infinity));
+      if (f.invincible > 0) drawShield(ctx, f, alpha, t);
     }
     drawParticles(ctx, this.particles, alpha, (p) => p.kind !== 'puff');
     for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
@@ -430,11 +434,12 @@ export class Renderer {
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     for (const f of game.fighters) {
-      const offscreen = this.drawOffscreenMarker(f, alpha);
-      // Two players: both show percent, tagged P1/P2. Solo: only the opponent does.
-      if (offscreen) continue;
-      if (game.players === 2) this.drawPercentLabel(f, alpha, t, `P${f.slot + 1}`);
-      else if (f.kind !== 'player') this.drawPercentLabel(f, alpha, t);
+      if (f.out || this.drawOffscreenMarker(f, alpha)) continue;
+      if (this.hud) this.drawTag(f, alpha);
+    }
+    if (this.hud) {
+      this.drawHud(game, t);
+      this.drawBanner(game, t);
     }
   }
 
@@ -470,44 +475,148 @@ export class Renderer {
     return true;
   }
 
-  /**
-   * A fighter's damage percent in a pill above its head, after an optional player tag drawn in
-   * the fighter's colour. Screen space, so it stays readable.
-   */
-  drawPercentLabel(f, alpha, t, tag = '') {
+  /** A small name tag (P1, P2, CPU) in the fighter's colour above its head, screen space. */
+  drawTag(f, alpha) {
     const ctx = this.ctx;
-    const value = Math.floor(f.percent);
-    let label = this.labels.get(f.id);
-    if (!label) this.labels.set(f.id, (label = { value, at: -Infinity }));
-    else if (label.value !== value) Object.assign(label, { value, at: t });
-    const pop = 1 + 0.35 * clamp01(1 - (t - label.at) / 10); // briefly bigger when it changes
-    const size = Math.max(13, Math.min(18, 22 * this.scale)) * pop;
-    const text = `${value}%`;
-    ctx.font = `800 ${size.toFixed(1)}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
-    const tagW = tag ? ctx.measureText(tag).width + size * 0.4 : 0;
-    const textW = ctx.measureText(text).width;
-    const w = tagW + textW + size * 0.9;
-    const h = size * 1.4;
+    const size = Math.max(10, Math.min(14, 17 * this.scale));
     const cx = this.ox + lerp(f.prevX, f.x, alpha) * this.scale;
-    const bottom = this.oy + (lerp(f.prevY, f.y, alpha) - LABEL_LIFT) * this.scale;
-    const color = percentColor(f.percent);
+    const bottom = this.oy + (lerp(f.prevY, f.y, alpha) - TAG_LIFT) * this.scale;
     ctx.save();
-    roundRect(ctx, cx - w / 2, bottom - h, w, h, h / 2);
-    ctx.fillStyle = 'rgba(18, 20, 43, 0.82)';
-    ctx.fill();
+    ctx.font = `900 ${size.toFixed(1)}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.fillStyle = paletteOf(f).body;
+    const text = nameOf(f);
+    ctx.strokeText(text, cx, bottom - size * 0.55);
+    ctx.fillText(text, cx, bottom - size * 0.55);
+    // A little pointer under the name.
+    ctx.beginPath();
+    ctx.moveTo(cx - size * 0.35, bottom - size * 0.45);
+    ctx.lineTo(cx + size * 0.35, bottom - size * 0.45);
+    ctx.lineTo(cx, bottom);
+    ctx.closePath();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = color;
     ctx.stroke();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    const left = cx - w / 2 + size * 0.45;
-    const midY = bottom - h / 2 + size * 0.04;
-    if (tag) {
-      ctx.fillStyle = paletteOf(f).body;
-      ctx.fillText(tag, left, midY);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * One card per fighter, centred along the top of the screen: name, damage percent (warming
+   * towards red, popping and shaking when it changes) and stocks. Screen space; the top centre
+   * stays clear of the touch buttons on phones.
+   */
+  drawHud(game, t) {
+    const ctx = this.ctx;
+    const n = game.fighters.length;
+    const cardW = Math.max(84, Math.min(136, this.w * 0.13));
+    const cardH = cardW * 0.62;
+    const gap = cardW * 0.14;
+    const top = Math.max(8, this.h * 0.02);
+    let left = (this.w - (n * cardW + (n - 1) * gap)) / 2;
+    for (const f of game.fighters) {
+      const value = Math.floor(f.percent);
+      let label = this.labels.get(f.id);
+      if (!label) this.labels.set(f.id, (label = { value, at: -Infinity, stocks: f.stocks, lostAt: -Infinity }));
+      if (label.value !== value) Object.assign(label, { value, at: t });
+      if (label.stocks !== f.stocks) Object.assign(label, { stocks: f.stocks, lostAt: t });
+      const pal = paletteOf(f);
+      const sinceHit = t - label.at;
+      const pop = 1 + 0.3 * clamp01(1 - sinceHit / 12);
+      const jiggle = this.reduceMotion || sinceHit > 14 ? 0 : 5 * (1 - sinceHit / 14) * Math.sin(sinceHit * 2.4);
+      const lost = clamp01(1 - (t - label.lostAt) / 40); // flashes when a stock goes
+
+      ctx.save();
+      ctx.translate(left + jiggle, top);
+      ctx.globalAlpha = f.out ? 0.45 : 1;
+      roundRect(ctx, 0, 0, cardW, cardH, cardH * 0.22);
+      ctx.fillStyle = lost > 0 ? `rgba(${Math.round(18 + 200 * lost)}, 40, 60, 0.85)` : 'rgba(18, 20, 43, 0.78)';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = pal.body;
+      ctx.stroke();
+
+      // Name, top left, in the fighter's colour.
+      const small = cardH * 0.17;
+      ctx.font = `900 ${small.toFixed(1)}px ${FONT}`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = pal.body;
+      ctx.fillText(nameOf(f), cardH * 0.16, cardH * 0.17);
+
+      // Percent, big.
+      const big = cardH * 0.4 * pop;
+      ctx.textAlign = 'center';
+      ctx.lineJoin = 'round';
+      ctx.font = `900 ${big.toFixed(1)}px ${FONT}`;
+      const text = f.out ? 'OUT' : `${value}%`;
+      const midY = game.stocks === null ? cardH * 0.6 : cardH * 0.54;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = COLORS.ink;
+      ctx.strokeText(text, cardW / 2, midY);
+      ctx.fillStyle = f.out ? '#9aa0c0' : percentColor(f.percent);
+      ctx.fillText(text, cardW / 2, midY);
+
+      // Stocks: a dot per life, hollow once lost.
+      if (game.stocks !== null) {
+        const r = cardH * 0.075;
+        const step = r * 3;
+        const x0 = cardW / 2 - ((game.stocks - 1) * step) / 2;
+        for (let i = 0; i < game.stocks; i++) {
+          ctx.beginPath();
+          ctx.arc(x0 + i * step, cardH * 0.84, r, 0, Math.PI * 2);
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = pal.body;
+          ctx.fillStyle = pal.body;
+          if (i < f.stocks) ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+      left += cardW + gap;
     }
+  }
+
+  /** Big centred text: the "3, 2, 1, GO!" countdown and "GAME!" when the match ends. */
+  drawBanner(game, t) {
+    let text = null;
+    let age = 0;
+    let color = '#ffd84a';
+    if (game.phase === 'countdown') {
+      const left = game.countdownFrames - t;
+      const beat = game.countdownFrames / 3;
+      const n = Math.max(1, Math.ceil(left / beat));
+      text = String(n);
+      age = beat - (left - (n - 1) * beat);
+      color = ['#7fe7ff', '#ff7aa2', '#b6ff6a'][n - 1];
+    } else if (game.countdownFrames > 0 && game.phase === 'play' && t - game.countdownFrames < 40) {
+      text = 'GO!';
+      age = t - game.countdownFrames;
+    } else if (game.phase === 'over') {
+      age = t - game.overFrame;
+      if (age < 110) text = 'GAME!';
+    }
+    if (!text) return;
+    const ctx = this.ctx;
+    const k = clamp01(age / 8);
+    const scale = (this.reduceMotion ? 1 : 1.6 - 0.6 * (1 - (1 - k) * (1 - k))) * Math.min(this.w, this.h * 1.6) / 600;
+    ctx.save();
+    ctx.translate(this.w / 2, this.h * 0.4);
+    ctx.scale(scale, scale);
+    ctx.rotate(-0.06);
+    ctx.globalAlpha = clamp01(age / 3);
+    ctx.font = `900 120px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 16;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.strokeText(text, 0, 0);
     ctx.fillStyle = color;
-    ctx.fillText(text, left + tagW, midY);
+    ctx.fillText(text, 0, 0);
     ctx.restore();
   }
 
@@ -746,7 +855,7 @@ function drawFighter(ctx, f, stage, alpha, t, pose) {
  * A shield bubble around the body: shrinks as it wears down, reddens and flickers when nearly
  * gone, and wobbles for a moment when a hit lands on it. `since` is frames since the last hit.
  */
-function drawShield(ctx, f, alpha, t, pal, since) {
+function drawGuardBubble(ctx, f, alpha, t, pal, since) {
   const x = lerp(f.prevX, f.x, alpha);
   const y = lerp(f.prevY, f.y, alpha) - 40;
   const k = clamp01(f.shieldHp / f.p.shieldMax);
@@ -848,6 +957,33 @@ function drawParticles(ctx, particles, alpha, filter) {
       }
     }
   }
+  ctx.restore();
+}
+
+/**
+ * Respawn invincibility: a wobbling soap bubble around the fighter that blinks faster as it runs
+ * out. World coordinates.
+ */
+function drawShield(ctx, f, alpha, t) {
+  const x = lerp(f.prevX, f.x, alpha);
+  const y = lerp(f.prevY, f.y, alpha) - f.p.ecbHeight / 2;
+  if (f.invincible < 40 && Math.floor(t / 3) % 2 === 0) return;
+  const r = 58 + 3 * Math.sin(t * 0.25);
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y, r + 2 * Math.sin(t * 0.4), r - 2 * Math.sin(t * 0.4), 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(160, 240, 255, 0.14)';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(200, 250, 255, 0.75)';
+  ctx.stroke();
+  // Glint.
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.72, Math.PI * 1.1, Math.PI * 1.4);
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+  ctx.stroke();
   ctx.restore();
 }
 

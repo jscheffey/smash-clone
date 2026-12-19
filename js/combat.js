@@ -57,7 +57,7 @@ export function resolveHits(fighters, events, c = COMBAT) {
     const hitbox = attacker.hitboxRect();
     if (!hitbox) continue;
     for (const victim of fighters) {
-      if (victim === attacker || victim.intangible || attacker.hitIds.includes(victim.id)) continue;
+      if (victim === attacker || victim.invincible > 0 || victim.intangible || attacker.hitIds.includes(victim.id)) continue;
       const hurtbox = victim.hurtboxRect();
       if (overlaps(hitbox, hurtbox)) {
         hits.push({ attacker, victim, move: attacker.move, hitbox, hurtbox });
