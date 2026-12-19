@@ -311,3 +311,81 @@ test('random fighting near the dummy is deterministic and lands hits', () => {
 test('moveFrames is the whole move', () => {
   assert.equal(moveFrames(MOVES.jab), MOVES.jab.startup + MOVES.jab.active + MOVES.jab.recovery);
 });
+
+/** The dummy dropped from `y` above the main platform, already launched: in hitstun, moving at (vx, vy). */
+function launchedDummy({ x = 0, y = -300, vx = 0, vy = 0, hitstun = 300 } = {}) {
+  const game = new Game();
+  const d = game.dummy;
+  d.respawn(x, y);
+  d.applyHit({ vx, vy, hitstun, facing: -1 });
+  return { game, d };
+}
+
+const bounceEvent = (game) => () => game.events.find((e) => e.type === 'bounce');
+
+test('a launched fighter slamming into the floor bounces off it instead of landing', () => {
+  const { game, d } = launchedDummy({ vx: 3, vy: 10 });
+  let vyIn = 0;
+  const e = stepUntil(game, () => {
+    const hit = bounceEvent(game)();
+    if (!hit) vyIn = d.vy + FIGHTER.gravity; // the speed it will hit the floor with next step
+    return hit;
+  });
+  assert.equal(e.id, 'dummy');
+  assert.deepEqual([e.nx, e.ny], [0, -1]);
+  near(d.vy, -Math.min(vyIn, FIGHTER.maxFallSpeed) * COMBAT.bounceRestitution, 'vertical speed reversed');
+  assert.ok(!d.grounded, 'airborne after the bounce');
+  assert.equal(d.y, 0, 'bounced off the floor surface');
+  assert.equal(d.state, 'hitstun');
+
+  // Each bounce is lower, until one is too slow to bounce and it lands, still in hitstun.
+  const bounces = [e.strength];
+  stepUntil(game, () => {
+    const b = bounceEvent(game)();
+    if (b) bounces.push(b.strength);
+    return d.grounded;
+  });
+  for (let i = 1; i < bounces.length; i++) assert.ok(bounces[i] < bounces[i - 1], 'bounces shrink');
+  assert.equal(d.state, 'hitstun', 'landing does not end hitstun');
+});
+
+test('only launched fighters bounce, and only off hard impacts', () => {
+  // Below bounceMinSpeed: an ordinary landing (and a skid).
+  const soft = launchedDummy({ y: -2, vy: COMBAT.bounceMinSpeed - 1.5 });
+  stepUntil(soft.game, () => soft.d.grounded);
+  assert.equal(soft.game.events.some((e) => e.type === 'bounce'), false);
+
+  // Not in hitstun: falling at full speed just lands.
+  const game = new Game();
+  const d = game.dummy;
+  d.respawn(0, -400);
+  stepUntil(game, () => d.grounded);
+  assert.equal(d.state, 'idle');
+  assert.equal(d.vy, 0);
+});
+
+test('a launched fighter bounces off the side and underside of the main platform', () => {
+  const main = new Game().stage.byId.main;
+  const hw = FIGHTER.ecbWidth / 2;
+  const side = launchedDummy({ x: main.left - hw - 2, y: 40, vx: 10 });
+  const e = stepUntil(side.game, bounceEvent(side.game));
+  assert.deepEqual([e.nx, e.ny], [-1, 0]);
+  // One step of air friction before it reaches the wall.
+  near(side.d.vx, -(10 - FIGHTER.airFriction) * COMBAT.bounceRestitution, 'sent back the way it came');
+  assert.equal(side.d.x, main.left - hw);
+
+  const under = launchedDummy({ x: 0, y: main.bottom + FIGHTER.ecbHeight + 4, vy: -12 });
+  const u = stepUntil(under.game, bounceEvent(under.game));
+  assert.deepEqual([u.nx, u.ny], [0, 1]);
+  assert.ok(under.d.vy > 0, 'knocked back down');
+});
+
+test('a KO puts out a ko event where the fighter left, before it respawns', () => {
+  const { game, d } = besideDummy({ moves: { ...MOVES, jab: { ...MOVES.jab, baseKnockback: 40 } } });
+  game.step(ATTACK);
+  const ko = stepUntil(game, () => game.events.find((e) => e.type === 'ko'));
+  const bz = game.stage.blastZone;
+  assert.equal(ko.id, 'dummy');
+  assert.ok(ko.x > bz.right || ko.y > bz.bottom || ko.y < bz.top, 'outside the blast zone');
+  assert.deepEqual([d.x, d.y], [game.stage.respawn.x, game.stage.respawn.y]);
+});

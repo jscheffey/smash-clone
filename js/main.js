@@ -54,7 +54,7 @@ const loop = startLoop({
   step() {
     const frame = input.sample(); // exactly one InputFrame per simulation step
     game.step(frame); // the player's input; the training dummy gets none
-    renderer.addEvents(game.events, game.frame);
+    renderer.addEvents(game.events, game.frame, game); // effects, and a step of the ragdolls
     debug.onStep(frame);
   },
   render(alpha, now) {
