@@ -237,12 +237,18 @@ export class Game {
     }
     this.updateClock();
     const list = this.phase === 'countdown' ? [] : Array.isArray(inputs) ? inputs : [inputs];
-    // Every CPU decides from the same pre-step state, before anyone moves.
+    // Every CPU decides from the same pre-step state, before anyone moves. `hunted` counts the
+    // CPUs already after each fighter (their targets from the last step).
+    const hunted = new Map();
+    for (const brain of this.cpus.values()) if (brain.targetId) hunted.set(brain.targetId, (hunted.get(brain.targetId) ?? 0) + 1);
     const frames = this.fighters.map((f, i) => {
       const brain = this.cpus.get(f);
       if (list[i] || !brain || this.phase === 'countdown') return list[i] ?? NO_INPUT;
       // Its target: the closest other fighter still in (player 1 in a one-player game).
-      return brain.think(f, brain.pickTarget(f, this.fighters), this.stage, this);
+      if (brain.targetId) hunted.set(brain.targetId, hunted.get(brain.targetId) - 1); // not counting itself
+      const target = brain.pickTarget(f, this.fighters, hunted);
+      if (brain.targetId) hunted.set(brain.targetId, (hunted.get(brain.targetId) ?? 0) + 1);
+      return brain.think(f, target, this.stage, this);
     });
     const live = this.fighters.filter((f) => !f.out);
     // One fighter per ledge: a ledge someone hangs on can't be grabbed; on the same step the

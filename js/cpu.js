@@ -59,12 +59,15 @@ export class CpuController {
    * Who to fight among `fighters` (free-for-all): the closest other fighter still in, counting a
    * respawn-invincible or held one as further away. It sticks with its current target unless
    * another is clearly closer (under 70% of the distance), so it doesn't dither between two.
+   * `hunted` (optional) maps a fighter id to how many other CPUs are after it: each counts as
+   * gangPenalty further away, so a free-for-all's CPUs spread out instead of all mobbing one.
    */
-  pickTarget(self, fighters) {
+  pickTarget(self, fighters, hunted = null) {
     let current = null;
     let best = null;
     let bestD = Infinity;
-    const dist = (o) => Math.hypot(o.x - self.x, o.y - self.y) + (o.invincible > 0 ? 300 : 0) + (o.state === 'grabbed' ? 200 : 0);
+    const gang = (o) => (hunted?.get(o.id) ?? 0) * (this.p.gangPenalty ?? 0);
+    const dist = (o) => Math.hypot(o.x - self.x, o.y - self.y) + (o.invincible > 0 ? 300 : 0) + (o.state === 'grabbed' ? 200 : 0) + gang(o);
     for (const o of fighters) {
       if (o === self || o.out) continue;
       const d = dist(o);

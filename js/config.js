@@ -1586,6 +1586,8 @@ export const CPU = {
   escapeChance: 0.35,
   escapeEdge: 320,
   flailChance: 0.6, // flails toward the stage centre on this share of its decisions in hitstun
+  // Free-for-all: each other CPU already after a fighter makes it count as this much further away.
+  gangPenalty: 160,
 };
 
 /**
@@ -1651,16 +1653,16 @@ export const cpuParams = (level = 'normal') => ({ ...CPU, ...(CPU_LEVELS[level] 
  */
 export const ITEM_KINDS = {
   bomb: {
-    w: 26, h: 26, gravity: 0.45, maxFall: 11, lifetime: 900, fuse: 300, whackedFuse: 110, whackSpeed: 13,
+    w: 34, h: 34, gravity: 0.45, maxFall: 11, lifetime: 900, fuse: 300, whackedFuse: 110, whackSpeed: 13,
     damage: 16, baseKnockback: 9, knockbackGrowth: 0.12, angle: 55, radius: 100, weight: 3,
   },
-  soap: { w: 30, h: 12, gravity: 0.6, maxFall: 12, lifetime: 900, friction: 0.08, slipSpeed: 1.5, slipVx: 5, slipVy: 7, slipStun: 34, squirt: 7, weight: 3 },
-  spring: { w: 46, h: 16, gravity: 0.6, maxFall: 12, lifetime: 900, launch: 18, stunLaunch: 22, weight: 2 },
+  soap: { w: 40, h: 15, gravity: 0.6, maxFall: 12, lifetime: 900, friction: 0.08, slipSpeed: 1.5, slipVx: 5, slipVy: 7, slipStun: 34, squirt: 7, weight: 3 },
+  spring: { w: 52, h: 20, gravity: 0.6, maxFall: 12, lifetime: 900, launch: 18, stunLaunch: 22, weight: 2 },
   anvil: {
     w: 44, h: 34, warn: 70, fallSpeed: 16, restFrames: 45,
     damage: 18, baseKnockback: 8, knockbackGrowth: 0.1, angle: 70, shieldDamage: 30, weight: 2,
   },
-  glove: { w: 32, h: 30, gravity: 0.5, maxFall: 10, lifetime: 600, frames: 480, mul: 1.35, weight: 2 },
+  glove: { w: 42, h: 38, gravity: 0.5, maxFall: 10, lifetime: 600, frames: 480, mul: 1.35, weight: 2 },
 };
 
 /** How often items appear: one every `every` frames of play while fewer than `max` are out. */

@@ -30,19 +30,23 @@ competitive-fighter systems (DI, techs, frame-perfect options are low priority).
   (blue). It's a view setting, `renderer.showBoxes`, set with `__game.setBoxes(on)`. It isn't
   simulation state.
 - `?touch=1` shows the on-screen controls on desktop (the mouse can press them); `?touch=0` hides them.
-- The page opens on the title screen; each mode then goes through the character select. These
-  flags skip both: `?menu=0` starts a match vs the CPU, `?cpu=0` starts training against the
-  dummy, `?players=2` starts a two-player match. `?p1=<key>&p2=<key>` (keys of `CHARACTERS`:
-  `brawler`, `kettle`, `pip`; default brawler) pick the characters and skip the select; in VS CPU
-  `p2` is the CPU's.
+- The page opens on the title screen (VS CPU, PARTY, 2 PLAYERS, TRAINING, TUTORIAL); each mode
+  but the tutorial then goes through the character select. These flags skip both: `?menu=0`
+  starts a match vs the CPU, `?cpu=0` starts training against the dummy, `?players=2` starts a
+  two-player match, `?ffa=3` / `?ffa=4` a party free-for-all (P1 vs CPUs; plugged-in gamepads
+  join as people), `?tutorial` the lesson. `?p1=<key>&p2=…&p3=…&p4=…` (keys of `CHARACTERS`:
+  `brawler`, `kettle`, `pip`) pick the characters and skip the select; in VS CPU `p2` is the
+  CPU's. Rules (also set on the select screen, remembered in `localStorage`):
+  `?level=easy|normal|hard`, `?items=off|some|lots`, `?mutator=moon|bouncy|bighits|ice|random|none`.
 - In a match the 2 key switches between one and two players (restarting the match); on the title
   screen it starts two players. Esc (on touch, the top-left ☰ button) goes back to the title.
-  `__game.startMatch('cpu' | '2p' | 'training')` (with the current `__game.picks`),
+  `__game.startMatch('cpu' | 'party' | '2p' | 'training' | 'tutorial')` (with the current
+  `__game.picks`, `__game.slots` and `__game.settings`),
   `__game.showSelect(mode)`, `__game.showMenu()`; `__game.setPlayers(n)` still works.
 - `?mute` starts with sound off; M (or the speaker toggle on touch) mutes and unmutes, remembered in
   `localStorage`.
-- `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks }` (`input`
-  is player 1's `InputState`, `inputs` has one per player). `__game.loop.stop()` freezes
+- `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, gamepads, settings, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks, lesson, slots }` (`input`
+  is player 1's `InputState`, `inputs` has one per slot, 4). `__game.loop.stop()` freezes
   the loop so you can call `game.step(frame)` by hand and then `renderer.draw(game, 1)`, which is
   handy for frame-exact screenshots. `game.step(frame)` drives player 1 only. For scripted
   fights, pass one InputFrame per fighter in slot order: `game.step([p1Frame, p2Frame])` (`NO_INPUT` from
@@ -75,6 +79,10 @@ js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb an
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
 js/debug.js    DebugOverlay
+js/items.js    ItemManager + Item: drops, physics and effects of the bomb, soap, spring, anvil and glove; itemHit (pure)
+js/mutators.js mutateCharacter / mutateCombat / mutateMechanics / pickMutator: one silly rule per match (pure)
+js/gamepad.js  Gamepads: Gamepad API polling, standard mapping (padActions), pad n → InputState n, menu edges
+js/tutorial.js Lesson + LESSON: the 60-second tutorial's steps and their completion checks (pure)
 tests/sim.test.js      movement, collision, buffers, determinism
 tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash, armored moves), Kettle/Pip recovery, determinism
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
@@ -91,6 +99,11 @@ tests/roster.test.js   every move of every character vs every character, deriveB
                        grab/pummel/four throws for every pair, ledge grab + getup attack for every character
 tests/ledge.test.js    ledge grab/hang/climb/getup attack/ledge jump/let go, regrab rules, one per ledge, grab box scaling
 tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery
+tests/escape.test.js   wriggle free (escape), flail that never speeds a rise
+tests/cpulevels.test.js  CPU levels, shielding, spacing, finishers, CPU wriggling, free-for-all targeting
+tests/party.test.js    free-for-all lineups, items (each kind, drops, determinism), mutators
+tests/gamepad.test.js  standard mapping, pad → player, menu edges
+tests/tutorial.test.js the lesson played through step by step
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
@@ -212,7 +225,9 @@ rollback netcode possible later. Rendering reads simulation state and never writ
     current blast zone `game.blastZone` moves linearly from `stage.blastZone` (unchanged) to
     `squeezeMin` (±470, top −380, bottom 280) over `squeezeFrames` (720 = 12 s)
     (`Game.squeezedZone(orig, min, t)`, `game.squeezeT`, `game.squeezing`), and knockback growth
-    rises to × `squeezeLaunch` (5) via `game.hitCombat()`. Event `squeeze` when it starts. The
+    rises to × `squeezeLaunch` (1.75; it was 5 and did nearly all the killing, see the CRO report)
+    via `game.hitCombat()` (`game.launchBoost` is the multiplier now; the clock shows it as
+    "LAUNCH ×1.4"). Event `squeeze` when it starts. The
     renderer tints outside the zone red and runs crawling hazard stripes along its edges (a faint
     band at the screen edge while an edge is still off screen), with an "OVERTIME!" banner.
   - main.js plays the last `MATCH.slowMoFrames` after the final KO at half speed (it skips every
@@ -374,11 +389,11 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 
     The heavy dies ~35% later and the small one ~16% earlier than the brawler; Kettle hits ~25%
     harder, Pip far softer (it wins on rally chains, projectiles and its two air jumps).
-  - **Match length** (`node tools/matchlength.js 30 1 roster`, CPU vs CPU, 2 stocks, every
-    pairing): mean ~55 s, p90 ~67 s, max ~82 s (Pip mirror, the longest pairing: mean ~66 s);
-    `node tools/matchlength.js 100` (brawler mirror): mean ~54 s, max ~77 s. The CPU deals only
-    a few %/s, so ~90% of its KOs come in overtime; people deal damage faster and mostly finish
-    before it.
+  - **Match length** (`node tools/matchlength.js 30 1 roster`, normal CPU vs normal CPU, 2 stocks,
+    every pairing, overtime capped at ×1.75): mean ~66 s, p90 ~94 s, max ~134 s (Pip mirror, the
+    longest: mean ~93 s; Kettle mirror the shortest, ~48 s). The normal CPU deals only ~2 %/s,
+    so 85–100% of CPU-vs-CPU KOs still come in overtime, now from the closing zone rather than
+    a ×5 launch; hard CPUs (~2.8 %/s) give ~58 s. People deal damage faster.
 - **Projectiles** (js/projectile.js, kinds in `PROJECTILES` in config.js, data only: `w, h, gravity,
   maxFall, lifetime, bounces, restitution, bounceKeep, pierce`, hit data, `radius`, `color`).
   `game.projectiles` holds live ones; ids are `proj0, proj1…` from `game.projectileCount`. A move's
@@ -509,8 +524,26 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     (`slamChance`). Armored ground moves (Kettle's strongs) are swung as soon as they reach on
     `armorChance`. Recovery works for every character (Pip uses both air jumps; Kettle's short
     rise is its weak spot: from deep below the stage with no jump left it doesn't make it).
-  - All its tunables are `CPU` in config.js. For an easier CPU raise `reactionFrames` and
-    `attackCooldown`.
+  - **Defence and spacing**: it shields (from idle/run) an attack it sees coming (a target hitbox
+    not yet over that would reach it, grown by `shieldSlack`; decided once per attack with
+    `shieldChance`) and other fighters' projectiles flying at it, holds `shieldMin..shieldMax`
+    steps (never below `shieldLowHp`), then lets go, grabbing out of shield if the target whiffed
+    in reach. With `spacingChance` per decision it hangs `spaceDistance` away waiting for a whiff
+    (`whiffed`), runs in on one (`punishRange`), and walks in anyway when the spacing ends.
+    Finisher: at `finisherPercent` it swings a strong that reaches over the jab. Mistakes:
+    `whiffChance` swings at a close target out of reach. Launched mid-combo it wriggles free with
+    `escapeChance` (rally 3+ or within `escapeEdge` of a blast zone). These use their own seeded
+    stream (`defRngState`), so older decisions for a seed are unchanged.
+  - **Levels**: `CPU_LEVELS` (`easy`, `normal` = CPU as is, `hard`) are changes to `CPU`;
+    `cpuParams(level)`, `new Game({ cpuLevel })`, a lineup entry's `level`, `cpuLevels: [a, b]`
+    for CPU vs CPU. Measured (30 CPU-vs-CPU matches each): hard beats easy 29–1 and normal 26–4,
+    normal beats easy 27–3. The research's "wait and side-strong" bot beat the old CPU 22/30; it
+    beats normal 14/30 and hard 2/30. Easy never shields or wriggles.
+  - **Free-for-all**: `pickTarget(self, fighters, hunted)` fights the closest fighter still in
+    (respawn-invincible and held ones count as further), sticks with it unless another is under
+    70% of the distance, and counts `gangPenalty` per other CPU already after a fighter, so CPUs
+    spread out instead of all mobbing P1.
+  - All its tunables are `CPU` in config.js.
 
 ## Signature mechanics
 
@@ -538,12 +571,23 @@ the strongest-hit choice, hit-pause and the `hit` event's `strength` use the fin
   × `splatHitMul` (1.3) and `hit.splatted`. One splat per rally (`splatsPerRally`,
   `fighter.splats`); further wall hits bounce (pinball). Slower hits bounce as before. Walls today
   are the main platform's sides and underside: edge-guarding territory.
-- **Flail** (deliberately replaces DI, kept small): in the air in hitstun, after hit-pause, a held
-  direction adds `flailAccel` (0.05) per frame to the velocity, at most `flailMax` (1.2) per axis
-  in total per hit (`fighter.flailSum`, reset by each hit). It never changes hitstun, so it bends
-  a launch (tens of wu) but doesn't escape a combo. `fighter.flailDir {x, y}` records the held
-  direction (ragdoll.js thrashes the limbs that way). The CPU flails toward the stage centre (and
-  up when below the stage top) on `cpuFlailChance` of its decisions.
+- **Flail** (deliberately replaces DI): in the air in hitstun, after hit-pause, a held
+  direction adds `flailAccel` (0.15) per frame to the velocity, at most `flailMax` (3.6) per axis
+  in total per hit (`fighter.flailSum`, reset by each hit). Holding up never adds speed to a rise
+  (it would only carry the fighter toward the top blast zone). It never changes hitstun, so it
+  bends a launch (up to ~200 wu) but doesn't escape a combo. `fighter.flailDir {x, y}` records the
+  held direction: ragdoll.js thrashes the limbs that way and render.js draws green chevrons. The
+  CPU flails toward the stage centre (and up when below the stage top) on `CPU.flailChance` of
+  its decisions.
+- **Wriggle free** (the victim's shared escape): in hitstun with `rally ≥ escapeMinRally` (2: a
+  combo, not one big hit; flail is the answer to those), a shield press (buffered through
+  hit-pause, also while splatted) breaks out, `escapesPerStock` (1) times per stock
+  (`fighter.escapes`, back on respawn; `fighter.canEscape`). The launch keeps `escapeKeep` (0.15)
+  of its speed, the fighter hops up at `escapeHop`, gets its double jump and air dodge back, is
+  intangible for `escapeIntangible` (24) frames (`fighter.escapeInvuln`) and its rally ends.
+  Event `wriggle`; Game shoves everyone within `escapePushRadius` away (no damage,
+  `escapePushStun` hitstun, event `shoved`). The HUD card shows a green dot while it's available;
+  a human in a combo with one left gets a blinking "SHIELD: BREAK FREE!" prompt.
 - **Renderer** (cosmetic): momentum ≥ `momentumBig` → speed lines and a bigger `MOMENTUM_WORDS`
   word; rally ≥ 2 → flames behind the fighter and an "xN RALLY!" counter that pops and heats up
   (yellow → orange → red → pink → violet); splat → flattened body against the surface, "SPLAT!",
@@ -591,9 +635,56 @@ All numbers are per character (shield*, roll*, airDodge*, `lyingHurtbox` in `CHA
   behind a bubble sized to the body that shrinks with `shieldHp`, a roll is a cartwheel, a dodge
   is see-through with afterimages, a charge trembles inside a glow ring.
 
+## Party: free-for-all, items, mutators
+
+- **Lineups**: `new Game({ lineup: [{ kind: 'player' | 'cpu' | 'dummy', character?, level? }, …] })`,
+  1–4 slots, overriding `players`/`opponent`. Ids are `p1…p4` / `cpu1…cpu4` by slot; spawns from
+  `spawnsFor(stage, n)` (stage.js; 3: x −220/0/220, 4: ±250/±85, facing the centre);
+  `game.players` is the number of human slots. Stocks, the squeeze and the winner work as before
+  (last one with stocks wins). Slot colours: P1 red, P2 blue, P3 yellow, P4 green; the lone CPU
+  of VS CPU stays violet, FFA CPUs take their slot's colour and a "CPU n" tag (`nameOf`, `slotColor`).
+  The party select shows a panel per slot: P2–P4 cycle CPU → player → empty (empties gather at
+  the end), CPUs' characters change with arrows; a gamepad's A (or the right-hand keyboard
+  player's attack) joins its slot as a person.
+- **Items** (js/items.js, numbers in `ITEM_KINDS` and `ITEM_RATES` in config.js):
+  `new Game({ items: { rate: 'some' | 'lots' | { every, max, first }, kinds? }, itemSeed })`.
+  `game.items` (an `ItemManager`, null without items) drops one every `every` frames of play while
+  fewer than `max` are out, kind by `weight`, x seeded (an anvil aims near a random fighter); ids
+  `item0…`. Stepped after projectiles, before grabs and hits. Items land on platform tops and fall
+  off edges. Their hits go through `itemHit` (damage, `launchSpeed` with weight and this step's
+  combat rules, hitstun, hit-pause; shields block; no rally), `hit` events carry `item`.
+  - **bomb**: lands (`itemland`), fuse `fuse` frames, then a blast (`boom`) launching everyone
+    within `radius` away from it. An attack whacks it (`itemwhack`; hitboxes reach it a little
+    generously): it flies along the move's angle, its fuse cut to `whackedFuse`, and blows up on
+    touching anyone (its whacker only after 30 frames) or the floor.
+  - **soap**: a grounded fighter moving faster than `slipSpeed` over it slips (`slip`: hitstun
+    `slipStun`, popped up, no damage) and it squirts the other way. Attacks knock it sliding.
+  - **spring**: feet coming down through its top fling the fighter up at `launch` (`stunLaunch`
+    if launched); walking across it does nothing. Event `spring`.
+  - **anvil**: `itemwarn`, a shadow and a blinking "!" for `warn` frames, then it drops
+    (`anvildrop`) at `fallSpeed`, hitting each fighter under it once (`clang` when it lands;
+    shields take `shieldDamage`).
+  - **glove**: touching it sets `fighter.powerFrames`/`powerMul`: that fighter's own hits launch
+    × `mul` (combat.js `bonusLaunch`) for `frames`. Event `powerup`; a red ring while it lasts.
+- **Mutators** (`MUTATORS` in config.js, js/mutators.js): `new Game({ mutator })` copies every
+  character with `stats` factors (`makeCharacter`), multiplies `COMBAT` by `combat` factors and
+  sets `MECHANICS` values: `moon` (gravity × 0.5), `bouncy` (bounces from lower speeds, more
+  restitution, no splats), `bighits` (growth × 1.4), `ice` (ground friction × 0.12). `'random'`
+  picks one per match (`pickMutator(name, matchNumber)`). The clock shows its name.
+
+## Tutorial
+
+TUTORIAL on the title (`?tutorial`; highlighted "NEW? START HERE" until finished once,
+`localStorage`). A training game (brawler vs the dummy) with one prompt at a time in `#lesson`
+(main.js fills it from js/tutorial.js; wording for keys, touch or gamepad by what was used last):
+run, double jump, hit the dummy, a strong, a special, grab + throw, knock it off (it is set to
+150%), and wriggle free (it fakes a combo on the player every few seconds until the player
+wriggles; the sub-line explains flail). Each step is done when the game's events show it; the
+last offers VS CPU or the menu. tests/tutorial.test.js plays it through.
+
 ## Character select
 
-After VS CPU / 2 players / training on the title screen (`#select` in index.html, built and
+After VS CPU / party / 2 players / training on the title screen (`#select` in index.html, built and
 driven by main.js): one card per `ROSTER` character with a portrait canvas (the same
 `drawFigure`, one shared scale so sizes compare), the name, `stats` bars and the blurb (hidden
 on short screens). Each player moves with their own left/right, confirms with attack (Enter
@@ -609,6 +700,11 @@ rematches and the 2-key switch.
 
 ## Input
 
+- **Gamepads** (js/gamepad.js): main.js polls `navigator.getGamepads()` once per step; the n-th
+  connected pad drives `inputs[n]` (pad 1 → P1 …) through `input.set('pad', …)`, beside the
+  keyboard and touch. Standard mapping: stick/d-pad move (stick up is also jump, a firm push),
+  A attack, B special, X/Y jump, LB/RB/LT/RT shield; Start confirms and Back leaves in menus. Pads
+  also drive the title (d-pad + A), the select (their own slot) and the winner screen.
 - Devices only report held actions: `input.set(source, action, held)`. Actions: `left, right, up,
   down, jump, attack, special, shield`. `InputState.sample()` is called once per step and returns
   `{ dirX, dirY, up, down, jump, attack, special, shield, upPressed, downPressed, jumpPressed,
@@ -720,8 +816,8 @@ rematch.
 **Feel and polish (done):** launch particles, shield (with breaks), roll, air dodge, a lying-flat
 hurtbox, synthesised sound effects, idle/run/fall/attack/hurt poses; tests.
 
-**Mechanics v2 (on integration branch, awaiting John's playtest):** everything below, merged
-on `claude/project-thread-mo5s0m` and retuned together; not on `main` yet.
+**Mechanics v2 (merged to main as PR #9):** everything below, built
+on `claude/project-thread-mo5s0m` and retuned together.
 - Foundation: up/special inputs with tap-jump, full movesets with fallbacks, multi-hitbox moves
   (sweet spots, hit groups), charge, motion, landing lag, helpless, armor, onLand, weight,
   fast-fall, projectiles, floaty physics (full hop ~1.1 s).
@@ -741,9 +837,18 @@ on `claude/project-thread-mo5s0m` and retuned together; not on `main` yet.
 - Needs a human playtest: feel of the floatiness, whether KOs at ~100% feel right, Kettle's and
   Pip's balance, overtime pressure, and the touch layout on a real iPhone.
 
+**Party brawler (on `claude/project-thread-t6n70e`, from the CRO research):**
+- The four fixes: overtime launch growth capped at × 1.75 and shown on the clock; the victim's
+  wriggle-free escape and a 3× stronger, visible flail; CPU levels (easy/normal/hard) with
+  shielding, spacing, finishers and mistakes; the 60-second tutorial and the "Two lives" tagline.
+- Party: 3–4 fighter free-for-all (people and CPUs), gamepads, items (bomb, soap, spring, anvil,
+  glove) and mutators (moon, bouncy castle, big hits, ice rink), rules on the select screen.
+- Needs a human playtest: whether KOs now come from fighting before overtime, the wriggle's
+  strength, item frequency, 4-player readability on a phone.
+
 **Not built yet (deliberately):**
-- Directional influence (DI; flail replaces it); knockdowns and techs; air grabs; CPU shielding.
+- Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.
 - Crouch.
 - A moving camera; more stages.
-- Music; gamepad support.
+- Music; teams; holding and throwing items (items act on touch or when hit).

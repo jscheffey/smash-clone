@@ -396,6 +396,7 @@ body {
 
 #select {
   background: radial-gradient(ellipse at 50% 40%, rgba(42, 37, 87, 0.8), rgba(18, 20, 43, 0.95));
+  overflow-y: auto; /* a party select on a short phone can be a little taller than the screen */
 }
 
 .select-title {
@@ -542,10 +543,200 @@ body {
   margin-top: clamp(4px, 2vmin, 14px);
 }
 
+.choices button:nth-child(4) {
+  background: #c9b8ff;
+}
+
+.choices button:nth-child(5) {
+  background: #b6ff6a;
+}
+
+/* First visit: the tutorial button asks to be pressed. */
+.choices button.new {
+  position: relative;
+  animation: nudge 1.4s ease-in-out infinite;
+}
+
+.choices button.new::after {
+  content: 'NEW? START HERE';
+  position: absolute;
+  top: -11px;
+  right: -8px;
+  padding: 1px 7px;
+  border: 2px solid #1d1a33;
+  border-radius: 8px;
+  background: #ff5e7a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  transform: rotate(4deg);
+}
+
+@keyframes nudge {
+  50% {
+    transform: translateY(-3px) rotate(-1deg);
+  }
+}
+
+/* Slot panels under the roster (VS CPU and party): who plays each slot, CPUs' picks. */
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: clamp(8px, 2.4vmin, 14px);
+}
+
+.slots[hidden],
+.rules[hidden] {
+  display: none;
+}
+
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 2px solid var(--slot);
+  border-radius: 10px;
+  background: rgba(18, 20, 43, 0.85);
+  color: #fff;
+  font-size: 13px;
+}
+
+.slot.off {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.slot .who {
+  color: var(--slot);
+  font-weight: 900;
+}
+
+.slot .kind,
+.slot button,
+.rules button {
+  padding: 2px 8px;
+  border: 2px solid #1d1a33;
+  border-radius: 8px;
+  background: #d8d4ff;
+  color: #1d1a33;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.slot span.kind {
+  background: transparent;
+  border-color: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  cursor: default;
+}
+
+.slot .pick {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rules {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px 0 clamp(6px, 2vmin, 12px);
+}
+
+.rules button {
+  padding: 4px 12px;
+  font-weight: 700;
+  background: #ffe9a8;
+}
+
+.rules button b {
+  font-weight: 900;
+}
+
+/* The tutorial's prompt: under the HUD cards, clear of the touch buttons. */
+#lesson {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--safe-top) + clamp(78px, 20vh, 150px));
+  z-index: 4;
+  width: min(70vw, 600px);
+  padding: 6px 14px 8px;
+  border: 3px solid #1d1a33;
+  border-radius: 16px;
+  background: rgba(255, 246, 216, 0.96);
+  box-shadow: 0 5px 0 #1d1a33;
+  color: #1d1a33;
+  text-align: center;
+  transform: translateX(-50%) rotate(-1deg);
+  pointer-events: none;
+}
+
+#lesson[hidden] {
+  display: none;
+}
+
+#lesson.ok {
+  background: rgba(214, 255, 170, 0.96);
+}
+
+#lesson .lesson-step {
+  font-size: 12px;
+  font-weight: 900;
+  color: #ff5e7a;
+}
+
+#lesson p {
+  margin: 2px 0 0;
+}
+
+#lesson .lesson-text {
+  font-size: clamp(13px, 3.4vmin, 21px);
+  font-weight: 900;
+}
+
+#lesson .lesson-sub {
+  font-size: clamp(12px, 3vmin, 15px);
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+#lesson .lesson-end {
+  margin-top: 8px;
+  pointer-events: auto;
+}
+
+#lesson .lesson-end[hidden] {
+  display: none;
+}
+
 /* Short landscape phones: drop the blurbs and tighten up. */
 @media (max-height: 430px) {
   .card .blurb {
     display: none;
+  }
+  /* Party select on a phone: the slot panels need the room the stat bars took. */
+  #select.has-slots .card .stats {
+    display: none;
+  }
+  #select .slots {
+    gap: 4px;
+    margin-top: 4px;
+  }
+  #select .slot {
+    padding: 2px 5px;
+    font-size: 11px;
+  }
+  #select .select-status {
+    margin: 4px 0 2px;
+  }
+  #select .rules {
+    margin-bottom: 4px;
   }
   #select .keys {
     display: none;

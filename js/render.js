@@ -2,7 +2,7 @@
 // primitives (no image assets). Positions are interpolated between the last two simulation
 // steps (alpha), so motion stays smooth whatever the display's refresh rate.
 import { bodyLayout } from './body.js';
-import { MECHANICS, PROJECTILES } from './config.js';
+import { MECHANICS, MUTATORS, PROJECTILES } from './config.js';
 import { drawFigure, drawRagdollFigure, layoutOf, poseFigure } from './figure.js';
 import { Ragdoll, torsoToWorld } from './ragdoll.js';
 
@@ -40,9 +40,12 @@ const COLORS = {
 // A fighter's body colours come from its character (body.palette in config.js; the second of two
 // identical characters uses altPalette). Who is who shows as a slot colour: a rim around the
 // silhouette, the name tag and the HUD card. The training dummy keeps its own post look.
-export const SLOT_COLORS = { p1: '#ff4f6d', p2: '#3fa9ff', cpu: '#b98cff', dummy: '#8fa6d6' };
+// Slots 1–4 have their own colour (P1 red, P2 blue, P3 yellow, P4 green); the lone CPU of a VS CPU
+// match is violet. In a free-for-all a CPU takes its slot's colour and a "CPU n" tag.
+export const SLOT_COLORS = { p1: '#ff4f6d', p2: '#3fa9ff', p3: '#ffd23f', p4: '#52e07c', cpu: '#b98cff', dummy: '#8fa6d6' };
+const BY_SLOT = [SLOT_COLORS.p1, SLOT_COLORS.p2, SLOT_COLORS.p3, SLOT_COLORS.p4];
 export const slotColor = (f) =>
-  f.kind === 'dummy' ? SLOT_COLORS.dummy : f.kind === 'cpu' ? SLOT_COLORS.cpu : f.slot === 1 ? SLOT_COLORS.p2 : SLOT_COLORS.p1;
+  f.kind === 'dummy' ? SLOT_COLORS.dummy : f.kind === 'cpu' && f.id === 'cpu' ? SLOT_COLORS.cpu : BY_SLOT[f.slot] ?? SLOT_COLORS.p1;
 const DUMMY = {
   body: '#8fa6d6',
   shade: '#7189bd',
@@ -103,6 +106,13 @@ const EFFECTS = {
   grabescape: { frames: 16 },
   // Signature mechanics (see "Signature mechanics" below).
   momentum: { frames: 22, front: true },
+  wriggle: { frames: 26, front: true },
+  // Items.
+  boom: { frames: 34, front: true },
+  spring: { frames: 18 },
+  clang: { frames: 22, front: true },
+  powerup: { frames: 30, front: true },
+  slip: { frames: 18 },
   crack: { frames: 150 },
   unsplat: { frames: 18 },
 };
@@ -141,8 +151,8 @@ const SHAKE = { perHit: 0.7, perBounce: 0.5, ko: 20, shieldBreak: 12, max: 16, f
 const TAG_GAP = 18;
 const heightOf = (f) => (f.kind === 'dummy' ? 78 : layoutOf(f).drawnHeight);
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-const nameOf = (f) =>
-  f.kind === 'cpu' ? 'CPU' : f.kind === 'dummy' ? 'DUMMY' : `P${f.slot + 1}`;
+export const nameOf = (f) =>
+  f.kind === 'cpu' ? (f.id === 'cpu' ? 'CPU' : `CPU ${f.slot + 1}`) : f.kind === 'dummy' ? 'DUMMY' : `P${f.slot + 1}`;
 // Percent colour by percent: cool at 0%, warming to red as launches get dangerous.
 const PERCENT_COLORS = [
   [0, [214, 255, 247]],
@@ -298,6 +308,31 @@ export class Renderer {
           gravity: 0.25,
           drag: 0.95,
           spin: (R() - 0.5) * 0.5,
+        }));
+      } else if (e.type === 'boom') {
+        // Smoke rolling out and hot chunks flying.
+        this.burst(14, e.x, e.y, -Math.PI / 2, Math.PI, 2, 6, () => ({
+          kind: 'puff',
+          life: 30 + Math.floor(R() * 20),
+          size: 10 + R() * 10,
+          color: '90, 80, 100',
+          drag: 0.9,
+        }));
+        this.burst(20, e.x, e.y, -Math.PI / 2, Math.PI, 5, 14, (i) => ({
+          kind: i % 2 ? 'star' : 'chunk',
+          life: 20 + Math.floor(R() * 16),
+          size: 3 + R() * 4,
+          color: i % 2 ? '#ffd84a' : '#ff8a3d',
+          gravity: PARTICLES.gravity,
+          spin: (R() - 0.5) * 0.6,
+        }));
+      } else if (e.type === 'wriggle') {
+        this.burst(12, e.x, e.y + sizeOf(game, e.id).c, -Math.PI / 2, Math.PI, 3, 8, () => ({
+          kind: 'star',
+          life: 20,
+          size: 4,
+          color: '#b6ff6a',
+          spin: 0.3,
         }));
       } else if (e.type === 'shieldhit') {
         this.shieldFlash.set(e.id, frame);
@@ -466,7 +501,7 @@ export class Renderer {
           this.effects.push({ ...e, type: 'momentum', frame });
           const word = MOMENTUM_WORDS[Math.abs(Math.floor(frame + e.x)) % MOMENTUM_WORDS.length];
           this.addWord({ word, id: e.id, x: e.x, y: e.y - 120, dir: e.dir, size: e.strength + e.momentum * 4, frame });
-        } else if (e.strength >= WORD_MIN_HIT) {
+        } else if (e.strength >= WORD_MIN_HIT && e.item !== 'bomb') {
           const word = HIT_WORDS[Math.abs(Math.floor(frame + e.x)) % HIT_WORDS.length];
           this.addWord({ word, id: e.id, x: e.x, y: e.y - 110, dir: e.dir, size: e.strength, frame });
         }
@@ -506,6 +541,27 @@ export class Renderer {
         this.addWord({ word: pick(PUMMEL_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 30, dir: e.facing || 1, size: 2, frame });
       } else if (e.type === 'grab') {
         this.addWord({ word: pick(GRAB_WORDS, frame, e.x), id: e.by, x: e.x, y: e.y - 70, dir: e.facing || 1, size: 4, frame });
+      } else if (e.type === 'wriggle') {
+        this.addShake(6, frame);
+        this.addWord({ word: 'WRIGGLE FREE!', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 60, dir: e.facing || 1, size: 12, frame });
+      } else if (e.type === 'shoved') {
+        const victim = game?.fighters.find((f) => f.id === e.id);
+        if (victim) this.ragdollOf(e.id).hit(victim, -e.facing || 1, 7);
+      } else if (e.type === 'boom') {
+        this.addShake(SHAKE.max, frame);
+        this.addWord({ word: 'KABOOM!', id: e.id, x: e.x, y: e.y - 90, dir: 1, size: 22, frame });
+      } else if (e.type === 'slip') {
+        if (!e.item) continue; // the fighter's own copy; the item's one draws
+        this.addWord({ word: 'WHOOPS!', id: e.id, x: e.x, y: e.y - 90, dir: e.facing || 1, size: 8, frame });
+        const victim = game?.fighters.find((f) => f.id === e.id);
+        if (victim) this.ragdollOf(e.id).hit(victim, e.facing || 1, 8);
+      } else if (e.type === 'spring') {
+        this.addWord({ word: 'BOING!', id: e.id, x: e.x, y: e.y - 60, dir: 1, size: 10, frame });
+      } else if (e.type === 'clang') {
+        this.addShake(10, frame);
+        this.addWord({ word: 'CLANG!', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 14, frame });
+      } else if (e.type === 'powerup') {
+        this.addWord({ word: 'POWER GLOVE!', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 10, frame });
       } else if (e.type === 'grabescape') {
         this.addWord({ word: pick(ESCAPE_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 70, dir: e.facing || 1, size: 3, frame });
       }
@@ -556,6 +612,12 @@ export class Renderer {
       if (f.invincible > 0) drawShield(ctx, f, alpha, t);
     }
     drawProjectiles(ctx, game, alpha);
+    drawItems(ctx, game, alpha, t);
+    for (const f of game.fighters) {
+      if (f.out) continue;
+      if (f.powerFrames > 0) drawPowerAura(ctx, f, alpha, t);
+      if (f.state === 'hitstun' && !f.grounded && (f.flailDir.x || f.flailDir.y)) drawFlail(ctx, f, alpha, t);
+    }
     drawParticles(ctx, this.particles, alpha, (p) => p.kind !== 'puff');
     for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
     for (const f of game.fighters) if (!f.out && f.rally >= 2) drawRallyCounter(ctx, f, alpha, t, t - (this.rallyPop.get(f.id) ?? -Infinity));
@@ -565,11 +627,34 @@ export class Renderer {
     for (const f of game.fighters) {
       if (f.out || this.drawOffscreenMarker(f, alpha)) continue;
       if (this.hud) this.drawTag(f, alpha);
+      // A human in a combo with a wriggle left gets the prompt (it teaches the escape).
+      if (this.hud && f.kind === 'player' && f.canEscape) this.drawEscapePrompt(f, alpha, t);
     }
     if (this.hud) {
       this.drawHud(game, t);
       this.drawBanner(game, t);
     }
+  }
+
+  /** "SHIELD: BREAK FREE!" blinking over a comboed player who still has a wriggle. Screen space. */
+  drawEscapePrompt(f, alpha, t) {
+    if (Math.floor(t / 8) % 2) return;
+    const ctx = this.ctx;
+    const size = Math.max(11, Math.min(16, 19 * this.scale));
+    const cx = this.ox + lerp(f.prevX, f.x, alpha) * this.scale;
+    const y = this.oy + (lerp(f.prevY, f.y, alpha) - heightOf(f) - TAG_GAP) * this.scale - size * 2.2;
+    ctx.save();
+    ctx.font = `900 ${size.toFixed(1)}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = COLORS.ink;
+    const text = 'SHIELD: BREAK FREE!';
+    ctx.strokeText(text, cx, y);
+    ctx.fillStyle = '#b6ff6a';
+    ctx.fillText(text, cx, y);
+    ctx.restore();
   }
 
   /**
@@ -763,6 +848,22 @@ export class Renderer {
       ctx.fillStyle = f.out ? '#9aa0c0' : percentColor(f.percent);
       ctx.fillText(text, cardW / 2, midY);
 
+      // Wriggle free: a small green spring in the corner while this stock still has one.
+      if (!f.out && f.kind !== 'dummy' && (f.mech?.escapesPerStock ?? 0) > 0) {
+        const r = cardH * 0.08;
+        const x = cardW - cardH * 0.17;
+        const y = cardH * 0.82;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = f.escapes > 0 ? '#b6ff6a' : 'rgba(255, 255, 255, 0.12)';
+        ctx.fill();
+        if (f.escapes > 0 && f.canEscape && Math.floor(t / 6) % 2 === 0) {
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        }
+      }
+
       // Stocks: a dot per life, hollow once lost.
       if (game.stocks !== null) {
         const r = cardH * 0.075;
@@ -800,7 +901,8 @@ export class Renderer {
     ctx.strokeStyle = COLORS.ink;
     // Overtime: the launch boost is on screen, so nobody is KO'd by a hidden multiplier.
     const boost = ot ? game.launchBoost : 1;
-    const label = ot ? `OVERTIME ${text}${boost > 1.005 ? ` · LAUNCH ×${boost.toFixed(1)}` : ''}` : text;
+    const mut = game.mutator && MUTATORS[game.mutator] ? `${MUTATORS[game.mutator].name} · ` : '';
+    const label = ot ? `OVERTIME ${text}${boost > 1.005 ? ` · LAUNCH ×${boost.toFixed(1)}` : ''}` : `${mut}${text}`;
     if (ot) {
       // A dark pill behind it, so it reads over the hazard frame's stripes.
       const w = ctx.measureText(label).width + size;
@@ -1649,7 +1751,323 @@ function drawEffect(ctx, e, age, stage) {
       ctx.restore();
       break;
     }
+    case 'wriggle': {
+      // A green shockwave ring and squiggles flung out.
+      const a = 1 - k;
+      const r = 20 + 120 * (1 - (1 - k) * (1 - k));
+      const cy = e.y + (e.size?.c ?? -40);
+      ctx.strokeStyle = `rgba(182, 255, 106, ${0.9 * a})`;
+      ctx.lineWidth = 6 * a + 1;
+      ctx.beginPath();
+      ctx.arc(e.x, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        for (let j = 0; j <= 6; j++) {
+          const d = r * 0.5 + j * 6;
+          const wob = Math.sin(j * 1.8 + age * 0.6) * 5;
+          const px = e.x + Math.cos(ang) * d - Math.sin(ang) * wob;
+          const py = cy + Math.sin(ang) * d + Math.cos(ang) * wob;
+          j ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        }
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'boom': {
+      const a = 1 - k;
+      const r = (e.radius ?? 100) * (0.4 + 0.8 * Math.sqrt(k));
+      const g = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r);
+      g.addColorStop(0, `rgba(255, 255, 220, ${a})`);
+      g.addColorStop(0.35, `rgba(255, 196, 60, ${0.9 * a})`);
+      g.addColorStop(0.75, `rgba(255, 90, 50, ${0.6 * a})`);
+      g.addColorStop(1, 'rgba(80, 40, 60, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.8 * a})`;
+      ctx.lineWidth = 4 * a;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, r * 1.15, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'spring':
+    case 'slip': {
+      const a = 1 - k;
+      ctx.strokeStyle = e.type === 'spring' ? `rgba(255, 216, 74, ${a})` : `rgba(255, 190, 230, ${a})`;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y - i * 10 - age * 1.5, 14 + k * 30 + i * 6, 4 + k * 6, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'clang': {
+      const a = 1 - k;
+      ctx.strokeStyle = `rgba(230, 240, 255, ${a})`;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 10; i++) {
+        const ang = Math.PI + (i / 9) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(e.x + Math.cos(ang) * 30, e.y + Math.sin(ang) * 20);
+        ctx.lineTo(e.x + Math.cos(ang) * (40 + 60 * k), e.y + Math.sin(ang) * (26 + 40 * k));
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'powerup': {
+      const a = 1 - k;
+      ctx.strokeStyle = `rgba(255, 90, 90, ${a})`;
+      ctx.lineWidth = 5 * a + 1;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 10 + 70 * k, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
   }
+}
+
+// ---- Items, flail and power-ups ------------------------------------------------
+
+/** Every item in play (game.items.list), by kind. World space. */
+function drawItems(ctx, game, alpha, t) {
+  for (const it of game.items?.list ?? []) {
+    if (it.dead) continue;
+    const x = lerp(it.prevX, it.x, alpha);
+    const y = lerp(it.prevY, it.y, alpha);
+    // Fading out at the end of its life.
+    const life = it.def.lifetime;
+    const fade = life && it.age > life - 60 ? (Math.floor(t / 4) % 2 ? 0.35 : 1) : 1;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    if (it.kind !== 'anvil' || it.state !== 'warn') {
+      const ground = surfaceBelow(game.stage, x, y + it.h / 2);
+      if (ground !== null) {
+        const k = clamp01(1 - (ground - y) / 400);
+        ctx.fillStyle = `rgba(0, 0, 0, ${0.25 * k})`;
+        ctx.beginPath();
+        ctx.ellipse(x, ground + 1, (it.w / 2) * (0.5 + 0.5 * k), 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ITEM_DRAW[it.kind]?.(ctx, it, x, y, t);
+    ctx.restore();
+  }
+}
+
+const ITEM_DRAW = {
+  bomb(ctx, it, x, y, t) {
+    const r = it.w / 2;
+    ctx.translate(x, y);
+    if (it.state === 'flying') ctx.rotate(it.age * 0.35 * Math.sign(it.vx || 1));
+    const urgent = it.lit && it.fuse < 70 && Math.floor(t / (it.fuse < 30 ? 2 : 4)) % 2 === 0;
+    ctx.fillStyle = urgent ? '#ff5e7a' : '#2b2d52';
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.35, -r * 0.35, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    // A nervous little face.
+    ctx.fillStyle = '#ffffff';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * r * 0.3, r * 0.05, r * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = COLORS.ink;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * r * 0.3, r * 0.1, r * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Fuse, sparking once lit.
+    ctx.strokeStyle = '#c9a26b';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.3, -r * 0.85);
+    ctx.quadraticCurveTo(r * 0.7, -r * 1.5, r * 0.25, -r * 1.7);
+    ctx.stroke();
+    if (it.lit) {
+      ctx.fillStyle = Math.floor(t / 2) % 2 ? '#ffd84a' : '#ff8a3d';
+      ctx.beginPath();
+      ctx.arc(r * 0.25, -r * 1.7, 4 + (t % 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  },
+  soap(ctx, it, x, y, t) {
+    ctx.translate(x, y);
+    roundRect(ctx, -it.w / 2, -it.h / 2, it.w, it.h, it.h * 0.45);
+    ctx.fillStyle = '#ffb3d9';
+    ctx.fill();
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    roundRect(ctx, -it.w / 2 + 4, -it.h / 2 + 2, it.w * 0.45, it.h * 0.3, 2);
+    ctx.fill();
+    // Bubbles drifting up.
+    ctx.strokeStyle = 'rgba(220, 240, 255, 0.8)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 3; i++) {
+      const a = (t * 0.6 + i * 20) % 60;
+      ctx.beginPath();
+      ctx.arc(-8 + i * 8 + Math.sin(a * 0.2 + i) * 3, -it.h / 2 - a * 0.6, 2 + i, 0, Math.PI * 2);
+      ctx.globalAlpha *= 1;
+      ctx.stroke();
+    }
+  },
+  spring(ctx, it, x, y) {
+    const w = it.w;
+    const h = it.h;
+    ctx.translate(x, y + h / 2);
+    ctx.fillStyle = '#5a6290';
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, -w / 2, -4, w, 4, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd84a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const px = (i % 2 ? 1 : -1) * w * 0.3;
+      const py = -4 - (i / 6) * (h - 8);
+      i ? ctx.lineTo(px, py) : ctx.moveTo(0, -4);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#ff5e7a';
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, -w / 2, -h, w, 5, 2);
+    ctx.fill();
+    ctx.stroke();
+  },
+  anvil(ctx, it, x, y, t) {
+    if (it.state === 'warn') {
+      // The shadow of what's coming, with a blinking "!".
+      const k = it.age / it.def.warn;
+      ctx.fillStyle = `rgba(20, 10, 30, ${0.25 + 0.35 * k})`;
+      ctx.beginPath();
+      ctx.ellipse(x, 1, it.w * (0.3 + 0.5 * k), 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (Math.floor(t / 5) % 2) {
+        ctx.font = `900 40px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = COLORS.ink;
+        ctx.strokeText('!', x, -30);
+        ctx.fillStyle = '#ff5e7a';
+        ctx.fillText('!', x, -30);
+      }
+      return;
+    }
+    const w = it.w;
+    const h = it.h;
+    ctx.translate(x, y);
+    ctx.fillStyle = '#5b6178';
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2, -h / 2);
+    ctx.lineTo(w / 2 + 8, -h / 2);
+    ctx.quadraticCurveTo(w / 2, -h / 6, w * 0.18, -h / 8);
+    ctx.lineTo(w * 0.18, h / 4);
+    ctx.lineTo(w * 0.38, h / 2);
+    ctx.lineTo(-w * 0.38, h / 2);
+    ctx.lineTo(-w * 0.18, h / 4);
+    ctx.lineTo(-w * 0.18, -h / 8);
+    ctx.quadraticCurveTo(-w / 2, -h / 6, -w / 2, -h / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.fillRect(-w / 2 + 4, -h / 2 + 3, w * 0.7, 3);
+    if (it.state === 'fall') {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.lineWidth = 2;
+      for (const s of [-1, 0, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * w * 0.3, -h / 2 - 8);
+        ctx.lineTo(s * w * 0.3, -h / 2 - 50);
+        ctx.stroke();
+      }
+    }
+  },
+  glove(ctx, it, x, y, t) {
+    ctx.translate(x, y + Math.sin(t * 0.15) * 3);
+    const r = it.w / 2;
+    ctx.fillStyle = '#ff4f5e';
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, -2, r, r * 0.85, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.75, 2, r * 0.35, r * 0.3, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff6d8';
+    roundRect(ctx, -r * 0.6, r * 0.5, r * 1.2, r * 0.45, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(r * 0.25, -r * 0.35, r * 0.3, r * 0.18, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+  },
+};
+
+/** A powered-up fighter (the glove): a hot pulsing ring round the body. */
+function drawPowerAura(ctx, f, alpha, t) {
+  const L = f.kind === 'dummy' ? { height: 78 } : layoutOf(f);
+  const x = lerp(f.prevX, f.x, alpha);
+  const y = lerp(f.prevY, f.y, alpha) - L.height / 2;
+  const blink = f.powerFrames < 90 && Math.floor(t / 4) % 2;
+  if (blink) return;
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 80, 80, ${0.45 + 0.25 * Math.sin(t * 0.4)})`;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.ellipse(x, y, L.height * 0.55, L.height * 0.62, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Flailing: chevrons pointing the way the launched fighter is pushing. */
+function drawFlail(ctx, f, alpha, t) {
+  const L = f.kind === 'dummy' ? { height: 78 } : layoutOf(f);
+  const x = lerp(f.prevX, f.x, alpha);
+  const y = lerp(f.prevY, f.y, alpha) - L.height / 2;
+  const len = Math.hypot(f.flailDir.x, f.flailDir.y) || 1;
+  const ux = f.flailDir.x / len;
+  const uy = f.flailDir.y / len;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(182, 255, 106, 0.9)';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < 2; i++) {
+    const d = L.height * 0.55 + i * 14 + ((t * 2) % 14);
+    const cx = x + ux * d;
+    const cy = y + uy * d;
+    ctx.beginPath();
+    ctx.moveTo(cx - ux * 8 - uy * 9, cy - uy * 8 + ux * 9);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx - ux * 8 + uy * 9, cy - uy * 8 - ux * 9);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /**
