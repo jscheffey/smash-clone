@@ -131,13 +131,21 @@ export const CPU = {
   // The CPU sees where its target was this many steps ago, so it reacts like a person would
   // instead of perfectly. Raise it for an easier opponent.
   reactionFrames: 12,
-  // Steps between the end of one jab and the next press, so it doesn't jab every frame.
-  attackCooldown: 20,
-  // Start a jab when the target is within this horizontal reach and this vertical band.
-  attackReachX: 50, // jab hitbox reaches about 52 wu in front of the feet
-  attackReachY: 40,
-  // Stop walking this close to the target (just inside jab reach).
+  // Steps after an attack ends before the next attack press.
+  attackCooldown: 16,
+  // An attack is pressed when its hitbox, placed where it would be now, reaches the target's
+  // hurtbox grown by this much (the target may move during startup).
+  attackSlack: 8,
+  // Stop walking this close to the target.
   closeEnough: 36,
+  // Within this distance on the same level, it may short hop in with an aerial.
+  hopInRange: 150,
+  // Chance per decision (every `thinkEvery` steps) of hopping in when it could. 0 never, 1 always.
+  hopInChance: 0.35,
+  // Chance per decision of holding back for a moment instead of pressing in.
+  hesitateChance: 0.15,
+  hesitateFrames: 20,
+  thinkEvery: 8,
   // Target this far above (feet to feet) means "it's on a higher platform": go up.
   climbHeight: 60,
   // Target this far below means "it's under us": drop through a pass-through platform.

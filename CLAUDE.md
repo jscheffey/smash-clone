@@ -26,6 +26,7 @@ Hard rules:
   (blue). It's a view setting, `renderer.showBoxes`, set with `__game.setBoxes(on)`. It isn't
   simulation state.
 - `?touch=1` shows the on-screen controls on desktop (the mouse can press them); `?touch=0` hides them.
+- `?cpu=0` replaces the CPU opponent with the training dummy.
 - `window.__game` is `{ game, input, renderer, loop, debug, setBoxes }`. `__game.loop.stop()` freezes
   the loop so you can call `game.step(frame)` by hand and then `renderer.draw(game, 1)`, which is
   handy for frame-exact screenshots. `game.step(frame)` drives the player only. For scripted
@@ -47,7 +48,7 @@ js/stage.js    stage geometry, spawn points, respawn, blast zone, camera box (pu
 js/fighter.js  Fighter: state machine, movement, stage collision, hurtbox/hitbox, hit reactions (pure)
 js/combat.js   hit resolution: hitboxes vs hurtboxes, damage, launch, hitstun, hit-pause (pure)
 js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
-js/game.js     Game: stage + fighters (player, training dummy), step, KO/respawn, hits, events (pure)
+js/game.js     Game: stage + fighters (player, CPU or training dummy), step, KO/respawn, hits, events (pure)
 js/render.js   Renderer: camera fit, background, stage, fighters, effects, box view, percent label,
                off-screen marker
 js/debug.js    DebugOverlay
@@ -153,10 +154,26 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     spawn.
   - For every fighter, leaving the blast zone is a KO: the fighter respawns at `stage.respawn`, above
     the centre, with 0%.
-  - `new Game({ dummy: false })` leaves it out.
+  - `new Game({ opponent: 'dummy' })` (the Game default; `?cpu=0` in the page) picks it;
+    `new Game({ dummy: false })` or `opponent: null` leaves the opponent out.
   - The renderer shows its percent in a pill above its head. The pill is drawn last, in screen
     space, so it stays readable. On phones it overlaps the right platform's underside, which the
     dummy stands under.
+
+- **CPU opponent** (js/cpu.js). The page's default opponent: `new Game({ opponent: 'cpu' })`.
+  A normal `Fighter` with `kind: 'cpu'` (mint body, violet scarf, percent pill like the dummy's).
+  - `CpuController.think(self, target, stage)` returns an ordinary InputFrame, so the fighter
+    can't tell it from a person. `Game.step` asks it for any CPU fighter that wasn't given a frame,
+    before anyone moves; passing a frame for that slot overrides it (handy in tests).
+  - Rules, in order: no input during hitstun or an attack; off stage, drift back and double jump;
+    attack when the move it would get (ground or air slot) reaches the target's hurtbox; otherwise
+    walk toward the target without walking off the main platform, full hop onto a platform the
+    target stands on, drop through a platform to reach a target below.
+  - It sees the target `CPU.reactionFrames` (12) steps late. Every `thinkEvery` steps a seeded
+    coin flip may make it hold back for a moment or short hop in with the aerial. The seed is
+    `new Game({ cpuSeed })`; no `Math.random`, so it stays deterministic.
+  - All its tunables are `CPU` in config.js. For an easier CPU raise `reactionFrames` and
+    `attackCooldown`.
 
 ## Input
 
@@ -229,10 +246,12 @@ simulation; keyboard and touch controls; debug overlay; tests.
 - A hitbox/hurtbox view (H key, touch toggle, `?boxes`).
 - Tests.
 
+**CPU opponent (done):** a rule-based CPU, the default opponent (`?cpu=0` brings back the dummy).
+
 **Not built yet (deliberately):**
 - Landing lag; directional influence (DI); shields; knockdowns and techs; grabs.
 - Ledges; respawn invulnerability.
-- A second player or AI; a damage HUD for the player.
+- A second human player; a damage HUD for the player.
 - Fast-fall; crouch.
 - A moving camera.
 - Sound; menus; gamepad support.

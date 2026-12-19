@@ -32,6 +32,8 @@ const COLORS = {
 
 // Fighter colours, and white-hot versions for a hit victim frozen in hit-pause.
 const PLAYER = { body: '#ffb347', shade: '#e58a2e', ink: '#1d1a33', glint: '#7fe7ff', scarf: '#ff5e7a' };
+// The CPU opponent: the same body as the player in mint with a violet scarf.
+const CPU_LOOK = { body: '#62d6b4', shade: '#3fae8e', ink: '#1d1a33', glint: '#fff3a8', scarf: '#a77bff' };
 const DUMMY = {
   body: '#8fa6d6',
   shade: '#7189bd',
@@ -52,6 +54,7 @@ const flashOf = (pal) => ({
 });
 const PLAYER_FLASH = flashOf(PLAYER);
 const DUMMY_FLASH = flashOf(DUMMY);
+const CPU_FLASH = flashOf(CPU_LOOK);
 
 // Moves drawn as a spin with the limbs spread. Every other move is drawn as a punch.
 const SPIN_MOVES = new Set(['nair']);
@@ -170,7 +173,7 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     for (const f of game.fighters) {
       const offscreen = this.drawOffscreenMarker(f, alpha);
-      if (!offscreen && f.kind === 'dummy') this.drawPercentLabel(f, alpha, t);
+      if (!offscreen && f.kind !== 'player') this.drawPercentLabel(f, alpha, t);
     }
   }
 
@@ -197,7 +200,7 @@ export class Renderer {
     ctx.lineTo(-7, -9);
     ctx.lineTo(-7, 9);
     ctx.closePath();
-    ctx.fillStyle = f.kind === 'dummy' ? DUMMY.body : PLAYER.body;
+    ctx.fillStyle = (f.kind === 'dummy' ? DUMMY : f.kind === 'cpu' ? CPU_LOOK : PLAYER).body;
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 2;
     ctx.fill();
@@ -206,7 +209,7 @@ export class Renderer {
     return true;
   }
 
-  /** The dummy's damage percent in a pill above its head. Screen space, so it stays readable. */
+  /** The opponent's damage percent in a pill above its head. Screen space, so it stays readable. */
   drawPercentLabel(f, alpha, t) {
     const ctx = this.ctx;
     const value = Math.floor(f.percent);
@@ -433,6 +436,7 @@ function drawFighter(ctx, f, stage, alpha, t) {
   if (f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0) ctx.globalAlpha = 0.4;
   ctx.translate(x + (frozen ? (Math.floor(t) % 2 ? 4 : -4) : 0), y);
   if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY);
+  else if (f.kind === 'cpu') drawPlayer(ctx, f, alpha, t, frozen ? CPU_FLASH : CPU_LOOK);
   else drawPlayer(ctx, f, alpha, t, frozen ? PLAYER_FLASH : PLAYER);
   ctx.restore();
 }

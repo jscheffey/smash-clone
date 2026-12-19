@@ -1,11 +1,12 @@
-// Tests for the rule-based CPU (js/cpu.js). Until Game runs two fighters, these drive a CPU
-// fighter and a target fighter side by side on the same stage.
+// Tests for the rule-based CPU (js/cpu.js). Most drive a CPU fighter and an idle target fighter
+// side by side without combat, to check movement decisions; the last ones run a real Game.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { CPU } from '../js/config.js';
+import { CPU, MOVES } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
 import { Fighter } from '../js/fighter.js';
+import { Game } from '../js/game.js';
 import { createStage } from '../js/stage.js';
 
 const IDLE = Object.freeze({
@@ -19,13 +20,13 @@ const IDLE = Object.freeze({
 });
 
 /** A CPU fighter at cpuX on cpuGround and an idle target at targetX on targetGround. */
-function setup({ cpuX = -200, cpuGround = 'main', targetX = 200, targetGround = 'main', params = CPU } = {}) {
+function setup({ cpuX = -200, cpuGround = 'main', targetX = 200, targetGround = 'main', params = STEADY } = {}) {
   const stage = createStage();
   const cpu = new Fighter();
   const target = new Fighter();
   cpu.placeOnGround(cpuX, stage.byId[cpuGround]);
   target.placeOnGround(targetX, stage.byId[targetGround]);
-  return { stage, cpu, target, brain: new CpuController(params), frames: [] };
+  return { stage, cpu, target, brain: new CpuController({ params }), frames: [] };
 }
 
 /** Step both fighters; stop early when pred(sim) holds. Returns the steps taken, or -1. */
@@ -40,20 +41,21 @@ function run(sim, steps, pred = () => false) {
   return -1;
 }
 
-const JAB_STARTUP = new Fighter().p.jab.startup;
-const jabbed = (sim) => sim.cpu.events.some((e) => e.type === 'jab');
+// The CPU's coin flips (hop-ins, hesitation) switched off, so movement tests are exact.
+const STEADY = { ...CPU, hopInChance: 0, hesitateChance: 0 };
+const attacked = (sim) => sim.cpu.events.some((e) => e.type === 'attack');
 
 test('walks to a target on the same level and jabs it', () => {
   const sim = setup({ cpuX: -250, targetX: 150 });
-  const steps = run(sim, 300, jabbed);
-  assert.ok(steps > 0, 'never jabbed');
+  const steps = run(sim, 300, attacked);
+  assert.ok(steps > 0, 'never attacked');
   const { cpu, target } = sim;
   assert.equal(cpu.facing, 1, 'faces the target');
-  assert.ok(Math.abs(target.x - cpu.x) <= CPU.attackReachX, `jabbed from ${target.x - cpu.x} wu away`);
+  assert.equal(cpu.moveId, 'jab');
   // The jab's hitbox actually covers the target's body once it's active.
-  run(sim, JAB_STARTUP);
-  const hb = cpu.jabHitbox();
-  const body = target.ecbRect();
+  run(sim, MOVES.jab.startup);
+  const hb = cpu.hitboxRect();
+  const body = target.hurtboxRect();
   assert.ok(hb && hb.left < body.right && hb.right > body.left && hb.top < body.bottom && hb.bottom > body.top);
 });
 
@@ -61,10 +63,10 @@ test('keeps jabbing with gaps instead of every frame', () => {
   const sim = setup({ cpuX: -20, targetX: 20 });
   let jabs = 0;
   run(sim, 240, (s) => {
-    if (jabbed(s)) jabs++;
+    if (attacked(s)) jabs++;
     return false;
   });
-  assert.ok(jabs >= 4 && jabs <= 8, `jabbed ${jabs} times in 4 s`);
+  assert.ok(jabs >= 4 && jabs <= 10, `attacked ${jabs} times in 4 s`);
 });
 
 test('jumps up to a target standing on a side platform', () => {
@@ -145,10 +147,45 @@ test('reacts to where the target was reactionFrames ago', () => {
 
 test('with no target, it just stands still', () => {
   const sim = setup({ cpuX: 0 });
-  sim.target = null;
   for (let i = 0; i < 60; i++) {
     const f = sim.brain.think(sim.cpu, null, sim.stage);
     sim.cpu.step(f, sim.stage);
     assert.deepEqual(f, IDLE);
   }
+});
+
+test('hops in with an aerial when its coin flips allow it', () => {
+  const sim = setup({ cpuX: -120, targetX: 0, params: { ...CPU, hopInChance: 1, hesitateChance: 0 } });
+  const steps = run(sim, 120, (s) => attacked(s) && s.cpu.moveId === 'nair');
+  assert.ok(steps > 0, 'never used its aerial');
+  assert.ok(sim.frames.some((f) => f.jumpPressed));
+});
+
+test('in a real game, the CPU fights the player and its hits land', () => {
+  const game = new Game({ opponent: 'cpu' });
+  assert.equal(game.cpu.kind, 'cpu');
+  assert.equal(game.dummy, null);
+  for (let i = 0; i < 600; i++) game.step(IDLE);
+  assert.ok(game.fighter.percent > 20, `player only took ${game.fighter.percent}%`);
+});
+
+test('in a real game, the CPU is deterministic for a seed and differs across seeds', () => {
+  const play = (seed) => {
+    const game = new Game({ opponent: 'cpu', cpuSeed: seed });
+    // The player wanders left and right and jumps now and then.
+    for (let i = 0; i < 900; i++) {
+      const dirX = Math.floor(i / 90) % 2 ? 1 : -1;
+      game.step({ ...IDLE, dirX, jump: i % 150 < 10, jumpPressed: i % 150 === 0 });
+    }
+    return game.fighters.map((f) => [f.x, f.y, f.percent, f.state]);
+  };
+  assert.deepEqual(play(7), play(7));
+  assert.notDeepEqual(play(7), play(8));
+});
+
+test('an explicit input frame overrides the CPU for scripted tests', () => {
+  const game = new Game({ opponent: 'cpu' });
+  const x = game.cpu.x;
+  for (let i = 0; i < 120; i++) game.step([IDLE, IDLE]);
+  assert.equal(game.cpu.x, x);
 });

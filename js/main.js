@@ -8,12 +8,13 @@ import { Renderer } from './render.js';
 import { attachTouchControls } from './touch.js';
 
 // URL flags: ?debug opens the debug overlay; ?boxes shows hitboxes and hurtboxes;
-// ?touch=1 / ?touch=0 forces the touch controls.
+// ?touch=1 / ?touch=0 forces the touch controls; ?cpu=0 swaps the CPU opponent for the
+// training dummy.
 const params = new URLSearchParams(location.search);
 const flag = (name) => (params.has(name) ? params.get(name) !== '0' : null);
 
 const canvas = document.getElementById('game');
-const game = new Game();
+const game = new Game({ opponent: flag('cpu') === false ? 'dummy' : 'cpu' });
 const input = new InputState();
 const renderer = new Renderer(canvas);
 const debug = new DebugOverlay(document.getElementById('debug'), { enabled: flag('debug') === true });
@@ -53,7 +54,7 @@ resize();
 const loop = startLoop({
   step() {
     const frame = input.sample(); // exactly one InputFrame per simulation step
-    game.step(frame); // the player's input; the training dummy gets none
+    game.step(frame); // the player's input; the CPU makes its own, the training dummy gets none
     renderer.addEvents(game.events, game.frame);
     debug.onStep(frame);
   },
