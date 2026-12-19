@@ -1,16 +1,89 @@
 // Combat rules: hitboxes against hurtboxes, damage, launch, hitstun and hit-pause.
-// Pure (no DOM, no timers, no randomness). Every number comes from COMBAT and the move objects in
-// config.js, so tuning is editing config, not this file.
+// Pure (no DOM, no timers, no randomness). Every number comes from COMBAT, the move objects and
+// PROJECTILES in config.js, so tuning is editing config, not this file.
 import { COMBAT } from './config.js';
 
-/** Length of a move in frames. */
-export const moveFrames = (move) => move.startup + move.active + move.recovery;
+// The hit data a hitbox entry may override; everything else about a hitbox is where and when.
+const HIT_FIELDS = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'launchDir', 'hitstunMul'];
+const HIT_DEFAULTS = { damage: 0, baseKnockback: 0, knockbackGrowth: 0, angle: 45, launchDir: 'facing', hitstunMul: 1 };
 
-/** Launch speed in wu/frame for a victim at `percent` (the move's damage already added). */
-export const launchSpeed = (move, percent) => move.baseKnockback + percent * move.knockbackGrowth;
+const normalised = new WeakMap(); // raw move → its normalised form (config objects are never mutated)
+
+/**
+ * One shape for every move (see the MOVES comment in config.js). Accepts the old single-hitbox
+ * form ({ startup, active, recovery, hitbox }) and the new one ({ hitboxes, frames }) and returns a
+ * new object with the raw fields plus:
+ *   hitboxes  [{ x, y, w, h, frames: [start, end), group, damage, baseKnockback, knockbackGrowth,
+ *               angle, launchDir, hitstunMul }]: each entry complete, move-level defaults filled in
+ *   startup   first frame any hitbox is out (a hitless move: its first spawn frame, or 0)
+ *   active    frames from the first hitbox start to the last hitbox end
+ *   recovery  frames after that
+ *   frames    total length
+ * Cached per raw object, so calling it again is cheap and returns the same object.
+ */
+export function normaliseMove(raw) {
+  if (!raw) return raw;
+  const cached = normalised.get(raw);
+  if (cached) return cached;
+  const defaults = {};
+  for (const k of HIT_FIELDS) defaults[k] = raw[k] ?? HIT_DEFAULTS[k];
+  let boxes;
+  if (raw.hitboxes) {
+    boxes = raw.hitboxes;
+  } else if (raw.hitbox) {
+    const start = raw.startup ?? 0;
+    boxes = [{ ...raw.hitbox, frames: [start, start + (raw.active ?? 1)] }];
+  } else {
+    boxes = [];
+  }
+  const hitboxes = boxes.map((b) => ({ ...defaults, group: 0, ...b, frames: [b.frames[0], b.frames[1]] }));
+  let startup;
+  let end;
+  if (hitboxes.length) {
+    startup = Math.min(...hitboxes.map((b) => b.frames[0]));
+    end = Math.max(...hitboxes.map((b) => b.frames[1]));
+  } else if (raw.grabbox) {
+    [startup, end] = raw.grabbox.frames;
+  } else {
+    // Hitless: a pummel's hit frame or a throw's release is its one "active" frame.
+    const at = raw.pummelAt ?? raw.release;
+    startup = raw.spawn?.length ? Math.min(...raw.spawn.map((s) => s.frame)) : at ?? raw.startup ?? 0;
+    end = at === undefined || raw.spawn?.length ? startup : startup + 1;
+  }
+  const frames = raw.frames ?? end + (raw.recovery ?? 0);
+  const move = { ...raw, hitboxes, startup, active: end - startup, recovery: Math.max(0, frames - end), frames };
+  normalised.set(raw, move);
+  normalised.set(move, move);
+  return move;
+}
+
+/** Every move of a moves table, normalised (a new table; the raw one is left alone). */
+export function normaliseMoves(moves) {
+  const cached = normalised.get(moves);
+  if (cached) return cached;
+  const out = {};
+  for (const [id, m] of Object.entries(moves)) out[id] = normaliseMove(m);
+  normalised.set(moves, out);
+  normalised.set(out, out);
+  return out;
+}
+
+/** Length of a move in frames. */
+export const moveFrames = (move) => move.frames ?? move.startup + move.active + move.recovery;
+
+/** Launch-speed factor for a victim's weight: 2·ref / (ref + weight), so weight = ref is ×1. */
+export const weightFactor = (weight = COMBAT.weightRef, c = COMBAT) => (2 * c.weightRef) / (c.weightRef + weight);
+
+/**
+ * Launch speed in wu/frame for a victim at `percent` (the hit's damage already added). `hit` is any
+ * object with baseKnockback and knockbackGrowth (a move, a hitbox entry, a projectile). `weight` is
+ * the victim's, `mul` a charge multiplier. The growth part is × COMBAT.growthScale.
+ */
+export const launchSpeed = (hit, percent, { weight, mul = 1, c = COMBAT } = {}) =>
+  (hit.baseKnockback + percent * hit.knockbackGrowth * (c.growthScale ?? 1)) * mul * (weight === undefined ? 1 : weightFactor(weight, c));
 
 /** Frames a victim launched at `speed` can't act. */
-export const hitstunFrames = (speed, c = COMBAT) => Math.floor(speed * c.hitstunPerSpeed);
+export const hitstunFrames = (speed, c = COMBAT, mul = 1) => Math.floor(speed * c.hitstunPerSpeed * mul);
 
 /** Frames attacker and victim both freeze for a hit that launches at `speed`. */
 export const hitpauseFrames = (speed, c = COMBAT) =>
@@ -18,7 +91,7 @@ export const hitpauseFrames = (speed, c = COMBAT) =>
 
 // JS engines may differ in the last bit of Math.cos/sin. Rounding to 1e-6 makes them agree, so the
 // same inputs give the same game in every browser (needed for replays and rollback netcode).
-const round6 = (v) => Math.round(v * 1e6) / 1e6;
+export const round6 = (v) => Math.round(v * 1e6) / 1e6;
 
 /** [x, up] unit vector for an angle in degrees above horizontal. */
 export function angleVector(degrees) {
@@ -37,80 +110,218 @@ export function boxRect(x, y, facing, box) {
 export const overlaps = (a, b) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
+/** What `attacker.hitIds` stores for a victim hit by a hitbox group: the bare id for group 0. */
+export const hitKey = (victimId, group = 0) => (group ? `${victimId}#${group}` : victimId);
+
+const hittable = (f) => f.invincible <= 0 && !f.intangible;
+
 /**
- * Check every active hitbox against every other fighter's hurtbox, then apply all the hits found.
+ * Two projectiles of different owners that touch cancel each other out ('clank' event).
+ */
+export function resolveClanks(projectiles, events) {
+  for (let i = 0; i < projectiles.length; i++) {
+    const a = projectiles[i];
+    if (a.dead) continue;
+    for (let j = i + 1; j < projectiles.length; j++) {
+      const b = projectiles[j];
+      if (b.dead || a.owner === b.owner) continue;
+      const ra = a.hitboxRect();
+      const rb = b.hitboxRect();
+      if (!overlaps(ra, rb)) continue;
+      a.dead = b.dead = true;
+      events.push({ type: 'clank', id: a.id, other: b.id, ...overlapCentre(ra, rb) });
+      break;
+    }
+  }
+}
+
+/**
+ * Check every active hitbox (fighters' moves and projectiles) against every fighter's hurtbox, then
+ * apply all the hits found.
  * - Finding before applying means two fighters that hit each other on the same frame both get hit
  *   (a trade): each takes the other's damage and launch, and both freeze.
- * - A fighter never hits itself, even though its hitbox usually overlaps its own hurtbox.
+ * - A fighter never hits itself, and a projectile never hits its owner.
  * - A fighter that spent this step frozen in hit-pause hits nothing (its move didn't advance).
- * - A move hits each target at most once per use (attacker.hitIds).
- * - A victim hit by several attackers on the same frame takes all the damage, and the strongest
- *   launch (at its percent after all of it) wins, so the result doesn't depend on slot order.
- * - A dodging (intangible) target can't be hit at all, and isn't marked as hit.
- * - A shielding target blocks: see applyShieldHit.
- * Pushes one 'hit' or 'shieldhit' event per hit into `events`.
+ * - Of one move's hitboxes overlapping a victim on the same frame, the earliest listed wins.
+ * - Each hitbox group of a move hits each target at most once per use (attacker.hitIds); a
+ *   projectile hits once and is gone, or with `pierce` each target once.
+ * - A victim hit several times on the same frame takes all the damage, and the strongest launch
+ *   (at its percent after all of it) wins, so the result doesn't depend on slot order.
+ * - A dodging (intangible) or respawn-invincible target can't be hit at all, and isn't marked.
+ * - A shielding target blocks: see applyShieldHit. A blocked projectile is destroyed.
+ * - Armor (the victim's move `armor` window): a hit launching at ≤ armorMax deals damage and
+ *   hit-pause but doesn't launch.
+ * - A thrown fighter with `bodyHit` hits like a projectile owned by its thrower (see bodyHits).
+ * - Then grabs (resolveGrabCatches): an attack that lands on the same frame beats a grab.
+ * Pushes one 'hit' or 'shieldhit' event per hit into `events` (`by` is the attacking fighter's id,
+ * or the projectile's owner; `projectile` is the projectile's id for projectile hits, `body` the
+ * thrown fighter's id for body hits).
  */
-export function resolveHits(fighters, events, c = COMBAT) {
+export function resolveHits(fighters, events, c = COMBAT, projectiles = []) {
+  resolveStrikes(fighters, events, c, projectiles);
+  resolveGrabCatches(fighters, events, c);
+  syncGrabs(fighters);
+}
+
+function resolveStrikes(fighters, events, c, projectiles) {
+  resolveClanks(projectiles, events);
   let hits = [];
   for (const attacker of fighters) {
     if (attacker.frozen) continue;
-    const hitbox = attacker.hitboxRect();
-    if (!hitbox) continue;
+    const boxes = attacker.activeHitboxes();
+    if (!boxes.length) continue;
     for (const victim of fighters) {
-      if (victim === attacker || victim.invincible > 0 || victim.intangible || attacker.hitIds.includes(victim.id)) continue;
+      if (victim === attacker || !hittable(victim)) continue;
       const hurtbox = victim.hurtboxRect();
-      if (overlaps(hitbox, hurtbox)) {
-        hits.push({ attacker, victim, move: attacker.move, hitbox, hurtbox });
+      for (const { rect, data } of boxes) {
+        if (attacker.hitIds.includes(hitKey(victim.id, data.group))) continue;
+        if (overlaps(rect, hurtbox)) {
+          hits.push({ attacker, by: attacker.id, victim, data, mul: attacker.chargeMul, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
+          break; // earlier hitboxes win
+        }
       }
     }
   }
+  for (const proj of projectiles) {
+    if (proj.dead) continue;
+    const rect = proj.hitboxRect();
+    for (const victim of fighters) {
+      if (victim.id === proj.owner || !hittable(victim) || proj.hitIds.includes(victim.id)) continue;
+      const hurtbox = victim.hurtboxRect();
+      if (!overlaps(rect, hurtbox)) continue;
+      hits.push({ projectile: proj, by: proj.owner, victim, data: proj, mul: 1, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
+      if (!proj.pierce) break;
+    }
+  }
+  bodyHits(fighters, hits, c);
   if (!hits.length) return;
+
+  const mark = (h) => {
+    if (h.projectile) {
+      h.projectile.hitIds.push(h.victim.id);
+      if (!h.projectile.pierce) h.projectile.dead = true;
+    } else if (h.body) {
+      h.body.bodyHit = null; // spent: one hit and it's an ordinary launched fighter again
+    } else {
+      h.attacker.hitIds.push(hitKey(h.victim.id, h.data.group));
+    }
+  };
 
   // Blocked hits first (every shield decides from the state found above), then the real ones.
   const blocked = hits.filter((h) => h.victim.shielding);
   for (const h of blocked) {
-    h.attacker.hitIds.push(h.victim.id);
+    mark(h);
+    if (h.projectile) h.projectile.dead = true; // a shield always stops a projectile
     applyShieldHit(h, events, c);
   }
   if (blocked.length) hits = hits.filter((h) => !blocked.includes(h));
 
   // All the damage first: every launch uses the victim's percent including this frame's hits.
-  for (const { attacker, victim, move } of hits) {
-    attacker.hitIds.push(victim.id);
-    victim.percent += move.damage;
+  for (const h of hits) {
+    mark(h);
+    h.victim.percent += h.data.damage * h.mul;
   }
+
+  for (const h of hits) if (h.body) h.body.vx *= c.bodyHitRecoil; // the thrown body bonks off
 
   const strongest = new Map(); // victim → the hit that launches it
   for (const hit of hits) {
-    const { attacker, victim, move } = hit;
-    hit.speed = launchSpeed(move, victim.percent);
-    // Sideways direction: the attacker's facing, or away from its centre. A target dead centre
-    // goes the way the attacker faces.
-    hit.dir =
-      move.launchDir === 'away' ? Math.sign(victim.x - attacker.x) || attacker.facing : attacker.facing;
+    const { victim, data } = hit;
+    // The move's own launch sets the hitstun; the signature bonuses only add speed (see bonusLaunch).
+    hit.baseSpeed = launchSpeed(data, victim.percent, { weight: victim.p.weight ?? c.weightRef, mul: hit.mul, c });
+    hit.dir = launchDirection(hit);
+    bonusLaunch(hit);
     const best = strongest.get(victim);
     if (!best || hit.speed > best.speed) strongest.set(victim, hit);
   }
 
-  for (const [victim, { move, speed, dir }] of strongest) {
-    const [ux, uy] = angleVector(move.angle);
-    victim.applyHit({ vx: dir * speed * ux, vy: -speed * uy, hitstun: hitstunFrames(speed, c), facing: -dir });
+  for (const [victim, hit] of strongest) {
+    const { data, speed, dir } = hit;
+    if (victim.armorHolds(speed)) {
+      hit.armored = true;
+      continue;
+    }
+    const [ux, uy] = angleVector(data.angle);
+    victim.applyHit({
+      vx: dir * speed * ux,
+      vy: -speed * uy,
+      hitstun: hitstunFrames(hit.baseSpeed, c, data.hitstunMul ?? 1),
+      facing: -dir,
+    });
+    // Rally: this attack joins the combo (a multi-hit move's later hits don't count again).
+    victim.rally = hit.rally;
+    victim.rallyLast = hit.rallyKey;
+    victim.rallyFree = 0;
   }
 
-  for (const { attacker, victim, move, hitbox, hurtbox, speed, dir } of hits) {
+  for (const h of hits) {
+    const { attacker, projectile, body, by, victim, data, hitbox, hurtbox, speed, dir, armored } = h;
     const pause = hitpauseFrames(speed, c);
-    attacker.freeze(pause);
+    attacker?.freeze(pause);
+    body?.freeze(pause);
     victim.freeze(pause);
     events.push({
       type: 'hit',
       id: victim.id,
-      by: attacker.id,
+      by,
+      ...(projectile && { projectile: projectile.id }),
+      ...(body && { body: body.id }),
+      ...(armored && { armored: true }),
       ...overlapCentre(hitbox, hurtbox),
       strength: speed,
       dir,
-      angle: move.angle,
+      angle: data.angle,
+      momentum: h.momentum,
+      rally: h.rally,
+      rallyMul: h.rallyMul,
+      ...(h.splatted && { splatted: true }),
     });
   }
+}
+
+/**
+ * Launch speed of the attacker's velocity along the launch: momentumGain × max(0, v·u), capped at
+ * momentumMax and scaled by the move's momentumMul. u is the launch unit vector (dir·cos a, −sin a)
+ * in screen coordinates (+y down). 0 for projectiles.
+ */
+export function momentumBonus(attacker, data, dir, m = attacker?.mech) {
+  if (!attacker || !m) return 0;
+  const [ux, uy] = angleVector(data.angle);
+  const dot = attacker.vx * dir * ux - attacker.vy * uy;
+  const bonus = Math.min(m.momentumMax, m.momentumGain * Math.max(0, dot)) * (attacker.move?.momentumMul ?? 1);
+  return round6(bonus);
+}
+
+/** Launch multiplier for the `n`th attack of a rally: min(rallyMax, 1 + rallyStep × (n − 1)). */
+export const rallyMultiplier = (n, m) => Math.min(m.rallyMax, 1 + m.rallyStep * Math.max(0, n - 1));
+
+/**
+ * The signature bonuses on top of the move's own launch (`hit.baseSpeed`, which alone sets the
+ * hitstun): speed = baseSpeed × rallyMul × (splatted ? splatHitMul : 1) + momentum. Sets
+ * hit.rally/rallyKey (what the victim's rally becomes), rallyMul, momentum and speed.
+ */
+function bonusLaunch(hit) {
+  const { attacker, projectile, victim, data, dir } = hit;
+  const m = victim.mech;
+  // A thrown body hits as part of its throw (the thrower's attack); no momentum for it either.
+  hit.rallyKey = projectile ? projectile.id : hit.body ? hit.bodyKey ?? `body:${hit.body.id}` : `${attacker.id}:${attacker.attackSeq}`;
+  hit.rally = victim.rally + (hit.rallyKey === victim.rallyLast ? 0 : 1);
+  hit.rallyMul = round6(rallyMultiplier(hit.rally, m));
+  hit.momentum = projectile || hit.body ? 0 : momentumBonus(attacker, data, dir, attacker.mech ?? m);
+  hit.speed = hit.baseSpeed * hit.rallyMul * (hit.splatted ? m.splatHitMul : 1) + hit.momentum;
+}
+
+/** Sideways launch direction (-1 or 1) for a hit. A target dead centre goes the way it faces. */
+function launchDirection({ attacker, projectile, body, victim, data }) {
+  if (body) return Math.sign(body.vx) || Math.sign(victim.x - body.x) || 1;
+  if (projectile) {
+    if (data.launchDir === 'velocity') return Math.sign(projectile.vx) || projectile.facing;
+    if (data.launchDir === 'away') return Math.sign(victim.x - projectile.x) || projectile.facing;
+    return projectile.facing;
+  }
+  if (data.launchDir === 'away') return Math.sign(victim.x - attacker.x) || attacker.facing;
+  if (data.launchDir === 'back') return -attacker.facing;
+  return attacker.facing;
 }
 
 /** Centre of two overlapping rectangles' overlap: where the spark goes. */
@@ -126,14 +337,272 @@ function overlapCentre(a, b) {
  * from the attacker, and both freeze briefly. A worn-out shield breaks (the fighter emits
  * 'shieldbreak').
  */
-function applyShieldHit({ attacker, victim, move, hitbox, hurtbox }, events, c) {
-  const dir = Math.sign(victim.x - attacker.x) || attacker.facing;
+function applyShieldHit({ attacker, projectile, body, by, victim, data, mul, hitbox, hurtbox }, events, c) {
+  const src = attacker ?? projectile ?? body;
+  const damage = data.damage * mul;
+  const dir = Math.sign(victim.x - src.x) || src.facing;
   victim.applyShieldHit({
-    damage: move.damage * c.shieldDamage,
-    push: dir * (c.shieldPushBase + move.damage * c.shieldPushPerDamage),
+    damage: damage * c.shieldDamage,
+    push: dir * (c.shieldPushBase + damage * c.shieldPushPerDamage),
   });
-  const pause = Math.min(c.hitpauseMax, Math.floor(c.hitpauseBase + move.damage * c.shieldPausePerDamage));
-  attacker.freeze(pause);
+  const pause = Math.min(c.hitpauseMax, Math.floor(c.hitpauseBase + damage * c.shieldPausePerDamage));
+  attacker?.freeze(pause);
+  body?.freeze(pause);
   victim.freeze(pause);
-  events.push({ type: 'shieldhit', id: victim.id, by: attacker.id, ...overlapCentre(hitbox, hurtbox), strength: move.damage, dir });
+  events.push({
+    type: 'shieldhit',
+    id: victim.id,
+    by,
+    ...(projectile && { projectile: projectile.id }),
+    ...overlapCentre(hitbox, hurtbox),
+    strength: damage,
+    dir,
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Grabs, pummels, throws and thrown bodies. Links between a grabber and its victim are ids
+// (`holding` on the grabber, `grabbedBy` on the victim), never references, so a Game still
+// serialises with JSON.stringify.
+
+const byId = (fighters, id) => fighters.find((f) => f.id === id) ?? null;
+
+/**
+ * The thrown-body hits of this frame, added to `hits`. A fighter with `bodyHit` ({ owner, frames,
+ * hitIds }) that isn't frozen and still flies at bodyHitMinSpeed or faster hits every other
+ * fighter its hurtbox overlaps (never itself or its thrower, each once), like a projectile owned by
+ * the thrower: damage and launch grow with its speed. Slower than that, it stops being a body-hit.
+ */
+function bodyHits(fighters, hits, c) {
+  for (const body of fighters) {
+    const bh = body.bodyHit;
+    if (!bh || body.frozen) continue;
+    const speed = Math.hypot(body.vx, body.vy);
+    if (speed < c.bodyHitMinSpeed) {
+      body.bodyHit = null;
+      continue;
+    }
+    const data = bodyHitData(speed, c);
+    const rect = body.hurtboxRect();
+    for (const victim of fighters) {
+      if (victim === body || victim.id === bh.owner || !hittable(victim) || bh.hitIds.includes(victim.id)) continue;
+      const hurtbox = victim.hurtboxRect();
+      if (!overlaps(rect, hurtbox)) continue;
+      bh.hitIds.push(victim.id);
+      hits.push({ body, by: bh.owner, victim, data, mul: 1, hitbox: rect, hurtbox, bodyKey: bh.key, splatted: victim.splat > 0 });
+    }
+  }
+}
+
+/** Hit data of a thrown body flying at `speed` (wu/frame). */
+export function bodyHitData(speed, c = COMBAT) {
+  return {
+    damage: Math.round(speed * c.bodyHitDamagePerSpeed),
+    baseKnockback: c.bodyHitBaseKnockback + speed * c.bodyHitKnockbackPerSpeed,
+    knockbackGrowth: c.bodyHitGrowth,
+    angle: c.bodyHitAngle,
+    launchDir: 'velocity',
+    hitstunMul: 1,
+    group: 0,
+  };
+}
+
+/**
+ * Where `holder` holds `victim`, relative to the holder's feet in world units ({ x, y }, x already
+ * mirrored by facing): in front of the holder's hurtbox, overlapping it by grabHoldOverlap, lifted
+ * grabHoldLift. During a throw it follows the move's `swing` keyframes ([frame, xMul, dy]; x in
+ * hold distances). Never below the holder's feet, so a held fighter can't end up inside the floor.
+ */
+export function grabHoldOffset(holder, victim, c = COMBAT) {
+  const hold = holder.p.grabHold ?? {};
+  const gh = holder.p.hurtbox;
+  const reach = hold.x ?? gh.x + gh.w / 2 + victim.p.hurtbox.w / 2 - c.grabHoldOverlap;
+  const lift = hold.lift ?? c.grabHoldLift;
+  let xMul = 1;
+  let dy = 0;
+  const swing = holder.state === 'attack' ? holder.move?.swing : null;
+  if (swing?.length) {
+    const fr = holder.stateFrame;
+    let i = 0;
+    while (i < swing.length - 1 && swing[i + 1][0] <= fr) i++;
+    const [f0, x0, y0] = swing[i];
+    const next = swing[i + 1];
+    if (!next || fr <= f0) {
+      [xMul, dy] = [x0, y0];
+    } else {
+      const k = (fr - f0) / (next[0] - f0);
+      xMul = x0 + (next[1] - x0) * k;
+      dy = y0 + (next[2] - y0) * k;
+    }
+  }
+  return { x: holder.facing * reach * xMul, y: Math.min(0, dy - lift) };
+}
+
+/** Put a held fighter where its holder holds it this frame. */
+function placeHeld(holder, victim, c) {
+  const off = grabHoldOffset(holder, victim, c);
+  victim.x = holder.x + off.x;
+  victim.y = holder.y + off.y;
+  victim.vx = victim.vy = 0;
+  victim.groundId = null;
+  victim.facing = -holder.facing;
+}
+
+/**
+ * `grabber` catches `victim`: grabber `grabbing`, victim `grabbed` for grabHoldBase + percent ×
+ * grabHoldPerPercent frames, held in front. Emits 'grab'.
+ */
+export function startGrabHold(grabber, victim, events = [], c = COMBAT) {
+  grabber.holding = victim.id;
+  grabber.vx = 0;
+  grabber.setState('grabbing');
+  victim.holding = null; // a grabber grabbed from behind lets go of its own victim (syncGrabs)
+  victim.grabbedBy = grabber.id;
+  victim.grabTimer = Math.floor(c.grabHoldBase + victim.percent * c.grabHoldPerPercent);
+  victim.enterGrabbed();
+  placeHeld(grabber, victim, c);
+  events.push({ type: 'grab', id: victim.id, by: grabber.id, x: (grabber.x + victim.x) / 2, y: victim.y - 44, facing: grabber.facing });
+}
+
+/**
+ * Grab boxes against hurtboxes, after this frame's hits are applied (so a hit beats a grab: a
+ * grabber that was hit is in hitstun, and so is a victim that was launched). A grab catches a
+ * hittable target that isn't launched (hitstun), already held or on a ledge, shielding or not. Each grabber
+ * catches the nearest target it overlaps. Two grabbers catching each other, or two grabbing one
+ * target from the same distance, both whiff.
+ */
+function resolveGrabCatches(fighters, events, c) {
+  const catches = [];
+  for (const g of fighters) {
+    if (g.frozen || g.state !== 'attack') continue;
+    const box = g.grabboxRect();
+    if (!box) continue;
+    let best = null;
+    for (const v of fighters) {
+      if (v === g || !hittable(v) || v.state === 'hitstun' || v.state === 'grabbed') continue;
+      if (v.state === 'ledge' || v.state === 'ledgeclimb') continue; // hanging off the stage: out of reach
+      if (!overlaps(box, v.hurtboxRect())) continue;
+      const d = Math.abs(v.x - g.x);
+      if (!best || d < best.d) best = { g, v, d };
+    }
+    if (best) catches.push(best);
+  }
+  for (const k of catches) {
+    const mutual = catches.some((o) => o.g === k.v && o.v === k.g);
+    const rival = catches.some((o) => o !== k && o.v === k.v && o.d <= k.d);
+    if (!mutual && !rival) startGrabHold(k.g, k.v, events, c);
+  }
+}
+
+/**
+ * Drop broken grab links: a holder whose victim is gone (KO'd, out, hit away, respawned) or that
+ * is no longer on the ground holding it lets go, and a victim whose holder let go drops free.
+ */
+export function syncGrabs(fighters) {
+  for (const f of fighters) {
+    if (!f.holding) continue;
+    const v = byId(fighters, f.holding);
+    const holdingState = f.state === 'grabbing' || f.state === 'attack';
+    if (v && v.grabbedBy === f.id && v.state === 'grabbed' && f.grounded && holdingState) continue;
+    f.holding = null;
+    if (f.state === 'grabbing') f.setState(f.grounded ? 'idle' : 'air');
+  }
+  for (const f of fighters) {
+    if (f.state !== 'grabbed' && !f.grabbedBy) continue;
+    const g = f.grabbedBy && byId(fighters, f.grabbedBy);
+    if (g && g.holding === f.id && f.state === 'grabbed') continue;
+    f.grabbedBy = null;
+    if (f.state === 'grabbed') f.setState('air');
+  }
+}
+
+/**
+ * Once per step, after the fighters move and before resolveHits: keep every grab in order. Broken
+ * links let go (syncGrabs); a victim whose hold time ran out escapes ('grabescape'), except
+ * during a throw; a pummel lands on its pummelAt frame ('pummel'); held fighters are placed in
+ * front of (or swung around) their holders; a throw launches its victim on its release frame.
+ */
+export function resolveGrabs(fighters, events, c = COMBAT) {
+  syncGrabs(fighters);
+  for (const g of fighters) {
+    if (!g.holding) continue;
+    const v = byId(fighters, g.holding);
+    const move = g.state === 'attack' ? g.move : null;
+    const throwing = move?.release !== undefined;
+    if (!throwing && v.grabTimer <= 0 && !v.frozen) {
+      escapeGrab(g, v, events, c);
+      continue;
+    }
+    if (move?.pummelAt === g.stateFrame && !g.frozen) {
+      v.percent += move.damage ?? 0;
+      const pause = move.hitpause ?? c.pummelHitpause;
+      g.freeze(pause);
+      v.freeze(pause);
+      events.push({ type: 'pummel', id: v.id, by: g.id, x: (g.x + v.x) / 2, y: v.y - 60, damage: move.damage ?? 0, facing: g.facing });
+    }
+    placeHeld(g, v, c);
+    if (throwing && move.release === g.stateFrame && !g.frozen) applyThrow(g, v, move, events, c);
+  }
+}
+
+/** The victim wriggles free: it hops away, the grabber stumbles back and can't act for a moment. */
+function escapeGrab(g, v, events, c) {
+  const dir = g.facing;
+  g.holding = null;
+  v.grabbedBy = null;
+  v.grabTimer = 0;
+  v.setState('air');
+  v.vx = dir * c.grabEscapePush;
+  v.vy = -c.grabEscapeHop;
+  g.vx = -dir * c.grabEscapePush * 0.5;
+  g.startLanding(c.grabEscapeLag);
+  events.push({ type: 'grabescape', id: v.id, by: g.id, x: (g.x + v.x) / 2, y: v.y - 44, facing: dir });
+}
+
+/**
+ * Release a throw: the same launch as a hit (damage, launchSpeed with the victim's weight, angle,
+ * hitstun, hit-pause for both), and the victim becomes a body-projectile for the move's
+ * bodyHitFrames (or COMBAT's). Emits 'throw' (shaped like a 'hit' event: strength, dir, angle);
+ * a `floorBounce` throw also emits a 'bounce' at the holder's feet (its angle is the rebound).
+ */
+export function applyThrow(g, v, move, events = [], c = COMBAT) {
+  g.holding = null;
+  v.grabbedBy = null;
+  v.percent += move.damage ?? 0;
+  const baseSpeed = launchSpeed(move, v.percent, { weight: v.p.weight ?? c.weightRef, c });
+  // A throw joins the victim's rally like any attack (rally multiplier, no momentum bonus: the
+  // thrower stands still). Hitstun comes from the throw's own launch.
+  const m = v.mech;
+  const rallyKey = `${g.id}:${g.attackSeq}`;
+  const rally = (v.rally ?? 0) + (rallyKey === v.rallyLast ? 0 : 1);
+  const rallyMul = m ? round6(rallyMultiplier(rally, m)) : 1;
+  const speed = baseSpeed * rallyMul;
+  const dir = move.launchDir === 'back' ? -g.facing : g.facing;
+  const [ux, uy] = angleVector(move.angle ?? 45);
+  v.applyHit({ vx: dir * speed * ux, vy: -speed * uy, hitstun: hitstunFrames(baseSpeed, c, move.hitstunMul ?? 1), facing: -dir });
+  if (m) {
+    v.rally = rally;
+    v.rallyLast = rallyKey;
+    v.rallyFree = 0;
+  }
+  v.bodyHit = { owner: g.id, key: rallyKey, frames: move.bodyHitFrames ?? c.bodyHitFrames, hitIds: [] };
+  const pause = hitpauseFrames(speed, c);
+  g.freeze(pause);
+  v.freeze(pause);
+  // A floor-bounce throw slams the victim down at the holder's feet; `angle` is the rebound.
+  if (move.floorBounce) events.push({ type: 'bounce', id: v.id, x: v.x, y: g.y, nx: 0, ny: -1, strength: speed });
+  events.push({
+    type: 'throw',
+    id: v.id,
+    by: g.id,
+    move: g.moveId,
+    x: v.x,
+    y: v.y - 40,
+    strength: speed,
+    dir,
+    angle: move.angle ?? 45,
+    momentum: 0,
+    rally,
+    rallyMul,
+  });
 }

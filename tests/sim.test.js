@@ -108,7 +108,7 @@ test('holding jump gives a full hop over the side platforms; a tap gives a short
   const tap = jumpHeight(input({ jumpPressed: true }), NONE); // released before the first step
   const releasedEarly = jumpHeight(PRESS_JUMP, (i) => (i === 1 ? HOLD_JUMP : NONE));
   assert.ok(full > sidePlatform + 20, `full hop ${full} clears ${sidePlatform}`);
-  assert.ok(full > 160 && full < 176, `full hop ${full} ≈ 168`);
+  assert.ok(full > 200 && full < 220, `full hop ${full} ≈ 208`);
   assert.ok(tap < sidePlatform - 40, `short hop ${tap} stays well under ${sidePlatform}`);
   assert.equal(releasedEarly, tap);
 });
@@ -206,8 +206,8 @@ test('jab: hitbox in front on exactly its active frames, no running during it', 
   const f = game.fighter;
   const { startup, active } = MOVES.jab;
   const activeFrames = [];
-  game.step(input({ attack: true, attackPressed: true, dirX: 1 }));
-  assert.equal(f.moveId, FIGHTER.moveset.ground);
+  game.step(input({ attack: true, attackPressed: true }));
+  assert.equal(f.moveId, FIGHTER.moveset.jab);
   for (let i = 0; i < moveFrames(MOVES.jab); i++) {
     if (i > 0) game.step(input({ dirX: 1 }));
     assert.equal(f.state, 'attack', `attack frame ${i}`);
@@ -233,10 +233,13 @@ test('attack in the air is the neutral aerial; it keeps falling and landing canc
   runUntil(game, (fi) => fi.state === 'air' && fi.vy > 0); // short hop, now descending
   game.step(input({ attack: true, attackPressed: true }));
   assert.equal(f.state, 'attack');
-  assert.equal(f.moveId, FIGHTER.moveset.air);
+  assert.equal(f.moveId, FIGHTER.moveset.nair);
   assert.ok(f.attackAerial);
   const steps = runUntil(game, (fi) => fi.grounded);
   assert.ok(steps < moveFrames(MOVES.nair) - 1, 'landed before the aerial would have ended');
+  assert.equal(f.state, 'landing', 'landing cancels it into its landing lag');
+  assert.equal(f.landingFrames, MOVES.nair.landingLag);
+  run(game, MOVES.nair.landingLag);
   assert.equal(f.state, 'idle');
 });
 
@@ -257,12 +260,14 @@ test('a jump pressed a few frames before landing comes out on landing', () => {
   };
   const { i: land } = landingStep(-1);
 
+  // Landing from a fall has a short landing lag; the press waits it out.
   const buffered = landingStep(land - 3).game;
-  buffered.step(NONE);
+  assert.equal(buffered.fighter.state, 'landing');
+  run(buffered, FIGHTER.landFrames);
   assert.equal(buffered.fighter.state, 'jumpsquat');
 
   const tooEarly = landingStep(land - 8).game;
-  tooEarly.step(NONE);
+  run(tooEarly, FIGHTER.landFrames);
   assert.equal(tooEarly.fighter.state, 'idle');
 });
 

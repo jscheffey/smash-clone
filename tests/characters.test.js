@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { resolveHits } from '../js/combat.js';
-import { CHARACTERS, FIGHTER, makeCharacter, MOVES } from '../js/config.js';
+import { normaliseMoves, resolveHits } from '../js/combat.js';
+import { CHARACTERS, COMBAT, FIGHTER, makeCharacter, MOVES } from '../js/config.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
@@ -48,7 +48,7 @@ test('a game can give each slot its own character, by name or as an object', () 
   const [p, d] = game.fighters;
   assert.equal(p.p, CHARACTERS.brawler);
   assert.equal(d.p, HEAVY);
-  assert.equal(d.moves, HEAVY.moves);
+  assert.equal(d.moves, normaliseMoves(HEAVY.moves), 'its own moves, normalised');
   assert.throws(() => new Fighter({ character: 'nobody' }), RangeError);
 
   // The heavy runs slower and falls faster.
@@ -124,7 +124,7 @@ test('two attackers hitting one victim on the same frame: all the damage, the st
   assert.equal(victim.percent, 20 + MOVES.jab.damage + HEAVY.moves.jab.damage, 'both hits count');
   assert.equal(one.events.length, 2);
   assert.ok(victim.vx < 0, 'the heavy jab wins: launched left');
-  const speed = HEAVY.moves.jab.baseKnockback + victim.percent * HEAVY.moves.jab.knockbackGrowth;
+  const speed = HEAVY.moves.jab.baseKnockback + victim.percent * HEAVY.moves.jab.knockbackGrowth * COMBAT.growthScale;
   assert.ok(Math.abs(Math.hypot(victim.vx, victim.vy) - speed) < 1e-4, 'at the percent after both hits');
   for (const key of ['percent', 'vx', 'vy', 'hitstunFrames', 'hitpause', 'facing', 'state']) {
     assert.equal(two.victim[key], victim[key], `same ${key} whatever the slot order`);

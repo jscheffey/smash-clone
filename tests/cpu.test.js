@@ -7,19 +7,10 @@ import { CPU, MOVES } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
+import { NO_INPUT } from '../js/input.js';
 import { createStage } from '../js/stage.js';
 
-const IDLE = Object.freeze({
-  dirX: 0,
-  down: false,
-  jump: false,
-  attack: false,
-  shield: false,
-  downPressed: false,
-  jumpPressed: false,
-  attackPressed: false,
-  shieldPressed: false,
-});
+const IDLE = NO_INPUT;
 
 /** A CPU fighter at cpuX on cpuGround and an idle target at targetX on targetGround. */
 function setup({ cpuX = -200, cpuGround = 'main', targetX = 200, targetGround = 'main', params = STEADY } = {}) {
@@ -44,7 +35,8 @@ function run(sim, steps, pred = () => false) {
 }
 
 // The CPU's coin flips (hop-ins, hesitation) switched off, so movement tests are exact.
-const STEADY = { ...CPU, hopInChance: 0, hesitateChance: 0 };
+// No coin-flip plans and no specials: just walking in and the first move that reaches.
+const STEADY = { ...CPU, hopInChance: 0, hesitateChance: 0, moveMixChance: 0, projectileChance: 0, dashChance: 0, slamChance: 0 };
 const attacked = (sim) => sim.cpu.events.some((e) => e.type === 'attack');
 
 test('walks to a target on the same level and jabs it', () => {
@@ -119,6 +111,9 @@ test('every frame is a valid InputFrame with one-step presses', () => {
   for (const f of sim.frames) {
     assert.deepEqual(Object.keys(f).sort(), Object.keys(IDLE).sort());
     assert.ok([-1, 0, 1].includes(f.dirX));
+    assert.ok([-1, 0, 1].includes(f.dirY));
+    assert.equal(f.up, f.dirY < 0);
+    assert.equal(f.upPressed, f.up && !prev.up);
     assert.equal(f.jumpPressed, f.jump && !prev.jump);
     assert.equal(f.attackPressed, f.attack && !prev.attack);
     assert.equal(f.downPressed, f.down && !prev.down);
@@ -169,15 +164,18 @@ test('in a real game, the CPU fights the player and its hits land', () => {
   assert.equal(game.dummy, null);
   let hits = 0;
   let kos = 0;
-  for (let i = 0; i < 600; i++) {
+  // Mechanics v2 (momentum, rally) changed this chaotic run: the first KO now comes at ~20 s (it
+  // was ~8 s), so the window is 25 s; the hit count is still checked over the first 10 s.
+  for (let i = 0; i < 1500; i++) {
     game.step(IDLE);
     for (const e of game.events) {
-      if (e.type === 'hit' && e.id === 'player' && e.by === 'cpu') hits++;
+      if (e.type === 'hit' && e.id === 'player' && e.by === 'cpu' && i < 600) hits++;
       if (e.type === 'ko' && e.id === 'player') kos++;
     }
   }
-  // A player who stands still gets beaten up and launched off the stage.
-  assert.ok(hits >= 8, `only ${hits} hits landed in 10 s`);
+  // A player who stands still gets beaten up and launched off the stage (the auto ledge grab
+  // keeps it hanging on for a while first).
+  assert.ok(hits >= 5, `only ${hits} hits landed in 15 s`);
   assert.ok(kos >= 1, 'never KO\'d the player');
 });
 
@@ -200,4 +198,113 @@ test('an explicit input frame overrides the CPU for scripted tests', () => {
   const x = game.cpu.x;
   for (let i = 0; i < 120; i++) game.step([IDLE, IDLE]);
   assert.equal(game.cpu.x, x);
+});
+
+// ---- Specials and other characters ---------------------------------------------------------------
+
+/** A CPU of `character` at cpuX and an idle brawler target at targetX, on the main platform. */
+function setupAs(character, { cpuX = -300, targetX = 100, params = CPU, seed = 1 } = {}) {
+  const stage = createStage();
+  const cpu = new Fighter({ character });
+  const target = new Fighter();
+  cpu.placeOnGround(cpuX, stage.byId.main);
+  target.placeOnGround(targetX, stage.byId.main);
+  return { stage, cpu, target, brain: new CpuController({ params, seed }), frames: [] };
+}
+
+const SPECIALS_ONLY = { ...CPU, hopInChance: 0, hesitateChance: 0, dashChance: 0, slamChance: 0 };
+
+test('from range, Pip shoots seeds and throws its leaf-a-rang; the brawler throws its ball', () => {
+  for (const [character, allowed] of [
+    ['pip', ['nspecial', 'sspecial']],
+    ['brawler', ['nspecial']],
+  ]) {
+    const used = new Set();
+    for (let seed = 1; seed <= 6; seed++) {
+      const sim = setupAs(character, { params: { ...SPECIALS_ONLY, projectileChance: 1 }, seed });
+      run(sim, 120, (s) => {
+        if (s.cpu.state === 'attack' && s.cpu.attackButton === 'special') used.add(s.cpu.moveId);
+        return s.cpu.spawns?.length > 0;
+      });
+    }
+    assert.ok(used.size > 0, `${character} never fired from range`);
+    for (const id of used) assert.ok(allowed.includes(id), `${character} used ${id}`);
+  }
+});
+
+test('projectile specials wait out a cooldown instead of being spammed', () => {
+  const sim = setupAs('pip', { params: { ...SPECIALS_ONLY, projectileChance: 1 } });
+  sim.target.placeOnGround(200, sim.stage.byId.main);
+  let shots = 0;
+  run(sim, 240, (s) => {
+    if (s.cpu.state === 'attack' && s.cpu.stateFrame === 0 && s.cpu.attackButton === 'special') shots++;
+    return false;
+  });
+  assert.ok(shots >= 2 && shots <= Math.ceil(240 / CPU.projectileCooldown) + 1, `${shots} shots in 4 s`);
+});
+
+test('the brawler dashes in with its side special now and then; never near the edge', () => {
+  let dashed = false;
+  for (let seed = 1; seed <= 8 && !dashed; seed++) {
+    const sim = setupAs('brawler', { cpuX: -150, targetX: 30, params: { ...SPECIALS_ONLY, projectileChance: 0, dashChance: 1 }, seed });
+    run(sim, 90, (s) => (dashed = s.cpu.moveId === 'sspecial'));
+  }
+  assert.ok(dashed, 'never dashed');
+  const sim = setupAs('brawler', { cpuX: 200, targetX: 380, params: { ...SPECIALS_ONLY, projectileChance: 0, dashChance: 1 } });
+  sim.target.respawn(380, 0);
+  sim.target.placeOnGround(355, sim.stage.byId.main);
+  let edgeDash = false;
+  run(sim, 120, (s) => (edgeDash = s.cpu.moveId === 'sspecial'));
+  assert.equal(edgeDash, false, 'dashed toward the edge');
+});
+
+test('Kettle swings its armored strongs as soon as they reach', () => {
+  let armored = 0;
+  let total = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const sim = setupAs('kettle', { cpuX: -150, targetX: 0, params: { ...SPECIALS_ONLY, projectileChance: 0, moveMixChance: 0 }, seed });
+    run(sim, 200, (s) => s.cpu.state === 'attack');
+    if (sim.cpu.state !== 'attack') continue;
+    total++;
+    if (sim.cpu.move.armor) armored++;
+  }
+  assert.ok(total >= 8 && armored >= total / 3, `${armored} of ${total} first attacks were armored`);
+});
+
+test('special choices are deterministic for a seed', () => {
+  const runOnce = () => {
+    const sim = setupAs('pip', { seed: 42 });
+    run(sim, 300);
+    return JSON.stringify(sim.frames);
+  };
+  assert.equal(runOnce(), runOnce());
+});
+
+test('Kettle and Pip recover to the ledge with their own jumps and up specials', () => {
+  for (const character of ['kettle', 'pip']) {
+    for (const [x, y, spend] of [
+      [460, 40, false],
+      [450, 60, true],
+      [520, -40, false],
+    ]) {
+      const game = new Game({ opponent: 'cpu', characters: ['brawler', character] });
+      game.fighter.placeOnGround(-300, game.stage.byId.main);
+      const cpu = game.cpu;
+      cpu.respawn(x, y);
+      cpu.facing = -1;
+      if (spend) cpu.airJumpsLeft = 0;
+      let ko = false;
+      let upSpecial = false;
+      for (let i = 0; i < 500 && !(cpu.grounded && cpu.groundId === 'main'); i++) {
+        game.step(NO_INPUT);
+        for (const e of game.events) {
+          if (e.type === 'ko' && e.id === 'cpu') ko = true;
+          if (e.type === 'attack' && e.id === 'cpu' && e.move === 'uspecial') upSpecial = true;
+        }
+      }
+      assert.equal(ko, false, `${character} self-destructed from (${x}, ${y})`);
+      assert.ok(cpu.grounded && cpu.groundId === 'main', `${character} never got back from (${x}, ${y})`);
+      if (spend) assert.ok(upSpecial, `${character} used its up special from (${x}, ${y})`);
+    }
+  }
 });

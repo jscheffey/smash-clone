@@ -8,8 +8,9 @@ import {
   hitstunFrames,
   launchSpeed,
   moveFrames,
+  normaliseMove,
 } from '../js/combat.js';
-import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, FIGHTER, MOVES } from '../js/config.js';
+import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, FIGHTER, MECHANICS, MOVES, PROJECTILES } from '../js/config.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
@@ -41,16 +42,34 @@ function besideDummy({ gap = 50, ...options } = {}) {
 }
 
 test('every character is well-formed: its moves are complete and its moveset names them', () => {
-  const numbers = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'startup', 'active', 'recovery'];
+  const POSES = ['punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel', 'throw'];
+  const numbers = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'hitstunMul'];
   for (const [name, ch] of Object.entries(CHARACTERS)) {
-    for (const [id, m] of Object.entries(ch.moves)) {
-      for (const key of numbers) assert.equal(typeof m[key], 'number', `${name}.${id}.${key}`);
-      assert.ok(m.startup >= 0 && m.active > 0 && m.recovery >= 0, `${name}.${id} frame data`);
-      assert.ok(['facing', 'away'].includes(m.launchDir), `${name}.${id}.launchDir`);
-      assert.ok(m.hitbox.w > 0 && m.hitbox.h > 0, `${name}.${id}.hitbox size`);
-      assert.ok(['punch', 'spin'].includes(m.pose), `${name}.${id}.pose`);
+    for (const [id, raw] of Object.entries(ch.moves)) {
+      const m = normaliseMove(raw);
+      assert.ok(m.startup >= 0 && m.active >= 0 && m.recovery >= 0 && m.frames > 0, `${name}.${id} frame data`);
+      const grabby = m.grabbox || m.pummelAt !== undefined || m.release !== undefined;
+      assert.ok(m.hitboxes.length > 0 || m.spawn?.length > 0 || grabby, `${name}.${id} hits, grabs or throws something`);
+      if (m.grabbox) assert.ok(m.grabbox.frames[1] <= m.frames, `${name}.${id} grab frames`);
+      if (m.release !== undefined) {
+        assert.ok(m.release < m.frames, `${name}.${id} releases before it ends`);
+        for (const key of ['damage', 'baseKnockback', 'knockbackGrowth', 'angle']) assert.equal(typeof m[key], 'number', `${name}.${id}.${key}`);
+      }
+      for (const hb of m.hitboxes) {
+        for (const key of numbers) assert.equal(typeof hb[key], 'number', `${name}.${id}.${key}`);
+        assert.ok(['facing', 'away', 'back'].includes(hb.launchDir), `${name}.${id}.launchDir`);
+        assert.ok(hb.w > 0 && hb.h > 0, `${name}.${id} hitbox size`);
+        assert.ok(hb.frames[0] < hb.frames[1] && hb.frames[1] <= m.frames, `${name}.${id} hitbox frames`);
+      }
+      for (const s of m.spawn ?? []) assert.ok(PROJECTILES[s.projectile], `${name}.${id} spawns a known projectile`);
+      if (m.charge) assert.ok(m.charge.at < m.startup, `${name}.${id} charges before it hits`);
+      if (m.onLand) assert.ok(ch.moves[m.onLand], `${name}.${id}.onLand names a move`);
+      assert.ok(POSES.includes(m.pose), `${name}.${id}.pose`);
     }
-    for (const slot of ['ground', 'air']) assert.ok(ch.moves[ch.moveset[slot]], `${name}.moveset.${slot}`);
+    for (const id of Object.values(ch.moveset)) assert.ok(ch.moves[id], `${name}.moveset names ${id}`);
+    for (const slot of ['jab', 'side', 'up', 'down', 'nair', 'fair', 'bair', 'uair', 'dair']) {
+      assert.ok(ch.moves[ch.moveset[slot]], `${name}.moveset.${slot}`);
+    }
     assert.ok(ch.hurtbox.w > 0 && ch.hurtbox.h > 0, `${name}.hurtbox`);
     for (const [key, v] of Object.entries(FIGHTER)) {
       if (typeof v === 'number') assert.equal(typeof ch[key], 'number', `${name}.${key}`);
@@ -63,7 +82,7 @@ test('every character is well-formed: its moves are complete and its moveset nam
 test('formulas: launch speed is linear in percent; hitstun and hit-pause grow with it', () => {
   const m = { baseKnockback: 5, knockbackGrowth: 0.1 };
   assert.equal(launchSpeed(m, 0), 5);
-  near(launchSpeed(m, 100), 15, 'speed at 100%');
+  near(launchSpeed(m, 100), 5 + 10 * COMBAT.growthScale, 'speed at 100% (growth × COMBAT.growthScale)');
   assert.equal(hitstunFrames(10), Math.floor(10 * COMBAT.hitstunPerSpeed));
   assert.ok(hitpauseFrames(15) > hitpauseFrames(4));
   assert.equal(hitpauseFrames(1e6), COMBAT.hitpauseMax);
@@ -80,7 +99,7 @@ test('a jab hits the dummy once per use: damage added, then launched by the form
   assert.deepEqual([hit.id, hit.by], ['dummy', 'player']);
   assert.equal(d.percent, jab.damage);
   // The launch uses the percent after this hit's damage.
-  const speed = jab.baseKnockback + jab.damage * jab.knockbackGrowth;
+  const speed = jab.baseKnockback + jab.damage * jab.knockbackGrowth * COMBAT.growthScale;
   const [ux, uy] = angleVector(jab.angle);
   near(hit.strength, speed, 'strength');
   near(d.vx, speed * ux, 'vx (toward the attacker’s facing)');
@@ -197,11 +216,9 @@ test('hitstun: the victim cannot move or act until it ends, then acts on the nex
     control.game.step(NO_INPUT);
     mashed.game.step(MASH);
     assert.equal(p.state, 'hitstun', `still in hitstun on step ${i}`);
-    assert.deepEqual(
-      [p.x, p.y, p.vx, p.vy],
-      [control.p.x, control.p.y, control.p.vx, control.p.vy],
-      `input ignored on step ${i}`,
-    );
+    // Mechanics v2: a held direction flails (replacing DI), a small capped nudge; buttons do nothing.
+    assert.ok(Math.abs(p.vx - control.p.vx) <= MECHANICS.flailMax + 1e-9, `only a flail nudge on step ${i}`);
+    assert.equal(p.vy, control.p.vy, `no vertical change on step ${i}`);
     landed ||= p.grounded;
   }
   assert.ok(landed, 'landed and skidded while still in hitstun');
@@ -368,21 +385,23 @@ test('only launched fighters bounce, and only off hard impacts', () => {
   const d = game.dummy;
   d.respawn(0, -400);
   stepUntil(game, () => d.grounded);
-  assert.equal(d.state, 'idle');
+  assert.equal(d.state, 'landing', 'a short landing, no bounce');
   assert.equal(d.vy, 0);
+  stepUntil(game, () => d.state === 'idle');
 });
 
 test('a launched fighter bounces off the side and underside of the main platform', () => {
   const main = new Game().stage.byId.main;
   const hw = FIGHTER.ecbWidth / 2;
-  const side = launchedDummy({ x: main.left - hw - 2, y: 40, vx: 10 });
+  // Mechanics v2: under splatMinSpeed (faster ones splat, see mechanics.test.js).
+  const side = launchedDummy({ x: main.left - hw - 2, y: 40, vx: 8 });
   const e = stepUntil(side.game, bounceEvent(side.game));
   assert.deepEqual([e.nx, e.ny], [-1, 0]);
   // One step of air friction before it reaches the wall.
-  near(side.d.vx, -(10 - FIGHTER.airFriction) * COMBAT.bounceRestitution, 'sent back the way it came');
+  near(side.d.vx, -(8 - FIGHTER.airFriction) * COMBAT.bounceRestitution, 'sent back the way it came');
   assert.equal(side.d.x, main.left - hw);
 
-  const under = launchedDummy({ x: 0, y: main.bottom + FIGHTER.ecbHeight + 4, vy: -12 });
+  const under = launchedDummy({ x: 0, y: main.bottom + FIGHTER.ecbHeight + 4, vy: -8.5 });
   const u = stepUntil(under.game, bounceEvent(under.game));
   assert.deepEqual([u.nx, u.ny], [0, 1]);
   assert.ok(under.d.vy > 0, 'knocked back down');

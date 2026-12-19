@@ -123,6 +123,8 @@ test('landing during an air dodge ends it', () => {
   game.step(SHIELD);
   assert.equal(p.state, 'airdodge');
   stepUntil(game, () => p.grounded, NO_INPUT, 60);
+  assert.equal(p.state, 'landing', 'a short landing lag');
+  for (let i = 0; i < p.p.landFrames; i++) game.step(NO_INPUT);
   assert.equal(p.state, 'idle');
 });
 

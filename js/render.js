@@ -1,6 +1,9 @@
 // Canvas 2D drawing. Reads simulation state, never changes it. Everything is drawn from
 // primitives (no image assets). Positions are interpolated between the last two simulation
 // steps (alpha), so motion stays smooth whatever the display's refresh rate.
+import { bodyLayout } from './body.js';
+import { MECHANICS, PROJECTILES } from './config.js';
+import { drawFigure, drawRagdollFigure, layoutOf, poseFigure } from './figure.js';
 import { Ragdoll, torsoToWorld } from './ragdoll.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -29,14 +32,17 @@ const COLORS = {
   hurtLine: 'rgba(130, 195, 255, 0.95)',
   hitFill: 'rgba(255, 46, 46, 0.42)',
   hitLine: 'rgba(255, 140, 140, 1)',
+  grabFill: 'rgba(170, 70, 255, 0.4)',
+  grabLine: 'rgba(210, 160, 255, 1)',
+  bodyHit: '#ff9b3d', // sparks off a thrown fighter that is still a live body-projectile
 };
 
-// Fighter colours, and white-hot versions for a hit victim frozen in hit-pause.
-const PLAYER = { body: '#ffb347', shade: '#e58a2e', ink: '#1d1a33', glint: '#7fe7ff', scarf: '#ff5e7a' };
-// Player 2 in two-player mode (there is no dummy then, so its blue can't be confused with it).
-const PLAYER2 = { body: '#8fd3ff', shade: '#4f9be0', ink: '#1d1a33', glint: '#ffe45e', scarf: '#ffe45e' };
-// The CPU opponent: the same body as the player in mint with a violet scarf.
-const CPU_LOOK = { body: '#62d6b4', shade: '#3fae8e', ink: '#1d1a33', glint: '#fff3a8', scarf: '#a77bff' };
+// A fighter's body colours come from its character (body.palette in config.js; the second of two
+// identical characters uses altPalette). Who is who shows as a slot colour: a rim around the
+// silhouette, the name tag and the HUD card. The training dummy keeps its own post look.
+export const SLOT_COLORS = { p1: '#ff4f6d', p2: '#3fa9ff', cpu: '#b98cff', dummy: '#8fa6d6' };
+export const slotColor = (f) =>
+  f.kind === 'dummy' ? SLOT_COLORS.dummy : f.kind === 'cpu' ? SLOT_COLORS.cpu : f.slot === 1 ? SLOT_COLORS.p2 : SLOT_COLORS.p1;
 const DUMMY = {
   body: '#8fa6d6',
   shade: '#7189bd',
@@ -52,18 +58,30 @@ const flashOf = (pal) => ({
   body: '#ffffff',
   shade: '#dfe4ff',
   base: '#c9cff0',
-  scarf: '#ffd6de',
+  accent: '#ffd6de',
+  legs: '#c9cff0',
+  fist: '#c9cff0',
   target: '#ffc2cc',
 });
-const PLAYER_FLASH = flashOf(PLAYER);
-const PLAYER2_FLASH = flashOf(PLAYER2);
 const DUMMY_FLASH = flashOf(DUMMY);
-const CPU_FLASH = flashOf(CPU_LOOK);
-const paletteOf = (f) =>
-  f.kind === 'dummy' ? DUMMY : f.kind === 'cpu' ? CPU_LOOK : f.slot === 1 ? PLAYER2 : PLAYER;
+const flashCache = new WeakMap();
 
-// A move's `pose` (config.js) picks its drawing: 'spin' spreads the limbs, anything else punches.
-const isSpin = (move) => move?.pose === 'spin';
+/**
+ * How fighter `f` is drawn: { pal, rim }. A mirror match (an earlier slot with the same character)
+ * gets the character's alt palette; `flash` whitens it for a victim frozen in hit-pause.
+ */
+export function lookOf(f, game, flash = false) {
+  const body = f.p.body ?? {};
+  const L = bodyLayout(f.p.body);
+  const mirror = game?.fighters.some((o) => o.slot < f.slot && o.kind !== 'dummy' && o.p.name === f.p.name);
+  let pal = mirror && body.altPalette ? { ...L.palette, ...body.altPalette } : L.palette;
+  if (flash) {
+    let w = flashCache.get(pal);
+    if (!w) flashCache.set(pal, (w = flashOf(pal)));
+    pal = w;
+  }
+  return { pal, rim: slotColor(f) };
+}
 
 // How long each event's effect lasts, in frames, and whether it draws in front of the fighters.
 // Events not listed draw nothing.
@@ -79,7 +97,22 @@ const EFFECTS = {
   word: { frames: 36, front: true },
   shieldhit: { frames: 10, front: true },
   shieldbreak: { frames: 30, front: true },
+  grab: { frames: 14, front: true },
+  pummel: { frames: 10, front: true },
+  throw: { frames: 14, front: true },
+  grabescape: { frames: 16 },
+  // Signature mechanics (see "Signature mechanics" below).
+  momentum: { frames: 22, front: true },
+  crack: { frames: 150 },
+  unsplat: { frames: 18 },
 };
+
+// Grabs: small comic words for a catch, each pummel, a throw and an escape.
+const GRAB_WORDS = ['GOTCHA!', 'YOINK!', 'GRAB!'];
+const PUMMEL_WORDS = ['bop!', 'donk!', 'thud!', 'bonk!'];
+const THROW_WORDS = ['HEAVE!', 'YEET!', 'HUP!', 'FLING!'];
+const ESCAPE_WORDS = ['WRIGGLE!', 'SQUIRM!'];
+const pick = (words, frame, x) => words[Math.abs(Math.floor(frame + x)) % words.length];
 
 // Comic words for big hits and bounces. Picked by frame, so a replay shows the same ones.
 const HIT_WORDS = ['BONK!', 'WHAP!', 'POW!', 'THWACK!', 'BAM!', 'SMACK!'];
@@ -103,8 +136,10 @@ const CONFETTI = ['#ffd84a', '#ff7aa2', '#7fe7ff', '#b6ff6a', '#ffffff', '#ffb34
 // Screen shake, in CSS pixels per wu/frame of hit strength, with a cap, and how long it lasts.
 const SHAKE = { perHit: 0.7, perBounce: 0.5, ko: 20, shieldBreak: 12, max: 16, frames: 18 };
 
-// Name tags (P1, CPU...) sit this far above the feet (wu), just clear of the dummy's antenna.
-const TAG_LIFT = 96;
+// Name tags (P1, CPU...) sit this far above the top of the body (wu), clear of the dummy's antenna
+// and a kettle's lid.
+const TAG_GAP = 18;
+const heightOf = (f) => (f.kind === 'dummy' ? 78 : layoutOf(f).drawnHeight);
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const nameOf = (f) =>
   f.kind === 'cpu' ? 'CPU' : f.kind === 'dummy' ? 'DUMMY' : `P${f.slot + 1}`;
@@ -115,6 +150,14 @@ const PERCENT_COLORS = [
   [100, [255, 160, 70]],
   [150, [255, 80, 80]],
 ];
+
+/** A fighter's drawn height and body centre (wu above the feet); the brawler's for unknown ids. */
+function sizeOf(game, id) {
+  const f = game?.fighters.find((o) => o.id === id);
+  if (!f || f.kind === 'dummy') return { h: 78, c: -42 };
+  const L = layoutOf(f);
+  return { h: L.height, c: L.centreY };
+}
 
 function percentColor(percent) {
   let i = 0;
@@ -157,8 +200,24 @@ export class Renderer {
     this.particles = [];
     this.seed = 12345; // particle scatter: seeded, so a replay looks the same
     this.shieldFlash = new Map(); // fighter id → frame its shield was last hit (it wobbles)
+    this.rallyPop = new Map(); // fighter id → frame its rally counter last went up (it pops)
     this.reduceMotion =
       typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /**
+   * Forget everything that belongs to the match being shown (a new match, rematch or the title
+   * scene): effects and words, percent labels, ragdolls, particles, shake, shield wobbles and rally
+   * pops are keyed by fighter id and frame, which a new Game reuses.
+   */
+  reset() {
+    this.effects.length = 0;
+    this.labels.clear();
+    this.ragdolls.clear();
+    this.particles.length = 0;
+    this.shake = { mag: 0, at: -Infinity };
+    this.shieldFlash.clear();
+    this.rallyPop.clear();
   }
 
   ragdollOf(id) {
@@ -213,8 +272,9 @@ export class Renderer {
       } else if (e.type === 'bounce') {
         // Dust kicked off the surface, spraying along it.
         const along = e.nx !== 0 ? Math.PI / 2 : 0;
+        const { h, c } = sizeOf(game, e.id);
         const px = e.x - e.nx * 15;
-        const py = e.ny < 0 ? e.y : e.ny > 0 ? e.y - 80 : e.y - 40;
+        const py = e.ny < 0 ? e.y : e.ny > 0 ? e.y - h : e.y + c;
         for (const side of [-1, 1]) {
           this.burst(4, px, py, along + (side < 0 ? Math.PI : 0) - e.ny * 0.4 * side, 0.4, 1.5, 2 + e.strength * 0.4, () => ({
             kind: 'puff',
@@ -248,7 +308,7 @@ export class Renderer {
           color: '#c8fbff',
         }));
       } else if (e.type === 'shieldbreak') {
-        this.burst(22, e.x, e.y - 40, -Math.PI / 2, Math.PI, 3, 10, (i) => ({
+        this.burst(22, e.x, e.y + sizeOf(game, e.id).c, -Math.PI / 2, Math.PI, 3, 10, (i) => ({
           kind: 'shard',
           life: 30 + Math.floor(R() * 20),
           size: 5 + R() * 6,
@@ -256,8 +316,29 @@ export class Renderer {
           gravity: 0.4,
           spin: (R() - 0.5) * 0.7,
         }));
+      } else if (e.type === 'throw') {
+        // Debris along the throw, like a hit.
+        const launch = Math.atan2(-Math.sin((e.angle * Math.PI) / 180), e.dir * Math.cos((e.angle * Math.PI) / 180));
+        this.burst(Math.min(18, 6 + Math.floor(e.strength)), e.x, e.y, launch, 0.7, 2, 4 + e.strength * 0.6, (i) => ({
+          kind: i % 3 === 0 ? 'star' : 'chunk',
+          life: 16 + Math.floor(R() * 14),
+          size: 3 + R() * 3,
+          color: i % 2 ? COLORS.bodyHit : '#fffbe6',
+          gravity: PARTICLES.gravity,
+          spin: (R() - 0.5) * 0.6,
+        }));
+      } else if (e.type === 'pummel') {
+        this.burst(5, e.x, e.y, -Math.PI / 2, 1.2, 1.5, 3.5, () => ({ kind: 'star', life: 14, size: 3 + R() * 2, color: '#ffe98a', gravity: 0.15 }));
+      } else if (e.type === 'grab' || e.type === 'grabescape') {
+        this.burst(6, e.x, e.y, e.type === 'grab' ? -Math.PI / 2 : Math.PI / 2, Math.PI, 1, 3, () => ({
+          kind: 'puff',
+          life: 16,
+          size: 5 + R() * 4,
+          color: COLORS.dust,
+          drag: 0.88,
+        }));
       } else if (e.type === 'roll' || e.type === 'airdodge') {
-        this.burst(6, e.x, e.y - (e.type === 'roll' ? 4 : 40), e.facing > 0 ? Math.PI : 0, 0.6, 1, 3, () => ({
+        this.burst(6, e.x, e.y + (e.type === 'roll' ? -4 : sizeOf(game, e.id).c), e.facing > 0 ? Math.PI : 0, 0.6, 1, 3, () => ({
           kind: 'puff',
           life: 18,
           size: 6 + R() * 4,
@@ -271,7 +352,20 @@ export class Renderer {
       if (f.frozen || f.hitpause > 0) continue;
       const speed = Math.hypot(f.vx, f.vy);
       const cx = f.x;
-      const cy = f.y - 42;
+      const cy = f.y + sizeOf(game, f.id).c;
+      if (f.bodyHit) {
+        // A thrown body that can still hit someone: hot sparks streaming off it.
+        this.addParticle({
+          kind: 'spark',
+          x: cx + (R() - 0.5) * 36,
+          y: cy + (R() - 0.5) * 50,
+          vx: -f.vx * 0.25 + (R() - 0.5) * 2,
+          vy: -f.vy * 0.25 + (R() - 0.5) * 2,
+          life: 12,
+          size: 3,
+          color: COLORS.bodyHit,
+        });
+      }
       if (f.state === 'hitstun' && !f.grounded && speed >= PARTICLES.trailSpeed) {
         // A smoke trail behind a launched fighter, and sparks off a really big launch.
         this.addParticle({
@@ -363,32 +457,57 @@ export class Renderer {
    */
   addEvents(events, frame, game = null) {
     for (const e of events) {
-      if (EFFECTS[e.type]) this.effects.push({ ...e, frame });
+      // Effects that sit on the body (bounce puffs, shield breaks) remember its size.
+      if (EFFECTS[e.type]) this.effects.push({ ...e, frame, size: sizeOf(game, e.id) });
       if (e.type === 'hit') {
         this.addShake(e.strength * SHAKE.perHit, frame);
-        if (e.strength >= WORD_MIN_HIT) {
+        const big = (e.momentum ?? 0) >= MECHANICS.momentumBig;
+        if (big) {
+          this.effects.push({ ...e, type: 'momentum', frame });
+          const word = MOMENTUM_WORDS[Math.abs(Math.floor(frame + e.x)) % MOMENTUM_WORDS.length];
+          this.addWord({ word, id: e.id, x: e.x, y: e.y - 120, dir: e.dir, size: e.strength + e.momentum * 4, frame });
+        } else if (e.strength >= WORD_MIN_HIT) {
           const word = HIT_WORDS[Math.abs(Math.floor(frame + e.x)) % HIT_WORDS.length];
           this.addWord({ word, id: e.id, x: e.x, y: e.y - 110, dir: e.dir, size: e.strength, frame });
         }
+        if ((e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
       } else if (e.type === 'bounce') {
         this.addShake(e.strength * SHAKE.perBounce, frame);
         if (e.strength >= WORD_MIN_BOUNCE) {
           const word = BOUNCE_WORDS[Math.abs(Math.floor(frame + e.x)) % BOUNCE_WORDS.length];
-          this.addWord({ word, id: e.id, x: e.x, y: e.y - 150, dir: e.nx || 1, size: e.strength, frame });
+          this.addWord({ word, id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 72, dir: e.nx || 1, size: e.strength, frame });
         }
         this.ragdolls.get(e.id)?.bounce(e.strength);
       } else if (e.type === 'ko') {
         this.addShake(SHAKE.ko, frame);
       } else if (e.type === 'shieldbreak') {
         this.addShake(SHAKE.shieldBreak, frame);
-        this.addWord({ word: 'CRASH!', id: e.id, x: e.x, y: e.y - 130, dir: e.facing || 1, size: 12, frame });
+        this.addWord({ word: 'CRASH!', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 52, dir: e.facing || 1, size: 12, frame });
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, -victim.facing, 10);
+      } else if (e.type === 'splat') {
+        this.addShake(Math.min(SHAKE.max, 6 + e.strength * 0.5), frame);
+        this.effects.push({ ...splatContact(e, game), type: 'crack', frame });
+        this.addWord({ word: 'SPLAT!', id: e.id, x: e.x + e.nx * 90, y: e.y + (e.ny > 0 ? 40 : -110), dir: e.nx || 1, size: 14 + e.strength, frame });
       } else if (e.type === 'respawn') {
         const r = this.ragdolls.get(e.id);
         if (r) r.active = false;
+      } else if (e.type === 'throw') {
+        // Launched like a hit: shake, a word, and the thrown body ragdolls.
+        this.addShake(e.strength * SHAKE.perHit, frame);
+        this.addWord({ word: pick(THROW_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 80, dir: e.dir, size: Math.max(8, e.strength), frame });
+        if ((e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
+        const victim = game?.fighters.find((f) => f.id === e.id);
+        if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
+      } else if (e.type === 'pummel') {
+        this.addShake(2, frame);
+        this.addWord({ word: pick(PUMMEL_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 30, dir: e.facing || 1, size: 2, frame });
+      } else if (e.type === 'grab') {
+        this.addWord({ word: pick(GRAB_WORDS, frame, e.x), id: e.by, x: e.x, y: e.y - 70, dir: e.facing || 1, size: 4, frame });
+      } else if (e.type === 'grabescape') {
+        this.addWord({ word: pick(ESCAPE_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 70, dir: e.facing || 1, size: 3, frame });
       }
     }
     this.stepParticles();
@@ -416,20 +535,30 @@ export class Renderer {
 
     this.setWorldTransform();
     drawStage(ctx, game.stage, t);
+    if (game.squeezing) this.drawSqueeze(game, t);
     this.effects = this.effects.filter((e) => t - e.frame < EFFECTS[e.type].frames);
     for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
     drawParticles(ctx, this.particles, alpha, (p) => p.kind === 'puff');
-    // Back to front, so the player (fighters[0]) is drawn on top.
-    for (let i = game.fighters.length - 1; i >= 0; i--) {
-      const f = game.fighters[i];
+    // Back to front, so the player (fighters[0]) is drawn on top; a held fighter goes over its
+    // holder, so a big grabber can't hide a small catch.
+    const order = [...game.fighters].reverse();
+    order.sort((a, b) => (a.state === 'grabbed') - (b.state === 'grabbed'));
+    for (const f of order) {
       if (f.out) continue;
       const ragdoll = this.ragdolls.get(f.id);
-      drawFighter(ctx, f, game.stage, alpha, t, ragdoll?.active ? ragdoll.pose(alpha) : null);
-      if (f.state === 'shield') drawGuardBubble(ctx, f, alpha, t, paletteOf(f), t - (this.shieldFlash.get(f.id) ?? -Infinity));
+      const held = f.holding ? game.fighters.find((v) => v.id === f.holding) : null;
+      if (f.rally >= 2) drawRallyHeat(ctx, f, alpha, t);
+      ctx.save();
+      if (f.splat > 0) splatSquash(ctx, f, alpha);
+      drawFighter(ctx, f, game, alpha, t, ragdoll?.active ? ragdoll.pose(alpha) : null, held);
+      ctx.restore();
+      if (f.state === 'shield') drawGuardBubble(ctx, f, alpha, t, lookOf(f, game).pal, t - (this.shieldFlash.get(f.id) ?? -Infinity));
       if (f.invincible > 0) drawShield(ctx, f, alpha, t);
     }
+    drawProjectiles(ctx, game, alpha);
     drawParticles(ctx, this.particles, alpha, (p) => p.kind !== 'puff');
     for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
+    for (const f of game.fighters) if (!f.out && f.rally >= 2) drawRallyCounter(ctx, f, alpha, t, t - (this.rallyPop.get(f.id) ?? -Infinity));
     if (this.showBoxes) drawBoxes(ctx, game.fighters, alpha, 1 / this.scale);
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -441,6 +570,73 @@ export class Renderer {
       this.drawHud(game, t);
       this.drawBanner(game, t);
     }
+  }
+
+  /**
+   * Overtime: the current blast zone (game.blastZone) as a hazard frame closing in. Outside it is
+   * tinted red; along each edge that is on screen runs a band of black-and-yellow warning stripes
+   * that crawl and pulse. World space (after setWorldTransform).
+   */
+  drawSqueeze(game, t) {
+    const ctx = this.ctx;
+    const bz = game.blastZone;
+    // The world rectangle on screen.
+    const v = {
+      left: -this.ox / this.scale,
+      top: -this.oy / this.scale,
+      right: (this.w - this.ox) / this.scale,
+      bottom: (this.h - this.oy) / this.scale,
+    };
+    const band = 22;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 0.18);
+    ctx.save();
+    // Red tint outside the zone.
+    ctx.fillStyle = `rgba(255, 50, 80, ${0.14 + 0.08 * pulse})`;
+    ctx.beginPath();
+    ctx.rect(v.left, v.top, v.right - v.left, v.bottom - v.top);
+    ctx.rect(bz.left, bz.top, bz.right - bz.left, bz.bottom - bz.top);
+    ctx.fill('evenodd');
+    // Stripe bands just inside each visible edge.
+    const bands = [];
+    if (bz.left > v.left) bands.push([bz.left, Math.max(v.top, bz.top), band, Math.min(v.bottom, bz.bottom) - Math.max(v.top, bz.top)]);
+    if (bz.right < v.right) bands.push([bz.right - band, Math.max(v.top, bz.top), band, Math.min(v.bottom, bz.bottom) - Math.max(v.top, bz.top)]);
+    if (bz.top > v.top) bands.push([Math.max(v.left, bz.left), bz.top, Math.min(v.right, bz.right) - Math.max(v.left, bz.left), band]);
+    if (bz.bottom < v.bottom) bands.push([Math.max(v.left, bz.left), bz.bottom - band, Math.min(v.right, bz.right) - Math.max(v.left, bz.left), band]);
+    // An edge still beyond the screen: a thinner, fainter band along the screen edge, so the
+    // closing frame is always in sight.
+    const thin = band * 0.45;
+    const off = [];
+    if (bz.left <= v.left) off.push([v.left, v.top, thin, v.bottom - v.top]);
+    if (bz.right >= v.right) off.push([v.right - thin, v.top, thin, v.bottom - v.top]);
+    if (bz.top <= v.top) off.push([v.left, v.top, v.right - v.left, thin]);
+    const crawl = (t * 0.8) % 40;
+    for (const [x, y, w, h, faint] of [...bands, ...off.map((b) => [...b, true])]) {
+      if (w <= 0 || h <= 0) continue;
+      ctx.save();
+      if (faint) ctx.globalAlpha = 0.35 + 0.25 * pulse;
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+      ctx.fillStyle = '#ffd84a';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = COLORS.ink;
+      ctx.beginPath();
+      // Diagonal stripes, 20 wu wide every 40, crawling along.
+      for (let d = Math.floor((x + y) / 40) * 40 - 80 + crawl; d < x + y + w + h + 40; d += 40) {
+        ctx.moveTo(d - y, y);
+        ctx.lineTo(d + 20 - y, y);
+        ctx.lineTo(d + 20 - (y + h), y + h);
+        ctx.lineTo(d - (y + h), y + h);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.restore();
+      if (faint) continue;
+      ctx.strokeStyle = `rgba(255, 80, 100, ${0.6 + 0.4 * pulse})`;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x, y, w, h);
+    }
+    ctx.restore();
   }
 
   /**
@@ -466,7 +662,7 @@ export class Renderer {
     ctx.lineTo(-7, -9);
     ctx.lineTo(-7, 9);
     ctx.closePath();
-    ctx.fillStyle = paletteOf(f).body;
+    ctx.fillStyle = slotColor(f);
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 2;
     ctx.fill();
@@ -480,7 +676,7 @@ export class Renderer {
     const ctx = this.ctx;
     const size = Math.max(10, Math.min(14, 17 * this.scale));
     const cx = this.ox + lerp(f.prevX, f.x, alpha) * this.scale;
-    const bottom = this.oy + (lerp(f.prevY, f.y, alpha) - TAG_LIFT) * this.scale;
+    const bottom = this.oy + (lerp(f.prevY, f.y, alpha) - heightOf(f) - TAG_GAP) * this.scale;
     ctx.save();
     ctx.font = `900 ${size.toFixed(1)}px ${FONT}`;
     ctx.textAlign = 'center';
@@ -488,7 +684,7 @@ export class Renderer {
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3.5;
     ctx.strokeStyle = COLORS.ink;
-    ctx.fillStyle = paletteOf(f).body;
+    ctx.fillStyle = slotColor(f);
     const text = nameOf(f);
     ctx.strokeText(text, cx, bottom - size * 0.55);
     ctx.fillText(text, cx, bottom - size * 0.55);
@@ -523,7 +719,7 @@ export class Renderer {
       if (!label) this.labels.set(f.id, (label = { value, at: -Infinity, stocks: f.stocks, lostAt: -Infinity }));
       if (label.value !== value) Object.assign(label, { value, at: t });
       if (label.stocks !== f.stocks) Object.assign(label, { stocks: f.stocks, lostAt: t });
-      const pal = paletteOf(f);
+      const pal = { body: slotColor(f) };
       const sinceHit = t - label.at;
       const pop = 1 + 0.3 * clamp01(1 - sinceHit / 12);
       const jiggle = this.reduceMotion || sinceHit > 14 ? 0 : 5 * (1 - sinceHit / 14) * Math.sin(sinceHit * 2.4);
@@ -546,6 +742,13 @@ export class Renderer {
       ctx.textAlign = 'left';
       ctx.fillStyle = pal.body;
       ctx.fillText(nameOf(f), cardH * 0.16, cardH * 0.17);
+      if (f.kind !== 'dummy' && f.p.name) {
+        // The character, in its own colour.
+        ctx.textAlign = 'right';
+        ctx.fillStyle = lookOf(f, game).pal.body;
+        ctx.font = `800 ${(small * 0.85).toFixed(1)}px ${FONT}`;
+        ctx.fillText(f.p.name.toUpperCase(), cardW - cardH * 0.16, cardH * 0.17);
+      }
 
       // Percent, big.
       const big = cardH * 0.4 * pop;
@@ -578,6 +781,35 @@ export class Renderer {
       ctx.restore();
       left += cardW + gap;
     }
+    if (game.stocks !== null) this.drawClock(game, t, top + cardH + cardH * 0.12, cardH);
+  }
+
+  /** The match clock (m:ss of play) under the HUD cards; red and pulsing once overtime starts. */
+  drawClock(game, t, y, cardH) {
+    const ctx = this.ctx;
+    const secs = Math.floor(game.clock / 60);
+    const text = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    const ot = game.squeezing;
+    const size = cardH * 0.3 * (ot && !this.reduceMotion ? 1 + 0.08 * Math.sin(t * 0.3) : 1);
+    ctx.save();
+    ctx.font = `900 ${size.toFixed(1)}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = COLORS.ink;
+    const label = ot ? `OVERTIME ${text}` : text;
+    if (ot) {
+      // A dark pill behind it, so it reads over the hazard frame's stripes.
+      const w = ctx.measureText(label).width + size;
+      roundRect(ctx, this.w / 2 - w / 2, y - size * 0.15, w, size * 1.3, size * 0.4);
+      ctx.fillStyle = 'rgba(18, 20, 43, 0.85)';
+      ctx.fill();
+    }
+    ctx.strokeText(label, this.w / 2, y);
+    ctx.fillStyle = ot ? '#ff5e7a' : '#e8ecff';
+    ctx.fillText(label, this.w / 2, y);
+    ctx.restore();
   }
 
   /** Big centred text: the "3, 2, 1, GO!" countdown and "GAME!" when the match ends. */
@@ -598,6 +830,10 @@ export class Renderer {
     } else if (game.phase === 'over') {
       age = t - game.overFrame;
       if (age < 110) text = 'GAME!';
+    } else if (game.squeezing && game.clock - game.squeeze.start < 100) {
+      age = game.clock - game.squeeze.start + (t - game.frame);
+      text = 'OVERTIME!';
+      color = '#ff5e7a';
     }
     if (!text) return;
     const ctx = this.ctx;
@@ -608,7 +844,7 @@ export class Renderer {
     ctx.scale(scale, scale);
     ctx.rotate(-0.06);
     ctx.globalAlpha = clamp01(age / 3);
-    ctx.font = `900 120px ${FONT}`;
+    ctx.font = `900 ${text.length > 6 ? 96 : 120}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
@@ -769,21 +1005,146 @@ function drawBoxes(ctx, fighters, alpha, px) {
   ctx.lineWidth = 1.5 * px;
   for (const f of fighters) box(f, f.hurtboxRect(), COLORS.hurtFill, COLORS.hurtLine);
   for (const f of fighters) {
-    const hit = f.hitboxRect();
-    if (hit) box(f, hit, COLORS.hitFill, COLORS.hitLine);
+    for (const { rect } of f.activeHitboxes()) box(f, rect, COLORS.hitFill, COLORS.hitLine);
+    const grab = f.grabboxRect?.();
+    if (grab) box(f, grab, COLORS.grabFill, COLORS.grabLine); // grab boxes in purple
+  }
+  // Ledge grab boxes (the hands' reach), dashed yellow, while the fighter could grab.
+  ctx.setLineDash([4 * px, 3 * px]);
+  for (const f of fighters) {
+    if (f.out || !f.ledgeGrabRect) continue;
+    if (f.state === 'air' || f.state === 'helpless' || f.state === 'ledge') {
+      box(f, f.ledgeGrabRect(), 'rgba(255, 216, 74, 0.12)', 'rgba(255, 216, 74, 0.9)');
+    }
   }
   ctx.restore();
 }
 
-/** 0..1 arm extension over a punch move's startup, active and recovery frames. */
-function punchReach(f) {
-  const move = f.move;
-  if (!move || isSpin(move)) return 0;
-  const { startup, active, recovery } = move;
-  const fr = f.stateFrame;
-  if (fr < startup) return (fr + 1) / startup;
-  if (fr < startup + active) return 1;
-  return clamp01(1 - (fr - startup - active + 1) / (recovery * 0.6));
+/**
+ * Projectiles (game.projectiles): a ball with a shadow on the ground below and a short trail,
+ * interpolated from the previous step's position. Colour and size come from PROJECTILES.
+ */
+function drawProjectiles(ctx, game, alpha) {
+  for (const pr of game.projectiles ?? []) {
+    const def = PROJECTILES[pr.kind] ?? {};
+    const r = def.radius ?? pr.w / 2;
+    const x = lerp(pr.prevX, pr.x, alpha);
+    const y = lerp(pr.prevY, pr.y, alpha);
+    const ground = surfaceBelow(game.stage, x, y + r);
+    if (ground !== null) {
+      const k = clamp01(1 - (ground - y) / 300);
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.25 * k})`;
+      ctx.beginPath();
+      ctx.ellipse(x, ground + 1, r * (0.5 + 0.5 * k), 3 * (0.5 + 0.5 * k), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const color = def.color ?? '#ffcc33';
+    if (def.look === 'seed') {
+      drawSeed(ctx, pr, x, y, r, color, alpha);
+      continue;
+    }
+    if (def.look === 'leaf') {
+      drawLeaf(ctx, pr, x, y, r, color, alpha);
+      continue;
+    }
+    for (let i = 3; i >= 1; i--) {
+      ctx.globalAlpha = 0.12 * (4 - i);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x - pr.vx * i * 1.2, y - pr.vy * i * 1.2, r * (1 - i * 0.15), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#2a1a10';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // A stripe that spins with the travel, and a highlight.
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((pr.age + alpha) * pr.vx * 0.04);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.6, -0.8, 0.8);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** A seed shot: a glossy seed pointing the way it flies, with a streak behind. */
+function drawSeed(ctx, pr, x, y, r, color) {
+  const ang = Math.atan2(pr.vy, pr.vx);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  const streak = ctx.createLinearGradient(-r * 6, 0, 0, 0);
+  streak.addColorStop(0, 'rgba(255, 246, 200, 0)');
+  streak.addColorStop(1, 'rgba(255, 246, 200, 0.7)');
+  ctx.fillStyle = streak;
+  ctx.beginPath();
+  ctx.moveTo(-r * 6, 0);
+  ctx.lineTo(0, -r * 0.6);
+  ctx.lineTo(0, r * 0.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#3a2a10';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(r * 1.3, 0);
+  ctx.quadraticCurveTo(0, -r * 1.1, -r, 0);
+  ctx.quadraticCurveTo(0, r * 1.1, r * 1.3, 0);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+  ctx.beginPath();
+  ctx.ellipse(r * 0.2, -r * 0.3, r * 0.45, r * 0.18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** A leaf-a-rang: a two-lobed leaf spinning flat, with a faint ring of motion around it. */
+function drawLeaf(ctx, pr, x, y, r, color, alpha) {
+  const spin = (pr.age + alpha) * 0.5;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = 'rgba(200, 255, 190, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 1.2, r * 0.5, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.rotate(spin);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#1d3a18';
+  ctx.lineWidth = 2;
+  for (const side of [0, Math.PI]) {
+    ctx.save();
+    ctx.rotate(side);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(r * 0.5, -r * 0.55, r, 0);
+    ctx.quadraticCurveTo(r * 0.5, r * 0.55, 0, 0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(r * 0.1, 0);
+    ctx.lineTo(r * 0.85, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#7a4a1e';
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 /**
@@ -797,17 +1158,23 @@ function hitstunLean(f, alpha, amount, rock) {
   return -amount * left * (rock ? Math.cos(fr * 0.5) : 1);
 }
 
-function drawFighter(ctx, f, stage, alpha, t, pose) {
+function drawFighter(ctx, f, game, alpha, t, ragdollPose, held = null) {
+  const stage = game.stage;
   const x = lerp(f.prevX, f.x, alpha);
   const y = lerp(f.prevY, f.y, alpha);
+  const dummy = f.kind === 'dummy';
+  const L = layoutOf(f);
+  // Holding someone: where their middle is, relative to these feet (for the hands).
+  const grip = held && [lerp(held.prevX, held.x, alpha) - x, lerp(held.prevY, held.y, alpha) - y + layoutOf(held).centreY];
 
-  // Shadow on whatever is underneath, fading with height.
+  // Shadow on whatever is underneath, fading with height, as wide as the body.
   const ground = surfaceBelow(stage, x, y);
   if (ground !== null) {
     const k = clamp01(1 - (ground - y) / 300);
+    const w = dummy ? 22 : Math.max(14, L.width * 0.58);
     ctx.fillStyle = `rgba(0, 0, 0, ${0.3 * k})`;
     ctx.beginPath();
-    ctx.ellipse(x, ground + 1, 22 * (0.5 + 0.5 * k), 5 * (0.5 + 0.5 * k), 0, 0, Math.PI * 2);
+    ctx.ellipse(x, ground + 1, w * (0.5 + 0.5 * k), (5 + w * 0.03) * (0.5 + 0.5 * k), 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -816,32 +1183,42 @@ function drawFighter(ctx, f, stage, alpha, t, pose) {
   ctx.save();
   if (f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0) ctx.globalAlpha = 0.4;
   const shakeX = frozen ? (Math.floor(t) % 2 ? 4 : -4) : 0;
-  const pal = paletteOf(f);
-  const palFlash = f.kind === 'cpu' ? CPU_FLASH : f.slot === 1 ? PLAYER2_FLASH : PLAYER_FLASH;
+  const look = dummy ? null : lookOf(f, game, frozen);
   const upright = (gx, gy) => {
+    ctx.save();
     ctx.translate(gx + shakeX, gy);
     if (f.state === 'roll') {
       // A cartwheel: one full turn over the fast part of the roll, curled up a little.
       const k = clamp01((f.stateFrame + alpha) / f.p.rollIntangible[1]);
-      ctx.translate(0, -36);
+      const c = dummy ? -36 : L.centreY;
+      ctx.translate(0, c);
       ctx.rotate(f.dodgeDir * (1 - (1 - k) ** 2) * Math.PI * 2);
       ctx.scale(0.85, 0.85);
-      ctx.translate(0, 36);
+      ctx.translate(0, -c);
     }
-    if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY, pose);
-    else drawPlayer(ctx, f, alpha, t, frozen ? palFlash : pal);
+    if (dummy) drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY, ragdollPose);
+    else {
+      // On a ledge the hands grip the top of the edge, just in from the corner (relative to the feet).
+      const corner = ledgeCorner(f, stage);
+      const extra = corner ? { hand: [corner.x - x + f.facing * 10 * L.scale, corner.y - y - 4] } : grip ? { grip } : null;
+      const pose = poseFigure(f, L, t, alpha, extra);
+      drawFigure(ctx, f, L, pose, look, t);
+    }
+    ctx.restore();
   };
-  if (pose && f.kind !== 'dummy') {
+  if (ragdollPose && !dummy) {
     ctx.translate(shakeX, 0);
-    drawRagdollPlayer(ctx, f, pose, t, frozen ? palFlash : pal);
+    drawRagdollFigure(ctx, f, L, ragdollPose, look);
+    if (f.state === 'hitstun') {
+      const head = [0, (L.top * L.scale - L.centreY) - 6];
+      drawDizzyStars(ctx, ...torsoToWorld(ragdollPose.cx, ragdollPose.cy, ragdollPose.theta, ragdollPose.facing, head), t, L.width / 40);
+    }
   } else if (f.intangible) {
     // Dodging: see-through, with a couple of afterimages streaming behind.
     const base = ctx.globalAlpha;
     for (const i of [2, 1]) {
-      ctx.save();
       ctx.globalAlpha = base * 0.16 * (3 - i);
       upright(x - f.vx * 2.5 * i, y - f.vy * 2.5 * i);
-      ctx.restore();
     }
     ctx.globalAlpha = base * 0.55;
     upright(x, y);
@@ -851,16 +1228,31 @@ function drawFighter(ctx, f, stage, alpha, t, pose) {
   ctx.restore();
 }
 
+/** The ledge corner a hanging or climbing fighter holds (world coordinates), or null. */
+function ledgeCorner(f, stage) {
+  if (f.state === 'ledge') {
+    const l = stage.ledges?.find((e) => e.id === f.ledgeId);
+    return l ? { x: l.x, y: l.y } : null;
+  }
+  if (f.state === 'ledgeclimb' && f.climb) {
+    return { x: f.climb.fromX + f.facing * (f.p.ecbWidth / 2), y: f.climb.toY };
+  }
+  return null;
+}
+
 /**
  * A shield bubble around the body: shrinks as it wears down, reddens and flickers when nearly
  * gone, and wobbles for a moment when a hit lands on it. `since` is frames since the last hit.
+ * Sized to the body.
  */
 function drawGuardBubble(ctx, f, alpha, t, pal, since) {
+  const L = layoutOf(f);
   const x = lerp(f.prevX, f.x, alpha);
-  const y = lerp(f.prevY, f.y, alpha) - 40;
+  const y = lerp(f.prevY, f.y, alpha) + L.centreY + 2;
   const k = clamp01(f.shieldHp / f.p.shieldMax);
   const wobble = since < 10 ? Math.sin(since * 1.9) * (10 - since) * 0.6 : 0;
-  const r = 22 + 34 * k + wobble;
+  const size = Math.max(L.height, L.width * 1.2);
+  const r = size * (0.26 + 0.38 * k) + wobble;
   const low = k < 0.3;
   const flicker = low && Math.floor(t / 3) % 2 === 0 ? 0.55 : 1;
   ctx.save();
@@ -968,7 +1360,8 @@ function drawShield(ctx, f, alpha, t) {
   const x = lerp(f.prevX, f.x, alpha);
   const y = lerp(f.prevY, f.y, alpha) - f.p.ecbHeight / 2;
   if (f.invincible < 40 && Math.floor(t / 3) % 2 === 0) return;
-  const r = 58 + 3 * Math.sin(t * 0.25);
+  const size = f.kind === 'dummy' ? 78 : Math.max(layoutOf(f).height, layoutOf(f).width * 1.2);
+  const r = size * 0.74 + 3 * Math.sin(t * 0.25);
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(x, y, r + 2 * Math.sin(t * 0.4), r - 2 * Math.sin(t * 0.4), 0, 0, Math.PI * 2);
@@ -987,92 +1380,14 @@ function drawShield(ctx, f, alpha, t) {
   ctx.restore();
 }
 
-/**
- * The player as a ragdoll (see ragdoll.js): the torso spun by the pose's angle, limbs and scarf
- * hanging from it wherever their own physics put them. World coordinates.
- */
-function drawRagdollPlayer(ctx, f, pose, t, pal) {
-  const { cx, cy, theta, facing, limbs } = pose;
-  const anchor = (l) => torsoToWorld(cx, cy, theta, facing, l.anchor);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  // Scarf.
-  ctx.strokeStyle = pal.scarf;
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  const [nx, ny] = torsoToWorld(cx, cy, theta, facing, pose.scarfAnchor);
-  ctx.moveTo(nx, ny);
-  for (const [px, py] of pose.scarf.slice(1)) ctx.lineTo(px, py);
-  ctx.stroke();
-
-  const limb = (l, color, width, outline) => {
-    const [ax, ay] = anchor(l);
-    const [ex, ey] = l.at;
-    if (outline) {
-      ctx.strokeStyle = pal.ink;
-      ctx.lineWidth = width + 5;
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(ex, ey);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.moveTo(ax, ay);
-    ctx.lineTo(ex, ey);
-    ctx.stroke();
-  };
-  limb(limbs.backLeg, pal.ink, 11, false);
-  limb(limbs.frontLeg, pal.ink, 11, false);
-  limb(limbs.backArm, pal.shade, 10, false);
-
-  // Torso, belt and visor with dizzy eyes.
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(theta);
-  ctx.scale(facing, 1);
-  ctx.fillStyle = pal.body;
-  ctx.strokeStyle = pal.ink;
-  ctx.lineWidth = 3;
-  roundRect(ctx, -20, -36, 40, 62, 16);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = pal.ink;
-  ctx.fillRect(-19, 10, 38, 5);
-  roundRect(ctx, 1, -26, 19, 13, 6);
-  ctx.fill();
-  ctx.strokeStyle = pal.glint;
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  for (const ex of [7, 14]) {
-    ctx.moveTo(ex - 2.5, -22);
-    ctx.lineTo(ex + 2.5, -17);
-    ctx.moveTo(ex + 2.5, -22);
-    ctx.lineTo(ex - 2.5, -17);
-  }
-  ctx.stroke();
-  ctx.restore();
-
-  limb(limbs.frontArm, pal.body, 9, true);
-  const [hx, hy] = limbs.frontArm.at;
-  ctx.fillStyle = pal.ink;
-  ctx.beginPath();
-  ctx.arc(hx, hy, 6, 0, Math.PI * 2);
-  ctx.fill();
-
-  if (f.state === 'hitstun') drawDizzyStars(ctx, ...torsoToWorld(cx, cy, theta, facing, [0, -46]), t);
-}
-
 /** Three little stars circling a point: seeing stars. */
-function drawDizzyStars(ctx, x, y, t) {
+function drawDizzyStars(ctx, x, y, t, size = 1) {
   ctx.fillStyle = '#ffe98a';
   for (let i = 0; i < 3; i++) {
     const a = t * 0.18 + (i * Math.PI * 2) / 3;
-    const sx = x + Math.cos(a) * 20;
-    const sy = y + Math.sin(a) * 6;
-    const r = 4 + Math.sin(a) * 1.2;
+    const sx = x + Math.cos(a) * 20 * size;
+    const sy = y + Math.sin(a) * 6 * size;
+    const r = (4 + Math.sin(a) * 1.2) * Math.max(0.8, Math.min(1.4, size));
     ctx.beginPath();
     for (let k = 0; k < 10; k++) {
       const rr = k % 2 ? r * 0.45 : r;
@@ -1084,200 +1399,13 @@ function drawDizzyStars(ctx, x, y, t) {
   }
 }
 
-/** The player, drawn at its feet (the context is already translated there). */
-function drawPlayer(ctx, f, alpha, t, pal) {
-  const p = f.p;
-  const move = f.move;
-  const spin = isSpin(move);
-  const stunned = f.state === 'hitstun';
-
-  // Squash and stretch, anchored at the feet.
-  let sx = 1;
-  let sy = 1;
-  if (f.state === 'jumpsquat') {
-    const k = clamp01((f.stateFrame + alpha) / p.jumpsquatFrames);
-    sx = 1 + 0.16 * k;
-    sy = 1 - 0.2 * k;
-  } else if (!f.grounded) {
-    const k = clamp01(Math.abs(f.vy) / p.fullHopVelocity);
-    sx = 1 - 0.07 * k;
-    sy = 1 + 0.09 * k;
-  }
-  if (f.landTimer > 0) {
-    const k = f.landTimer / p.landSquashFrames;
-    sx *= 1 + 0.18 * k;
-    sy *= 1 - 0.16 * k;
-  }
-  if (f.state === 'idle' && Math.abs(f.vx) < 0.5) {
-    // Breathing.
-    const b = Math.sin((t + f.slot * 40) * 0.09);
-    sx *= 1 - 0.012 * b;
-    sy *= 1 + 0.025 * b;
-  } else if (f.state === 'shield') {
-    // Hunkered down behind the bubble.
-    sx *= 1.06;
-    sy *= 0.9;
-  }
-  const running = f.grounded && f.state === 'run';
-  const falling = f.state === 'air' && f.vy > 3; // arms up, flailing on the way down
-
-  ctx.scale(sx, sy);
-  if (f.doubleJumpTimer > 0) {
-    // One forward flip around the body's centre, easing out.
-    const k = 1 - f.doubleJumpTimer / p.doubleJumpSpinFrames;
-    ctx.translate(0, -42);
-    ctx.rotate(f.facing * (1 - (1 - k) ** 2) * Math.PI * 2);
-    ctx.translate(0, 42);
-  }
-  ctx.scale(f.facing, 1); // everything below is drawn facing right
-  if (running) ctx.rotate(0.12 * clamp01(Math.abs(f.vx) / p.runSpeed)); // lean into the run
-  if (stunned) {
-    // Knocked back: tip away from the hit, straightening up as the hitstun runs out.
-    ctx.translate(0, -42);
-    ctx.rotate(hitstunLean(f, alpha, 0.45, false));
-    ctx.translate(0, 42);
-  }
-
-  // Scarf, trailing behind.
-  const flutter = Math.sin(t * 0.35) * 4;
-  const trail = 26 + Math.min(18, Math.abs(f.vx) * 2.2);
-  const lift = f.grounded ? 3 : Math.sign(f.vy) * -6;
-  ctx.strokeStyle = pal.scarf;
-  ctx.lineWidth = 8;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-6, -57);
-  ctx.quadraticCurveTo(-6 - trail * 0.6, -60 + flutter, -6 - trail, -52 - flutter + lift);
-  ctx.stroke();
-
-  // Legs.
-  ctx.fillStyle = pal.ink;
-  if (spin) {
-    // Kicked out front and back.
-    roundRect(ctx, -27, -25, 17, 10, 5);
-    ctx.fill();
-    roundRect(ctx, 10, -23, 17, 10, 5);
-    ctx.fill();
-  } else if (!f.grounded) {
-    roundRect(ctx, -15, -26, 11, 16, 5);
-    ctx.fill();
-    roundRect(ctx, 4, -23, 11, 15, 5);
-    ctx.fill();
-  } else if (Math.abs(f.vx) > 0.5) {
-    const phase = f.runPhase * 0.09;
-    const swing = Math.sin(phase) * 7;
-    const bob = Math.cos(phase) * 5;
-    roundRect(ctx, -12 + swing, -20 - Math.max(0, bob), 11, 20, 5);
-    ctx.fill();
-    roundRect(ctx, 2 - swing, -20 - Math.max(0, -bob), 11, 20, 5);
-    ctx.fill();
-  } else {
-    roundRect(ctx, -13, -20, 11, 20, 5);
-    ctx.fill();
-    roundRect(ctx, 3, -20, 11, 20, 5);
-    ctx.fill();
-  }
-
-  // Back arm: hanging; stretched out behind in a spin; flung up when hit.
-  ctx.fillStyle = pal.shade;
-  if (spin) roundRect(ctx, -46, -53, 28, 10, 5);
-  else if (stunned || falling) roundRect(ctx, -27, -78 + (falling ? Math.sin(t * 0.7) * 4 : 0), 10, 22, 5);
-  else roundRect(ctx, -23, -50, 10, 22, 5);
-  ctx.fill();
-
-  // Body, belt, visor.
-  ctx.fillStyle = pal.body;
-  ctx.strokeStyle = pal.ink;
-  ctx.lineWidth = 3;
-  roundRect(ctx, -20, -78, 40, 62, 16);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = pal.ink;
-  ctx.fillRect(-19, -32, 38, 5);
-  roundRect(ctx, 1, -68, 19, 13, 6);
-  ctx.fill();
-  if (stunned) {
-    // Hurt: X eyes.
-    ctx.strokeStyle = pal.glint;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    for (const ex of [7, 14]) {
-      ctx.moveTo(ex - 2.5, -64);
-      ctx.lineTo(ex + 2.5, -59);
-      ctx.moveTo(ex + 2.5, -64);
-      ctx.lineTo(ex - 2.5, -59);
-    }
-    ctx.stroke();
-    ctx.strokeStyle = pal.ink;
-    ctx.lineWidth = 3;
-  } else {
-    // A glint for an eye: narrowed while attacking, wide while falling, blinks now and then.
-    const blink = (t + f.slot * 70) % 190 < 5;
-    const h = blink ? 1.2 : move ? 2.5 : falling ? 6 : 4;
-    ctx.fillStyle = pal.glint;
-    roundRect(ctx, 11, -63 - h / 2, 6, h, Math.min(2, h / 2));
-    ctx.fill();
-  }
-
-  // Front arm: hangs at the side (swinging while running), straightens into a punch for punch
-  // moves, stretches straight out in a spin, and flies up when hit.
-  const reach = punchReach(f);
-  let armAngle = 1.15; // radians below horizontal
-  if (!f.grounded) armAngle = 0.55;
-  else if (Math.abs(f.vx) > 0.5) armAngle = 1.0 + Math.sin(f.runPhase * 0.09) * 0.45;
-  armAngle *= 1 - reach;
-  let armLength = 15 + reach * 26;
-  if (spin) {
-    armAngle = 0;
-    armLength = 30;
-  } else if (stunned) {
-    armAngle = -1.9;
-    armLength = 17;
-  } else if (falling) {
-    armAngle = -1.7 + Math.sin(t * 0.6) * 0.45;
-    armLength = 18;
-  } else if (f.state === 'shield') {
-    armAngle = -0.5; // braced in front
-    armLength = 14;
-  }
-  ctx.save();
-  ctx.translate(6, -47);
-  ctx.rotate(armAngle);
-  ctx.fillStyle = pal.body;
-  ctx.lineWidth = 2.5;
-  roundRect(ctx, -5, -5, armLength + 5, 10, 5);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = pal.ink;
-  ctx.beginPath();
-  ctx.arc(armLength, 0, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Swoosh on the active frames (and a little after, fading): an arc in front for a punch, a
-  // ring sweeping around the body for a spin.
-  if (move) {
-    const k = (f.stateFrame - move.startup) / (move.active + 2);
-    if (k >= 0 && k < 1) {
-      ctx.strokeStyle = `rgba(255, 255, 255, ${0.75 * (1 - k)})`;
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      if (spin) {
-        const start = -Math.PI / 2 + k * Math.PI * 2.2;
-        ctx.arc(0, -42, 50, start, start + Math.PI * 1.3);
-      } else {
-        ctx.arc(14, -44, 40, -0.7, 0.7);
-      }
-      ctx.stroke();
-    }
-  }
-}
+const t0 = (f, alpha) => f.stateFrame + alpha;
 
 /**
  * The training dummy: a steel-blue post on a weighted base, a target on its chest, a sensor band
  * for eyes and a short antenna. Drawn at its feet (the context is already translated there).
  */
+
 function drawDummy(ctx, f, alpha, pal, pose) {
   ctx.scale(f.facing, 1); // drawn facing right
   if (pose) {
@@ -1285,6 +1413,10 @@ function drawDummy(ctx, f, alpha, pal, pose) {
     ctx.translate(0, -42);
     ctx.rotate(pose.theta * f.facing);
     ctx.translate(0, 42);
+  } else if (f.state === 'grabbed') {
+    ctx.translate(0, -40);
+    ctx.rotate(-0.2 + Math.sin(t0(f, alpha) * 0.9) * 0.1); // held up, wobbling
+    ctx.translate(0, 40);
   } else if (f.state === 'hitstun') {
     // Rocks back and forth from a hit, settling as the hitstun runs out: around its base on the
     // ground, around its middle in the air. Longer hitstun (a harder hit) rocks harder.
@@ -1388,7 +1520,7 @@ function drawEffect(ctx, e, age, stage) {
     case 'bounce': {
       // A puff where it struck: on the floor under the feet, a wall at the side, a ceiling above.
       const px = e.x - e.nx * 15;
-      const py = e.ny < 0 ? e.y : e.ny > 0 ? e.y - 80 : e.y - 40;
+      const py = e.ny < 0 ? e.y : e.ny > 0 ? e.y - e.size.h : e.y + e.size.c;
       const a = 1 - k;
       ctx.strokeStyle = `rgba(${COLORS.dust}, ${0.8 * a})`;
       ctx.lineWidth = 4 * a + 1;
@@ -1443,10 +1575,44 @@ function drawEffect(ctx, e, age, stage) {
       ctx.strokeStyle = `rgba(255, 255, 255, ${0.9 * (1 - k)})`;
       ctx.lineWidth = 6 * (1 - k) + 1;
       ctx.beginPath();
-      ctx.arc(e.x, e.y - 40, 30 + k * 90, 0, Math.PI * 2);
+      ctx.arc(e.x, e.y + e.size.c, e.size.h * 0.4 + k * 90, 0, Math.PI * 2);
       ctx.stroke();
       break;
     }
+    case 'momentum':
+      drawSpeedLines(ctx, e, k);
+      break;
+    case 'crack':
+      drawCrack(ctx, e, k);
+      break;
+    case 'unsplat': {
+      // A little puff where it peeled off.
+      ctx.fillStyle = `rgba(${COLORS.dust}, ${0.6 * (1 - k)})`;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(e.x - e.nx * (8 + age), e.y - 30 - i * 18 + age * 0.4, 6 + k * 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'grab':
+    case 'grabescape': {
+      // A quick ring where the hands closed (or the grip broke).
+      ctx.strokeStyle = e.type === 'grab' ? `rgba(210, 160, 255, ${1 - k})` : `rgba(${COLORS.dust}, ${1 - k})`;
+      ctx.lineWidth = 4 * (1 - k) + 1;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 8 + k * 30, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'pummel': {
+      ctx.fillStyle = `rgba(255, 251, 230, ${0.9 * (1 - k)})`;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 6 + 12 * k, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'throw':
     case 'hit': {
       // A flash, spikes flying out, and a streak along the launch direction. Bigger for
       // stronger hits.
@@ -1506,5 +1672,173 @@ function drawWord(ctx, e, age, frames, color) {
   ctx.strokeText(e.word, 0, 0);
   ctx.fillStyle = color;
   ctx.fillText(e.word, 0, 0);
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Signature mechanics (momentum hits, rally heat, wall splats): cosmetic only.
+
+const MOMENTUM_WORDS = ['WHAM!!', 'KA-POW!!', 'WALLOP!!', 'KABLAM!!'];
+// Rally counter colours by count: 2 yellow, 3 orange, 4 red, 5 hot pink, 6+ violet.
+const RALLY_COLORS = ['#ffd84a', '#ffd84a', '#ffd84a', '#ff9f2e', '#ff4d2e', '#ff3a8c', '#c45bff'];
+const rallyColor = (n) => RALLY_COLORS[Math.min(n, RALLY_COLORS.length - 1)];
+
+/** Where a splat event's fighter touches the surface, for the crack decal. */
+function splatContact(e, game) {
+  const f = game?.fighters.find((o) => o.id === e.id);
+  const hw = f ? f.p.ecbWidth / 2 : 15;
+  const { h, c } = sizeOf(game, e.id);
+  return e.nx !== 0 ? { ...e, cx: e.x - e.nx * hw, cy: e.y + c } : { ...e, cx: e.x, cy: e.y - h };
+}
+
+/** Speed lines streaming behind a momentum hit, along the launch. */
+function drawSpeedLines(ctx, e, k) {
+  const launch = (e.angle * Math.PI) / 180;
+  const lx = e.dir * Math.cos(launch);
+  const ly = -Math.sin(launch);
+  const a = 1 - k;
+  const n = 6 + Math.round(e.momentum * 2);
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    // Spread across the launch line, each a streak trailing back from the hit.
+    const off = (i / (n - 1) - 0.5) * 80;
+    const len = 40 + ((i * 37) % 40) + e.momentum * 10;
+    const sx = e.x - ly * off + lx * 20 * k;
+    const sy = e.y + lx * off + ly * 20 * k;
+    const back = 30 + k * 80;
+    ctx.strokeStyle = i % 3 ? `rgba(255, 255, 255, ${0.85 * a})` : `rgba(255, 216, 74, ${0.9 * a})`;
+    ctx.lineWidth = (i % 2 ? 3 : 5) * a + 1;
+    ctx.beginPath();
+    ctx.moveTo(sx - lx * back, sy - ly * back);
+    ctx.lineTo(sx - lx * (back + len), sy - ly * (back + len));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** A crack in the wall or ceiling where a fighter splatted, fading out slowly. */
+function drawCrack(ctx, e, k) {
+  const a = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+  const r = 26 + Math.min(30, e.strength * 1.5);
+  // Lines run into the surface: along it and back into its body.
+  const inX = e.nx !== 0 ? -e.nx : 0;
+  const inY = e.ny !== 0 ? -e.ny : 0;
+  ctx.save();
+  ctx.strokeStyle = `rgba(29, 26, 51, ${0.85 * a})`;
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < 7; i++) {
+    const ang = (i / 7) * Math.PI * 2 + 0.4;
+    let dx = Math.cos(ang);
+    let dy = Math.sin(ang);
+    // Keep the crack on the surface's side (into the solid), not out in the air.
+    if (dx * inX + dy * inY < 0) {
+      dx -= 2 * inX * (dx * inX);
+      dy -= 2 * inY * (dy * inY);
+    }
+    ctx.beginPath();
+    ctx.moveTo(e.cx, e.cy);
+    const len = r * (0.6 + ((i * 53) % 40) / 100);
+    const mx = e.cx + dx * len * 0.5 + dy * 6 * (i % 2 ? 1 : -1);
+    const my = e.cy + dy * len * 0.5 - dx * 6 * (i % 2 ? 1 : -1);
+    ctx.lineTo(mx, my);
+    ctx.lineTo(e.cx + dx * len, e.cy + dy * len);
+    ctx.stroke();
+  }
+  ctx.fillStyle = `rgba(29, 26, 51, ${0.5 * a})`;
+  ctx.beginPath();
+  ctx.arc(e.cx, e.cy, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Squash a splatted fighter flat against its surface (applied around the contact point). */
+function splatSquash(ctx, f, alpha) {
+  const x = lerp(f.prevX, f.x, alpha);
+  const y = lerp(f.prevY, f.y, alpha);
+  const left = f.splat / MECHANICS.splatFrames; // 1 at impact → 0 as it peels
+  const flat = 0.35 + 0.35 * (1 - left) ** 2; // flattest at impact, rounding out before it peels
+  if (f.splatNx !== 0) {
+    const wx = x - f.splatNx * (f.p.ecbWidth / 2);
+    const cy = y + (f.kind === 'dummy' ? -40 : layoutOf(f).centreY);
+    ctx.translate(wx, cy);
+    ctx.scale(flat, 1 + (1 - flat) * 0.4);
+    ctx.translate(-wx, -cy);
+  } else {
+    const cy = y - f.p.ecbHeight;
+    ctx.translate(x, cy);
+    ctx.scale(1 + (1 - flat) * 0.4, flat);
+    ctx.translate(-x, -cy);
+  }
+}
+
+/** Heat behind a fighter in a rally: flames that grow and redden with each hit of the combo. */
+function drawRallyHeat(ctx, f, alpha, t) {
+  const x = lerp(f.prevX, f.x, alpha);
+  const L = f.kind === 'dummy' ? null : layoutOf(f);
+  const y = lerp(f.prevY, f.y, alpha) + (L ? L.centreY : -40);
+  const sz = L ? Math.max(0.7, L.height / 78) : 1; // the brawler's size is 1
+  const n = Math.min(f.rally, 7);
+  const heat = (n - 1) / 6; // 0 at x2 → 1 at x7
+  const color = rallyColor(n);
+  ctx.save();
+  // A glow...
+  const r = (48 + heat * 40) * sz;
+  const glow = ctx.createRadialGradient(x, y, 8, x, y, r);
+  glow.addColorStop(0, `rgba(255, 216, 74, ${0.35 + 0.25 * heat})`);
+  glow.addColorStop(1, 'rgba(255, 80, 40, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  // ...and flame tongues licking upward around the body.
+  const tongues = 5 + n;
+  ctx.fillStyle = color;
+  ctx.globalAlpha *= 0.75;
+  for (let i = 0; i < tongues; i++) {
+    const ang = (i / tongues) * Math.PI * 2;
+    const flick = Math.sin(t * 0.5 + i * 2.1) * 0.5 + 0.5;
+    const bx = x + Math.cos(ang) * 22 * sz;
+    const by = y + Math.sin(ang) * 30 * sz;
+    const h = (18 + heat * 34 + flick * 14) * sz;
+    ctx.beginPath();
+    ctx.moveTo(bx - 7, by);
+    ctx.quadraticCurveTo(bx - 4 + flick * 6, by - h * 0.6, bx + Math.sin(t * 0.3 + i) * 4, by - h);
+    ctx.quadraticCurveTo(bx + 6 - flick * 4, by - h * 0.5, bx + 7, by);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** "x3 RALLY!" beside a fighter in a combo: pops on each new hit, hotter colours as it climbs. */
+function drawRallyCounter(ctx, f, alpha, t, since) {
+  const x = lerp(f.prevX, f.x, alpha);
+  const y = lerp(f.prevY, f.y, alpha);
+  const pop = since < 6 ? 1.6 - since * 0.1 : 1 + 0.05 * Math.sin(t * 0.4);
+  const px = Math.round((22 + Math.min(f.rally, 7) * 3) * pop);
+  // Ahead of it (the attacker is usually behind), else toward the stage centre.
+  const side = Math.sign(f.vx) || (x > 0 ? -1 : 1);
+  ctx.save();
+  const L = f.kind === 'dummy' ? null : layoutOf(f);
+  ctx.translate(x + side * (40 + (L ? L.width : 40) * 0.75), y - (L ? L.height * 0.77 : 60));
+  ctx.rotate(-0.12 * side);
+  ctx.font = `900 ${px}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(5, px * 0.22);
+  ctx.strokeStyle = COLORS.ink;
+  const text = `x${f.rally}`;
+  ctx.strokeText(text, 0, 0);
+  ctx.fillStyle = rallyColor(f.rally);
+  ctx.fillText(text, 0, 0);
+  const small = Math.round(px * 0.45);
+  ctx.font = `900 ${small}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  ctx.lineWidth = Math.max(3, small * 0.25);
+  ctx.strokeText('RALLY!', 0, px * 0.62);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('RALLY!', 0, px * 0.62);
   ctx.restore();
 }

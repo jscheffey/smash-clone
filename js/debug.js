@@ -51,15 +51,17 @@ export class DebugOverlay {
 
   describe(game) {
     const heldText = (i = {}) =>
-      [i.dirX < 0 && '◀', i.dirX > 0 && '▶', i.down && '▼', i.jump && 'jump', i.attack && 'attack', i.shield && 'shield']
+      [i.dirX < 0 && '◀', i.dirX > 0 && '▶', i.up && '▲', i.down && '▼', i.jump && 'jump', i.attack && 'attack', i.special && 'special', i.shield && 'shield']
         .filter(Boolean)
         .join(' ') || '-';
     const lines = [`fps ${this.fps.toFixed(1)}   sim ${this.sps.toFixed(1)} steps/s   frame ${game.frame}`];
     for (const f of game.fighters) {
       let state = f.state;
-      if (f.state === 'attack') state = `attack ${f.moveId}`;
+      if (f.state === 'attack') state = `attack ${f.moveId}${f.charge ? ` charge ${f.charge}` : ''}`;
       else if (f.state === 'hitstun') state = `hitstun /${f.hitstunFrames}`;
+      else if (f.state === 'landing') state = `landing /${f.landingFrames}`;
       if (f.intangible) state += ' intangible';
+      if (f.fastFalling) state += ' fastfall';
       lines.push(
         `${f.id.padEnd(6)} ${state} (${f.stateFrame})   ${Math.round(f.percent * 10) / 10}%   ` +
           `pause ${f.hitpause}   on ${f.groundId ?? 'air'}   air jumps ${f.airJumpsLeft}   ` +
@@ -68,8 +70,9 @@ export class DebugOverlay {
           `facing ${f.facing > 0 ? 'R' : 'L'}`,
       );
       const i = this.lastInputs?.[f.slot];
-      if (i) lines.push(`       buffer jump ${f.jumpBuffer} attack ${f.attackBuffer}   held ${heldText(i)}`);
+      if (i) lines.push(`       buffer jump ${f.jumpBuffer} attack ${f.attackBuffer} special ${f.specialBuffer}   held ${heldText(i)}`);
     }
+    if (game.projectiles?.length) lines.push(`projectiles ${game.projectiles.map((p) => `${p.id} ${p.kind}`).join(', ')}`);
     return lines.join('\n');
   }
 

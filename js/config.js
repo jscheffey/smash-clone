@@ -1,6 +1,7 @@
 // Every gameplay and engine tunable lives here.
 // Units: distance in world units (wu), time in frames (1 frame = 1/60 s), speed in wu/frame,
 // acceleration in wu/frame². +y points down. See CLAUDE.md for the conventions.
+import { withBodyBoxes } from './body.js';
 
 export const SIM_HZ = 60;
 export const STEP_MS = 1000 / SIM_HZ;
@@ -17,13 +18,18 @@ export const RENDER = {
   maxDpr: 2, // cap the canvas backing store (iPhones report 3)
 };
 
-/** Keyboard bindings by KeyboardEvent.code: physical keys, so they work on any layout. */
+/**
+ * Keyboard bindings by KeyboardEvent.code: physical keys, so they work on any layout. A key may be
+ * in several actions: up is tap-jump (ArrowUp/KeyW are both `up` and `jump`); Space only jumps.
+ */
 export const KEY_BINDINGS = {
   left: ['ArrowLeft', 'KeyA'],
   right: ['ArrowRight', 'KeyD'],
+  up: ['ArrowUp', 'KeyW'],
   down: ['ArrowDown', 'KeyS'],
   jump: ['ArrowUp', 'KeyW', 'Space'],
   attack: ['KeyJ', 'KeyX'],
+  special: ['KeyL', 'KeyC'],
   shield: ['KeyK', 'KeyZ'],
 };
 
@@ -35,17 +41,21 @@ export const KEY_BINDINGS_2P = [
   {
     left: ['KeyA'],
     right: ['KeyD'],
+    up: ['KeyW'],
     down: ['KeyS'],
     jump: ['KeyW', 'Space'],
     attack: ['KeyF', 'KeyC'],
+    special: ['KeyE', 'KeyB'],
     shield: ['KeyG', 'KeyV'],
   },
   {
     left: ['ArrowLeft'],
     right: ['ArrowRight'],
+    up: ['ArrowUp'],
     down: ['ArrowDown'],
     jump: ['ArrowUp'],
     attack: ['Slash', 'Period', 'Numpad0'],
+    special: ['Semicolon', 'Quote', 'Numpad2'],
     shield: ['Comma', 'ShiftRight', 'Numpad1'],
   },
 ];
@@ -64,15 +74,21 @@ export const UI_KEYS = {
  * the move's knockback and the victim's percent; hitstun and hit-pause both scale with it.
  */
 export const COMBAT = {
-  hitstunPerSpeed: 2.5, // frames the victim can't act, per wu/frame of launch speed
+  hitstunPerSpeed: 2.8, // frames the victim can't act, per wu/frame of launch speed
   hitpauseBase: 2, // frames both fighters freeze on every hit...
   hitpausePerSpeed: 0.4, // ...plus this many per wu/frame of launch speed...
   hitpauseMax: 16, // ...up to this
+  // Weight: launch speed × 2·weightRef / (weightRef + weight). With weightRef 100, a weight-100
+  // fighter is ×1, 150 (heavy) ×0.8, 70 (light) ×1.18. See launchSpeed in combat.js.
+  weightRef: 100,
   // A launched fighter (in hitstun) that slams into the floor, a wall or a ceiling at least this
   // fast (wu/frame, along the surface's normal) bounces off it like a pinball instead of stopping.
   bounceMinSpeed: 6,
   bounceRestitution: 0.6, // share of the normal speed kept, reversed
   bounceKeep: 0.85, // share of the speed along the surface kept
+  // × every hit's knockbackGrowth (the part of the launch that grows with percent): one knob for
+  // how early things KO, tuned with tools/matchlength.js for ~60 s matches.
+  growthScale: 1.15,
   // A hit on a shield: no damage or launch. The shield loses damage × shieldDamage, the defender
   // slides back by shieldPushBase + damage × shieldPushPerDamage (wu/frame), and both freeze for
   // hitpauseBase + damage × shieldPausePerDamage frames.
@@ -80,6 +96,74 @@ export const COMBAT = {
   shieldPushBase: 3,
   shieldPushPerDamage: 0.5,
   shieldPausePerDamage: 0.5,
+
+  // Grabs and throws (see the grab/pummel/throw moves and CLAUDE.md "Grabs and throws").
+  // A caught fighter is held for grabHoldBase + percent × grabHoldPerPercent frames; every mash
+  // (a fresh button press or a new direction) takes grabMashFrames off. When it runs out it
+  // escapes: it hops away at grabEscapePush (up grabEscapeHop) and the grabber is stuck in
+  // `landing` for grabEscapeLag frames.
+  grabHoldBase: 60,
+  grabHoldPerPercent: 0.6,
+  grabMashFrames: 5,
+  grabEscapePush: 5,
+  grabEscapeHop: 4,
+  grabEscapeLag: 16,
+  // Where the victim hangs: in front of the grabber's hurtbox, overlapping it by grabHoldOverlap,
+  // feet grabHoldLift off the ground (a character may set its own `grabHold: { x, lift }`).
+  grabHoldOverlap: 8,
+  grabHoldLift: 10,
+  pummelHitpause: 5, // both freeze this long on a pummel (a move may set its own `hitpause`)
+  // A thrown fighter is a live body-projectile for bodyHitFrames (a throw may set its own) while
+  // it flies faster than bodyHitMinSpeed: it hits other fighters (never its thrower) once, for
+  // round(speed × bodyHitDamagePerSpeed) damage, launching at bodyHitBaseKnockback +
+  // speed × bodyHitKnockbackPerSpeed (+ percent × bodyHitGrowth) at bodyHitAngle, the way it
+  // flies. Then it keeps bodyHitRecoil of its sideways speed and stops being a projectile.
+  bodyHitFrames: 30,
+  bodyHitMinSpeed: 7,
+  bodyHitDamagePerSpeed: 0.6,
+  bodyHitBaseKnockback: 3,
+  bodyHitKnockbackPerSpeed: 0.35,
+  bodyHitGrowth: 0.05,
+  bodyHitAngle: 40,
+  bodyHitRecoil: 0.4,
+};
+
+/**
+ * Signature mechanics (see "Signature mechanics" in CLAUDE.md). Momentum hits, rally (combo heat),
+ * wall splats and flail. The fighter reads these as `fighter.mech`; combat.js uses the victim's and
+ * attacker's. All bonuses add launch speed only: hitstun always comes from the move's own launch.
+ */
+export const MECHANICS = {
+  // Momentum hits: the attacker's own velocity at the moment of the hit, projected on the launch
+  // direction, adds launch speed: + min(momentumMax, momentumGain × max(0, v·u)). Bonus only (moving
+  // away never weakens a hit). Not for projectiles. A move can scale it with `momentumMul` (0 = off).
+  momentumGain: 0.5,
+  momentumMax: 5, // wu/frame
+  momentumBig: 2, // renderer: speed lines and a bigger word from this bonus
+  // Rally: each distinct attack (a move use or a projectile) that hits a fighter before it regains
+  // control raises `rally` by one; launch × min(rallyMax, 1 + rallyStep × (rally − 1)). It resets
+  // once the fighter has spent rallyGraceFrames unfrozen steps out of hitstun, and on respawn.
+  rallyStep: 0.12,
+  rallyMax: 1.6,
+  rallyGraceFrames: 10,
+  // Wall splat: a fighter in hitstun hitting a wall (a solid's side) or a ceiling at least this fast
+  // (along the normal) sticks there for splatFrames (the hitstun clock waits), sliding down a wall
+  // at splatSlide, then peels off at splatPeelSpeed and tumbles for at least splatPeelStun frames
+  // of hitstun. It stays hittable, and a hit on a splatted fighter launches × splatHitMul. Only
+  // splatsPerRally splats per combo; later wall hits bounce (pinball). Slower hits bounce as before.
+  splatMinSpeed: 9,
+  splatFrames: 26,
+  splatSlide: 0.35,
+  splatPeelSpeed: 1.5,
+  splatPeelStun: 24,
+  splatHitMul: 1.3,
+  splatsPerRally: 1,
+  // Flail (replaces DI): in the air in hitstun, after the hit-pause, a held direction adds
+  // flailAccel per frame to the velocity, at most flailMax in total per axis per hit. Hitstun is
+  // unchanged, so it bends a launch a little but never escapes a combo.
+  flailAccel: 0.05,
+  flailMax: 1.2,
+  cpuFlailChance: 0.6, // the CPU flails toward the stage centre on this share of its decisions
 };
 
 /**
@@ -87,26 +171,96 @@ export const COMBAT = {
  * physics stats, hurtbox, moveset and moves. A new character is mostly new numbers: start from an
  * existing one with `makeCharacter(base, changes)` (below) and change what differs.
  *
- * Moves, one object per move in a character's `moves`. Tuning a move is editing these numbers.
+ * MOVESET: `moveset` maps an input slot to a key of `moves`:
+ *   ground  jab (attack), side (attack + ◀/▶, turns to face it), up (attack + ▲), down (attack + ▼)
+ *   air     nair (attack), fair (+ the way it faces), bair (+ away; doesn't turn), uair (+ ▲),
+ *           dair (+ ▼)
+ *   special nspecial, sspecial (turns to face ◀/▶), uspecial, dspecial: the same move on the ground
+ *           and in the air, unless `nspecialAir` (etc.) names a separate air version.
+ * Up/down beat left/right. A slot left out falls back: side/up/down → jab, fair/bair/uair/dair →
+ * nair, `jab`/`nair` → the legacy `ground`/`air` keys; a missing special does nothing.
+ *
+ * MOVES, one object per move in a character's `moves`. Tuning a move is editing these numbers.
+ * Hit data (move-level defaults, any of which a hitbox entry may override):
  *   damage           percent added to the victim
  *   baseKnockback    launch speed in wu/frame at 0%...
  *   knockbackGrowth  ...plus this per 1% the victim has after the damage is added
  *   angle            launch direction in degrees above horizontal (90 = straight up, < 0 = down)
- *   launchDir        'facing': toward the attacker's facing. 'away': away from the attacker's
- *                    centre, for hitboxes that cover both sides.
- *   startup, active, recovery   frames; the hitbox exists only on the active frames
- *   hitbox           centre relative to the attacker's feet (x mirrored by facing) and size, wu
- *   pose             how render.js draws it: 'punch' (an arm reaching out) or 'spin' (limbs spread)
- * Each use hits a given target at most once.
+ *   launchDir        'facing': toward the attacker's facing. 'back': against it (back aerials).
+ *                    'away': away from the attacker's centre, for hitboxes that cover both sides.
+ *   hitstunMul       × the hitstun (default 1): < 1 for multi-hit links, > 1 for combo starters
+ * Timing and boxes:
+ *   hitboxes         [{ x, y, w, h, frames: [start, end), group?, ...hit-data overrides }]: centre
+ *                    relative to the feet (x mirrored by facing), size, and the stateFrames it is
+ *                    out on. When several overlap one victim on the same frame the EARLIER entry
+ *                    wins (list sweet spots first). Each `group` (default 0) hits a target at most
+ *                    once per use: give a multi-hit move's hits distinct groups.
+ *   frames           total length. Optional: defaults to the last hitbox end + `recovery`.
+ *   startup, active, recovery, hitbox   the old single-hitbox form, still accepted:
+ *                    hitbox out on [startup, startup + active), length startup+active+recovery.
+ *   (normaliseMove in combat.js turns either form into one shape with hitboxes, startup, active,
+ *    recovery and frames; the fighter only ever sees normalised moves.)
+ * Optional behaviour:
+ *   charge     { at, max, mul }: on stateFrame `at` (before the first hitbox), if the button that
+ *              started the move (attack, or special for specials) is still held, the move pauses
+ *              there for up to `max` frames. Damage and launch × 1 + (mul − 1) × charged / max.
+ *   motion     [{ frame, vx?, vy?, add? }]: sets (or with add: true adds to) the fighter's speed on
+ *              that stateFrame; vx is mirrored by facing. A negative vy lifts a grounded fighter off.
+ *   noDrift    true: no air control during the move.  noGravity: [start, end) frames with no gravity.
+ *   landingLag frames of `landing` after touching down during the move in the air (aerials,
+ *              specials). Missing: the character's `landFrames`.
+ *   onLand     a key of `moves`: touching down during the move starts that move instead (a ground
+ *              pound's shockwave).
+ *   helpless   true: if the move ends in the air the fighter is `helpless` until it lands.
+ *   armor      [start, end) frames on which hits whose launch speed is ≤ `armorMax` deal damage and
+ *              hit-pause but don't launch.
+ *   spawn      [{ frame, projectile, x, y, vx, vy }]: on that frame, fire a projectile of kind
+ *              `projectile` (a key of PROJECTILES) at (x, y) from the feet with speed (vx, vy);
+ *              x and vx mirrored by facing.
+ *   pose       how render.js draws it: 'punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin',
+ *              'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel' or 'throw'.
+ *   slideFriction  ground friction during the move (default the character's groundFriction): low
+ *              keeps a run's speed, so the move slides in (and its momentum hit is stronger).
+ *   momentumMul  × the momentum-hit bonus (MECHANICS; default 1, 0 = none).
+ *
+ * GRABS (slots grab, pummel, fthrow, bthrow, uthrow, dthrow; a character without them can't grab):
+ *   grab     { grabbox: { x, y, w, h, frames: [start, end) }, frames }: like a hitbox, but it
+ *            catches (beats shields; not intangible, invincible or launched targets). A whiff plays
+ *            out the rest of `frames`.
+ *   pummel   { damage, pummelAt, frames, hitpause? }: on stateFrame pummelAt the held fighter takes
+ *            `damage`; no launch.
+ *   throws   { damage, baseKnockback, knockbackGrowth, angle, launchDir, hitstunMul?, release,
+ *            frames, swing?, turn?, floorBounce?, bodyHitFrames? }: the held fighter is launched on stateFrame
+ *            `release` like a hit. `swing: [[frame, xMul, dy], ...]` moves it before that
+ *            (x in hold distances, mirrored by facing; dy in wu, never below the grabber's feet).
+ *            `turn`: the thrower turns around first (a back throw), and launchDir 'facing' then
+ *            means the new facing. `floorBounce`: slammed into the floor first (a 'bounce' event);
+ *            `angle` is the rebound.
  */
 export const CHARACTERS = {
   // The all-rounder every fighter has been so far.
   brawler: {
     name: 'Brawler',
+    // How it is drawn (js/body.js): proportions in body units × scale. hurtbox, lyingHurtbox and
+    // the ECB below match it (deriveBoxes gives the same numbers); a character that leaves them
+    // out gets them derived from its body.
+    body: {
+      scale: 1,
+      eye: 'visor',
+      scarf: true,
+      belt: true,
+      palette: { body: '#ffb347', shade: '#e58a2e', accent: '#ff5e7a', outline: '#1d1a33', eye: '#7fe7ff' },
+      altPalette: { body: '#8fd3ff', shade: '#4f9be0', accent: '#ffe45e', outline: '#1d1a33', eye: '#ffe45e' },
+    },
+    // Character select: 1–5 bars (render.js / main.js draw them) and a one-line blurb.
+    stats: { weight: 3, speed: 3, power: 3 },
+    blurb: 'All-rounder. Ball lob, shoulder dash, corkscrew.',
     // Environment collision box, anchored at the feet. Narrower than the drawn body (about 40 wu)
     // so a fighter walking off an edge drops cleanly instead of being shoved sideways.
     ecbWidth: 30,
     ecbHeight: 80,
+    // How hard it is to launch: 100 is the reference (× 200 / (100 + weight), see COMBAT).
+    weight: 100,
 
     // Ground
     runSpeed: 8,
@@ -114,34 +268,74 @@ export const CHARACTERS = {
     turnAccel: 2.2, // used while the input points against the current velocity
     groundFriction: 0.9,
 
-    // Air
-    gravity: 0.8,
-    maxFallSpeed: 14,
-    airSpeed: 5.5,
-    airAccel: 0.5,
-    airFriction: 0.12, // also bleeds off speed above airSpeed
+    // Air: floaty. A full hop is airborne about 1.1 s.
+    gravity: 0.42,
+    maxFallSpeed: 8,
+    fastFallSpeed: 13, // a fresh ▼ press at or past the peak drops at this speed
+    airSpeed: 6,
+    airAccel: 0.6,
+    airFriction: 0.1, // also bleeds off speed above airSpeed
 
     // Jumping
     jumpsquatFrames: 4, // grounded crouch before leaving the ground
-    fullHopVelocity: 16, // apex about 168 wu: clears the side platforms (140 up)
-    shortHopVelocity: 10.5, // apex about 74 wu: does not reach them
+    fullHopVelocity: 13, // apex about 210 wu: clears the side platforms (140 up)
+    shortHopVelocity: 8.4, // apex about 90 wu: does not reach them
     jumpMomentumKeep: 0.8, // share of ground speed carried into a jump
     jumpDirSpeed: 1.5, // added toward the held direction at takeoff
     jumpMaxTakeoffSpeed: 7,
-    doubleJumpVelocity: 15, // apex about 148 wu
+    doubleJumpVelocity: 12, // apex about 180 wu
     doubleJumpDriftSpeed: 5, // horizontal speed a double jump sets when a direction is held
     airJumps: 1,
+    landFrames: 2, // `landing` after an ordinary fall (aerials use their own landingLag)
+    helplessLandFrames: 12, // `landing` after falling helpless
 
     dropNudge: 2, // how far below a pass-through platform a drop starts
-    inputBufferFrames: 5, // a jump/attack press waits this long for a state that can use it
+    inputBufferFrames: 5, // a jump/attack/special/shield press waits this long for a state that can use it
 
     // Where attacks can land: centre relative to the feet and size, like a move's hitbox. Matches
     // the drawn body (about 40 × 78), so it is a little wider than the collision box.
     hurtbox: { x: 0, y: -39, w: 40, h: 78 },
     // While skidding on the ground in hitstun the fighter is drawn lying flat, so it's hit there.
     lyingHurtbox: { x: 0, y: -18, w: 80, h: 36 },
-    // Which move (a key of `moves`) the attack button does on the ground and in the air.
-    moveset: { ground: 'jab', air: 'nair' },
+    // Input slot → key of `moves` (see MOVESET above).
+    moveset: {
+      jab: 'jab',
+      side: 'side',
+      up: 'up',
+      down: 'down',
+      nair: 'nair',
+      fair: 'fair',
+      bair: 'bair',
+      uair: 'uair',
+      dair: 'dair',
+      nspecial: 'nspecial',
+      sspecial: 'sspecial',
+      uspecial: 'uspecial',
+      dspecial: 'dspecial',
+      ledgeAttack: 'ledgeAttack', // attack while hanging on a ledge (missing: attack climbs)
+      grab: 'grab',
+      pummel: 'pummel',
+      fthrow: 'fthrow',
+      bthrow: 'bthrow',
+      uthrow: 'uthrow',
+      dthrow: 'dthrow',
+    },
+
+    // Ledges (stage.ledges). Falling (vy ≥ 0) in `air` or `helpless`, facing a ledge point that
+    // is inside the grab box, snaps to `ledge`, hanging below the edge. The grab box is given in
+    // ECB units so other body sizes scale: centre (x × ecbWidth in front, y × ecbHeight from the
+    // feet), size (w × ecbWidth, h × ecbHeight). For the brawler: centre (12, -84), 54 × 48, so
+    // the hands reach 24 wu past the body and catch the corner while the feet are 60–108 below it. An absolute `ledgeGrab`
+    // box ({ x, y, w, h } in wu) overrides it. Hanging, the feet are ledgeHang × ecbHeight below.
+    ledgeGrabScale: { x: 0.4, y: -1.05, w: 1.8, h: 0.6 },
+    ledgeHang: 0.85,
+    ledgeIntangible: 40, // frames intangible after a fresh grab (none on a regrab without landing or being hit)
+    ledgeHangMax: 150, // lets go by itself after hanging this long (2.5 s)
+    ledgeActDelay: 6, // frames after grabbing before it reacts to input (presses stay buffered)
+    ledgeRegrabFrames: 30, // after letting go or jumping off, can't grab again for this long
+    ledgeClimbFrames: 20, // climb from hanging to standing on the edge...
+    ledgeClimbIntangible: 14, // ...intangible for the first this many frames
+    ledgeJumpVelocity: 13, // jump from the ledge: straight up, like a full hop
 
     // Shield (hold shield on the ground): blocks every hit, but each blocked hit and every frame
     // held wears it down, and it grows back while it's down. Worn out, it breaks: the fighter pops
@@ -149,7 +343,7 @@ export const CHARACTERS = {
     shieldMax: 50,
     shieldDecay: 0.12, // per frame held
     shieldRegen: 0.1, // per frame not shielding
-    shieldBreakLaunch: 15, // upward speed when it breaks, wu/frame
+    shieldBreakLaunch: 11, // upward speed when it breaks, wu/frame
     shieldBreakStun: 110, // frames of hitstun after a break
 
     // Roll (shield + a direction on the ground): a quick tumble that hits can't touch for a while.
@@ -169,10 +363,11 @@ export const CHARACTERS = {
     respawnBlinkFrames: 60,
 
     moves: {
+      // Jab: a quick straight punch. Short reach, little launch: the poke that starts things.
       jab: {
         damage: 3,
-        baseKnockback: 4,
-        knockbackGrowth: 0.06,
+        baseKnockback: 3.5,
+        knockbackGrowth: 0.04,
         angle: 30,
         launchDir: 'facing',
         startup: 3,
@@ -181,34 +376,1069 @@ export const CHARACTERS = {
         hitbox: { x: 34, y: -50, w: 36, h: 24 },
         pose: 'punch',
       },
+      // Side strong: a lunging haymaker. Chargeable; the big horizontal finisher.
+      side: {
+        damage: 14,
+        baseKnockback: 6,
+        knockbackGrowth: 0.13,
+        angle: 38,
+        launchDir: 'facing',
+        hitboxes: [
+          { x: 46, y: -48, w: 40, h: 30, frames: [13, 16] },
+          { x: 20, y: -48, w: 30, h: 30, frames: [13, 16], damage: 10, baseKnockback: 5, knockbackGrowth: 0.1 },
+        ],
+        frames: 42,
+        charge: { at: 9, max: 60, mul: 1.25 },
+        // The lunge adds to the run: a running side strong slides in and hits harder (momentum).
+        motion: [{ frame: 12, vx: 4, add: true }],
+        slideFriction: 0.25,
+        pose: 'punch',
+      },
+      // Up strong: an uppercut. Chargeable; launches straight up.
+      up: {
+        damage: 12,
+        baseKnockback: 7,
+        knockbackGrowth: 0.13,
+        angle: 86,
+        launchDir: 'facing',
+        hitboxes: [
+          { x: 14, y: -96, w: 50, h: 44, frames: [11, 15] },
+          { x: 26, y: -52, w: 36, h: 44, frames: [11, 13], damage: 9, angle: 80 },
+        ],
+        frames: 40,
+        charge: { at: 7, max: 60, mul: 1.25 },
+        pose: 'uppercut',
+      },
+      // Down strong: a sweep that kicks out front then behind. Chargeable; a low, flat launch.
+      down: {
+        damage: 11,
+        baseKnockback: 6,
+        knockbackGrowth: 0.12,
+        angle: 28,
+        launchDir: 'away',
+        hitboxes: [
+          { x: 36, y: -12, w: 52, h: 24, frames: [10, 13] },
+          { x: -36, y: -12, w: 52, h: 24, frames: [15, 18], group: 1, damage: 9 },
+        ],
+        frames: 38,
+        charge: { at: 6, max: 60, mul: 1.25 },
+        pose: 'sweep',
+      },
       // Neutral aerial: a spin with one hitbox around the whole body.
       nair: {
         damage: 9,
-        baseKnockback: 6.5,
-        knockbackGrowth: 0.1,
+        baseKnockback: 5,
+        knockbackGrowth: 0.09,
         angle: 60,
         launchDir: 'away',
         startup: 4,
         active: 8,
-        recovery: 14,
+        recovery: 12,
         hitbox: { x: 0, y: -40, w: 92, h: 80 },
+        landingLag: 8,
         pose: 'spin',
+      },
+      // Forward aerial: a flying kick. Sweet spot at the foot, weak at the knee.
+      fair: {
+        damage: 11,
+        baseKnockback: 5.5,
+        knockbackGrowth: 0.12,
+        angle: 40,
+        launchDir: 'facing',
+        hitboxes: [
+          { x: 48, y: -36, w: 28, h: 26, frames: [7, 10] },
+          { x: 24, y: -40, w: 30, h: 32, frames: [7, 12], damage: 6, baseKnockback: 4, knockbackGrowth: 0.05, angle: 50 },
+        ],
+        frames: 28,
+        landingLag: 10,
+        pose: 'kick',
+      },
+      // Back aerial: a mule kick behind. Slower and strong.
+      bair: {
+        damage: 13,
+        baseKnockback: 6.5,
+        knockbackGrowth: 0.14,
+        angle: 35,
+        launchDir: 'back',
+        hitboxes: [{ x: -44, y: -40, w: 40, h: 30, frames: [8, 11] }],
+        frames: 30,
+        landingLag: 12,
+        pose: 'kick',
+      },
+      // Up aerial: an overhead flip kick. Fast and weak upward: the juggler.
+      uair: {
+        damage: 7,
+        baseKnockback: 5.5,
+        knockbackGrowth: 0.05,
+        angle: 84,
+        launchDir: 'facing',
+        hitstunMul: 1.3,
+        hitboxes: [{ x: 0, y: -96, w: 74, h: 40, frames: [5, 10] }],
+        frames: 20,
+        landingLag: 6,
+        pose: 'spin',
+      },
+      // Down aerial: a two-footed stomp. The feet spike (straight down off stage); the legs only pop.
+      dair: {
+        damage: 12,
+        baseKnockback: 5,
+        knockbackGrowth: 0.1,
+        angle: -70,
+        launchDir: 'facing',
+        hitboxes: [
+          { x: 0, y: -2, w: 34, h: 28, frames: [9, 12] },
+          { x: 0, y: -22, w: 50, h: 36, frames: [9, 15], damage: 6, baseKnockback: 4, knockbackGrowth: 0.05, angle: 60 },
+        ],
+        frames: 34,
+        landingLag: 14,
+        pose: 'stomp',
+      },
+      // Neutral special: lobs a bouncing ball.
+      nspecial: {
+        frames: 36,
+        spawn: [{ frame: 12, projectile: 'ball', x: 30, y: -54, vx: 6, vy: -6 }],
+        landingLag: 8,
+        pose: 'shoot',
+      },
+      // Side special: a shoulder charge that carries forward (along the ground, or level in the air).
+      sspecial: {
+        damage: 10,
+        baseKnockback: 6,
+        knockbackGrowth: 0.09,
+        angle: 35,
+        launchDir: 'facing',
+        hitboxes: [{ x: 22, y: -44, w: 44, h: 60, frames: [8, 20] }],
+        frames: 38,
+        motion: [{ frame: 8, vx: 13, vy: 0 }],
+        noGravity: [8, 20],
+        noDrift: true,
+        landingLag: 12,
+        pose: 'dash',
+      },
+      // Up special: a rising corkscrew. Several small hits carry the target up, a last one sends it
+      // off; helpless afterwards. Rises about 180 wu.
+      uspecial: {
+        // The link hits launch straight up at about the speed the fighter is rising, so the
+        // target is carried along; short hitstun.
+        damage: 2,
+        baseKnockback: 11,
+        knockbackGrowth: 0,
+        angle: 90,
+        launchDir: 'away',
+        hitstunMul: 0.5,
+        hitboxes: [
+          { x: 0, y: -44, w: 70, h: 80, frames: [5, 9], group: 0 },
+          { x: 0, y: -50, w: 70, h: 80, frames: [10, 14], group: 1, baseKnockback: 9 },
+          { x: 0, y: -50, w: 70, h: 80, frames: [15, 19], group: 2, baseKnockback: 7 },
+          { x: 0, y: -60, w: 76, h: 80, frames: [20, 24], group: 3, damage: 5, baseKnockback: 7, knockbackGrowth: 0.08, angle: 70, hitstunMul: 1 },
+        ],
+        frames: 44,
+        motion: [{ frame: 4, vx: 0, vy: -12 }],
+        momentumMul: 0, // the links carry the target at the rise speed; momentum would break them
+        helpless: true,
+        landingLag: 12,
+        pose: 'rise',
+      },
+      // Down special: a ground pound. A small hop, then straight down; the fall spikes and landing
+      // turns into a shockwave on both sides (dspecialLand).
+      dspecial: {
+        damage: 8,
+        baseKnockback: 5,
+        knockbackGrowth: 0.08,
+        angle: -65,
+        launchDir: 'facing',
+        hitboxes: [{ x: 0, y: -8, w: 46, h: 30, frames: [10, 70] }],
+        frames: 70,
+        motion: [
+          { frame: 1, vx: 0, vy: -5 },
+          { frame: 10, vx: 0, vy: 16 },
+        ],
+        noGravity: [10, 70],
+        noDrift: true,
+        onLand: 'dspecialLand',
+        landingLag: 18,
+        pose: 'slam',
+      },
+      // Ledge getup attack: hops up from the ledge onto the edge and sweeps in front. Started
+      // standing at the edge; intangible while it gets up.
+      ledgeAttack: {
+        damage: 7,
+        baseKnockback: 6,
+        knockbackGrowth: 0.05,
+        angle: 30,
+        launchDir: 'facing',
+        hitboxes: [{ x: 34, y: -20, w: 56, h: 34, frames: [12, 16] }],
+        frames: 34,
+        intangible: [0, 14],
+        pose: 'sweep',
+      },
+      // Grab (shield + attack on the ground, or attack out of shield): a two-handed lunge that
+      // catches instead of hitting. Beats shields; slow to recover on a whiff.
+      grab: {
+        grabbox: { x: 36, y: -44, w: 44, h: 44, frames: [6, 9] },
+        frames: 32,
+        pose: 'grab',
+      },
+      // Pummel (attack while holding): a quick headbutt. Small damage, no launch.
+      pummel: {
+        damage: 2,
+        pummelAt: 4,
+        frames: 14,
+        pose: 'pummel',
+      },
+      // Forward throw: a two-handed shove. Sends the victim away at a medium angle.
+      fthrow: {
+        damage: 8,
+        baseKnockback: 7.5,
+        knockbackGrowth: 0.052,
+        angle: 40,
+        launchDir: 'facing',
+        release: 9,
+        frames: 26,
+        swing: [[0, 1, 0], [5, 0.7, -6], [9, 1.4, -14]],
+        pose: 'throw',
+      },
+      // Back throw: turns and hurls the victim over its head behind. The KO throw at high percent.
+      bthrow: {
+        damage: 11,
+        baseKnockback: 6,
+        knockbackGrowth: 0.094,
+        angle: 42,
+        launchDir: 'facing',
+        turn: true,
+        release: 12,
+        frames: 32,
+        swing: [[0, -1, 0], [6, -0.2, -60], [12, 1.3, -24]],
+        pose: 'throw',
+      },
+      // Up throw: tosses the victim straight up. At low percent it is a juggle into up aerials.
+      uthrow: {
+        damage: 6,
+        baseKnockback: 7,
+        knockbackGrowth: 0.039,
+        angle: 88,
+        launchDir: 'facing',
+        hitstunMul: 1.1,
+        release: 8,
+        frames: 20,
+        swing: [[0, 1, 0], [4, 0.9, 4], [8, 0.4, -50]],
+        pose: 'throw',
+      },
+      // Down throw: slams the victim into the floor so it bounces back up in front: a combo starter.
+      dthrow: {
+        damage: 7,
+        baseKnockback: 7,
+        knockbackGrowth: 0.033,
+        angle: 68,
+        floorBounce: true,
+        launchDir: 'facing',
+        hitstunMul: 1.2,
+        release: 10,
+        frames: 21,
+        swing: [[0, 1, 0], [5, 0.9, -40], [10, 1.1, 10]],
+        pose: 'throw',
+      },
+      // The ground pound's landing shockwave. Not on the moveset: dspecial's onLand starts it.
+      dspecialLand: {
+        damage: 10,
+        baseKnockback: 6.5,
+        knockbackGrowth: 0.09,
+        angle: 55,
+        launchDir: 'away',
+        hitboxes: [
+          { x: 40, y: -16, w: 70, h: 34, frames: [1, 5] },
+          { x: -40, y: -16, w: 70, h: 34, frames: [1, 5] },
+        ],
+        frames: 24,
+        pose: 'stomp',
       },
     },
   },
 };
 
+// Physics and defence stats a new character starts from (the brawler's), before its own changes.
+// Its look, boxes, moveset and moves are its own.
+const {
+  moves: _moves,
+  moveset: _moveset,
+  body: _body,
+  hurtbox: _hurtbox,
+  lyingHurtbox: _lyingHurtbox,
+  ecbWidth: _ecbWidth,
+  ecbHeight: _ecbHeight,
+  stats: _stats,
+  blurb: _blurb,
+  name: _name,
+  ...BASE_STATS
+} = CHARACTERS.brawler;
+
+// Every slot of the moveset (13 attack slots, the ledge attack, grab, pummel and four throws)
+// pointing at the move of the same name.
+const FULL_MOVESET = Object.fromEntries(
+  [
+    'jab', 'side', 'up', 'down', 'nair', 'fair', 'bair', 'uair', 'dair', 'nspecial', 'sspecial', 'uspecial', 'dspecial',
+    'ledgeAttack', 'grab', 'pummel', 'fthrow', 'bthrow', 'uthrow', 'dthrow',
+  ].map((k) => [k, k]),
+);
+
+/**
+ * Kettle: the heavy. A big copper barrel with a lid for a hat, about 1.35× the brawler's height
+ * and much wider. Slow on the ground, low jumps, falls faster (still floaty), hard to launch
+ * (weight 145). Slow, huge hits, several with armor: the strongs, the steam burst and the belly
+ * barge plough through light hits. The big hurtbox is the price.
+ */
+CHARACTERS.kettle = withBodyBoxes({
+  ...BASE_STATS,
+  name: 'Kettle',
+  body: {
+    scale: 1.36,
+    torsoW: 46,
+    torsoH: 66,
+    torsoR: 24,
+    legLen: 17,
+    legW: 14,
+    armLen: 15,
+    armW: 13,
+    fistR: 8.5,
+    shoulderX: 0.34,
+    eye: 'dots',
+    hat: 'lid',
+    scarf: false,
+    belt: false,
+    belly: true,
+    palette: { body: '#d9774f', shade: '#a8532f', accent: '#5fd8c6', outline: '#1d1a33', eye: '#fff6d8', fist: '#7a3a22' },
+    altPalette: { body: '#8a93e8', shade: '#5f67bd', accent: '#ffd84a', outline: '#1d1a33', eye: '#fff6d8', fist: '#3d4290' },
+  },
+  stats: { weight: 5, speed: 1, power: 5 },
+  blurb: 'Heavyweight. Armored swings, steam burst, belly flop.',
+  weight: 145,
+  runSpeed: 6.2,
+  runAccel: 0.9,
+  turnAccel: 1.6,
+  groundFriction: 0.8,
+  gravity: 0.5,
+  maxFallSpeed: 9.5,
+  fastFallSpeed: 14.5,
+  airSpeed: 4.8,
+  airAccel: 0.45,
+  jumpsquatFrames: 5,
+  fullHopVelocity: 12.6, // apex about 160 wu: just clears the side platforms
+  shortHopVelocity: 8,
+  doubleJumpVelocity: 11,
+  doubleJumpDriftSpeed: 4,
+  jumpMaxTakeoffSpeed: 6,
+  landFrames: 3,
+  helplessLandFrames: 16,
+  shieldMax: 60,
+  rollFrames: 28,
+  rollIntangible: [3, 18],
+  rollSpeed: 7,
+  airDodgeFrames: 30,
+  airDodgeSpeed: 6,
+  landSquashFrames: 8,
+  moveset: { ...FULL_MOVESET },
+  moves: {
+    // A big open-hand slap.
+    jab: {
+      damage: 5,
+      baseKnockback: 4.5,
+      knockbackGrowth: 0.05,
+      angle: 32,
+      launchDir: 'facing',
+      hitboxes: [{ x: 50, y: -64, w: 52, h: 36, frames: [6, 9] }],
+      frames: 26,
+      pose: 'punch',
+    },
+    // A wind-up haymaker that armors through light hits. Chargeable.
+    side: {
+      damage: 19,
+      baseKnockback: 7,
+      knockbackGrowth: 0.15,
+      angle: 36,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 66, y: -62, w: 56, h: 42, frames: [20, 24] },
+        { x: 32, y: -62, w: 42, h: 42, frames: [20, 24], damage: 14, baseKnockback: 6, knockbackGrowth: 0.12 },
+      ],
+      frames: 56,
+      charge: { at: 12, max: 60, mul: 1.2 },
+      armor: [8, 21],
+      armorMax: 9,
+      motion: [{ frame: 19, vx: 4 }],
+      pose: 'punch',
+    },
+    // An overhead lid-whack straight up. Chargeable, armored on the way up.
+    up: {
+      damage: 17,
+      baseKnockback: 8,
+      knockbackGrowth: 0.14,
+      angle: 86,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 16, y: -132, w: 84, h: 52, frames: [16, 21] },
+        { x: 44, y: -74, w: 52, h: 52, frames: [14, 17], damage: 12, angle: 80 },
+      ],
+      frames: 52,
+      charge: { at: 10, max: 60, mul: 1.2 },
+      armor: [6, 17],
+      armorMax: 8,
+      pose: 'uppercut',
+    },
+    // A low spinning leg sweep, front then back. Chargeable.
+    down: {
+      damage: 15,
+      baseKnockback: 7,
+      knockbackGrowth: 0.13,
+      angle: 25,
+      launchDir: 'away',
+      hitboxes: [
+        { x: 54, y: -14, w: 80, h: 28, frames: [14, 18] },
+        { x: -54, y: -14, w: 80, h: 28, frames: [20, 24], group: 1, damage: 12 },
+      ],
+      frames: 50,
+      charge: { at: 9, max: 60, mul: 1.2 },
+      pose: 'sweep',
+    },
+    // A belly spin, big all round.
+    nair: {
+      damage: 12,
+      baseKnockback: 6,
+      knockbackGrowth: 0.1,
+      angle: 55,
+      launchDir: 'away',
+      hitboxes: [{ x: 0, y: -54, w: 124, h: 104, frames: [7, 16] }],
+      frames: 34,
+      landingLag: 12,
+      pose: 'spin',
+    },
+    // A heavy boot: sweet at the sole, weak at the knee.
+    fair: {
+      damage: 15,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.13,
+      angle: 40,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 64, y: -36, w: 40, h: 36, frames: [12, 15] },
+        { x: 34, y: -44, w: 40, h: 40, frames: [12, 16], damage: 9, baseKnockback: 5, knockbackGrowth: 0.07, angle: 50 },
+      ],
+      frames: 40,
+      landingLag: 14,
+      pose: 'kick',
+    },
+    // A back kick with the full weight behind it.
+    bair: {
+      damage: 16,
+      baseKnockback: 7.5,
+      knockbackGrowth: 0.14,
+      angle: 35,
+      launchDir: 'back',
+      hitboxes: [{ x: -58, y: -44, w: 54, h: 50, frames: [10, 14] }],
+      frames: 38,
+      landingLag: 15,
+      pose: 'kick',
+    },
+    // Both fists clubbed up overhead.
+    uair: {
+      damage: 11,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.08,
+      angle: 85,
+      launchDir: 'facing',
+      hitboxes: [{ x: 0, y: -128, w: 90, h: 48, frames: [9, 14] }],
+      frames: 32,
+      landingLag: 10,
+      pose: 'uppercut',
+    },
+    // An anvil stomp: spikes at the feet.
+    dair: {
+      damage: 16,
+      baseKnockback: 6,
+      knockbackGrowth: 0.11,
+      angle: -75,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 0, y: -2, w: 52, h: 34, frames: [14, 18] },
+        { x: 0, y: -28, w: 70, h: 40, frames: [14, 20], damage: 9, baseKnockback: 5, knockbackGrowth: 0.06, angle: 60 },
+      ],
+      frames: 44,
+      landingLag: 18,
+      pose: 'stomp',
+    },
+    // Steam burst: both palms shove a short blast of steam. Armored wind-up, no projectile.
+    nspecial: {
+      damage: 14,
+      baseKnockback: 8,
+      knockbackGrowth: 0.12,
+      angle: 30,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 62, y: -56, w: 74, h: 74, frames: [22, 28] },
+        { x: 110, y: -56, w: 40, h: 54, frames: [24, 28], damage: 9, baseKnockback: 6, knockbackGrowth: 0.08 },
+      ],
+      frames: 56,
+      armor: [4, 23],
+      armorMax: 12,
+      landingLag: 14,
+      pose: 'shoot',
+    },
+    // Belly barge: an armored charge along the ground (level in the air).
+    sspecial: {
+      damage: 13,
+      baseKnockback: 7,
+      knockbackGrowth: 0.1,
+      angle: 38,
+      launchDir: 'facing',
+      hitboxes: [{ x: 36, y: -54, w: 62, h: 84, frames: [12, 26] }],
+      frames: 46,
+      motion: [{ frame: 12, vx: 10.5, vy: 0 }],
+      noGravity: [12, 26],
+      noDrift: true,
+      armor: [12, 26],
+      armorMax: 10,
+      landingLag: 14,
+      pose: 'dash',
+    },
+    // Kettle rocket: a burst of steam lifts it (about 150 wu); helpless afterwards.
+    uspecial: {
+      damage: 3,
+      baseKnockback: 10,
+      knockbackGrowth: 0,
+      angle: 90,
+      launchDir: 'away',
+      hitstunMul: 0.5,
+      hitboxes: [
+        { x: 0, y: -60, w: 84, h: 104, frames: [6, 11], group: 0 },
+        { x: 0, y: -72, w: 90, h: 104, frames: [16, 22], group: 1, damage: 8, baseKnockback: 7.5, knockbackGrowth: 0.1, angle: 75, hitstunMul: 1 },
+      ],
+      frames: 48,
+      motion: [{ frame: 5, vx: 0, vy: -12.5 }],
+      helpless: true,
+      landingLag: 16,
+      pose: 'rise',
+    },
+    // Belly flop: a hop forward, then a flop straight down; landing makes a big shockwave.
+    dspecial: {
+      damage: 10,
+      baseKnockback: 6,
+      knockbackGrowth: 0.08,
+      angle: -60,
+      launchDir: 'facing',
+      hitboxes: [{ x: 10, y: -24, w: 84, h: 54, frames: [14, 80] }],
+      frames: 80,
+      motion: [
+        { frame: 1, vx: 3, vy: -8 },
+        { frame: 14, vx: 2, vy: 14 },
+      ],
+      noGravity: [14, 80],
+      noDrift: true,
+      onLand: 'dspecialLand',
+      landingLag: 22,
+      pose: 'slam',
+    },
+    // The belly flop's landing shockwave (dspecial's onLand).
+    dspecialLand: {
+      damage: 14,
+      baseKnockback: 8,
+      knockbackGrowth: 0.11,
+      angle: 60,
+      launchDir: 'away',
+      hitboxes: [
+        { x: 58, y: -18, w: 92, h: 40, frames: [1, 6] },
+        { x: -58, y: -18, w: 92, h: 40, frames: [1, 6] },
+      ],
+      frames: 30,
+      pose: 'stomp',
+    },
+    // Ledge getup attack: hauls itself up and swings its lid round in front. Slow but wide.
+    ledgeAttack: {
+      damage: 10,
+      baseKnockback: 7,
+      knockbackGrowth: 0.06,
+      angle: 30,
+      launchDir: 'facing',
+      hitboxes: [{ x: 50, y: -28, w: 84, h: 48, frames: [16, 21] }],
+      frames: 46,
+      intangible: [0, 18],
+      pose: 'sweep',
+    },
+    // Grab: a slow, wide two-armed hug that reaches a long way. Very punishable on a whiff.
+    grab: {
+      grabbox: { x: 58, y: -60, w: 68, h: 64, frames: [9, 13] },
+      frames: 44,
+      pose: 'grab',
+    },
+    // Pummel: a hollow belly bonk.
+    pummel: {
+      damage: 3,
+      pummelAt: 7,
+      frames: 20,
+      pose: 'pummel',
+    },
+    // Forward throw: hoists the victim and heaves it like a sack of coal.
+    fthrow: {
+      damage: 11,
+      baseKnockback: 8,
+      knockbackGrowth: 0.065,
+      angle: 38,
+      launchDir: 'facing',
+      release: 13,
+      frames: 36,
+      swing: [[0, 1, 0], [7, 0.6, -24], [13, 1.4, -20]],
+      pose: 'throw',
+    },
+    // Back throw: a full-body spin, flinging the victim out behind. Its KO throw.
+    bthrow: {
+      damage: 13,
+      baseKnockback: 7,
+      knockbackGrowth: 0.111,
+      angle: 40,
+      launchDir: 'facing',
+      turn: true,
+      release: 16,
+      frames: 42,
+      swing: [[0, -1, 0], [8, -0.2, -70], [16, 1.4, -30]],
+      pose: 'throw',
+    },
+    // Up throw: pops the victim off like a lid on a boil.
+    uthrow: {
+      damage: 10,
+      baseKnockback: 8,
+      knockbackGrowth: 0.058,
+      angle: 86,
+      launchDir: 'facing',
+      release: 12,
+      frames: 32,
+      swing: [[0, 1, 0], [6, 0.8, 6], [12, 0.3, -70]],
+      pose: 'throw',
+    },
+    // Down throw: sits on the victim (a belly squash), and it pops back up out of the floor.
+    dthrow: {
+      damage: 10,
+      baseKnockback: 8,
+      knockbackGrowth: 0.039,
+      angle: 70,
+      floorBounce: true,
+      launchDir: 'facing',
+      hitstunMul: 1.1,
+      release: 14,
+      frames: 34,
+      swing: [[0, 1, 0], [7, 0.9, -50], [14, 1, 14]],
+      pose: 'throw',
+    },
+  },
+});
+
+/**
+ * Pip: the small fast one. A big-headed sprout about 0.75× the brawler's height, light (weight
+ * 78) so it flies early, but quick on the ground and in the air with two air jumps. Weak, fast,
+ * combo-friendly hits, and two projectile specials: a straight seed shot and a leaf boomerang
+ * that curves back to its hand.
+ */
+CHARACTERS.pip = withBodyBoxes({
+  ...BASE_STATS,
+  name: 'Pip',
+  body: {
+    scale: 0.78,
+    torsoW: 32,
+    torsoH: 30,
+    torsoR: 13,
+    headR: 17,
+    legLen: 19,
+    legW: 10,
+    armLen: 13,
+    armW: 8,
+    fistR: 5.5,
+    eye: 'big',
+    hat: 'sprout',
+    scarf: false,
+    belt: false,
+    cheeks: true,
+    feet: true,
+    palette: { body: '#9be36f', shade: '#64b545', accent: '#3f8f3a', outline: '#1d1a33', eye: '#1d1a33', legs: '#4f9a3a', fist: '#9be36f' },
+    altPalette: { body: '#ff9fcf', shade: '#d66fa5', accent: '#3f8f3a', outline: '#1d1a33', eye: '#1d1a33', legs: '#b85a8c', fist: '#ff9fcf' },
+  },
+  stats: { weight: 1, speed: 5, power: 2 },
+  blurb: 'Tiny and quick. Two air jumps, seed shot, leaf-a-rang.',
+  weight: 78,
+  runSpeed: 10,
+  runAccel: 1.6,
+  turnAccel: 2.8,
+  gravity: 0.38,
+  maxFallSpeed: 7,
+  fastFallSpeed: 12,
+  airSpeed: 7,
+  airAccel: 0.8,
+  jumpsquatFrames: 3,
+  fullHopVelocity: 12.2,
+  shortHopVelocity: 7.8,
+  doubleJumpVelocity: 10.5,
+  doubleJumpDriftSpeed: 6,
+  jumpMaxTakeoffSpeed: 8,
+  airJumps: 2,
+  landFrames: 1,
+  helplessLandFrames: 10,
+  shieldMax: 44,
+  rollFrames: 20,
+  rollIntangible: [2, 14],
+  rollSpeed: 10,
+  airDodgeFrames: 22,
+  airDodgeIntangible: [2, 16],
+  airDodgeSpeed: 8,
+  landSquashFrames: 5,
+  moveset: { ...FULL_MOVESET },
+  moves: {
+    // A quick poke.
+    jab: {
+      damage: 2,
+      baseKnockback: 3,
+      knockbackGrowth: 0.03,
+      angle: 35,
+      launchDir: 'facing',
+      hitboxes: [{ x: 24, y: -32, w: 28, h: 20, frames: [2, 4] }],
+      frames: 12,
+      pose: 'punch',
+    },
+    // A snappy side kick. Chargeable.
+    side: {
+      damage: 8,
+      baseKnockback: 5,
+      knockbackGrowth: 0.1,
+      angle: 40,
+      launchDir: 'facing',
+      hitboxes: [{ x: 34, y: -24, w: 34, h: 24, frames: [8, 11] }],
+      frames: 28,
+      charge: { at: 5, max: 60, mul: 1.25 },
+      pose: 'kick',
+    },
+    // A hopping head-pop straight up. Chargeable.
+    up: {
+      damage: 7,
+      baseKnockback: 6,
+      knockbackGrowth: 0.09,
+      angle: 88,
+      launchDir: 'facing',
+      hitboxes: [{ x: 6, y: -66, w: 42, h: 36, frames: [6, 10] }],
+      frames: 26,
+      charge: { at: 4, max: 60, mul: 1.25 },
+      pose: 'uppercut',
+    },
+    // A spinning low sweep, front then back. Chargeable.
+    down: {
+      damage: 7,
+      baseKnockback: 5,
+      knockbackGrowth: 0.08,
+      angle: 30,
+      launchDir: 'away',
+      hitboxes: [
+        { x: 26, y: -8, w: 38, h: 16, frames: [6, 9] },
+        { x: -26, y: -8, w: 38, h: 16, frames: [9, 12], group: 1 },
+      ],
+      frames: 24,
+      charge: { at: 4, max: 60, mul: 1.25 },
+      pose: 'sweep',
+    },
+    nair: {
+      damage: 6,
+      baseKnockback: 4,
+      knockbackGrowth: 0.06,
+      angle: 55,
+      launchDir: 'away',
+      hitboxes: [{ x: 0, y: -30, w: 66, h: 58, frames: [3, 10] }],
+      frames: 18,
+      landingLag: 5,
+      pose: 'spin',
+    },
+    fair: {
+      damage: 7,
+      baseKnockback: 4.5,
+      knockbackGrowth: 0.08,
+      angle: 42,
+      launchDir: 'facing',
+      hitboxes: [{ x: 32, y: -24, w: 28, h: 24, frames: [5, 9] }],
+      frames: 20,
+      landingLag: 6,
+      pose: 'kick',
+    },
+    bair: {
+      damage: 9,
+      baseKnockback: 5.5,
+      knockbackGrowth: 0.11,
+      angle: 38,
+      launchDir: 'back',
+      hitboxes: [{ x: -30, y: -26, w: 30, h: 26, frames: [6, 9] }],
+      frames: 22,
+      landingLag: 8,
+      pose: 'kick',
+    },
+    uair: {
+      damage: 5,
+      baseKnockback: 5,
+      knockbackGrowth: 0.04,
+      angle: 86,
+      launchDir: 'facing',
+      hitstunMul: 1.3,
+      hitboxes: [{ x: 0, y: -66, w: 52, h: 30, frames: [4, 8] }],
+      frames: 16,
+      landingLag: 4,
+      pose: 'spin',
+    },
+    // A two-footed stomp: a spike right at the feet, a pop at the legs.
+    dair: {
+      damage: 7,
+      baseKnockback: 4.5,
+      knockbackGrowth: 0.08,
+      angle: -60,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 0, y: 0, w: 26, h: 20, frames: [6, 9] },
+        { x: 0, y: -14, w: 36, h: 26, frames: [6, 11], damage: 4, baseKnockback: 3.5, knockbackGrowth: 0.04, angle: 70 },
+      ],
+      frames: 24,
+      landingLag: 8,
+      pose: 'stomp',
+    },
+    // Seed shot: a straight, fast pellet that fizzles after about 260 wu.
+    nspecial: {
+      frames: 24,
+      spawn: [{ frame: 7, projectile: 'seed', x: 24, y: -34, vx: 11, vy: 0 }],
+      landingLag: 6,
+      pose: 'shoot',
+    },
+    // Leaf-a-rang: thrown forward, curves back to Pip's hand. One out at a time.
+    sspecial: {
+      frames: 28,
+      spawn: [{ frame: 9, projectile: 'leafrang', x: 26, y: -34, vx: 10, vy: -0.6 }],
+      landingLag: 8,
+      pose: 'punch',
+    },
+    // Sprout copter: the sprout spins it up (about 160 wu), a few small hits; helpless afterwards.
+    uspecial: {
+      damage: 2,
+      baseKnockback: 8,
+      knockbackGrowth: 0,
+      angle: 90,
+      launchDir: 'away',
+      hitstunMul: 0.5,
+      hitboxes: [
+        { x: 0, y: -52, w: 52, h: 48, frames: [6, 10], group: 0 },
+        { x: 0, y: -52, w: 52, h: 48, frames: [12, 16], group: 1 },
+        { x: 0, y: -58, w: 56, h: 48, frames: [18, 22], group: 2, damage: 4, baseKnockback: 6, knockbackGrowth: 0.07, angle: 75, hitstunMul: 1 },
+      ],
+      frames: 38,
+      motion: [{ frame: 4, vx: 0, vy: -11 }],
+      helpless: true,
+      landingLag: 10,
+      pose: 'rise',
+    },
+    // Acorn drop: a little hop, then a dive straight down; landing pops both sides.
+    dspecial: {
+      damage: 6,
+      baseKnockback: 4.5,
+      knockbackGrowth: 0.07,
+      angle: -60,
+      launchDir: 'facing',
+      hitboxes: [{ x: 0, y: -6, w: 30, h: 24, frames: [8, 60] }],
+      frames: 60,
+      motion: [
+        { frame: 1, vx: 0, vy: -4.5 },
+        { frame: 8, vx: 0, vy: 15 },
+      ],
+      noGravity: [8, 60],
+      noDrift: true,
+      onLand: 'dspecialLand',
+      landingLag: 12,
+      pose: 'slam',
+    },
+    dspecialLand: {
+      damage: 6,
+      baseKnockback: 5,
+      knockbackGrowth: 0.07,
+      angle: 60,
+      launchDir: 'away',
+      hitboxes: [
+        { x: 28, y: -10, w: 44, h: 22, frames: [1, 4] },
+        { x: -28, y: -10, w: 44, h: 22, frames: [1, 4] },
+      ],
+      frames: 16,
+      pose: 'stomp',
+    },
+    // Ledge getup attack: springs up over the edge with a quick heel kick.
+    ledgeAttack: {
+      damage: 5,
+      baseKnockback: 5,
+      knockbackGrowth: 0.045,
+      angle: 35,
+      launchDir: 'facing',
+      hitboxes: [{ x: 24, y: -14, w: 40, h: 26, frames: [8, 11] }],
+      frames: 24,
+      intangible: [0, 10],
+      pose: 'kick',
+    },
+    // Grab: a quick snatch with tiny hands. Fast, short reach, little whiff lag.
+    grab: {
+      grabbox: { x: 26, y: -30, w: 30, h: 32, frames: [4, 6] },
+      frames: 22,
+      pose: 'grab',
+    },
+    // Pummel: a rapid little nibble.
+    pummel: {
+      damage: 1,
+      pummelAt: 3,
+      frames: 9,
+      pose: 'pummel',
+    },
+    // Throws: weak, but the victim stays in reach (long hitstun for the launch): combo starters.
+    fthrow: {
+      damage: 5,
+      baseKnockback: 6,
+      knockbackGrowth: 0.033,
+      angle: 35,
+      launchDir: 'facing',
+      hitstunMul: 1.25,
+      release: 6,
+      frames: 18,
+      swing: [[0, 1, 0], [3, 0.7, -4], [6, 1.3, -10]],
+      pose: 'throw',
+    },
+    bthrow: {
+      damage: 6,
+      baseKnockback: 6,
+      knockbackGrowth: 0.046,
+      angle: 40,
+      launchDir: 'facing',
+      turn: true,
+      hitstunMul: 1.15,
+      release: 8,
+      frames: 22,
+      swing: [[0, -1, 0], [4, -0.2, -40], [8, 1.2, -16]],
+      pose: 'throw',
+    },
+    uthrow: {
+      damage: 4,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.019,
+      angle: 90,
+      launchDir: 'facing',
+      hitstunMul: 1.35,
+      release: 6,
+      frames: 16,
+      swing: [[0, 1, 0], [3, 0.9, 2], [6, 0.4, -36]],
+      pose: 'throw',
+    },
+    dthrow: {
+      damage: 4,
+      baseKnockback: 6,
+      knockbackGrowth: 0.019,
+      angle: 75,
+      floorBounce: true,
+      launchDir: 'facing',
+      hitstunMul: 1.4,
+      release: 7,
+      frames: 16,
+      swing: [[0, 1, 0], [3, 0.9, -24], [7, 1.1, 6]],
+      pose: 'throw',
+    },
+  },
+});
+
+/** Character select order. */
+export const ROSTER = ['brawler', 'kettle', 'pip'];
+
 export const DEFAULT_CHARACTER = 'brawler';
+
+/**
+ * Projectiles (js/projectile.js), by kind. Data only; a move's `spawn` fires one.
+ *   w, h          hitbox size, centred on (x, y)
+ *   gravity       wu/frame² (0 flies straight); maxFall caps the fall speed
+ *   lifetime      frames before it fizzles
+ *   bounces       how many times it bounces off solid tops/sides and platform tops before it
+ *                 fizzles on the next touch; restitution is the share of speed kept, reversed,
+ *                 and bounceKeep the share kept along the surface
+ *   pierce        true: carries on after a hit (each target once); otherwise one hit and it's gone
+ *   damage, baseKnockback, knockbackGrowth, angle, hitstunMul   as for moves
+ *   launchDir     'velocity': the way it is travelling (or 'facing': the way it was thrown)
+ *   solid         false: flies through the stage instead of bouncing off it (default true)
+ *   returnAfter   boomerang: from this age on it accelerates toward its owner's body centre by
+ *                 returnAccel (wu/frame²), up to returnMaxSpeed; once returning, touching the
+ *                 owner's hurtbox catches it (event 'catch', gone). No owner: it fizzles.
+ *   drag          share of speed kept per frame (default 1)
+ *   limit         at most this many of this kind per owner; a throw over it does nothing
+ *   radius, color, look ('ball' | 'seed' | 'leaf') for render.js
+ */
+export const PROJECTILES = {
+  // A lobbed rubber ball: arcs, bounces a few times, pops.
+  ball: {
+    w: 22,
+    h: 22,
+    gravity: 0.32,
+    maxFall: 9,
+    lifetime: 150,
+    bounces: 3,
+    restitution: 0.7,
+    bounceKeep: 0.9,
+    pierce: false,
+    damage: 6,
+    baseKnockback: 4,
+    knockbackGrowth: 0.05,
+    angle: 45,
+    launchDir: 'velocity',
+    radius: 11,
+    color: '#ff8a3d',
+  },
+  // Pip's seed shot: straight and fast, no gravity; fizzles after its lifetime (about 260 wu).
+  seed: {
+    w: 16,
+    h: 12,
+    gravity: 0,
+    lifetime: 24,
+    bounces: 0,
+    pierce: false,
+    damage: 3,
+    baseKnockback: 3.5,
+    knockbackGrowth: 0.03,
+    angle: 25,
+    hitstunMul: 1.2,
+    launchDir: 'velocity',
+    radius: 7,
+    color: '#ffd84a',
+    look: 'seed',
+  },
+  // Pip's leaf-a-rang: flies out, slows, and curves back to Pip, who catches it. Ignores the stage.
+  leafrang: {
+    w: 26,
+    h: 18,
+    gravity: 0,
+    lifetime: 150,
+    bounces: 0,
+    solid: false,
+    drag: 0.985,
+    returnAfter: 20,
+    returnAccel: 0.9,
+    returnMaxSpeed: 11,
+    limit: 1,
+    pierce: false,
+    damage: 5,
+    baseKnockback: 4.5,
+    knockbackGrowth: 0.06,
+    angle: 45,
+    launchDir: 'velocity',
+    radius: 17,
+    color: '#5fc84a',
+    look: 'leaf',
+  },
+};
 
 /**
  * A new character from an existing one: `changes` replaces stats, and its `moves` entries are
  * merged into the base's moves one by one, so `{ moves: { jab: { damage: 5 } } }` changes only the
- * jab's damage. A move that is new to the base must be complete.
+ * jab's damage. A move that is new to the base must be complete. `moveset` entries are merged too.
+ * Nothing is mutated: the base and its moves stay as they were.
  */
-export function makeCharacter(base, { moves = {}, ...changes } = {}) {
+export function makeCharacter(base, { moves = {}, moveset, ...changes } = {}) {
   const merged = { ...base.moves };
   for (const [id, move] of Object.entries(moves)) merged[id] = { ...base.moves[id], ...move };
-  return { ...base, ...changes, moves: merged };
+  return { ...base, ...changes, moveset: { ...base.moveset, ...moveset }, moves: merged };
 }
 
 // The default character's stats and moves, under the names the code and tests have always used.
@@ -220,10 +1450,20 @@ export const MOVES = FIGHTER.moves;
  * training with none of them). Leaving the blast zone on any side costs a stock.
  */
 export const MATCH = {
-  stocks: 3, // lives each; the last fighter with any left wins
+  stocks: 2, // lives each; the last fighter with any left wins (2 keeps a match around a minute)
   // After a KO a fighter drops back in and attacks pass through it for this long (2.5 s), or
   // until it attacks.
   respawnInvincibleFrames: 150,
+  // Overtime squeeze: after squeezeStart frames of play (40 s) the blast zone closes in linearly
+  // over squeezeFrames (12 s) to squeezeMin (game.blastZone; stage.blastZone stays the original),
+  // and knockback growth rises with it to × squeezeLaunch, so any solid hit KOs and long matches
+  // end. Stock matches only. Tuned with `node tools/matchlength.js` (CPU vs CPU over every pair of
+  // characters: mean ~54 s, max ~82 s (Pip mirror); people deal damage faster and mostly finish
+  // before overtime).
+  squeezeStart: 2400,
+  squeezeFrames: 720,
+  squeezeMin: { left: -470, right: 470, top: -380, bottom: 280 },
+  squeezeLaunch: 5,
   // "3, 2, 1, GO!" before a match: fighters can't act for this long.
   countdownFrames: 150,
   // After the last KO: the game runs at half speed for this many real steps' worth of frames,
@@ -251,6 +1491,9 @@ export const CPU = {
   // Chance per decision of holding back for a moment instead of pressing in.
   hesitateChance: 0.15,
   hesitateFrames: 20,
+  // Chance, when several moves reach, of using one other than the first (jab / neutral aerial):
+  // the strongs, up/down moves, back aerial.
+  moveMixChance: 0.35,
   thinkEvery: 8,
   // Target this far above (feet to feet) means "it's on a higher platform": go up.
   climbHeight: 60,
@@ -258,4 +1501,46 @@ export const CPU = {
   dropHeight: 60,
   // Never walk closer than this to an edge of the main platform.
   edgeMargin: 24,
+  // Recovery (off the stage): aim the feet this far outside the ledge so the hands catch it.
+  ledgeAim: 10,
+  // Drift straight onto the stage when this far above the ledge.
+  recoverHigh: 120,
+  // Double jump once falling and no more than this far above the ledge.
+  recoverJumpAbove: 40,
+  // With the double jump spent, up special once falling this far below the ledge.
+  recoverUpSpecialBelow: 40,
+  // Further out than this past the ledge: double jump / up special as soon as it's falling.
+  recoverFar: 140,
+  // On a ledge: wait a seeded ledgeWaitMin..ledgeWaitMax steps, then climb, jump or attack.
+  ledgeWaitMin: 6,
+  ledgeWaitMax: 40,
+  ledgeClimbChance: 0.5,
+  ledgeJumpChance: 0.3, // the rest: getup attack
+  // Grabs: always grab a shielding target in reach; a standing one with this chance per decision.
+  grabChance: 0.2,
+  grabPummels: 1, // pummels before throwing
+  // Throw choice: from this percent the back throw if the nearer edge is behind (else the forward
+  // throw toward it); under uthrowPercent the up throw (juggle); otherwise the forward throw.
+  bthrowPercent: 110,
+  uthrowPercent: 50,
+  // Held: chance per step of mashing (a fresh button press and a new direction).
+  mashChance: 0.5,
+  // Specials (decided on think steps from their own seeded stream, when no attack reaches):
+  // a projectile special (nspecial/sspecial that fires one) at a target within projectileHeight
+  // of its level and projectileMin..projectileMax away, with this chance, then not for
+  // projectileCooldown steps (any special starts it);
+  projectileChance: 0.45,
+  projectileMin: 140,
+  projectileMax: 520,
+  projectileHeight: 70,
+  projectileCooldown: 50,
+  // armored moves (Kettle's strongs and steam burst) as soon as they reach, with this chance;
+  armorChance: 0.6,
+  // a dashing side special to close in from dashMin..dashMax (with room before the edge);
+  dashChance: 0.15,
+  dashMin: 110,
+  dashMax: 240,
+  // and, rarely, the down special at a target this close.
+  slamChance: 0.05,
+  slamRange: 70,
 };

@@ -1,13 +1,62 @@
-import { boxRect, moveFrames } from './combat.js';
-import { CHARACTERS, COMBAT, DEFAULT_CHARACTER } from './config.js';
+import { boxRect, moveFrames, normaliseMoves } from './combat.js';
+import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, MECHANICS } from './config.js';
 
 const approach = (value, target, delta) =>
   value < target ? Math.min(value + delta, target) : Math.max(value - delta, target);
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+const inWindow = (frame, window) => !!window && frame >= window[0] && frame < window[1];
+// Ledge numbers for a character that leaves any out (see the ledge block in config.js).
+const LEDGE_DEFAULTS = {
+  ledgeGrabScale: { x: 0.4, y: -1.05, w: 1.8, h: 0.6 },
+  ledgeHang: 0.85,
+  ledgeIntangible: 40,
+  ledgeHangMax: 150,
+  ledgeActDelay: 6,
+  ledgeRegrabFrames: 30,
+  ledgeClimbFrames: 20,
+  ledgeClimbIntangible: 14,
+  ledgeJumpVelocity: 13,
+};
+/** Vertical direction of an InputFrame: -1 up, 1 down, 0. Accepts frames without dirY. */
+const dirYOf = (input) => input.dirY ?? (input.up ? -1 : input.down ? 1 : 0);
+
+// Where a moveset slot falls back to when a character leaves it out (see MOVESET in config.js).
+const SLOT_FALLBACK = {
+  side: 'jab',
+  up: 'jab',
+  down: 'jab',
+  fair: 'nair',
+  bair: 'nair',
+  uair: 'nair',
+  dair: 'nair',
+  nspecialAir: 'nspecial',
+  sspecialAir: 'sspecial',
+  uspecialAir: 'uspecial',
+  dspecialAir: 'dspecial',
+  bthrow: 'fthrow',
+  uthrow: 'fthrow',
+  dthrow: 'fthrow',
+};
+const LEGACY_SLOT = { jab: 'ground', nair: 'air' };
+
+/** The input slot an attack press picks (ground: jab/side/up/down; air: nair/fair/bair/uair/dair). */
+export function attackSlot(grounded, facing, dirX, dirY) {
+  if (grounded) return dirY < 0 ? 'up' : dirY > 0 ? 'down' : dirX !== 0 ? 'side' : 'jab';
+  if (dirY < 0) return 'uair';
+  if (dirY > 0) return 'dair';
+  if (dirX !== 0) return dirX === facing ? 'fair' : 'bair';
+  return 'nair';
+}
+
+/** The input slot a special press picks; in the air the `...Air` slot (falling back to the same). */
+export function specialSlot(grounded, dirX, dirY) {
+  const base = dirY < 0 ? 'uspecial' : dirY > 0 ? 'dspecial' : dirX !== 0 ? 'sspecial' : 'nspecial';
+  return grounded ? base : `${base}Air`;
+}
 
 /**
- * One fighter: a state machine (idle, run, jumpsquat, air, attack, hitstun, shield, roll,
- * airdodge) plus movement, stage
+ * One fighter: a state machine (idle, run, jumpsquat, air, attack, landing, helpless, hitstun,
+ * shield, roll, airdodge) plus movement, stage
  * collision and combat state (damage percent, hit-pause, hitstun). Pure simulation: no DOM, no
  * wall-clock time, no randomness, so the same inputs always produce the same result. (x, y) is the
  * bottom-centre of the collision box (the feet). Hits are found and applied by combat.js.
@@ -25,6 +74,7 @@ export class Fighter {
     params = typeof character === 'string' ? CHARACTERS[character] : character,
     moves = params?.moves,
     combat = COMBAT,
+    mechanics = MECHANICS,
   } = {}) {
     if (!params) throw new RangeError(`unknown character ${character}`);
     if (!moves) throw new RangeError(`character ${params.name ?? character} has no moves`);
@@ -32,8 +82,9 @@ export class Fighter {
     this.slot = slot; // index in game.fighters: player number - 1, picks the colours
     this.kind = kind; // which look the renderer draws: 'player', 'cpu' or 'dummy'
     this.p = params; // the character: stats, hurtbox, moveset (read-only, shared between fighters)
-    this.moves = moves;
+    this.moves = normaliseMoves(moves); // every move in one shape (combat.normaliseMove)
     this.combat = combat;
+    this.mech = mechanics; // signature mechanics: momentum, rally, splat, flail (config.MECHANICS)
     this.x = 0;
     this.y = 0;
     this.prevX = 0; // position after the previous step, for render interpolation
@@ -48,19 +99,54 @@ export class Fighter {
     this.jumpBuffer = 0; // frames a jump press stays usable
     this.attackBuffer = 0;
     this.shieldBuffer = 0; // an air dodge press waits like a jump or attack press
+    this.specialBuffer = 0;
     this.shieldHp = params.shieldMax; // shield strength left; 0 breaks it
     this.airDodgeUsed = false; // one air dodge per airtime
     this.dodgeDir = 0; // direction of the current roll or air dodge (-1, 0, 1)
     this.moveId = null; // key of `moves` for the current (or last) attack
     this.attackAerial = false; // current attack started (or continued) in the air: landing cancels it
-    this.hitIds = []; // ids of fighters the current attack has hit: each at most once per use
+    this.attackButton = 'attack'; // 'attack' or 'special': the button that started it (charge holds it)
+    this.hitIds = []; // victims the current attack has hit: combat.hitKey(id, group), each once per use
+    this.charge = 0; // frames the current move has been charged
+    this.charging = false; // paused at the move's charge.at frame, button held
+    this.landingFrames = 0; // length of the current `landing` state
+    this.fastFalling = false; // fast-falling: falls at fastFallSpeed until it lands, jumps or is hit
+    this.spawns = []; // projectile requests from this step's move ({ kind, x, y, vx, vy, facing }); Game fires them
     this.percent = 0; // damage taken; more percent, faster launches
     this.hitpause = 0; // frames left frozen by a hit (attacker and victim alike)
     this.frozen = false; // the latest step was spent frozen in hit-pause
     this.hitstunFrames = 0; // length of the current hitstun
     this.invincible = 0; // frames left of respawn invincibility: attacks pass through the hurtbox
     this.stocks = null; // lives left in a stock match (game.js sets it); null = endless
+    // Ledges: the one held (state 'ledge'), its side (-1 left, 1 right), frames before another grab
+    // is allowed, whether the next grab gives intangibility (reset by landing, being hit or
+    // respawning), how long this hang is intangible, and the climb's path.
+    this.ledgeId = null;
+    this.ledgeSide = 0;
+    this.ledgeRegrab = 0;
+    this.ledgeFresh = true;
+    this.ledgeInvuln = 0;
+    this.climb = null; // { fromX, fromY, toX, toY, surfaceId } while climbing
     this.out = false; // lost its last stock: Game stops stepping it and it can't be hit
+    // Grabs (combat.js resolveGrabs): links are ids, so the game still serialises.
+    this.holding = null; // id of the fighter this one holds (state `grabbing`, or a pummel/throw)
+    this.grabbedBy = null; // id of the fighter holding this one (state `grabbed`)
+    this.grabTimer = 0; // while grabbed: frames left until it wriggles free (mashing cuts it)
+    this.prevDirX = 0; // the previous unfrozen step's held direction: new directions mash and throw
+    this.prevDirY = 0;
+    // A thrown fighter is a live body-projectile for a while: { owner, frames, hitIds } or null.
+    this.bodyHit = null;
+    // Signature mechanics (see MECHANICS in config.js).
+    this.attackSeq = 0; // counts move uses; `${id}:${attackSeq}` names one attack for rally
+    this.rally = 0; // distinct attacks that hit it since it last had control (combo heat)
+    this.rallyLast = null; // the attack that raised `rally` last (a multi-hit move counts once)
+    this.rallyFree = 0; // unfrozen steps out of hitstun since the last hit; rally resets at the grace
+    this.splat = 0; // frames left stuck to a wall or ceiling (in hitstun, its clock waiting)
+    this.splatNx = 0; // the splat surface's normal
+    this.splatNy = 0;
+    this.splats = 0; // splats in the current rally (MECHANICS.splatsPerRally)
+    this.flailDir = { x: 0, y: 0 }; // direction held while flailing in hitstun this step (-1/0/1)
+    this.flailSum = { x: 0, y: 0 }; // velocity flail has added since the last hit (capped)
     // Cosmetic only: read by the renderer, never by gameplay.
     this.runPhase = 0;
     this.landTimer = 0;
@@ -93,6 +179,9 @@ export class Fighter {
     this.hitpause = 0;
     this.frozen = false;
     this.airDodgeUsed = false;
+    this.fastFalling = false;
+    this.resetLedge();
+    this.splat = 0;
     this.setState('idle');
   }
 
@@ -103,28 +192,45 @@ export class Fighter {
     this.vx = this.vy = 0;
     this.groundId = null;
     this.airJumpsLeft = this.p.airJumps;
-    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = 0;
+    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = this.specialBuffer = 0;
     this.doubleJumpTimer = 0;
     this.airDodgeUsed = false;
+    this.fastFalling = false;
+    this.charge = 0;
+    this.charging = false;
+    this.spawns.length = 0;
     this.shieldHp = this.p.shieldMax;
     this.percent = 0;
     this.hitpause = 0;
     this.frozen = false;
     this.hitIds.length = 0;
+    this.resetLedge();
+    this.holding = this.grabbedBy = null; // Game's syncGrabs lets the other one go
+    this.grabTimer = 0;
+    this.bodyHit = null;
+    this.resetRally();
+    this.splat = 0;
+    this.flailDir.x = this.flailDir.y = 0;
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
     this.invincible = invincibleFrames;
     this.emit('respawn');
   }
 
-  /** Advance one fixed 1/60 s step. `input` is an InputFrame (see input.js). */
-  step(input, stage) {
+  /**
+   * Advance one fixed 1/60 s step. `input` is an InputFrame (see input.js). `ledgesTaken` (a Set
+   * of ledge ids, optional) holds the ledges other fighters hang on; Game passes it so only one
+   * fighter holds a ledge, and a grab here adds to it.
+   */
+  step(input, stage, ledgesTaken = null) {
     const p = this.p;
     this.events.length = 0;
+    this.spawns.length = 0;
     this.prevX = this.x;
     this.prevY = this.y;
     if (input.jumpPressed) this.jumpBuffer = p.inputBufferFrames;
     if (input.attackPressed) this.attackBuffer = p.inputBufferFrames;
+    if (input.specialPressed) this.specialBuffer = p.inputBufferFrames;
     if (input.shieldPressed) this.shieldBuffer = p.inputBufferFrames;
 
     // Hit-pause: frozen where the hit happened. Presses still buffer (above), and the buffers
@@ -135,19 +241,33 @@ export class Fighter {
       return;
     }
 
+    this.flailDir.x = this.flailDir.y = 0;
+    // Stuck to a wall or ceiling: hold there (the hitstun clock waits), then peel off.
+    if (this.splat > 0) {
+      this.updateSplat(stage);
+      return;
+    }
+
     this.stateFrame++;
     if (this.invincible > 0) this.invincible--;
+    if (this.bodyHit && (--this.bodyHit.frames <= 0 || this.state !== 'hitstun')) this.bodyHit = null;
     // Timed states that are over hand over before the state logic runs, so there is no dead frame.
     if (
       (this.state === 'attack' && this.stateFrame >= moveFrames(this.move)) ||
       (this.state === 'hitstun' && this.stateFrame >= this.hitstunFrames) ||
+      (this.state === 'landing' && this.stateFrame >= this.landingFrames) ||
       (this.state === 'roll' && this.stateFrame >= p.rollFrames) ||
-      (this.state === 'airdodge' && this.stateFrame >= p.airDodgeFrames)
+      (this.state === 'airdodge' && this.stateFrame >= p.airDodgeFrames) ||
+      (this.state === 'ledgeclimb' && this.grounded)
     ) {
       if (this.state === 'roll') this.facing = -this.dodgeDir; // rolled past: face back the other way
-      this.setState(this.grounded ? 'idle' : 'air');
+      const helpless = this.state === 'attack' && this.move.helpless && !this.grounded;
+      const holding = this.state === 'attack' && this.holding; // a pummel ends still holding
+      this.setState(holding ? 'grabbing' : this.grounded ? 'idle' : helpless ? 'helpless' : 'air');
     }
     if (this.state !== 'shield') this.shieldHp = Math.min(p.shieldMax, this.shieldHp + p.shieldRegen);
+    // Rally: back in control long enough, and the combo is over.
+    if (this.state !== 'hitstun' && this.rally > 0 && ++this.rallyFree >= this.mech.rallyGraceFrames) this.resetRally();
 
     switch (this.state) {
       case 'idle':
@@ -163,8 +283,14 @@ export class Fighter {
       case 'attack':
         this.updateAttack(input);
         break;
+      case 'landing':
+        this.vx = approach(this.vx, 0, p.groundFriction);
+        break;
+      case 'helpless':
+        this.updateHelpless(input);
+        break;
       case 'hitstun':
-        this.updateHitstun();
+        this.updateHitstun(input);
         break;
       case 'shield':
         this.updateShield(input);
@@ -175,13 +301,38 @@ export class Fighter {
       case 'airdodge':
         this.updateAirDodge();
         break;
+      case 'ledge':
+        this.updateLedge(input, stage);
+        break;
+      case 'ledgeclimb':
+        this.updateLedgeClimb();
+        break;
+      case 'grabbing':
+        this.updateGrabbing(input);
+        break;
+      case 'grabbed':
+        this.updateGrabbed(input);
+        break;
     }
 
-    this.moveAndCollide(stage);
+    // Hanging and climbing follow their own path, not physics; a held fighter goes where its
+    // holder puts it (combat.resolveGrabs).
+    if (this.state !== 'ledge' && this.state !== 'ledgeclimb' && this.state !== 'grabbed') this.moveAndCollide(stage);
+    if (this.ledgeRegrab > 0) this.ledgeRegrab--;
+    if (this.grounded) this.ledgeFresh = true;
+    this.checkLedgeGrab(stage, ledgesTaken);
+    this.prevDirX = input.dirX;
+    this.prevDirY = dirYOf(input);
 
-    if (this.jumpBuffer > 0) this.jumpBuffer--;
-    if (this.attackBuffer > 0) this.attackBuffer--;
-    if (this.shieldBuffer > 0) this.shieldBuffer--;
+    // Presses wait out landing lag (like hit-pause) and the first frames on a ledge, so they come
+    // out on the first free frame.
+    const ledgeWait = this.state === 'ledge' && this.stateFrame < this.ledgeParam('ledgeActDelay');
+    if (this.state !== 'landing' && !ledgeWait) {
+      if (this.jumpBuffer > 0) this.jumpBuffer--;
+      if (this.attackBuffer > 0) this.attackBuffer--;
+      if (this.shieldBuffer > 0) this.shieldBuffer--;
+      if (this.specialBuffer > 0) this.specialBuffer--;
+    }
     if (this.landTimer > 0) this.landTimer--;
     if (this.doubleJumpTimer > 0) this.doubleJumpTimer--;
     if (this.respawnTimer > 0) this.respawnTimer--;
@@ -191,24 +342,39 @@ export class Fighter {
   updateGround(input, stage) {
     const p = this.p;
     const dir = input.dirX;
+    const dirY = dirYOf(input);
+    // Tap-jump: up is also jump, so up + attack/special must not jump. It starts the up move.
+    if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove()) {
+      this.vx = approach(this.vx, 0, p.groundFriction);
+      return;
+    }
     if (this.jumpBuffer > 0) {
       this.jumpBuffer = 0;
       this.setState('jumpsquat');
       return;
     }
     if (input.shield) {
-      // Shield held: a direction rolls that way, otherwise put the shield up.
+      // Shield + attack grabs (if the character has a grab). Else a direction rolls that way,
+      // otherwise put the shield up.
+      if (this.attackBuffer > 0 && this.startGrab()) {
+        this.vx = approach(this.vx, 0, p.groundFriction); // a running grab slides in
+        return;
+      }
       this.shieldBuffer = 0;
       if (dir !== 0) this.startRoll(dir);
       else this.setState('shield');
       this.vx = approach(this.vx, 0, p.groundFriction);
       return;
     }
-    if (this.attackBuffer > 0) {
-      if (dir !== 0) this.facing = dir;
-      this.startAttack('ground');
-      this.vx = approach(this.vx, 0, p.groundFriction);
-      return;
+    // A buffered attack beats a drop-through (down + attack is the down strong).
+    if (this.attackBuffer > 0 || this.specialBuffer > 0) {
+      const special = this.attackBuffer === 0;
+      const slot = special ? specialSlot(true, dir, dirY) : attackSlot(true, this.facing, dir, dirY);
+      if (dir !== 0 && dirY === 0) this.facing = dir; // side moves turn to face the way held
+      if (this.startAttack(slot, special ? 'special' : 'attack')) {
+        this.vx = approach(this.vx, 0, p.groundFriction);
+        return;
+      }
     }
     if (input.downPressed && stage.byId[this.groundId].oneWay) {
       this.dropThrough();
@@ -227,6 +393,8 @@ export class Fighter {
 
   updateJumpsquat(input) {
     const p = this.p;
+    // Tap-jump: an attack or special pressed while up is held cancels the jump into the up move.
+    if (dirYOf(input) < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove()) return;
     if (this.stateFrame < p.jumpsquatFrames) return; // crouching; ground speed carries through
     // Jump still held when the crouch ends → full hop. Released (or only tapped) → short hop.
     const full = input.jump;
@@ -243,20 +411,54 @@ export class Fighter {
 
   updateAir(input) {
     const p = this.p;
+    const dirY = dirYOf(input);
+    this.checkFastFall(input);
     this.applyGravity();
     this.drift(input.dirX);
+    // Tap-jump: up + attack/special is the up move, not a double jump.
+    if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove()) return;
     if (this.jumpBuffer > 0 && this.airJumpsLeft > 0) {
       this.jumpBuffer = 0;
       this.airJumpsLeft--;
       this.vy = -p.doubleJumpVelocity;
+      this.fastFalling = false;
       if (input.dirX !== 0) this.vx = input.dirX * p.doubleJumpDriftSpeed;
       this.doubleJumpTimer = p.doubleJumpSpinFrames;
       this.emit('doublejump');
     } else if (this.attackBuffer > 0) {
-      this.startAttack('air');
+      this.startAttack(attackSlot(false, this.facing, input.dirX, dirY), 'attack');
+    } else if (this.specialBuffer > 0) {
+      const slot = specialSlot(false, input.dirX, dirY);
+      if (slot.startsWith('sspecial') && input.dirX !== 0) this.facing = input.dirX;
+      this.startAttack(slot, 'special');
     } else if (this.shieldBuffer > 0 && !this.airDodgeUsed) {
       this.startAirDodge(input.dirX);
     }
+  }
+
+  /** Falling helpless after a recovery move: drift and fast-fall only, until it lands. */
+  updateHelpless(input) {
+    this.jumpBuffer = this.attackBuffer = this.specialBuffer = this.shieldBuffer = 0;
+    this.checkFastFall(input);
+    this.applyGravity();
+    this.drift(input.dirX);
+  }
+
+  /** A fresh down press at or past the peak of a jump: drop at fastFallSpeed until landing. */
+  checkFastFall(input) {
+    if (!input.downPressed || this.fastFalling || this.vy < 0 || this.grounded) return;
+    this.fastFalling = true;
+    this.vy = this.p.fastFallSpeed ?? this.p.maxFallSpeed;
+    this.emit('fastfall');
+  }
+
+  /** Up + attack (the up strong) or up + special (the up special), whichever was pressed. */
+  startUpMove() {
+    const special = this.attackBuffer === 0;
+    const slot = special ? (this.grounded ? 'uspecial' : 'uspecialAir') : this.grounded ? 'up' : 'uair';
+    if (!this.startAttack(slot, special ? 'special' : 'attack')) return false;
+    this.jumpBuffer = 0;
+    return true;
   }
 
   /** Shield up: slides to a stop, wears down, and lets go into a jump, a roll or standing. */
@@ -268,6 +470,7 @@ export class Fighter {
       this.setState('jumpsquat');
       return;
     }
+    if (this.attackBuffer > 0 && this.startGrab()) return; // grab out of shield
     if (!input.shield) {
       this.setState('idle');
       return;
@@ -314,6 +517,9 @@ export class Fighter {
 
   /** Can't be hit: the intangible part of a roll or an air dodge. */
   get intangible() {
+    if (this.state === 'ledge') return this.stateFrame < this.ledgeInvuln;
+    if (this.state === 'ledgeclimb') return this.stateFrame < this.ledgeParam('ledgeClimbIntangible');
+    if (this.state === 'attack') return inWindow(this.stateFrame, this.move.intangible); // a move's `intangible: [start, end)`
     const window =
       this.state === 'roll' ? this.p.rollIntangible : this.state === 'airdodge' ? this.p.airDodgeIntangible : null;
     return window !== null && this.stateFrame >= window[0] && this.stateFrame < window[1];
@@ -341,39 +547,433 @@ export class Fighter {
     this.vy = -p.shieldBreakLaunch;
     this.groundId = null;
     this.hitstunFrames = p.shieldBreakStun;
-    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = 0;
+    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = this.specialBuffer = 0;
     this.setState('hitstun');
     this.emit('shieldbreak');
   }
 
   updateAttack(input) {
-    if (this.grounded) {
-      this.vx = approach(this.vx, 0, this.p.groundFriction);
+    const move = this.move;
+    // Charge: paused on charge.at while the button that started the move is held. The frame is
+    // rewound so the move resumes from charge.at once released (or fully charged).
+    const ch = move.charge;
+    if (ch && this.stateFrame === ch.at && this.charge < ch.max && input[this.attackButton]) {
+      if (this.charge === 0) this.emit('chargestart', { move: this.moveId });
+      this.charge++;
+      this.charging = true;
+      this.stateFrame--;
     } else {
-      this.applyGravity();
-      this.drift(input.dirX);
+      this.charging = false;
+    }
+
+    if (this.grounded) {
+      this.vx = approach(this.vx, 0, move.slideFriction ?? this.p.groundFriction);
+    } else {
+      this.checkFastFall(input);
+      if (!inWindow(this.stateFrame, move.noGravity)) this.applyGravity();
+      this.drift(move.noDrift ? 0 : input.dirX);
+    }
+    if (this.charging) return;
+
+    if (move.motion) {
+      for (const m of move.motion) {
+        if (m.frame !== this.stateFrame) continue;
+        if (m.vx !== undefined) this.vx = (m.add ? this.vx : 0) + m.vx * this.facing;
+        if (m.vy !== undefined) this.vy = (m.add ? this.vy : 0) + m.vy;
+        if (this.vy < 0 && this.grounded) {
+          this.groundId = null; // lifted off: from here it's an air move
+          this.attackAerial = true;
+        }
+      }
+    }
+    if (move.spawn) {
+      for (const s of move.spawn) {
+        if (s.frame !== this.stateFrame) continue;
+        this.spawns.push({
+          kind: s.projectile,
+          x: this.x + this.facing * (s.x ?? 0),
+          y: this.y + (s.y ?? 0),
+          vx: this.facing * (s.vx ?? 0),
+          vy: s.vy ?? 0,
+          facing: this.facing,
+        });
+      }
     }
   }
 
-  /** Launched by a hit: no control at all. Skids to a stop on the ground, arcs in the air. */
-  updateHitstun() {
+  /** Damage/launch multiplier from charging the current move: 1 + (mul − 1) × charge / max. */
+  get chargeMul() {
+    const ch = this.move?.charge;
+    return ch ? 1 + ((ch.mul - 1) * Math.min(this.charge, ch.max)) / ch.max : 1;
+  }
+
+  /** The current move's armor holds against a hit that would launch at `speed`. */
+  armorHolds(speed) {
+    const move = this.move;
+    return !!move?.armor && inWindow(this.stateFrame, move.armor) && speed <= (move.armorMax ?? Infinity);
+  }
+
+  /** Shield + attack on the ground: the moveset's `grab`. False (nothing happens) without one. */
+  startGrab() {
+    if (!this.moveIdFor('grab')) return false;
+    this.shieldBuffer = 0;
+    return this.startAttack('grab');
+  }
+
+  /** The active grab box in world coordinates, or null (combat.js catches with it). */
+  grabboxRect() {
+    const gb = this.move?.grabbox;
+    return gb && inWindow(this.stateFrame, gb.frames) ? boxRect(this.x, this.y, this.facing, gb) : null;
+  }
+
+  /**
+   * Holding someone (combat.resolveGrabs places them): attack pummels; a new direction throws
+   * (▲ uthrow, ▼ dthrow, toward facing fthrow, away bthrow). A direction already held when the
+   * grab caught doesn't count until it's let go and pressed again.
+   */
+  updateGrabbing(input) {
+    this.vx = approach(this.vx, 0, this.p.groundFriction);
+    this.jumpBuffer = this.shieldBuffer = this.specialBuffer = 0;
+    const dirY = dirYOf(input);
+    const newX = input.dirX !== 0 && input.dirX !== this.prevDirX ? input.dirX : 0;
+    const newY = dirY !== 0 && dirY !== this.prevDirY ? dirY : 0;
+    const slot = newY < 0 ? 'uthrow' : newY > 0 ? 'dthrow' : newX === 0 ? null : newX === this.facing ? 'fthrow' : 'bthrow';
+    if (slot) {
+      const id = this.moveIdFor(slot);
+      if (id) {
+        if (this.moves[id].turn) this.facing = -this.facing;
+        this.startMove(id);
+        return;
+      }
+    }
+    if (this.attackBuffer > 0) {
+      this.attackBuffer = 0;
+      const id = this.moveIdFor('pummel');
+      if (id) this.startMove(id);
+    }
+  }
+
+  /** Caught by a grab: no control, held in place. Mashing (new presses or directions) frees it sooner. */
+  enterGrabbed() {
+    this.setState('grabbed');
+    this.vx = this.vy = 0;
+    this.groundId = null;
+    this.charging = false;
+    this.fastFalling = false;
+    this.bodyHit = null;
+    this.airJumpsLeft = this.p.airJumps;
+    this.airDodgeUsed = false;
+    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = this.specialBuffer = 0;
+  }
+
+  updateGrabbed(input) {
+    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = this.specialBuffer = 0;
+    this.grabTimer--;
+    const dirY = dirYOf(input);
+    const mash =
+      input.attackPressed ||
+      input.jumpPressed ||
+      input.specialPressed ||
+      input.shieldPressed ||
+      (input.dirX !== 0 && input.dirX !== this.prevDirX) ||
+      (dirY !== 0 && dirY !== this.prevDirY);
+    if (mash) this.grabTimer -= this.combat.grabMashFrames;
+  }
+
+  /**
+   * Launched by a hit: no control. Skids to a stop on the ground, arcs in the air, where a held
+   * direction flails (bends the arc a little; see flail()).
+   */
+  updateHitstun(input = null) {
     if (this.grounded) {
       this.vx = approach(this.vx, 0, this.p.groundFriction);
     } else {
       this.applyGravity();
       this.drift(0);
+      if (input) this.flail(input.dirX, dirYOf(input));
     }
   }
 
-  /** Start the move the moveset puts in `slot` ('ground' or 'air'). */
-  startAttack(slot) {
-    this.attackBuffer = 0;
+  /**
+   * Flail (replaces DI): a held direction adds flailAccel per frame to the velocity, at most
+   * flailMax in total per axis since the hit. Hitstun is untouched, so it can't escape a combo.
+   */
+  flail(dx, dy) {
+    const m = this.mech;
+    this.flailDir.x = dx;
+    this.flailDir.y = dy;
+    for (const [axis, d, v] of [['x', dx, 'vx'], ['y', dy, 'vy']]) {
+      if (!d) continue;
+      const sum = this.flailSum[axis];
+      const add = clamp(d * m.flailAccel, -m.flailMax - sum, m.flailMax - sum);
+      this.flailSum[axis] = sum + add;
+      this[v] += add;
+    }
+  }
+
+  resetRally() {
+    this.rally = 0;
+    this.rallyLast = null;
+    this.rallyFree = 0;
+    this.splats = 0;
+  }
+
+  /** Hitting a wall or ceiling this fast (along its normal) in hitstun sticks (once per rally). */
+  splatsAt(normalSpeed) {
+    const m = this.mech;
+    return this.state === 'hitstun' && Math.abs(normalSpeed) >= m.splatMinSpeed && this.splats < m.splatsPerRally;
+  }
+
+  /** Splat against a surface whose normal is (nx, ny): stuck, flattened, still hittable. */
+  startSplat(nx, ny) {
+    const strength = Math.abs(nx !== 0 ? this.vx : this.vy);
+    this.splat = this.mech.splatFrames;
+    this.splatNx = nx;
+    this.splatNy = ny;
+    this.splats++;
+    this.vx = this.vy = 0;
+    this.fastFalling = false;
+    this.emit('splat', { nx, ny, strength });
+  }
+
+  /** One step stuck: slide slowly down a wall (not a ceiling); peel off when time's up or landed. */
+  updateSplat(stage) {
+    const m = this.mech;
+    this.splat--;
+    this.vx = 0;
+    this.vy = this.splatNx !== 0 ? m.splatSlide : 0;
+    this.moveAndCollide(stage);
+    if (this.grounded) this.splat = 0;
+    if (this.splat > 0) return;
+    // Peel off: away from the surface, tumbling for a while longer.
+    this.vx = this.splatNx * m.splatPeelSpeed;
+    this.vy = this.splatNy > 0 ? m.splatPeelSpeed : this.grounded ? 0 : -m.splatPeelSpeed;
+    this.hitstunFrames = Math.max(this.hitstunFrames, this.stateFrame + m.splatPeelStun);
+    this.emit('unsplat', { nx: this.splatNx, ny: this.splatNy });
+  }
+
+  /**
+   * The key of `moves` a moveset slot names, following the fallbacks (side → jab, fair → nair,
+   * nspecialAir → nspecial, ...). null if the character has nothing there (a missing special).
+   */
+  moveIdFor(slot) {
+    const ms = this.p.moveset ?? {};
+    for (let s = slot; s; s = SLOT_FALLBACK[s]) {
+      const id = ms[s] ?? ms[LEGACY_SLOT[s]];
+      if (id && this.moves[id]) return id;
+    }
+    return null;
+  }
+
+  /**
+   * Start the move the moveset puts in `slot` (see MOVESET in config.js; 'ground' and 'air' still
+   * mean jab and nair). `button` ('attack' or 'special') is the one a charge holds. Returns false,
+   * doing nothing but eating the press, if the slot is empty.
+   */
+  startAttack(slot, button = 'attack') {
+    if (button === 'special') this.specialBuffer = 0;
+    else this.attackBuffer = 0;
+    const id = this.moveIdFor(slot === 'ground' ? 'jab' : slot === 'air' ? 'nair' : slot);
+    if (!id) return false;
+    this.attackButton = button;
+    this.startMove(id);
+    return true;
+  }
+
+  /** Start a move by its key in `moves`, whatever the input. */
+  startMove(id) {
     this.invincible = 0; // attacking gives up respawn invincibility, so it can't be used to bully
-    this.moveId = this.p.moveset[slot];
+    this.attackSeq++;
+    this.moveId = id;
     this.hitIds.length = 0; // a new use can hit everyone again
+    this.charge = 0;
+    this.charging = false;
     this.attackAerial = !this.grounded;
     this.setState('attack');
-    this.emit('attack', { move: this.moveId });
+    this.emit('attack', { move: id });
+  }
+
+  // ---- Ledges ---------------------------------------------------------------------------------
+
+  /** A ledge number from the character, or its default (LEDGE_DEFAULTS). */
+  ledgeParam(name) {
+    return this.p[name] ?? LEDGE_DEFAULTS[name];
+  }
+
+  /** The hands' grab box relative to the feet (x mirrored by facing), in wu. */
+  get ledgeGrabBox() {
+    const p = this.p;
+    if (p.ledgeGrab) return p.ledgeGrab;
+    const s = this.ledgeParam('ledgeGrabScale');
+    return { x: s.x * p.ecbWidth, y: s.y * p.ecbHeight, w: s.w * p.ecbWidth, h: s.h * p.ecbHeight };
+  }
+
+  /** The grab box in world coordinates (in front of `facing`, by default the way it faces). */
+  ledgeGrabRect(facing = this.facing) {
+    return boxRect(this.x, this.y, facing, this.ledgeGrabBox);
+  }
+
+  /** Where the feet are while hanging on `ledge`: just outside the wall, below the edge. */
+  hangPoint(ledge) {
+    return {
+      x: ledge.x + ledge.side * (this.p.ecbWidth / 2),
+      y: ledge.y + Math.round(this.ledgeParam('ledgeHang') * this.p.ecbHeight),
+    };
+  }
+
+  /** Where the feet are after climbing `ledge`: standing on the edge. */
+  standPoint(ledge) {
+    return { x: ledge.x - ledge.side * (this.p.ecbWidth / 2 + 4), y: ledge.y };
+  }
+
+  resetLedge() {
+    this.ledgeId = null;
+    this.ledgeSide = 0;
+    this.ledgeRegrab = 0;
+    this.ledgeFresh = true;
+    this.ledgeInvuln = 0;
+    this.climb = null;
+  }
+
+  /**
+   * Auto ledge grab: falling in `air` or `helpless`, facing a free ledge (helpless: either way)
+   * whose point is inside the grab box, from the outside of the stage, not in the regrab cooldown.
+   */
+  checkLedgeGrab(stage, taken) {
+    if (!stage.ledges || this.ledgeRegrab > 0 || this.grounded || this.vy < 0) return;
+    if (this.state !== 'air' && this.state !== 'helpless') return;
+    for (const l of stage.ledges) {
+      if ((this.x - l.x) * l.side <= 0 || taken?.has(l.id)) continue;
+      if (this.facing !== -l.side && this.state !== 'helpless') continue; // helpless grabs facing either way
+      const box = this.ledgeGrabRect(-l.side);
+      if (l.x < box.left || l.x > box.right || l.y < box.top || l.y > box.bottom) continue;
+      this.grabLedge(l);
+      taken?.add(l.id);
+      return;
+    }
+  }
+
+  /** Snap onto `ledge`: hanging, air jump and air dodge back, intangible if the grab is fresh. */
+  grabLedge(ledge) {
+    const p = this.p;
+    const hang = this.hangPoint(ledge);
+    this.ledgeId = ledge.id;
+    this.ledgeSide = ledge.side;
+    this.facing = -ledge.side;
+    this.x = hang.x;
+    this.y = hang.y;
+    this.vx = this.vy = 0;
+    this.airJumpsLeft = p.airJumps;
+    this.airDodgeUsed = false;
+    this.fastFalling = false;
+    this.doubleJumpTimer = 0;
+    const fresh = this.ledgeFresh;
+    this.ledgeInvuln = fresh ? this.ledgeParam('ledgeIntangible') : 0;
+    this.ledgeFresh = false; // regrabs without landing or being hit give no intangibility
+    this.setState('ledge');
+    this.emit('ledgegrab', { ledge: ledge.id, side: ledge.side, fresh });
+  }
+
+  /**
+   * Hanging. After `ledgeActDelay` frames: jump → ledge jump, attack → getup attack (or climb
+   * without a `ledgeAttack` move), ▼ or away → let go, ▲ or toward the stage → climb. Lets go by
+   * itself after `ledgeHangMax` frames. Special and shield presses are eaten.
+   */
+  updateLedge(input, stage) {
+    this.vx = this.vy = 0;
+    const ledge = stage.ledges?.find((l) => l.id === this.ledgeId);
+    if (!ledge || this.stateFrame >= this.ledgeParam('ledgeHangMax')) {
+      this.letGoOfLedge();
+      return;
+    }
+    if (this.stateFrame < this.ledgeParam('ledgeActDelay')) return;
+    const side = ledge.side;
+    const dirY = dirYOf(input);
+    this.specialBuffer = this.shieldBuffer = 0;
+    if (this.jumpBuffer > 0) {
+      this.jumpBuffer = 0;
+      this.ledgeJump(ledge);
+    } else if (this.attackBuffer > 0) {
+      this.attackBuffer = 0;
+      if (this.moveIdFor('ledgeAttack')) this.ledgeGetupAttack(ledge);
+      else this.startLedgeClimb(ledge);
+    } else if (dirY > 0 || input.dirX === side) {
+      this.letGoOfLedge();
+    } else if (dirY < 0 || input.dirX === -side) {
+      this.startLedgeClimb(ledge);
+    }
+  }
+
+  letGoOfLedge() {
+    this.ledgeId = null;
+    this.ledgeRegrab = this.ledgeParam('ledgeRegrabFrames');
+    this.vx = this.vy = 0;
+    this.setState('air');
+    this.emit('ledgedrop');
+  }
+
+  ledgeJump(ledge) {
+    this.ledgeId = null;
+    this.ledgeRegrab = this.ledgeParam('ledgeRegrabFrames');
+    this.vy = -this.ledgeParam('ledgeJumpVelocity');
+    this.vx = 0; // straight up the wall; air control steers it in once it clears the edge
+    this.setState('air');
+    this.emit('jump', { ledge: ledge.id });
+  }
+
+  startLedgeClimb(ledge) {
+    const stand = this.standPoint(ledge);
+    this.climb = { fromX: this.x, fromY: this.y, toX: stand.x, toY: stand.y, surfaceId: ledge.surfaceId };
+    this.ledgeId = null;
+    this.setState('ledgeclimb');
+    this.emit('ledgeclimb', { ledge: ledge.id });
+  }
+
+  /**
+   * Climbing: straight up the wall for the first 60% of `ledgeClimbFrames`, then in onto the edge.
+   * Standing on the last frame (grounded), which hands over to idle on the next.
+   */
+  updateLedgeClimb() {
+    const c = this.climb;
+    const n = this.ledgeParam('ledgeClimbFrames');
+    const rise = Math.max(1, Math.ceil(n * 0.6));
+    const k = Math.min(this.stateFrame, n);
+    this.vx = this.vy = 0;
+    if (k <= rise) {
+      this.x = c.fromX;
+      this.y = c.fromY + ((c.toY - c.fromY) * k) / rise;
+    } else {
+      this.y = c.toY;
+      this.x = c.fromX + ((c.toX - c.fromX) * (k - rise)) / (n - rise);
+    }
+    if (k >= n) {
+      this.x = c.toX;
+      this.y = c.toY;
+      this.groundId = c.surfaceId;
+      this.climb = null;
+    }
+  }
+
+  /** Attack on the ledge: up onto the edge and straight into the `ledgeAttack` move. */
+  ledgeGetupAttack(ledge) {
+    const stand = this.standPoint(ledge);
+    this.x = stand.x;
+    this.y = stand.y;
+    this.groundId = ledge.surfaceId;
+    this.ledgeId = null;
+    this.emit('ledgeclimb', { ledge: ledge.id, attack: true });
+    this.attackButton = 'attack';
+    this.startMove(this.moveIdFor('ledgeAttack'));
+  }
+
+  /** Touched down with no actions for `frames` (landing lag). */
+  startLanding(frames) {
+    if (frames > 0) {
+      this.landingFrames = frames;
+      this.setState('landing');
+    } else {
+      this.setState('idle');
+    }
   }
 
   /**
@@ -385,9 +985,18 @@ export class Fighter {
     this.vy = vy;
     this.facing = facing;
     this.hitstunFrames = hitstun;
-    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = 0;
+    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = this.specialBuffer = 0;
     this.doubleJumpTimer = 0;
+    this.fastFalling = false;
+    this.charging = false;
     this.airDodgeUsed = false; // launched: gets its air dodge back to recover with
+    this.ledgeFresh = true; // and its next ledge grab is intangible again
+    this.ledgeId = null; // knocked off a ledge
+    this.climb = null;
+    this.holding = this.grabbedBy = null; // a hit breaks any grab (syncGrabs lets the other go)
+    this.bodyHit = null;
+    this.splat = 0; // knocked off the wall
+    this.flailSum.x = this.flailSum.y = 0;
     // An upward launch leaves the ground. A flat or downward one on the ground skids along it.
     if (vy < 0) this.groundId = null;
     else if (this.grounded) this.vy = 0;
@@ -409,7 +1018,9 @@ export class Fighter {
   }
 
   applyGravity() {
-    this.vy = Math.min(this.vy + this.p.gravity, this.p.maxFallSpeed);
+    const p = this.p;
+    const cap = this.fastFalling ? p.fastFallSpeed ?? p.maxFallSpeed : p.maxFallSpeed;
+    this.vy = Math.min(this.vy + p.gravity, cap);
   }
 
   drift(dir) {
@@ -435,7 +1046,8 @@ export class Fighter {
       if (!this.overlaps(s)) continue;
       const side = x0 < (s.left + s.right) / 2 ? -1 : 1; // which side of the solid we hit
       this.x = side < 0 ? s.left - hw : s.right + hw;
-      if (this.bounces(this.vx)) this.bounce(side, 0);
+      if (this.splatsAt(this.vx)) this.startSplat(side, 0);
+      else if (this.bounces(this.vx)) this.bounce(side, 0);
       else this.vx = 0;
     }
 
@@ -455,7 +1067,8 @@ export class Fighter {
         if (!landOn || s.top < landOn.top) landOn = s;
       } else if (this.vy < 0 && feet0 - h >= s.bottom) {
         this.y = s.bottom + h; // head hits the underside
-        if (this.bounces(this.vy)) this.bounce(0, 1);
+        if (this.splatsAt(this.vy)) this.startSplat(0, 1);
+        else if (this.bounces(this.vy)) this.bounce(0, 1);
         else this.vy = 0;
       }
     }
@@ -514,8 +1127,16 @@ export class Fighter {
     this.groundId = surface.id;
     this.airJumpsLeft = this.p.airJumps;
     this.airDodgeUsed = false;
-    if (this.state === 'air' || this.state === 'airdodge' || (this.state === 'attack' && this.attackAerial)) {
-      this.setState('idle');
+    this.fastFalling = false;
+    const p = this.p;
+    if (this.state === 'air' || this.state === 'airdodge') {
+      this.startLanding(p.landFrames ?? 0);
+    } else if (this.state === 'helpless') {
+      this.startLanding(p.helplessLandFrames ?? p.landFrames ?? 0);
+    } else if (this.state === 'attack' && this.attackAerial) {
+      const move = this.move;
+      if (move.onLand && this.moves[move.onLand]) this.startMove(move.onLand);
+      else this.startLanding(move.landingLag ?? p.landFrames ?? 0);
     }
     this.landTimer = this.p.landSquashFrames;
     this.doubleJumpTimer = 0; // landing ends the double-jump flip
@@ -549,12 +1170,22 @@ export class Fighter {
     return boxRect(this.x, this.y, this.facing, this.lying ? this.p.lyingHurtbox : this.p.hurtbox);
   }
 
-  /** The current move's hitbox in world coordinates on its active frames, otherwise null. */
-  hitboxRect() {
+  /**
+   * The current move's hitboxes that are out this frame, in list order (sweet spots first):
+   * [{ rect (world coordinates), data (the normalised hitbox entry: hit data and group) }].
+   */
+  activeHitboxes() {
     const move = this.move;
-    if (!move || this.stateFrame < move.startup || this.stateFrame >= move.startup + move.active) {
-      return null;
+    if (!move || this.charging) return [];
+    const out = [];
+    for (const hb of move.hitboxes) {
+      if (inWindow(this.stateFrame, hb.frames)) out.push({ rect: boxRect(this.x, this.y, this.facing, hb), data: hb });
     }
-    return boxRect(this.x, this.y, this.facing, move.hitbox);
+    return out;
+  }
+
+  /** The first active hitbox in world coordinates, or null (handy for tests and the CPU). */
+  hitboxRect() {
+    return this.activeHitboxes()[0]?.rect ?? null;
   }
 }

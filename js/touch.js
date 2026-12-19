@@ -1,4 +1,5 @@
-// On-screen buttons for touch screens (◀ ▼ ▶ on the left, Attack and Jump on the right).
+// On-screen buttons for touch screens (a ◀ ▲ ▼ ▶ cross on the left; Shield, Attack, Special and
+// Jump on the right).
 //
 // Buttons are not pressed by DOM events landing on them. Every finger on the controls layer is
 // tracked, and after each touch event all fingers are hit-tested against padded button rects
@@ -29,7 +30,8 @@ export function attachTouchControls(root, input, { force = null, onToggle = null
     ...rect,
   }));
   const byAction = Object.fromEntries(buttons.map((b) => [b.action, b]));
-  // 't<id>' for touches, 'p<id>' for mouse/pen → { x, y, allowDown, toggle }
+  // 't<id>' for touches, 'p<id>' for mouse/pen → { x, y, start, toggle }; `start` is the action
+  // the contact came down on (▲ and ▼ only count for the finger that started on them).
   const contacts = new Map();
   let measured = false;
 
@@ -66,20 +68,23 @@ export function attachTouchControls(root, input, { force = null, onToggle = null
   const begin = (id, x, y) => {
     if (!measured) measure();
     const toggle = hitTest(toggles, x, y);
-    contacts.set(id, { x, y, allowDown: !toggle, toggle: !!toggle });
+    contacts.set(id, { x, y, start: toggle ? null : hitTest(buttons, x, y)?.action ?? null, toggle: !!toggle });
     if (toggle) onToggle?.(toggle.name);
   };
 
-  // ▼ only counts for a finger that came down on it. A thumb sliding across it between ◀ and ▶
-  // keeps steering (left of its centre = ◀, right = ▶) instead of dropping through a platform.
+  // ▲ and ▼ only count for a finger that came down on them (and hasn't left them since). A thumb
+  // sliding across the middle of the cross between ◀ and ▶ keeps steering (left of the centre =
+  // ◀, right = ▶) instead of dropping through a platform or turning an attack into an up attack.
+  const VERTICAL = new Set(['up', 'down']);
   const resolve = (contact) => {
     if (contact.toggle) return null;
     const b = hitTest(buttons, contact.x, contact.y);
-    if (b?.action !== 'down') {
-      contact.allowDown = false;
+    if (!b || !VERTICAL.has(b.action)) {
+      contact.start = null;
       return b;
     }
-    if (contact.allowDown) return b;
+    if (contact.start === b.action) return b;
+    contact.start = null;
     return byAction[contact.x < b.cx ? 'left' : 'right'] ?? null;
   };
 

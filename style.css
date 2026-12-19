@@ -66,17 +66,62 @@ body {
 .cluster {
   position: absolute;
   bottom: calc(var(--edge) + var(--safe-bottom));
-  display: flex;
-  align-items: flex-end;
-  gap: var(--gap);
 }
 
+.cluster .btn {
+  position: absolute;
+}
+
+/* Left: a d-pad cross. ▲ and ▼ stacked in the middle, ◀ and ▶ either side at mid height, so it is
+   only two small buttons tall. */
 .cluster.left {
   left: calc(var(--edge) + var(--safe-left));
+  width: calc(var(--btn) * 2 + var(--btn-small) + var(--gap) * 2);
+  height: calc(var(--btn-small) * 2 + var(--gap));
 }
 
+.cluster.left [data-action='left'],
+.cluster.left [data-action='right'] {
+  bottom: calc((var(--btn-small) * 2 + var(--gap) - var(--btn)) / 2);
+}
+
+.cluster.left [data-action='left'] {
+  left: 0;
+}
+
+.cluster.left [data-action='right'] {
+  right: 0;
+}
+
+.cluster.left .up,
+.cluster.left .down {
+  left: calc(var(--btn) + var(--gap));
+}
+
+.cluster.left .up {
+  top: 0;
+}
+
+.cluster.left .down {
+  bottom: 0;
+}
+
+/* Right: Jump in the corner; Shield, Attack and Special on an arc around it, along the thumb's
+   sweep (left, up-left, up). Offsets are r·cos θ / r·sin θ from Jump's centre, θ = 186°, 142°, 88°;
+   every size scales with vmin, so the arc keeps its shape on every phone. */
 .cluster.right {
   right: calc(var(--edge) + var(--safe-right));
+  width: var(--btn-big);
+  height: var(--btn-big);
+  --jh: calc(var(--btn-big) / 2);
+  --r-shield: calc(var(--jh) + var(--gap) + var(--btn-small) / 2 + var(--btn) * 0.07);
+  --r-attack: calc(var(--jh) + var(--gap) + var(--btn) * 0.72);
+  --r-special: calc(var(--jh) + var(--gap) + var(--btn) * 0.5);
+}
+
+.cluster.right .jump {
+  right: 0;
+  bottom: 0;
 }
 
 .btn {
@@ -111,17 +156,25 @@ body {
   font-size: calc(var(--btn-big) * 0.2);
 }
 
-/* Attack sits up and to the left of Jump, along the right thumb's arc; Shield further along it. */
-.btn.attack {
-  margin-bottom: calc(var(--btn) * 0.55);
-}
-
-.btn.shield {
+.cluster.right .shield {
   width: var(--btn-small);
   height: var(--btn-small);
   font-size: calc(var(--btn-small) * 0.19);
-  margin-bottom: calc(var(--btn) * 0.1);
+  right: calc(var(--jh) + var(--r-shield) * 0.995 - var(--btn-small) / 2);
+  bottom: calc(var(--jh) - var(--r-shield) * 0.105 - var(--btn-small) / 2);
   border-color: rgba(127, 231, 255, 0.55);
+}
+
+.cluster.right .attack {
+  right: calc(var(--jh) + var(--r-attack) * 0.788 - var(--btn) / 2);
+  bottom: calc(var(--jh) + var(--r-attack) * 0.616 - var(--btn) / 2);
+}
+
+.cluster.right .special {
+  right: calc(var(--jh) + var(--r-special) * 0.035 - var(--btn) / 2);
+  bottom: calc(var(--jh) + var(--r-special) * 0.999 - var(--btn) / 2);
+  font-size: calc(var(--btn) * 0.16);
+  border-color: rgba(255, 216, 74, 0.6);
 }
 
 .btn.pressed {
@@ -337,6 +390,166 @@ body {
   margin: clamp(10px, 4vmin, 22px) 0 0;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.7);
+}
+
+/* ---- Character select --------------------------------------------------- */
+
+#select {
+  background: radial-gradient(ellipse at 50% 40%, rgba(42, 37, 87, 0.8), rgba(18, 20, 43, 0.95));
+}
+
+.select-title {
+  margin: 0 0 clamp(6px, 2.5vmin, 18px);
+  font-size: clamp(20px, 6.5vmin, 44px);
+  font-weight: 900;
+  color: #ffd84a;
+  text-shadow: 0 0.08em 0 #1d1a33, 0.05em 0.12em 0 #ff5e7a;
+  transform: rotate(-2deg);
+}
+
+.roster {
+  display: flex;
+  justify-content: center;
+  gap: clamp(8px, 2.4vmin, 18px);
+}
+
+.card {
+  --slot: transparent;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: clamp(118px, 27vmin, 200px);
+  padding: clamp(4px, 1.4vmin, 10px) clamp(6px, 1.6vmin, 12px) clamp(6px, 1.6vmin, 12px);
+  border: 3px solid #1d1a33;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)), #2a2557;
+  box-shadow: 0 5px 0 #1d1a33, 0 0 0 0 var(--slot);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 90ms, box-shadow 90ms;
+  touch-action: manipulation;
+}
+
+.card.cursor {
+  transform: translateY(-4px) rotate(-1deg);
+  box-shadow: 0 8px 0 #1d1a33, 0 0 0 4px var(--slot);
+}
+
+.card .portrait {
+  width: 100%;
+  height: clamp(64px, 23vmin, 150px);
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 85%, color-mix(in srgb, var(--char) 35%, transparent), transparent 70%);
+}
+
+.card .name {
+  margin-top: 2px;
+  font-size: clamp(15px, 4.4vmin, 24px);
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: var(--char);
+  text-shadow: 0 2px 0 #1d1a33;
+}
+
+.card .stats {
+  width: 100%;
+  margin-top: clamp(2px, 1vmin, 6px);
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: clamp(9px, 2.4vmin, 11px);
+  font-weight: 800;
+  line-height: 1.5;
+  opacity: 0.9;
+}
+
+.stat i {
+  display: flex;
+  gap: 2px;
+}
+
+.stat i b,
+.stat i em {
+  width: clamp(8px, 2.4vmin, 14px);
+  height: clamp(5px, 1.5vmin, 8px);
+  border-radius: 2px;
+  background: var(--char);
+}
+
+.stat i em {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.card .blurb {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+  opacity: 0.7;
+}
+
+.badges {
+  position: absolute;
+  top: -10px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.badge {
+  padding: 1px 7px;
+  border: 2px solid #1d1a33;
+  border-radius: 8px;
+  background: #1d1a33;
+  color: var(--slot);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.badge.ready {
+  background: var(--slot);
+  color: #1d1a33;
+}
+
+.select-status {
+  min-height: 1.3em;
+  margin: clamp(8px, 2.6vmin, 16px) 0 clamp(4px, 1.6vmin, 10px);
+  font-size: clamp(13px, 3.4vmin, 17px);
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.select-status.go {
+  color: #ffd84a;
+}
+
+.choices.small button {
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 22px;
+  background: #d8d4ff;
+}
+
+#select .keys {
+  margin-top: clamp(4px, 2vmin, 14px);
+}
+
+/* Short landscape phones: drop the blurbs and tighten up. */
+@media (max-height: 430px) {
+  .card .blurb {
+    display: none;
+  }
+  #select .keys {
+    display: none;
+  }
 }
 
 /* Touch screens have no second keyboard player. */

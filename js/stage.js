@@ -8,12 +8,20 @@ export function createStage() {
     { id: 'left', left: -260, right: -100, top: -140, oneWay: true },
     { id: 'right', left: 100, right: 260, top: -140, oneWay: true },
   ];
+  // Ledges: the main solid's two top corners. `side` points off the stage (-1 left, 1 right): a
+  // fighter hangs on that side, facing back in (facing = -side). `surfaceId` is what a climb
+  // stands on.
+  const ledges = [
+    { id: 'mainLeft', x: -360, y: 0, side: -1, surfaceId: 'main' },
+    { id: 'mainRight', x: 360, y: 0, side: 1, surfaceId: 'main' },
+  ];
   const byId = {};
   for (const surface of [...solids, ...platforms]) byId[surface.id] = surface;
 
   return {
     solids,
     platforms,
+    ledges,
     byId,
     spawn: { x: 0, groundId: 'main' },
     // The training dummy starts here, facing the player, out of the jab's reach from the spawn.

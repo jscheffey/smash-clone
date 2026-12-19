@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { KEY_BINDINGS_2P } from '../js/config.js';
+import { KEY_BINDINGS, KEY_BINDINGS_2P, UI_KEYS } from '../js/config.js';
 import { Game } from '../js/game.js';
 import { ACTIONS, NO_INPUT } from '../js/input.js';
 
@@ -109,15 +109,36 @@ test('two-player random fights are deterministic', () => {
 test('two-player keyboard bindings: every action bound for each player, no key shared', () => {
   assert.equal(KEY_BINDINGS_2P.length, 2);
   const owner = new Map();
+  const uiCodes = Object.values(UI_KEYS).flat();
   KEY_BINDINGS_2P.forEach((bindings, player) => {
     for (const action of ACTIONS) {
       assert.ok(bindings[action]?.length > 0, `P${player + 1} has a key for ${action}`);
     }
     for (const codes of Object.values(bindings)) {
       for (const code of codes) {
-        assert.ok(!owner.has(code), `${code} is bound for both players`);
+        // One key may drive two actions of the same player (tap-jump: up is also jump).
+        assert.ok(!owner.has(code) || owner.get(code) === player, `${code} is bound for both players`);
+        assert.ok(!uiCodes.includes(code), `${code} is also a UI key`);
         owner.set(code, player);
       }
     }
+    // Tap-jump: every up key also jumps.
+    for (const code of bindings.up) assert.ok(bindings.jump.includes(code), `P${player + 1} ${code} up is also jump`);
   });
+});
+
+test('one-player keyboard bindings: every action bound, tap-jump on the up keys, no UI key', () => {
+  const uiCodes = Object.values(UI_KEYS).flat();
+  for (const action of ACTIONS) assert.ok(KEY_BINDINGS[action]?.length > 0, `a key for ${action}`);
+  for (const code of KEY_BINDINGS.up) assert.ok(KEY_BINDINGS.jump.includes(code));
+  assert.ok(KEY_BINDINGS.jump.includes('Space') && !KEY_BINDINGS.up.includes('Space'), 'Space only jumps');
+  const used = new Map();
+  for (const [action, codes] of Object.entries(KEY_BINDINGS)) {
+    for (const code of codes) {
+      assert.ok(!uiCodes.includes(code), `${code} is also a UI key`);
+      const shared = used.get(code);
+      assert.ok(!shared || [shared, action].sort().join() === 'jump,up', `${code} in ${shared} and ${action}`);
+      used.set(code, action);
+    }
+  }
 });

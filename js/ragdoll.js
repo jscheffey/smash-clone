@@ -12,7 +12,7 @@
 // and switches off once it is close, and the normal drawing takes over.
 
 export const RAGDOLL = {
-  centreY: -42, // body centre above the feet, wu: the torso spins around it
+  centreY: -42, // the brawler's body centre above the feet, wu (each body has its own: ragdollRig)
   hitSpin: 0.028, // rad/frame of spin per wu/frame of launch speed
   bounceSpin: 0.022, // rad/frame of spin added per wu/frame of bounce speed
   airSpinDamping: 0.985,
@@ -23,18 +23,37 @@ export const RAGDOLL = {
   gravity: 0.8, // on the limbs, in wu/frame², like the fighters
   damping: 0.96, // limb velocity kept per frame
   iterations: 3,
+  flailKick: 1.1, // wu/frame pushed into the limbs toward a held flail direction...
+  flailWave: 1.6, // ...plus a wobble across it, so they visibly thrash that way
+  splatStiffness: 0.5, // splatted: how fast the torso turns upright against the wall
+  splatSpread: 1.4, // splatted: limbs pushed out into a spread-eagle
 };
 
-// Limbs: a point hanging `length` from an anchor on the torso, `rest` giving the standing pose's
-// direction. Anchors and rest directions are in the torso's frame, facing right, relative to the
-// body centre (+y down).
-const LIMBS = [
-  { name: 'backArm', anchor: [-16, -6], rest: [-8, 22], length: 24 },
-  { name: 'frontArm', anchor: [6, -5], rest: [8, 22], length: 26 },
-  { name: 'backLeg', anchor: [-7, 20], rest: [-4, 22], length: 22 },
-  { name: 'frontLeg', anchor: [7, 20], rest: [4, 22], length: 22 },
-];
-const SCARF = { anchor: [-6, -15], segments: 4, length: 11 };
+/**
+ * The ragdoll rig for a body (body.js), in world units: limbs are a point hanging `length` from an
+ * anchor on the torso, `rest` giving the standing pose's direction. Anchors and rest directions
+ * are in the torso's frame, facing right, relative to the body centre (+y down). The brawler's
+ * body gives the original numbers (centre −42, arms 24/26, legs 22, scarf 4 × 11).
+ */
+export function ragdollRig(body = BASE_BODY) {
+  const L = bodyLayout(body);
+  const b = L.body;
+  const s = L.scale;
+  const rel = ([x, y]) => [x * s, y * s - L.centreY];
+  const legTop = L.hipY - 6;
+  return {
+    centreY: L.centreY,
+    limbs: [
+      { name: 'backArm', anchor: rel(L.shoulderBack), rest: [-8, 22], length: (b.armLen + b.fistR * 1.5) * s },
+      { name: 'frontArm', anchor: rel(L.shoulderFront), rest: [8, 22], length: (b.armLen + b.fistR * 2 - 1) * s },
+      { name: 'backLeg', anchor: rel([L.hipBack[0] + 0.6, legTop]), rest: [-4, 22], length: (b.legLen + 2) * s },
+      { name: 'frontLeg', anchor: rel([L.hipFront[0] - 1.4, legTop]), rest: [4, 22], length: (b.legLen + 2) * s },
+    ],
+    scarf: { anchor: rel(L.neck), segments: 4, length: 11 * s },
+  };
+}
+
+import { BASE_BODY, bodyLayout } from './body.js';
 
 const TAU = Math.PI * 2;
 /** `a` moved by a multiple of 2π to be as close as possible to `target`. */
@@ -49,7 +68,9 @@ export function torsoToWorld(cx, cy, theta, facing, [lx, ly]) {
 }
 
 export class Ragdoll {
-  constructor() {
+  /** `body`: the character's body rig (body.js); reset() switches to the fighter's own. */
+  constructor(body = BASE_BODY) {
+    this.setBody(body);
     this.active = false;
     this.theta = 0; // torso angle, radians, clockwise on screen
     this.prevTheta = 0;
@@ -59,16 +80,18 @@ export class Ragdoll {
     this.prevCx = 0;
     this.prevCy = 0;
     this.facing = 1;
-    this.limbs = LIMBS.map((l) => ({ ...l, x: 0, y: 0, px: 0, py: 0, rx: 0, ry: 0 }));
+    this.age = 0; // steps since it started (drives the flail wobble)
+  }
+
+  /** Lay out limbs and scarf for a body (body.js). */
+  setBody(body) {
+    this.body = body;
+    const rig = ragdollRig(body);
+    this.centreY = rig.centreY;
+    this.scarfRig = rig.scarf;
+    this.limbs = rig.limbs.map((l) => ({ ...l, x: 0, y: 0, px: 0, py: 0, rx: 0, ry: 0 }));
     // Scarf: point 0 is pinned at the neck; the rest hang off it.
-    this.scarf = Array.from({ length: SCARF.segments + 1 }, () => ({
-      x: 0,
-      y: 0,
-      px: 0,
-      py: 0,
-      rx: 0,
-      ry: 0,
-    }));
+    this.scarf = Array.from({ length: rig.scarf.segments + 1 }, () => ({ x: 0, y: 0, px: 0, py: 0, rx: 0, ry: 0 }));
   }
 
   /** Start (or kick) the ragdoll for fighter `f`, spun toward `dir` by a hit of `strength`. */
@@ -85,11 +108,14 @@ export class Ragdoll {
   }
 
   /** Lay the ragdoll out in the standing pose, still (so a launch leaves the limbs behind). */
-  reset(f, c = RAGDOLL) {
+  reset(f) {
+    const body = f.p?.body ?? BASE_BODY;
+    if (body !== this.body) this.setBody(body);
+    const SCARF = this.scarfRig;
     this.active = true;
     this.facing = f.facing;
     this.cx = this.prevCx = f.x;
-    this.cy = this.prevCy = f.y + c.centreY;
+    this.cy = this.prevCy = f.y + this.centreY;
     this.theta = this.prevTheta = 0;
     this.omega = 0;
     for (const l of this.limbs) {
@@ -118,11 +144,17 @@ export class Ragdoll {
 
     this.facing = f.facing;
     this.cx = f.x;
-    this.cy = f.y + c.centreY;
+    this.cy = f.y + this.centreY;
+    const SCARF = this.scarfRig;
 
+    this.age++;
     // Torso spin.
     const stunned = f.state === 'hitstun';
-    if (stunned && !f.grounded) {
+    if (f.splat > 0) {
+      // Splatted on a wall or ceiling: no spin, turned upright, flat against it.
+      this.omega = 0;
+      this.theta += (nearestTurn(0, this.theta) - this.theta) * c.splatStiffness;
+    } else if (stunned && !f.grounded) {
       this.omega *= c.airSpinDamping;
       this.theta += this.omega;
     } else {
@@ -147,6 +179,26 @@ export class Ragdoll {
       p.py = p.y;
       p.x += vx;
       p.y += vy + c.gravity;
+    }
+    // Flail (cosmetic echo of the simulation's flail): limbs thrash toward the held direction.
+    // Splatted: they spread out flat.
+    const fd = f.flailDir;
+    if (f.splat > 0) {
+      this.limbs.forEach((l, i) => {
+        const [ax, ay] = torsoToWorld(this.cx, this.cy, this.theta, this.facing, l.anchor);
+        const dx = l.x - ax || (i % 2 ? 1 : -1);
+        l.x += Math.sign(dx) * c.splatSpread;
+        l.y += (i < 2 ? -1 : 1) * c.splatSpread * 0.5;
+      });
+    } else if (stunned && fd && (fd.x || fd.y)) {
+      const len = Math.hypot(fd.x, fd.y);
+      const ux = fd.x / len;
+      const uy = fd.y / len;
+      this.limbs.forEach((l, i) => {
+        const wave = Math.sin(this.age * 0.9 + i * 1.7) * c.flailWave;
+        l.x += ux * c.flailKick - uy * wave;
+        l.y += uy * c.flailKick + ux * wave;
+      });
     }
     const floors = points.map((p) => floorAt(p.x, this.cy));
     for (let i = 0; i < c.iterations; i++) {
@@ -182,7 +234,7 @@ export class Ragdoll {
       facing: this.facing,
       limbs: Object.fromEntries(this.limbs.map((l) => [l.name, { anchor: l.anchor, at: at(l) }])),
       scarf: this.scarf.map(at),
-      scarfAnchor: SCARF.anchor,
+      scarfAnchor: this.scarfRig.anchor,
     };
   }
 }
