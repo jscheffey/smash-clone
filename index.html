@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="A browser platform fighter built with vanilla JavaScript and Canvas.">
+  <meta name="theme-color" content="#12142b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Platform Fighter">
+  <title>Platform Fighter</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <canvas id="game" aria-label="Game view"></canvas>
+
+  <!-- On-screen controls. touch.js hit-tests them by position; size and placement are in style.css. -->
+  <div id="touch" hidden>
+    <div class="cluster left">
+      <div class="btn" data-action="left" aria-label="Move left">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5 7 12l8.5 7z"/></svg>
+      </div>
+      <div class="btn small" data-action="down" aria-label="Drop through platform">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h14L12 17z"/></svg>
+      </div>
+      <div class="btn" data-action="right" aria-label="Move right">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5 17 12l-8.5 7z"/></svg>
+      </div>
+    </div>
+    <div class="cluster right">
+      <div class="btn attack" data-action="attack" aria-label="Attack">ATTACK</div>
+      <div class="btn big" data-action="jump" aria-label="Jump">JUMP</div>
+    </div>
+  </div>
+
+  <p id="hint">
+    Run <kbd>A</kbd><kbd>D</kbd> <kbd>←</kbd><kbd>→</kbd> ·
+    Jump <kbd>W</kbd> <kbd>↑</kbd> <kbd>Space</kbd> (tap for a short hop) ·
+    Drop <kbd>S</kbd> <kbd>↓</kbd> ·
+    Attack <kbd>J</kbd> <kbd>X</kbd> ·
+    Debug <kbd>`</kbd>
+  </p>
+
+  <pre id="debug" hidden></pre>
+
+  <div id="rotate">
+    <div>
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/>
+        <path d="M8 40a24 24 0 0 0 20 16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        <path d="M8 34v7h7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <p>Rotate your phone to landscape</p>
+    </div>
+  </div>
+
+  <noscript>This game needs JavaScript.</noscript>
+</body>
+</html>

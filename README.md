@@ -1,1 +1,31 @@
-# smash-clone
+# Platform Fighter (working title)
+
+A browser platform fighter in plain JavaScript and Canvas: no build step, no dependencies.
+
+**Milestone 1:** one fighter on a stage with a solid main platform and two pass-through platforms.
+Run, short and full hop, double jump, drop through platforms and a placeholder jab, on a fixed
+60 Hz simulation, with keyboard and on-screen touch controls.
+
+Play: https://jscheffey.github.io/smash-clone/ (GitHub Pages, deployed from `main`).
+
+## Controls
+
+| Action | Keyboard | Touch (landscape) |
+| --- | --- | --- |
+| Run | A / D or ← / → | ◀ ▶ |
+| Jump: tap for a short hop, hold for a full hop, press again in the air to double jump | W, ↑ or Space | JUMP |
+| Drop through a platform | S or ↓ | ▼ |
+| Attack (placeholder, hits nothing yet) | J or X | ATTACK |
+| Debug overlay | ` (backquote) | add `?debug` to the URL |
+
+On a phone, play in landscape. Add to Home Screen runs it full screen.
+
+## Develop
+
+```sh
+python3 -m http.server 8000   # then open http://localhost:8000
+npm test                      # simulation tests (Node 20+, no install step)
+```
+
+`?touch=1` shows the touch controls on a desktop. See [CLAUDE.md](CLAUDE.md) for the
+architecture and conventions.
