@@ -1,5 +1,5 @@
 import { boxRect, moveFrames } from './combat.js';
-import { COMBAT, FIGHTER, MOVES } from './config.js';
+import { CHARACTERS, COMBAT, DEFAULT_CHARACTER } from './config.js';
 
 const approach = (value, target, delta) =>
   value < target ? Math.min(value + delta, target) : Math.max(value - delta, target);
@@ -13,11 +13,25 @@ const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
  * bottom-centre of the collision box (the feet). Hits are found and applied by combat.js.
  */
 export class Fighter {
-  constructor({ id = 'player', kind = 'player', slot = 0, params = FIGHTER, moves = MOVES, combat = COMBAT } = {}) {
+  /**
+   * `character` is a key of CHARACTERS or a character object (config.js): its stats, hurtbox,
+   * moveset and moves. `params` and `moves` override parts of it (handy in tests).
+   */
+  constructor({
+    id = 'player',
+    kind = 'player',
+    slot = 0,
+    character = DEFAULT_CHARACTER,
+    params = typeof character === 'string' ? CHARACTERS[character] : character,
+    moves = params?.moves,
+    combat = COMBAT,
+  } = {}) {
+    if (!params) throw new RangeError(`unknown character ${character}`);
+    if (!moves) throw new RangeError(`character ${params.name ?? character} has no moves`);
     this.id = id; // unique in a game; hit bookkeeping stores ids, not references
     this.slot = slot; // index in game.fighters: player number - 1, picks the colours
-    this.kind = kind; // which look the renderer draws: 'player' or 'dummy'
-    this.p = params;
+    this.kind = kind; // which look the renderer draws: 'player', 'cpu' or 'dummy'
+    this.p = params; // the character: stats, hurtbox, moveset (read-only, shared between fighters)
     this.moves = moves;
     this.combat = combat;
     this.x = 0;

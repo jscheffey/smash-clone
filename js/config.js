@@ -58,73 +58,6 @@ export const UI_KEYS = {
   mute: ['KeyM'], // sound on/off
 };
 
-export const FIGHTER = {
-  // Environment collision box, anchored at the feet. Narrower than the drawn body (about 40 wu)
-  // so a fighter walking off an edge drops cleanly instead of being shoved sideways.
-  ecbWidth: 30,
-  ecbHeight: 80,
-
-  // Ground
-  runSpeed: 8,
-  runAccel: 1.2,
-  turnAccel: 2.2, // used while the input points against the current velocity
-  groundFriction: 0.9,
-
-  // Air
-  gravity: 0.8,
-  maxFallSpeed: 14,
-  airSpeed: 5.5,
-  airAccel: 0.5,
-  airFriction: 0.12, // also bleeds off speed above airSpeed
-
-  // Jumping
-  jumpsquatFrames: 4, // grounded crouch before leaving the ground
-  fullHopVelocity: 16, // apex about 168 wu: clears the side platforms (140 up)
-  shortHopVelocity: 10.5, // apex about 74 wu: does not reach them
-  jumpMomentumKeep: 0.8, // share of ground speed carried into a jump
-  jumpDirSpeed: 1.5, // added toward the held direction at takeoff
-  jumpMaxTakeoffSpeed: 7,
-  doubleJumpVelocity: 15, // apex about 148 wu
-  doubleJumpDriftSpeed: 5, // horizontal speed a double jump sets when a direction is held
-  airJumps: 1,
-
-  dropNudge: 2, // how far below a pass-through platform a drop starts
-  inputBufferFrames: 5, // a jump/attack press waits this long for a state that can use it
-
-  // Where attacks can land: centre relative to the feet and size, like a move's hitbox. Matches
-  // the drawn body (about 40 × 78), so it is a little wider than the collision box.
-  hurtbox: { x: 0, y: -39, w: 40, h: 78 },
-  // While skidding on the ground in hitstun the fighter is drawn lying flat, so it's hit there.
-  lyingHurtbox: { x: 0, y: -18, w: 80, h: 36 },
-  // Which move (a key of MOVES) the attack button does on the ground and in the air.
-  moveset: { ground: 'jab', air: 'nair' },
-
-  // Shield (hold shield on the ground): blocks every hit, but each blocked hit and every frame held
-  // wears it down, and it grows back while it's down. Worn out, it breaks: the fighter pops up
-  // into the air, dizzy (a long hitstun).
-  shieldMax: 50,
-  shieldDecay: 0.12, // per frame held
-  shieldRegen: 0.1, // per frame not shielding
-  shieldBreakLaunch: 15, // upward speed when it breaks, wu/frame
-  shieldBreakStun: 110, // frames of hitstun after a break
-
-  // Roll (shield + a direction on the ground): a quick tumble that hits can't touch for a while.
-  rollFrames: 24,
-  rollIntangible: [2, 16], // [first, last) frames of the roll that can't be hit
-  rollSpeed: 8.5, // while intangible; then it skids to a stop
-
-  // Air dodge (shield in the air): a short burst in the held direction that can't be hit. One per
-  // airtime, restored on landing or when hit.
-  airDodgeFrames: 26,
-  airDodgeIntangible: [2, 18],
-  airDodgeSpeed: 7,
-
-  // Cosmetic timers, read only by the renderer
-  landSquashFrames: 6,
-  doubleJumpSpinFrames: 18,
-  respawnBlinkFrames: 60,
-};
-
 /**
  * Rules shared by every move. A hit's strength is its launch speed (wu/frame), which grows with
  * the move's knockback and the victim's percent; hitstun and hit-pause both scale with it.
@@ -149,7 +82,11 @@ export const COMBAT = {
 };
 
 /**
- * Moves, one object per move. Tuning a move is editing these numbers.
+ * Characters. Everything that makes one fighter play differently from another lives in its entry:
+ * physics stats, hurtbox, moveset and moves. A new character is mostly new numbers: start from an
+ * existing one with `makeCharacter(base, changes)` (below) and change what differs.
+ *
+ * Moves, one object per move in a character's `moves`. Tuning a move is editing these numbers.
  *   damage           percent added to the victim
  *   baseKnockback    launch speed in wu/frame at 0%...
  *   knockbackGrowth  ...plus this per 1% the victim has after the damage is added
@@ -158,33 +95,124 @@ export const COMBAT = {
  *                    centre, for hitboxes that cover both sides.
  *   startup, active, recovery   frames; the hitbox exists only on the active frames
  *   hitbox           centre relative to the attacker's feet (x mirrored by facing) and size, wu
+ *   pose             how render.js draws it: 'punch' (an arm reaching out) or 'spin' (limbs spread)
  * Each use hits a given target at most once.
  */
-export const MOVES = {
-  jab: {
-    damage: 3,
-    baseKnockback: 4,
-    knockbackGrowth: 0.06,
-    angle: 30,
-    launchDir: 'facing',
-    startup: 3,
-    active: 3,
-    recovery: 12,
-    hitbox: { x: 34, y: -50, w: 36, h: 24 },
-  },
-  // Neutral aerial: a spin with one hitbox around the whole body.
-  nair: {
-    damage: 9,
-    baseKnockback: 6.5,
-    knockbackGrowth: 0.1,
-    angle: 60,
-    launchDir: 'away',
-    startup: 4,
-    active: 8,
-    recovery: 14,
-    hitbox: { x: 0, y: -40, w: 92, h: 80 },
+export const CHARACTERS = {
+  // The all-rounder every fighter has been so far.
+  brawler: {
+    name: 'Brawler',
+    // Environment collision box, anchored at the feet. Narrower than the drawn body (about 40 wu)
+    // so a fighter walking off an edge drops cleanly instead of being shoved sideways.
+    ecbWidth: 30,
+    ecbHeight: 80,
+
+    // Ground
+    runSpeed: 8,
+    runAccel: 1.2,
+    turnAccel: 2.2, // used while the input points against the current velocity
+    groundFriction: 0.9,
+
+    // Air
+    gravity: 0.8,
+    maxFallSpeed: 14,
+    airSpeed: 5.5,
+    airAccel: 0.5,
+    airFriction: 0.12, // also bleeds off speed above airSpeed
+
+    // Jumping
+    jumpsquatFrames: 4, // grounded crouch before leaving the ground
+    fullHopVelocity: 16, // apex about 168 wu: clears the side platforms (140 up)
+    shortHopVelocity: 10.5, // apex about 74 wu: does not reach them
+    jumpMomentumKeep: 0.8, // share of ground speed carried into a jump
+    jumpDirSpeed: 1.5, // added toward the held direction at takeoff
+    jumpMaxTakeoffSpeed: 7,
+    doubleJumpVelocity: 15, // apex about 148 wu
+    doubleJumpDriftSpeed: 5, // horizontal speed a double jump sets when a direction is held
+    airJumps: 1,
+
+    dropNudge: 2, // how far below a pass-through platform a drop starts
+    inputBufferFrames: 5, // a jump/attack press waits this long for a state that can use it
+
+    // Where attacks can land: centre relative to the feet and size, like a move's hitbox. Matches
+    // the drawn body (about 40 × 78), so it is a little wider than the collision box.
+    hurtbox: { x: 0, y: -39, w: 40, h: 78 },
+    // While skidding on the ground in hitstun the fighter is drawn lying flat, so it's hit there.
+    lyingHurtbox: { x: 0, y: -18, w: 80, h: 36 },
+    // Which move (a key of `moves`) the attack button does on the ground and in the air.
+    moveset: { ground: 'jab', air: 'nair' },
+
+    // Shield (hold shield on the ground): blocks every hit, but each blocked hit and every frame
+    // held wears it down, and it grows back while it's down. Worn out, it breaks: the fighter pops
+    // up into the air, dizzy (a long hitstun).
+    shieldMax: 50,
+    shieldDecay: 0.12, // per frame held
+    shieldRegen: 0.1, // per frame not shielding
+    shieldBreakLaunch: 15, // upward speed when it breaks, wu/frame
+    shieldBreakStun: 110, // frames of hitstun after a break
+
+    // Roll (shield + a direction on the ground): a quick tumble that hits can't touch for a while.
+    rollFrames: 24,
+    rollIntangible: [2, 16], // [first, last) frames of the roll that can't be hit
+    rollSpeed: 8.5, // while intangible; then it skids to a stop
+
+    // Air dodge (shield in the air): a short burst in the held direction that can't be hit. One
+    // per airtime, restored on landing or when hit.
+    airDodgeFrames: 26,
+    airDodgeIntangible: [2, 18],
+    airDodgeSpeed: 7,
+
+    // Cosmetic timers, read only by the renderer
+    landSquashFrames: 6,
+    doubleJumpSpinFrames: 18,
+    respawnBlinkFrames: 60,
+
+    moves: {
+      jab: {
+        damage: 3,
+        baseKnockback: 4,
+        knockbackGrowth: 0.06,
+        angle: 30,
+        launchDir: 'facing',
+        startup: 3,
+        active: 3,
+        recovery: 12,
+        hitbox: { x: 34, y: -50, w: 36, h: 24 },
+        pose: 'punch',
+      },
+      // Neutral aerial: a spin with one hitbox around the whole body.
+      nair: {
+        damage: 9,
+        baseKnockback: 6.5,
+        knockbackGrowth: 0.1,
+        angle: 60,
+        launchDir: 'away',
+        startup: 4,
+        active: 8,
+        recovery: 14,
+        hitbox: { x: 0, y: -40, w: 92, h: 80 },
+        pose: 'spin',
+      },
+    },
   },
 };
+
+export const DEFAULT_CHARACTER = 'brawler';
+
+/**
+ * A new character from an existing one: `changes` replaces stats, and its `moves` entries are
+ * merged into the base's moves one by one, so `{ moves: { jab: { damage: 5 } } }` changes only the
+ * jab's damage. A move that is new to the base must be complete.
+ */
+export function makeCharacter(base, { moves = {}, ...changes } = {}) {
+  const merged = { ...base.moves };
+  for (const [id, move] of Object.entries(moves)) merged[id] = { ...base.moves[id], ...move };
+  return { ...base, ...changes, moves: merged };
+}
+
+// The default character's stats and moves, under the names the code and tests have always used.
+export const FIGHTER = CHARACTERS[DEFAULT_CHARACTER];
+export const MOVES = FIGHTER.moves;
 
 /** Rule-based CPU opponent (js/cpu.js). All values in frames or world units. */
 export const CPU = {

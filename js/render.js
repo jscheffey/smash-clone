@@ -62,8 +62,8 @@ const CPU_FLASH = flashOf(CPU_LOOK);
 const paletteOf = (f) =>
   f.kind === 'dummy' ? DUMMY : f.kind === 'cpu' ? CPU_LOOK : f.slot === 1 ? PLAYER2 : PLAYER;
 
-// Moves drawn as a spin with the limbs spread. Every other move is drawn as a punch.
-const SPIN_MOVES = new Set(['nair']);
+// A move's `pose` (config.js) picks its drawing: 'spin' spreads the limbs, anything else punches.
+const isSpin = (move) => move?.pose === 'spin';
 
 // How long each event's effect lasts, in frames, and whether it draws in front of the fighters.
 // Events not listed draw nothing.
@@ -669,7 +669,7 @@ function drawBoxes(ctx, fighters, alpha, px) {
 /** 0..1 arm extension over a punch move's startup, active and recovery frames. */
 function punchReach(f) {
   const move = f.move;
-  if (!move || SPIN_MOVES.has(f.moveId)) return 0;
+  if (!move || isSpin(move)) return 0;
   const { startup, active, recovery } = move;
   const fr = f.stateFrame;
   if (fr < startup) return (fr + 1) / startup;
@@ -952,7 +952,7 @@ function drawDizzyStars(ctx, x, y, t) {
 function drawPlayer(ctx, f, alpha, t, pal) {
   const p = f.p;
   const move = f.move;
-  const spin = move !== null && SPIN_MOVES.has(f.moveId);
+  const spin = isSpin(move);
   const stunned = f.state === 'hitstun';
 
   // Squash and stretch, anchored at the feet.

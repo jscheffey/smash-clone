@@ -69,6 +69,7 @@ tests/cpu.test.js      CPU movement, attacks, recovery, determinism
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
+tests/characters.test.js  data-driven characters, self-hits, same-frame hits on one victim
 tests/defense.test.js  shield, shield hits and breaks, roll, air dodge, intangibility, lying-flat hurtbox
 ```
 
@@ -94,9 +95,9 @@ rollback netcode possible later. Rendering reads simulation state and never writ
   `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
 - **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `hitstun`, `shield`, `roll`,
   `airdodge`. `stateFrame` counts frames in the current state. A timed state (`attack`, `hitstun`,
-  `roll`, `airdodge`) that ends hands over *before*
-  that frame's state logic runs, so there are no dead frames. Physics constants are in `config.js`
-  (`FIGHTER`), frame data in `MOVES`.
+  `roll`, `airdodge`) that ends hands over *before* that frame's state logic runs, so there are no
+  dead frames. Physics constants and frame data are per character, in `CHARACTERS` in `config.js`
+  (see "Characters" under Combat).
   - Jumpsquat is 4 frames. If jump is still held when it ends, the fighter does a full hop
     (~168 wu); otherwise a short hop (~74 wu). Side platforms are 140 wu up.
   - One air jump (the double jump), restored on landing. Walking off an edge keeps it.
@@ -130,7 +131,16 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 
 Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 
-- **`MOVES`**, one object per move:
+- **Characters.** `CHARACTERS` in config.js holds one entry per character, and the entry is all
+  that makes it play differently: physics stats, `hurtbox`, `moveset` and `moves`. There is one so
+  far, `brawler` (`DEFAULT_CHARACTER`). `FIGHTER` and `MOVES` are aliases for its entry and its
+  moves. A new character is mostly new numbers: `makeCharacter(base, changes)` copies a character
+  and changes only the listed stats and move fields (`{ moves: { jab: { damage: 5 } } }`).
+  `new Game({ characters: ['brawler', heavy] })` picks each slot's character by name or object;
+  `new Fighter({ character })` does the same for one fighter. `fighter.p` is its character
+  (shared, read-only), `fighter.moves` its moves. There is no character select or per-character
+  look yet: the renderer still colours by slot and kind.
+- **Moves**, one object per move in a character's `moves`:
   - `damage`: percent added to the victim.
   - `baseKnockback`, `knockbackGrowth`: launch speed in wu/frame.
   - `angle`: degrees above horizontal; 90 is straight up, negative is down.
@@ -138,14 +148,18 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     from the attacker, for hitboxes that cover both sides.
   - `startup`, `active`, `recovery`: frames.
   - `hitbox`: `{ x, y, w, h }`, its centre relative to the feet (x mirrored by facing) and its size.
+  - `pose`: how render.js draws it, `'punch'` (an arm reaching out, timed from the frame data) or
+    `'spin'` (limbs spread).
 - **`FIGHTER.moveset`** maps the attack button to moves: `{ ground: 'jab', air: 'nair' }`.
   **`FIGHTER.hurtbox`** is one box matching the drawn body (40×78), so it's a little wider than
   the ECB.
 - **Hits.** A hitbox exists only on its move's active frames. One use of a move hits a given target
   at most once: `hitIds` holds victim ids (not references, so `JSON.stringify(game)` works) and
   is cleared when a move starts. `resolveHits` finds every overlap first and then applies them,
-  so two fighters that hit each other on the same frame both get hit. A fighter frozen in
-  hit-pause hits nothing.
+  so two fighters that hit each other on the same frame both get hit (a trade). A fighter never
+  hits itself, although its hitbox usually overlaps its own hurtbox. A fighter frozen in hit-pause
+  hits nothing. A victim hit by several attackers on one frame takes all the damage first, then the
+  strongest launch (at the percent after all of it) wins, so slot order doesn't change the result.
 - **On hit:**
   1. `percent += damage`.
   2. `speed = baseKnockback + percent × knockbackGrowth`, using the percent after this hit.
@@ -168,12 +182,10 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 - **Determinism.** `angleVector` rounds cos and sin to 1e-6 so V8 and JavaScriptCore agree. Round
   any new trig in the simulation the same way.
 - **Adding a move:**
-  1. Add an entry to `MOVES`.
-  2. Point a `FIGHTER.moveset` slot at it. There are only two slots so far, `ground` and `air`; a
+  1. Add an entry to the character's `moves`, with a `pose`.
+  2. Point a slot of the character's `moveset` at it. There are only two slots so far, `ground` and `air`; a
      new slot, such as a direction plus attack, also needs a `startAttack(slot)` call in fighter.js.
-  3. In render.js, moves are drawn as a punch timed from their frame data. Moves listed in
-     `SPIN_MOVES` get the spread-limb spin pose instead.
-  4. Add tests.
+  3. Add tests.
 - **Slapstick presentation** (render.js and ragdoll.js; cosmetic, the simulation never reads it):
   - **Ragdoll.** A hit starts a `Ragdoll` for the victim. Its torso follows the fighter's position
     exactly and spins (kicked by the hit's strength and direction, reversed and kicked again by each
@@ -216,7 +228,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 
 ## Defence: shield, roll, air dodge
 
-All numbers are in `FIGHTER` (shield*, roll*, airDodge*) and `COMBAT` (shield*) in config.js.
+All numbers are per character (shield*, roll*, airDodge*, `lyingHurtbox` in `CHARACTERS`) and in `COMBAT` (shield*) in config.js.
 - **Shield**: hold shield on the ground (from idle or run). A bubble that blocks every hit: no damage,
   no launch; the shield loses `damage × shieldDamage`, the defender slides back, both freeze briefly,
   and a `shieldhit` event goes out. Holding it also wears it down (`shieldDecay`); it grows back
@@ -231,7 +243,7 @@ All numbers are in `FIGHTER` (shield*, roll*, airDodge*) and `COMBAT` (shield*) 
 - **Intangible** (`fighter.intangible`): `resolveHits` skips the fighter entirely, and doesn't mark it
   as hit, so a move can still catch it once intangibility ends.
 - **Lying flat**: a fighter skidding on the ground in hitstun (`fighter.lying`, when the ragdoll is
-  drawn on its back) uses `FIGHTER.lyingHurtbox`, low and wide, so high attacks sail over it.
+  drawn on its back) uses its character's `lyingHurtbox`, low and wide, so high attacks sail over it.
 
 ## Game feel (render.js, sound.js; cosmetic)
 
@@ -334,6 +346,9 @@ input frames, spawns and colours, P1/P2 percent tags.
 
 **CPU opponent (done):** a rule-based CPU, the default one-player opponent (`?cpu=0` brings back the dummy).
 
+**Data-driven characters (done):** stats and moves per character in `CHARACTERS`,
+`makeCharacter`, per-slot characters in `Game`; self-hit and same-frame hit rules tested.
+
 **Feel and polish (done):** launch particles, shield (with breaks), roll, air dodge, a lying-flat
 hurtbox, synthesised sound effects, idle/run/fall/attack/hurt poses; tests.
 
@@ -343,4 +358,4 @@ hurtbox, synthesised sound effects, idle/run/fall/attack/hurt poses; tests.
 - A damage HUD for player 1 in one-player mode.
 - Fast-fall; crouch.
 - A moving camera.
-- Sound; menus; gamepad support.
+- Music; menus; gamepad support.

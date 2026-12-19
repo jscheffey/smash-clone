@@ -9,7 +9,7 @@ import {
   launchSpeed,
   moveFrames,
 } from '../js/combat.js';
-import { COMBAT, FIGHTER, MOVES } from '../js/config.js';
+import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, FIGHTER, MOVES } from '../js/config.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
@@ -40,16 +40,24 @@ function besideDummy({ gap = 50, ...options } = {}) {
   return { game, p, d };
 }
 
-test('every move is well-formed and the moveset names real moves', () => {
+test('every character is well-formed: its moves are complete and its moveset names them', () => {
   const numbers = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'startup', 'active', 'recovery'];
-  for (const [id, m] of Object.entries(MOVES)) {
-    for (const key of numbers) assert.equal(typeof m[key], 'number', `${id}.${key}`);
-    assert.ok(m.startup >= 0 && m.active > 0 && m.recovery >= 0, `${id} frame data`);
-    assert.ok(['facing', 'away'].includes(m.launchDir), `${id}.launchDir`);
-    assert.ok(m.hitbox.w > 0 && m.hitbox.h > 0, `${id}.hitbox size`);
+  for (const [name, ch] of Object.entries(CHARACTERS)) {
+    for (const [id, m] of Object.entries(ch.moves)) {
+      for (const key of numbers) assert.equal(typeof m[key], 'number', `${name}.${id}.${key}`);
+      assert.ok(m.startup >= 0 && m.active > 0 && m.recovery >= 0, `${name}.${id} frame data`);
+      assert.ok(['facing', 'away'].includes(m.launchDir), `${name}.${id}.launchDir`);
+      assert.ok(m.hitbox.w > 0 && m.hitbox.h > 0, `${name}.${id}.hitbox size`);
+      assert.ok(['punch', 'spin'].includes(m.pose), `${name}.${id}.pose`);
+    }
+    for (const slot of ['ground', 'air']) assert.ok(ch.moves[ch.moveset[slot]], `${name}.moveset.${slot}`);
+    assert.ok(ch.hurtbox.w > 0 && ch.hurtbox.h > 0, `${name}.hurtbox`);
+    for (const [key, v] of Object.entries(FIGHTER)) {
+      if (typeof v === 'number') assert.equal(typeof ch[key], 'number', `${name}.${key}`);
+    }
   }
-  for (const slot of ['ground', 'air']) assert.ok(MOVES[FIGHTER.moveset[slot]], `moveset.${slot}`);
-  assert.ok(FIGHTER.hurtbox.w > 0 && FIGHTER.hurtbox.h > 0);
+  assert.equal(FIGHTER, CHARACTERS[DEFAULT_CHARACTER]);
+  assert.equal(MOVES, FIGHTER.moves);
 });
 
 test('formulas: launch speed is linear in percent; hitstun and hit-pause grow with it', () => {
