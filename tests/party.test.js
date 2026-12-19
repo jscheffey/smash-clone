@@ -98,10 +98,15 @@ test('bomb: an attack whacks it flying; it blows up on whoever it touches', () =
   p.placeOnGround(0, game.stage.byId.main);
   p.facing = 1;
   game.items.add('bomb', 30, -13, {}).groundId = 'main';
-  const whack = events(game, 30, 'itemwhack', (i) => input({ attack: i === 0, attackPressed: i === 0 }));
+  const whack = [];
+  const booms = [];
+  for (let i = 0; i < 120; i++) {
+    game.step(input({ attack: i === 0, attackPressed: i === 0 }));
+    whack.push(...game.events.filter((e) => e.type === 'itemwhack'));
+    booms.push(...game.events.filter((e) => e.type === 'boom'));
+  }
   assert.equal(whack.length, 1);
   assert.equal(whack[0].by, 'player');
-  const booms = events(game, 120, 'boom');
   assert.equal(booms.length, 1);
   assert.ok(game.dummy.percent > 0, 'it hit the dummy');
 });
