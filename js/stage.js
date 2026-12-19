@@ -18,6 +18,11 @@ export function createStage() {
     spawn: { x: 0, groundId: 'main' },
     // The training dummy starts here, facing the player, out of the jab's reach from the spawn.
     dummySpawn: { x: 160, groundId: 'main', facing: -1 },
+    // Two-player mode: player 1 on the left facing right, player 2 on the right facing left.
+    duelSpawns: [
+      { x: -160, groundId: 'main', facing: 1 },
+      { x: 160, groundId: 'main', facing: -1 },
+    ],
     // Every KO'd fighter (player and dummy) drops back in here, above the centre.
     respawn: { x: 0, y: -320 },
     // A fighter whose feet leave this box is KO'd and respawns.

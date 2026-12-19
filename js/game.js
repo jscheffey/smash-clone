@@ -6,8 +6,9 @@ import { createStage } from './stage.js';
 
 /**
  * The whole simulation: stage + fighters, advanced one fixed step at a time.
- * fighters[0] is the player. With `dummy` (the default) fighters[1] is a training dummy: an
- * ordinary Fighter that never gets input, so it stands still and takes hits.
+ * fighters[0] is player 1. With `players: 2`, fighters[1] is player 2, a second fighter driven by
+ * its own input. With one player and `dummy` (the default then), fighters[1] is a training dummy:
+ * an ordinary Fighter that never gets input, so it stands still and takes hits.
  * Pure (no DOM, no timers), so it runs the same in the browser and in Node tests.
  */
 export class Game {
@@ -16,21 +17,29 @@ export class Game {
     fighterParams = FIGHTER,
     moves = MOVES,
     combat = COMBAT,
-    dummy = true,
+    players = 1,
+    dummy = players === 1,
   } = {}) {
+    if (players !== 1 && players !== 2) throw new RangeError(`players must be 1 or 2, got ${players}`);
+    if (players === 2 && dummy) throw new RangeError('a two-player game has no training dummy');
     this.stage = stage;
     this.combat = combat;
+    this.players = players;
     this.frame = 0; // simulation steps taken
     this.events = []; // effects-worthy events from the latest step, for the renderer
-    const player = new Fighter({ id: 'player', kind: 'player', params: fighterParams, moves, combat });
-    player.placeOnGround(stage.spawn.x, stage.byId[stage.spawn.groundId]);
-    this.fighters = [player];
-    if (dummy) {
-      const spawn = stage.dummySpawn;
-      const d = new Fighter({ id: 'dummy', kind: 'dummy', params: fighterParams, moves, combat });
-      d.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
-      d.facing = spawn.facing;
-      this.fighters.push(d);
+    this.fighters = [];
+    const add = (id, kind, spawn) => {
+      const f = new Fighter({ id, kind, slot: this.fighters.length, params: fighterParams, moves, combat });
+      f.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
+      if (spawn.facing) f.facing = spawn.facing;
+      this.fighters.push(f);
+    };
+    if (players === 2) {
+      add('p1', 'player', stage.duelSpawns[0]);
+      add('p2', 'player', stage.duelSpawns[1]);
+    } else {
+      add('player', 'player', stage.spawn);
+      if (dummy) add('dummy', 'dummy', stage.dummySpawn);
     }
   }
 
@@ -43,8 +52,9 @@ export class Game {
   }
 
   /**
-   * Advance one step. `inputs` is the player's InputFrame, or an array with one InputFrame per
-   * fighter (tests use that to make the dummy act). A fighter without one gets NO_INPUT.
+   * Advance one step. `inputs` is an array with one InputFrame per fighter, in slot order (two
+   * players: `[p1Frame, p2Frame]`), or just player 1's InputFrame. A fighter without one gets
+   * NO_INPUT, which is how the training dummy stands still.
    */
   step(inputs) {
     this.frame++;
