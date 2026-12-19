@@ -1,0 +1,25 @@
+// Stage geometry in world units: +y down, origin at the centre of the main platform's top.
+// Solids collide on every side. One-way ("pass-through") platforms only catch a fighter that
+// falls onto them from above; fighters jump up through them and can drop down through them.
+
+export function createStage() {
+  const solids = [{ id: 'main', left: -360, right: 360, top: 0, bottom: 60, oneWay: false }];
+  const platforms = [
+    { id: 'left', left: -260, right: -100, top: -140, oneWay: true },
+    { id: 'right', left: 100, right: 260, top: -140, oneWay: true },
+  ];
+  const byId = {};
+  for (const surface of [...solids, ...platforms]) byId[surface.id] = surface;
+
+  return {
+    solids,
+    platforms,
+    byId,
+    spawn: { x: 0, groundId: 'main' },
+    respawn: { x: 0, y: -320 },
+    // A fighter whose feet leave this box is KO'd and respawns.
+    blastZone: { left: -1000, right: 1000, top: -800, bottom: 600 },
+    // World rectangle the camera always keeps fully in view; wider screens see more around it.
+    camera: { left: -600, right: 600, top: -440, bottom: 170 },
+  };
+}

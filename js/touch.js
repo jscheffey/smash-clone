@@ -1,0 +1,167 @@
+// On-screen buttons for touch screens (◀ ▼ ▶ on the left, Attack and Jump on the right).
+//
+// Buttons are not pressed by DOM events landing on them. Every finger on the controls layer is
+// tracked, and after each touch event all fingers are hit-tested against padded button rects
+// (nearest centre wins). So any number of buttons can be held at once, a finger slightly off a
+// button still counts, and sliding a thumb from ◀ to ▶ switches direction without lifting.
+//
+// Touch uses Touch Events, the most dependable option on iOS Safari; cancelling them stops
+// scrolling, zooming and the long-press magnifier. Mouse and pen use Pointer Events, so the
+// controls can be tried on a desktop with ?touch=1.
+
+const HIT_PAD = 12; // CSS px of slack around each button
+
+export function attachTouchControls(root, input, { force = null } = {}) {
+  const buttons = [...root.querySelectorAll('[data-action]')].map((el) => ({
+    el,
+    action: el.dataset.action,
+    on: false,
+    cx: 0,
+    cy: 0,
+    hw: 0,
+    hh: 0,
+  }));
+  const byAction = Object.fromEntries(buttons.map((b) => [b.action, b]));
+  const contacts = new Map(); // 't<id>' for touches, 'p<id>' for mouse/pen → { x, y, allowDown }
+  let measured = false;
+
+  const measure = () => {
+    for (const b of buttons) {
+      const r = b.el.getBoundingClientRect();
+      // The centre is unaffected by the pressed-state scale(); the size comes from layout.
+      b.cx = r.left + r.width / 2;
+      b.cy = r.top + r.height / 2;
+      b.hw = b.el.offsetWidth / 2 + HIT_PAD;
+      b.hh = b.el.offsetHeight / 2 + HIT_PAD;
+    }
+    measured = true;
+  };
+
+  const hitTest = (x, y) => {
+    let best = null;
+    let bestDist = Infinity;
+    for (const b of buttons) {
+      const dx = x - b.cx;
+      const dy = y - b.cy;
+      if (Math.abs(dx) > b.hw || Math.abs(dy) > b.hh) continue;
+      const dist = dx * dx + dy * dy;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = b;
+      }
+    }
+    return best;
+  };
+
+  // ▼ only counts for a finger that came down on it. A thumb sliding across it between ◀ and ▶
+  // keeps steering (left of its centre = ◀, right = ▶) instead of dropping through a platform.
+  const resolve = (contact) => {
+    const b = hitTest(contact.x, contact.y);
+    if (b?.action !== 'down') {
+      contact.allowDown = false;
+      return b;
+    }
+    if (contact.allowDown) return b;
+    return byAction[contact.x < b.cx ? 'left' : 'right'] ?? null;
+  };
+
+  const update = () => {
+    const held = new Set();
+    if (contacts.size > 0) {
+      if (!measured) measure();
+      for (const c of contacts.values()) {
+        const b = resolve(c);
+        if (b) held.add(b.action);
+      }
+    }
+    for (const b of buttons) {
+      const on = held.has(b.action);
+      if (on !== b.on) {
+        b.on = on;
+        b.el.classList.toggle('pressed', on);
+      }
+      input.set('touch', b.action, on);
+    }
+  };
+
+  const onTouch = (e) => {
+    if (e.cancelable) e.preventDefault();
+    for (const t of e.changedTouches) {
+      const id = `t${t.identifier}`;
+      if (e.type === 'touchstart') {
+        contacts.set(id, { x: t.clientX, y: t.clientY, allowDown: true });
+      } else if (e.type === 'touchmove') {
+        const c = contacts.get(id);
+        if (c) {
+          c.x = t.clientX;
+          c.y = t.clientY;
+        }
+      } else {
+        contacts.delete(id); // touchend, touchcancel
+      }
+    }
+    // Forget touches the browser no longer reports, so a lost touchend can't leave a button stuck.
+    const live = new Set(Array.from(e.touches, (t) => `t${t.identifier}`));
+    for (const id of contacts.keys()) {
+      if (id.startsWith('t') && !live.has(id)) contacts.delete(id);
+    }
+    update();
+  };
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+    root.addEventListener(type, onTouch, { passive: false });
+  }
+
+  const onPointer = (e) => {
+    if (e.pointerType === 'touch') return; // handled by the touch listeners
+    const id = `p${e.pointerId}`;
+    if (e.type === 'pointerdown') {
+      contacts.set(id, { x: e.clientX, y: e.clientY, allowDown: true });
+      root.setPointerCapture(e.pointerId);
+    } else if (e.type === 'pointermove') {
+      const c = contacts.get(id);
+      if (!c) return; // hovering, no button held
+      c.x = e.clientX;
+      c.y = e.clientY;
+    } else if (!contacts.delete(id)) {
+      return;
+    }
+    e.preventDefault();
+    update();
+  };
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+    root.addEventListener(type, onPointer);
+  }
+
+  const releaseAll = () => {
+    contacts.clear();
+    update();
+  };
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseAll();
+  });
+  window.addEventListener('resize', () => {
+    measured = false;
+  });
+  root.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('gesturestart', (e) => e.preventDefault()); // Safari pinch-zoom
+
+  const setVisible = (visible) => {
+    root.hidden = !visible;
+    document.body.classList.toggle('touch-ui', visible);
+    measured = false;
+    if (!visible) releaseAll();
+  };
+
+  // force: true/false from ?touch=1 / ?touch=0, otherwise follow the device.
+  setVisible(force ?? window.matchMedia('(pointer: coarse)').matches);
+  if (force === null) {
+    // Touch laptops report a fine pointer: show the controls on their first touch.
+    window.addEventListener('touchstart', () => root.hidden && setVisible(true), {
+      passive: true,
+      once: true,
+    });
+  }
+
+  return { setVisible };
+}

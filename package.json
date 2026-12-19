@@ -1,0 +1,9 @@
+{
+  "name": "smash-clone",
+  "private": true,
+  "description": "Browser platform fighter: vanilla JS + Canvas 2D, no build step, no dependencies.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

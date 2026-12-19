@@ -1,0 +1,10 @@
+{
+  "name": "Platform Fighter",
+  "short_name": "Fighter",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#12142b",
+  "theme_color": "#12142b"
+}
