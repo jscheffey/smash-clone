@@ -34,6 +34,10 @@
       <div class="btn attack" data-action="attack" aria-label="Attack">ATTACK</div>
       <div class="btn big" data-action="jump" aria-label="Jump">JUMP</div>
     </div>
+    <!-- Tap button: leave the match for the title screen. -->
+    <div class="btn toggle menu" data-toggle="menu" role="button" aria-label="Back to the title screen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+    </div>
     <!-- Tap button (a view setting, not a held action): show hitboxes and hurtboxes. -->
     <div class="btn toggle" data-toggle="boxes" role="button" aria-pressed="false"
          aria-label="Show hitboxes and hurtboxes">
@@ -50,16 +54,40 @@
       Jump <kbd>W</kbd> <kbd>↑</kbd> <kbd>Space</kbd> (tap for a short hop) ·
       Drop <kbd>S</kbd> <kbd>↓</kbd> ·
       Attack <kbd>J</kbd> <kbd>X</kbd> ·
-      2 players <kbd>2</kbd> ·
     </span>
     <span class="hint-2p">
       <b>P1</b> <kbd>A</kbd><kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop, <kbd>F</kbd> attack ·
       <b>P2</b> <kbd>←</kbd><kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop, <kbd>/</kbd> attack ·
-      Training <kbd>2</kbd> ·
     </span>
+    Menu <kbd>Esc</kbd> ·
     Hitboxes <kbd>H</kbd> ·
     Debug <kbd>`</kbd>
   </p>
+
+  <!-- Title screen and winner screen. main.js shows one at a time; buttons say what they start. -->
+  <div id="menu" class="screen" hidden>
+    <div class="panel">
+      <h1 class="logo"><span>PLATFORM</span><span>FIGHTER</span></h1>
+      <p class="tagline">Three lives. Big launches. Last one standing wins.</p>
+      <div class="choices">
+        <button type="button" data-start="cpu"><b>VS CPU</b><small>3 stocks</small></button>
+        <button type="button" data-start="2p" class="keyboard-only"><b>2 PLAYERS</b><small>one keyboard</small></button>
+        <button type="button" data-start="training"><b>TRAINING</b><small>endless, vs the dummy</small></button>
+      </div>
+      <p class="keys keyboard-only"><kbd>←</kbd><kbd>→</kbd> choose · <kbd>Enter</kbd> start</p>
+    </div>
+  </div>
+
+  <div id="results" class="screen" hidden>
+    <div class="panel">
+      <h2 class="winner"></h2>
+      <div class="choices">
+        <button type="button" data-start="again"><b>REMATCH</b></button>
+        <button type="button" data-start="menu"><b>MENU</b></button>
+      </div>
+      <p class="keys keyboard-only"><kbd>Enter</kbd> rematch · <kbd>Esc</kbd> menu</p>
+    </div>
+  </div>
 
   <pre id="debug" hidden></pre>
 

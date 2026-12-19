@@ -53,6 +53,9 @@ export class Fighter {
     this.hitpause = 0; // frames left frozen by a hit (attacker and victim alike)
     this.frozen = false; // the latest step was spent frozen in hit-pause
     this.hitstunFrames = 0; // length of the current hitstun
+    this.invincible = 0; // frames left of respawn invincibility: attacks pass through the hurtbox
+    this.stocks = null; // lives left in a stock match (game.js sets it); null = endless
+    this.out = false; // lost its last stock: Game stops stepping it and it can't be hit
     // Cosmetic only: read by the renderer, never by gameplay.
     this.runPhase = 0;
     this.landTimer = 0;
@@ -88,7 +91,7 @@ export class Fighter {
   }
 
   /** Back in after a KO (or a test teleport): airborne at (x, y), 0%, no combat state left. */
-  respawn(x, y) {
+  respawn(x, y, invincibleFrames = 0) {
     this.x = this.prevX = x;
     this.y = this.prevY = y; // prev = current, so the renderer doesn't streak across the screen
     this.vx = this.vy = 0;
@@ -102,6 +105,7 @@ export class Fighter {
     this.hitIds.length = 0;
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
+    this.invincible = invincibleFrames;
     this.emit('respawn');
   }
 
@@ -123,6 +127,7 @@ export class Fighter {
     }
 
     this.stateFrame++;
+    if (this.invincible > 0) this.invincible--;
     // Timed states that are over hand over before the state logic runs, so there is no dead frame.
     if (
       (this.state === 'attack' && this.stateFrame >= moveFrames(this.move)) ||
@@ -243,6 +248,7 @@ export class Fighter {
   /** Start the move the moveset puts in `slot` ('ground' or 'air'). */
   startAttack(slot) {
     this.attackBuffer = 0;
+    this.invincible = 0; // attacking gives up respawn invincibility, so it can't be used to bully
     this.moveId = this.p.moveset[slot];
     this.hitIds.length = 0; // a new use can hit everyone again
     this.attackAerial = !this.grounded;
