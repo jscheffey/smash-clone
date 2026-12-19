@@ -33,6 +33,9 @@ const SLOT_FALLBACK = {
   sspecialAir: 'sspecial',
   uspecialAir: 'uspecial',
   dspecialAir: 'dspecial',
+  bthrow: 'fthrow',
+  uthrow: 'fthrow',
+  dthrow: 'fthrow',
 };
 const LEGACY_SLOT = { jab: 'ground', nair: 'air' };
 
@@ -123,6 +126,14 @@ export class Fighter {
     this.ledgeInvuln = 0;
     this.climb = null; // { fromX, fromY, toX, toY, surfaceId } while climbing
     this.out = false; // lost its last stock: Game stops stepping it and it can't be hit
+    // Grabs (combat.js resolveGrabs): links are ids, so the game still serialises.
+    this.holding = null; // id of the fighter this one holds (state `grabbing`, or a pummel/throw)
+    this.grabbedBy = null; // id of the fighter holding this one (state `grabbed`)
+    this.grabTimer = 0; // while grabbed: frames left until it wriggles free (mashing cuts it)
+    this.prevDirX = 0; // the previous unfrozen step's held direction: new directions mash and throw
+    this.prevDirY = 0;
+    // A thrown fighter is a live body-projectile for a while: { owner, frames, hitIds } or null.
+    this.bodyHit = null;
     // Cosmetic only: read by the renderer, never by gameplay.
     this.runPhase = 0;
     this.landTimer = 0;
@@ -180,6 +191,9 @@ export class Fighter {
     this.frozen = false;
     this.hitIds.length = 0;
     this.resetLedge();
+    this.holding = this.grabbedBy = null; // Game's syncGrabs lets the other one go
+    this.grabTimer = 0;
+    this.bodyHit = null;
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
     this.invincible = invincibleFrames;
@@ -212,6 +226,7 @@ export class Fighter {
 
     this.stateFrame++;
     if (this.invincible > 0) this.invincible--;
+    if (this.bodyHit && (--this.bodyHit.frames <= 0 || this.state !== 'hitstun')) this.bodyHit = null;
     // Timed states that are over hand over before the state logic runs, so there is no dead frame.
     if (
       (this.state === 'attack' && this.stateFrame >= moveFrames(this.move)) ||
@@ -223,7 +238,8 @@ export class Fighter {
     ) {
       if (this.state === 'roll') this.facing = -this.dodgeDir; // rolled past: face back the other way
       const helpless = this.state === 'attack' && this.move.helpless && !this.grounded;
-      this.setState(this.grounded ? 'idle' : helpless ? 'helpless' : 'air');
+      const holding = this.state === 'attack' && this.holding; // a pummel ends still holding
+      this.setState(holding ? 'grabbing' : this.grounded ? 'idle' : helpless ? 'helpless' : 'air');
     }
     if (this.state !== 'shield') this.shieldHp = Math.min(p.shieldMax, this.shieldHp + p.shieldRegen);
 
@@ -265,13 +281,22 @@ export class Fighter {
       case 'ledgeclimb':
         this.updateLedgeClimb();
         break;
+      case 'grabbing':
+        this.updateGrabbing(input);
+        break;
+      case 'grabbed':
+        this.updateGrabbed(input);
+        break;
     }
 
-    // Hanging and climbing follow their own path, not physics.
-    if (this.state !== 'ledge' && this.state !== 'ledgeclimb') this.moveAndCollide(stage);
+    // Hanging and climbing follow their own path, not physics; a held fighter goes where its
+    // holder puts it (combat.resolveGrabs).
+    if (this.state !== 'ledge' && this.state !== 'ledgeclimb' && this.state !== 'grabbed') this.moveAndCollide(stage);
     if (this.ledgeRegrab > 0) this.ledgeRegrab--;
     if (this.grounded) this.ledgeFresh = true;
     this.checkLedgeGrab(stage, ledgesTaken);
+    this.prevDirX = input.dirX;
+    this.prevDirY = dirYOf(input);
 
     // Presses wait out landing lag (like hit-pause) and the first frames on a ledge, so they come
     // out on the first free frame.
@@ -303,7 +328,12 @@ export class Fighter {
       return;
     }
     if (input.shield) {
-      // Shield held: a direction rolls that way, otherwise put the shield up.
+      // Shield + attack grabs (if the character has a grab). Else a direction rolls that way,
+      // otherwise put the shield up.
+      if (this.attackBuffer > 0 && this.startGrab()) {
+        this.vx = approach(this.vx, 0, p.groundFriction); // a running grab slides in
+        return;
+      }
       this.shieldBuffer = 0;
       if (dir !== 0) this.startRoll(dir);
       else this.setState('shield');
@@ -414,6 +444,7 @@ export class Fighter {
       this.setState('jumpsquat');
       return;
     }
+    if (this.attackBuffer > 0 && this.startGrab()) return; // grab out of shield
     if (!input.shield) {
       this.setState('idle');
       return;
@@ -554,6 +585,73 @@ export class Fighter {
   armorHolds(speed) {
     const move = this.move;
     return !!move?.armor && inWindow(this.stateFrame, move.armor) && speed <= (move.armorMax ?? Infinity);
+  }
+
+  /** Shield + attack on the ground: the moveset's `grab`. False (nothing happens) without one. */
+  startGrab() {
+    if (!this.moveIdFor('grab')) return false;
+    this.shieldBuffer = 0;
+    return this.startAttack('grab');
+  }
+
+  /** The active grab box in world coordinates, or null (combat.js catches with it). */
+  grabboxRect() {
+    const gb = this.move?.grabbox;
+    return gb && inWindow(this.stateFrame, gb.frames) ? boxRect(this.x, this.y, this.facing, gb) : null;
+  }
+
+  /**
+   * Holding someone (combat.resolveGrabs places them): attack pummels; a new direction throws
+   * (▲ uthrow, ▼ dthrow, toward facing fthrow, away bthrow). A direction already held when the
+   * grab caught doesn't count until it's let go and pressed again.
+   */
+  updateGrabbing(input) {
+    this.vx = approach(this.vx, 0, this.p.groundFriction);
+    this.jumpBuffer = this.shieldBuffer = this.specialBuffer = 0;
+    const dirY = dirYOf(input);
+    const newX = input.dirX !== 0 && input.dirX !== this.prevDirX ? input.dirX : 0;
+    const newY = dirY !== 0 && dirY !== this.prevDirY ? dirY : 0;
+    const slot = newY < 0 ? 'uthrow' : newY > 0 ? 'dthrow' : newX === 0 ? null : newX === this.facing ? 'fthrow' : 'bthrow';
+    if (slot) {
+      const id = this.moveIdFor(slot);
+      if (id) {
+        if (this.moves[id].turn) this.facing = -this.facing;
+        this.startMove(id);
+        return;
+      }
+    }
+    if (this.attackBuffer > 0) {
+      this.attackBuffer = 0;
+      const id = this.moveIdFor('pummel');
+      if (id) this.startMove(id);
+    }
+  }
+
+  /** Caught by a grab: no control, held in place. Mashing (new presses or directions) frees it sooner. */
+  enterGrabbed() {
+    this.setState('grabbed');
+    this.vx = this.vy = 0;
+    this.groundId = null;
+    this.charging = false;
+    this.fastFalling = false;
+    this.bodyHit = null;
+    this.airJumpsLeft = this.p.airJumps;
+    this.airDodgeUsed = false;
+    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = this.specialBuffer = 0;
+  }
+
+  updateGrabbed(input) {
+    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = this.specialBuffer = 0;
+    this.grabTimer--;
+    const dirY = dirYOf(input);
+    const mash =
+      input.attackPressed ||
+      input.jumpPressed ||
+      input.specialPressed ||
+      input.shieldPressed ||
+      (input.dirX !== 0 && input.dirX !== this.prevDirX) ||
+      (dirY !== 0 && dirY !== this.prevDirY);
+    if (mash) this.grabTimer -= this.combat.grabMashFrames;
   }
 
   /** Launched by a hit: no control at all. Skids to a stop on the ground, arcs in the air. */
@@ -806,6 +904,8 @@ export class Fighter {
     this.ledgeFresh = true; // and its next ledge grab is intangible again
     this.ledgeId = null; // knocked off a ledge
     this.climb = null;
+    this.holding = this.grabbedBy = null; // a hit breaks any grab (syncGrabs lets the other go)
+    this.bodyHit = null;
     // An upward launch leaves the ground. A flat or downward one on the ground skids along it.
     if (vy < 0) this.groundId = null;
     else if (this.grounded) this.vy = 0;

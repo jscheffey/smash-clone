@@ -19,6 +19,14 @@ export const layoutOf = (f) => bodyLayout(f.p.body);
 
 /** startup / active / recovery used for drawing; hitless moves time off their spawn frame. */
 export function timingOf(move) {
+  if (move.grabbox) {
+    const [a, b] = move.grabbox.frames;
+    return { startup: Math.max(1, a), active: Math.max(1, b - a), recovery: Math.max(1, move.frames - b) };
+  }
+  const at = move.pummelAt ?? move.release; // a pummel's hit frame, a throw's release
+  if (at !== undefined && !move.hitboxes?.length) {
+    return { startup: Math.max(1, at), active: 2, recovery: Math.max(1, move.frames - at - 2) };
+  }
   if (move.hitboxes?.length) return { startup: move.startup, active: Math.max(1, move.active), recovery: Math.max(1, move.recovery) };
   if (move.spawn?.length) return { startup: Math.max(1, move.startup), active: 3, recovery: Math.max(1, move.frames - move.startup - 3) };
   const third = Math.max(1, Math.round(move.frames / 3));
@@ -31,6 +39,7 @@ export function timingOf(move) {
  * (so a front-then-back sweep swings round). A hitless move aims at its projectile's muzzle.
  */
 export function aimPoint(move, fr, scale) {
+  if (move.grabbox) return [move.grabbox.x / scale, move.grabbox.y / scale];
   const boxes = move.hitboxes ?? [];
   if (!boxes.length) {
     const s = move.spawn?.[0];
@@ -115,8 +124,20 @@ export function poseFigure(f, L, t, alpha = 0, extra = null) {
   const move = f.move;
   // A point the hands hold (world units relative to the feet, not mirrored): a ledge corner.
   const hand = extra?.hand ? [(extra.hand[0] * f.facing) / L.scale, extra.hand[1] / L.scale] : null;
+  // The middle of whoever this fighter holds (same convention as `hand`).
+  const grip = extra?.grip ? [(extra.grip[0] * f.facing) / L.scale, extra.grip[1] / L.scale] : null;
   if (hand && (state === 'ledge' || state === 'ledgeclimb')) {
     poseLedge(f, L, t, alpha, pose, hand);
+  } else if (grip) {
+    poseHolding(f, L, t, alpha, pose, grip, plant);
+  } else if (state === 'grabbed') {
+    // Held up in someone's grip: wriggling, arms flailing, legs kicking.
+    pose.rot = -0.15 + Math.sin(t * 0.9 + f.slot) * 0.14;
+    pose.fa = [UP - 0.4 + Math.sin(t * 0.7) * 0.5, armSeg * 1.1];
+    pose.ba = [UP + 0.5 + Math.cos(t * 0.8) * 0.5, armSeg];
+    pose.fl = [DOWN - 0.35 + Math.sin(t * 1.1) * 0.35, legSeg];
+    pose.bl = [DOWN + 0.35 - Math.sin(t * 1.1) * 0.35, legSeg];
+    pose.eye = 'wide';
   } else if (move) {
     poseAttack(f, L, t, pose, move, plant);
   } else if (state === 'hitstun') {
@@ -246,6 +267,35 @@ function poseLedge(f, L, t, alpha, pose, hand) {
     pose.fl = [DOWN - 0.12 + sway * 0.18, legSeg];
     pose.bl = [DOWN + 0.18 - sway * 0.18, legSeg];
   }
+}
+
+/**
+ * Holding someone (grabbing, pummelling or throwing): both hands on them, wherever they are, so a
+ * throw's swing carries the arms round with it. A pummel headbutts on its hit frame; a throw
+ * leans into the heave.
+ */
+function poseHolding(f, L, t, alpha, pose, grip, plant) {
+  const move = f.move;
+  const armSeg = L.armSeg;
+  pose.palms = true;
+  pose.eye = 'narrow';
+  if (move?.pose === 'pummel') {
+    const k = clamp01(1 - Math.abs(f.stateFrame + alpha - (move.pummelAt ?? 4)) / 4);
+    pose.lean = 0.35 * k;
+  } else if (move?.pose === 'throw') {
+    // Lean the way the victim is being swung: back under an overhead heave, in for a shove.
+    const up = grip[1] < L.shoulderFront[1] - 10;
+    pose.lean = grip[0] < 0 ? -0.3 : up ? -0.2 : 0.2;
+  } else {
+    pose.lean = 0.06 + Math.sin(t * 0.3) * 0.03;
+  }
+  const reachTo = (sh, dx) => {
+    const [a, d] = toward(sh, [grip[0] + dx, grip[1]]);
+    return [a - pose.lean, Math.max(armSeg * 0.6, Math.min(armSeg * 3.2, d - L.body.fistR))];
+  };
+  pose.fa = reachTo(L.shoulderFront, 4);
+  pose.ba = reachTo(L.shoulderBack, -6);
+  if (f.grounded) plant(0.3);
 }
 
 /** The pose of each attack, timed from its frame data and aimed at its hitboxes. */
@@ -461,6 +511,24 @@ function poseAttack(f, L, t, pose, move, plant) {
         pose.eye = 'wide';
         pose.fx = { type: 'lines', dir: -1, k: 0.5 };
       }
+      break;
+    }
+    case 'grab': {
+      // A two-handed lunge, palms open, at the grab box; arms stay out a moment on a whiff.
+      pose.palms = true;
+      const target = armTo(aim, 1);
+      if (fr < tm.startup) {
+        const k = smooth(pre);
+        pose.fa = [lerp(DOWN - 0.4, PI - 0.6, k), armSeg * lerp(1, 0.6, k)];
+        pose.ba = [lerp(DOWN + 0.3, PI - 0.3, k), armSeg * lerp(1, 0.55, k)];
+        pose.lean = -0.1 * k;
+      } else {
+        const r = Math.max(reach, 0.35);
+        pose.fa = [lerp(DOWN - 0.4, target[0], r), lerp(armSeg, Math.max(armSeg * 1.6, target[1]), r)];
+        pose.ba = [lerp(DOWN + 0.3, target[0] + 0.12, r), lerp(armSeg, Math.max(armSeg * 1.5, target[1] * 0.95), r)];
+        pose.lean = 0.22 * r;
+      }
+      setStance(0.35);
       break;
     }
     case 'punch':

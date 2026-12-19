@@ -1,6 +1,7 @@
 // Measurements of the physics and combat tuning: jump heights and airtimes, KO percents, frame
 // advantage. Pure (imports only simulation modules), shared by tests/tuning.test.js and the
 // `node tools/numbers.js` report. Not shipped to the page.
+import { startGrabHold } from '../js/combat.js';
 import { DEFAULT_CHARACTER } from '../js/config.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
@@ -102,3 +103,43 @@ export function frameAdvantage(moveId, percent, character = DEFAULT_CHARACTER) {
   return null;
 }
 
+
+/**
+ * Throws: `slot` ('fthrow', 'bthrow', 'uthrow', 'dthrow') by a fighter at `grabberX` facing right,
+ * holding the victim at `percent`. Returns { ko, advantage, height }: whether the victim leaves the
+ * blast zone while still in hitstun; the frames the thrower can act before the victim (victim's
+ * hitstun end − thrower's throw end, both after the release); and how high the victim's feet go
+ * above the ground (wu).
+ */
+export function throwResult(slot, percent, { grabberX = 0, character = DEFAULT_CHARACTER, victim = DEFAULT_CHARACTER } = {}) {
+  const game = new Game({ characters: [character, victim] });
+  const [a, d] = game.fighters;
+  const main = game.stage.byId.main;
+  a.placeOnGround(grabberX, main);
+  a.facing = 1;
+  d.placeOnGround(grabberX + 40, main);
+  d.percent = percent;
+  startGrabHold(a, d, []);
+  const dir = slot === 'uthrow' ? { dirY: -1, up: true } : slot === 'dthrow' ? { dirY: 1, down: true } : { dirX: slot === 'bthrow' ? -1 : 1 };
+  let released = null;
+  let attackerFree = null;
+  let victimFree = null;
+  let top = 0;
+  for (let i = 0; i < 600; i++) {
+    game.step([frame(i === 0 ? dir : {}), NO_INPUT]);
+    if (released === null && game.events.some((e) => e.type === 'throw')) released = i;
+    if (released === null) continue;
+    top = Math.min(top, d.y);
+    if (game.events.some((e) => e.type === 'ko' && e.id === d.id)) return { ko: true, advantage: null, height: Math.round(-top) };
+    if (attackerFree === null && a.state !== 'attack') attackerFree = i;
+    if (victimFree === null && d.state !== 'hitstun') victimFree = i;
+    if (attackerFree !== null && victimFree !== null) break;
+  }
+  return { ko: false, advantage: victimFree - attackerFree, height: Math.round(-top) };
+}
+
+/** Lowest percent (step 1) at which the throw KOs, or null if not by 300%. */
+export function throwKoPercent(slot, opts = {}) {
+  for (let p = 0; p <= 300; p++) if (throwResult(slot, p, opts).ko) return p;
+  return null;
+}

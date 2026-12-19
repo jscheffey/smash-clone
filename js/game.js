@@ -1,4 +1,4 @@
-import { resolveHits } from './combat.js';
+import { resolveGrabs, resolveHits } from './combat.js';
 import { COMBAT, CPU, PROJECTILES } from './config.js';
 import { CpuController } from './cpu.js';
 import { Fighter } from './fighter.js';
@@ -205,6 +205,9 @@ export class Game {
       }
     }
 
+    // Grabs: escapes, pummels, held fighters placed in front of their holders, throws released.
+    resolveGrabs(live, this.events, this.combat);
+
     for (const f of live) {
       if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) {
         if (f.stocks !== null) f.stocks--;
@@ -214,6 +217,7 @@ export class Game {
           f.out = true;
           f.vx = f.vy = 0;
           f.hitpause = 0;
+          f.holding = f.grabbedBy = f.bodyHit = null; // resolveHits' syncGrabs lets the other go
         } else {
           f.respawn(respawn.x, respawn.y, this.invincibleFrames);
         }
