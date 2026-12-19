@@ -19,13 +19,15 @@ export class CpuController {
 
   /** Forget everything (e.g. when the match restarts). */
   reset() {
-    this.held = { jump: false, down: false, up: false, attack: false }; // buttons held on the previous step
+    this.held = { jump: false, down: false, up: false, attack: false, special: false }; // buttons held on the previous step
     this.cooldown = 0; // steps until the next attack press is allowed
     this.seen = []; // recent target snapshots, oldest first, for the reaction delay
     this.rngState = this.seed >>> 0 || 1;
     this.tick = 0;
     this.hesitate = 0; // steps left of holding back
     this.hopIn = false; // committed to a short hop toward the target
+    this.ledgeWait = -1; // steps left before acting while hanging on a ledge (-1: not chosen yet)
+    this.ledgeOption = null; // what it will do from the ledge: 'climb', 'jump' or 'attack'
   }
 
   think(self, target, stage) {
@@ -63,7 +65,7 @@ export class CpuController {
   decide(self, target, stage) {
     const p = this.p;
     const main = mainGround(stage);
-    const want = { dirX: 0, dirY: 0, jump: false, holdJump: false, down: false, attack: false };
+    const want = { dirX: 0, dirY: 0, jump: false, holdJump: false, down: false, attack: false, special: false };
     if (this.cooldown > 0) this.cooldown--;
     if (this.hesitate > 0) this.hesitate--;
 
@@ -74,6 +76,8 @@ export class CpuController {
     }
     if (self.state === 'attack' || self.state === 'landing') {
       this.cooldown = p.attackCooldown;
+      // An aerial or the up special off the stage: keep drifting back toward the ledge.
+      if (!self.grounded && isOffstage(self, main)) want.dirX = this.recover(self, main, stage, { ...want }).dirX;
       return want;
     }
     if (self.state === 'jumpsquat') {
@@ -83,9 +87,12 @@ export class CpuController {
       return want;
     }
     if (self.grounded) this.hopIn = false;
+    if (self.state !== 'ledge') this.ledgeWait = -1;
+    if (self.state === 'ledgeclimb') return want;
+    if (self.state === 'ledge') return this.fromLedge(self, target, stage, want);
 
     // Off the stage: get back before anything else.
-    if (!self.grounded && isOffstage(self, main)) return this.recover(self, main, want);
+    if (!self.grounded && isOffstage(self, main)) return this.recover(self, main, stage, want);
 
     if (!target) return want;
     const dx = target.x - self.x;
@@ -98,8 +105,10 @@ export class CpuController {
       return want;
     }
 
-    // In reach: attack toward the target with a move that reaches it.
-    const pick = this.cooldown === 0 ? this.chooseAttack(self, target, dir) : null;
+    // In reach: attack toward the target with a move that reaches it. Not in the air past the
+    // edge with no double jump left: an aerial there carries it down to its doom.
+    const risky = !self.grounded && self.airJumpsLeft === 0 && (self.x < main.left || self.x > main.right);
+    const pick = this.cooldown === 0 && !risky ? this.chooseAttack(self, target, dir, main) : null;
     if (pick) {
       want.attack = true;
       want.dirX = pick.dirX;
@@ -157,7 +166,11 @@ export class CpuController {
    * the air: the aerial for each direction. Several in reach: the first, or with chance
    * `moveMixChance` another one.
    */
-  chooseAttack(self, target, dir) {
+  chooseAttack(self, target, dir, main = null) {
+    // The down aerial fast-falls (the press is a fresh ▼): only well over the stage, at a target
+    // that isn't below the stage's top (one hanging on a ledge would drag it off).
+    const m = this.p.edgeMargin * 2;
+    const overStage = !main || (self.x > main.left + m && self.x < main.right - m && target.y <= main.top);
     const options = self.grounded
       ? [
           ...(dir === 0 || dir === self.facing ? [{ dirX: 0, dirY: 0 }] : []),
@@ -169,7 +182,7 @@ export class CpuController {
           { dirX: 0, dirY: 0 },
           { dirX: dir, dirY: 0 },
           { dirX: 0, dirY: -1 },
-          { dirX: 0, dirY: 1 },
+          ...(overStage ? [{ dirX: 0, dirY: 1 }] : []),
         ];
     const reach = options.filter((o) => {
       const slot = attackSlot(self.grounded, self.facing, o.dirX, o.dirY);
@@ -203,10 +216,66 @@ export class CpuController {
     });
   }
 
-  /** Head back toward the main platform; use the double jump once falling below its top. */
-  recover(self, main, want) {
-    want.dirX = self.x < main.left ? 1 : self.x > main.right ? -1 : Math.sign(-self.x);
-    if (self.airJumpsLeft > 0 && self.vy > 0 && self.y > main.top - 40) want.jump = true;
+  /**
+   * Off the stage: head for the nearer ledge of the main platform (stage.ledges) and let the
+   * auto grab catch it. Drift out from under the stage first, double jump once falling below the
+   * ledge, and with the double jump spent and still falling well below the ledge, the up special
+   * (helpless after it; a helpless fighter grabs facing either way).
+   */
+  recover(self, main, stage, want) {
+    const p = this.p;
+    const side = self.x < (main.left + main.right) / 2 ? -1 : 1;
+    const ledge = stage.ledges?.find((l) => l.side === side) ?? { x: side < 0 ? main.left : main.right, y: main.top, side };
+    const hw = self.p.ecbWidth / 2;
+    const out = (self.x - ledge.x) * side; // how far out past the ledge the feet are
+    const below = self.y - ledge.y; // how far below the ledge the feet are
+    if (below > 0 && out < hw + 4) {
+      // Under the stage: get out from under it before rising, or the head hits the underside.
+      want.dirX = side;
+    } else if (below < -p.recoverHigh) {
+      // Well above the ledge: drift onto the stage.
+      want.dirX = -side;
+    } else {
+      // Aim the hands at the ledge: the feet a little outside it.
+      want.dirX = out > hw + p.ledgeAim ? -side : 0;
+    }
+    if (self.state === 'helpless' || self.state === 'airdodge') return want;
+    if (self.vy <= 0) return want;
+    if (self.state === 'attack') return want;
+    const far = out > p.recoverFar; // far out: use everything as soon as it starts falling
+    if (self.airJumpsLeft > 0 && (far || below > -p.recoverJumpAbove)) {
+      want.jump = true;
+    } else if (self.airJumpsLeft === 0 && (far || below > p.recoverUpSpecialBelow) && self.moveIdFor('uspecialAir')) {
+      want.special = true;
+      want.dirY = -1;
+    }
+    return want;
+  }
+
+  /**
+   * Hanging on a ledge: wait a moment (seeded), then climb, ledge jump or getup attack, chosen
+   * by seeded coin flips. Holds nothing while waiting, so the press is fresh.
+   */
+  fromLedge(self, target, stage, want) {
+    const p = this.p;
+    if (this.ledgeWait < 0) {
+      this.ledgeWait = p.ledgeWaitMin + Math.floor(this.random() * (p.ledgeWaitMax - p.ledgeWaitMin + 1));
+      const r = this.random();
+      this.ledgeOption = r < p.ledgeClimbChance ? 'climb' : r < p.ledgeClimbChance + p.ledgeJumpChance ? 'jump' : 'attack';
+    }
+    if (this.ledgeWait > 0) {
+      this.ledgeWait--;
+      return want;
+    }
+    const inward = -self.ledgeSide;
+    if (this.ledgeOption === 'jump') {
+      want.jump = want.holdJump = true;
+      want.dirX = inward;
+    } else if (this.ledgeOption === 'attack') {
+      want.attack = true;
+    } else {
+      want.dirX = inward;
+    }
     return want;
   }
 
@@ -224,7 +293,7 @@ export class CpuController {
       down,
       jump: want.jump && (!h.jump || want.holdJump),
       attack: want.attack && !h.attack,
-      special: false,
+      special: want.special && !h.special,
       shield: false,
       upPressed: false,
       downPressed: false,
@@ -237,10 +306,12 @@ export class CpuController {
     frame.upPressed = frame.up && !h.up;
     frame.jumpPressed = frame.jump && !h.jump;
     frame.attackPressed = frame.attack;
+    frame.specialPressed = frame.special;
     h.jump = frame.jump;
     h.down = frame.down;
     h.up = frame.up;
     h.attack = frame.attack;
+    h.special = frame.special;
     return frame;
   }
 }

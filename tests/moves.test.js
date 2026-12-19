@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { hitKey, launchSpeed, normaliseMove, weightFactor } from '../js/combat.js';
-import { CHARACTERS, FIGHTER, makeCharacter, MOVES } from '../js/config.js';
+import { CHARACTERS, COMBAT, FIGHTER, makeCharacter, MOVES } from '../js/config.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
 import { InputState, NO_INPUT } from '../js/input.js';
@@ -364,8 +364,8 @@ test('weight: heavier fighters fly slower (× 200 / (100 + weight))', () => {
   assert.equal(weightFactor(100), 1);
   assert.ok(Math.abs(weightFactor(150) - 0.8) < 1e-9);
   const hit = { baseKnockback: 5, knockbackGrowth: 0.1 };
-  assert.equal(launchSpeed(hit, 50), 10);
-  assert.ok(Math.abs(launchSpeed(hit, 50, { weight: 150 }) - 8) < 1e-9);
+  assert.ok(Math.abs(launchSpeed(hit, 50) - (5 + 5 * COMBAT.growthScale)) < 1e-9);
+  assert.ok(Math.abs(launchSpeed(hit, 50, { weight: 150 }) - 0.8 * (5 + 5 * COMBAT.growthScale)) < 1e-9);
   const heavy = makeCharacter(CHARACTERS.brawler, { weight: 150 });
   const strength = (victim) => {
     const { game } = duel({ characters: ['brawler', victim] });

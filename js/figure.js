@@ -60,7 +60,7 @@ const toward = ([ax, ay], [bx, by]) => [Math.atan2(by - ay, bx - ax), Math.hypot
  * units), limb angles/lengths `fa`/`ba` (front/back arm, relative to the torso) and `fl`/`bl`
  * (legs), the eye, and an effect to draw (`fx`).
  */
-export function poseFigure(f, L, t, alpha = 0) {
+export function poseFigure(f, L, t, alpha = 0, extra = null) {
   const b = L.body;
   const p = f.p;
   const legSeg = L.legSeg;
@@ -113,7 +113,11 @@ export function poseFigure(f, L, t, alpha = 0) {
   }
 
   const move = f.move;
-  if (move) {
+  // A point the hands hold (world units relative to the feet, not mirrored): a ledge corner.
+  const hand = extra?.hand ? [(extra.hand[0] * f.facing) / L.scale, extra.hand[1] / L.scale] : null;
+  if (hand && (state === 'ledge' || state === 'ledgeclimb')) {
+    poseLedge(f, L, t, alpha, pose, hand);
+  } else if (move) {
     poseAttack(f, L, t, pose, move, plant);
   } else if (state === 'hitstun') {
     const fr = f.stateFrame + (f.hitpause > 0 || f.frozen ? 0 : alpha);
@@ -213,6 +217,35 @@ export function poseFigure(f, L, t, alpha = 0) {
     pose.bl = [DOWN - 0.3, legSeg * 0.6];
   }
   return pose;
+}
+
+/**
+ * Hanging on a ledge (both hands on the corner, legs dangling and swaying, looking up) and
+ * climbing (pulling up, a knee coming over the edge). `hand` is the corner in body units, facing
+ * right. Arms stretch to reach it, rubber-hose style.
+ */
+function poseLedge(f, L, t, alpha, pose, hand) {
+  const legSeg = L.legSeg;
+  const armSeg = L.armSeg;
+  const climbing = f.state === 'ledgeclimb';
+  const n = f.ledgeParam ? f.ledgeParam('ledgeClimbFrames') : 20;
+  const k = climbing ? clamp01((f.stateFrame + alpha) / n) : 0;
+  const sway = climbing ? 0 : Math.sin((t + f.slot * 30) * 0.08);
+  pose.lean = climbing ? 0.3 * Math.sin(k * PI) : 0.08;
+  pose.eye = climbing ? 'narrow' : 'wide';
+  const reachTo = (sh, dx) => {
+    const [a, d] = toward(sh, [hand[0] + dx, hand[1]]);
+    return [a - pose.lean, Math.max(armSeg * 0.6, Math.min(armSeg * 3.2, d - L.body.fistR * 0.6))];
+  };
+  pose.fa = reachTo(L.shoulderFront, 2);
+  pose.ba = reachTo(L.shoulderBack, -4);
+  if (climbing) {
+    pose.fl = [DOWN - 1.3 * k, legSeg * (1 - 0.35 * k)];
+    pose.bl = [DOWN + 0.25, legSeg];
+  } else {
+    pose.fl = [DOWN - 0.12 + sway * 0.18, legSeg];
+    pose.bl = [DOWN + 0.18 - sway * 0.18, legSeg];
+  }
 }
 
 /** The pose of each attack, timed from its frame data and aimed at its hitboxes. */

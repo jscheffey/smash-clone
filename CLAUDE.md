@@ -85,8 +85,11 @@ tests/moves.test.js    move slots, tap-jump, charge, several hitboxes/groups, mo
 tests/projectile.test.js  spawning, bounces, fizzles, hits, shields, clanks, blast zone
 tests/tuning.test.js   jump heights/airtimes, KO percents and combo advantage stay in their design ranges
 tests/roster.test.js   every move of every character vs every character, deriveBoxes, sizes on the stage, seed shot, leaf-a-rang, pair fights
+tests/ledge.test.js    ledge grab/hang/climb/getup attack/ledge jump/let go, regrab rules, one per ledge, grab box scaling
+tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number
+tools/matchlength.js   `node tools/matchlength.js [n] [seed]`: n CPU-vs-CPU matches under MATCH; length and KO-percent stats
 ```
 
 **Pure modules** (stage, fighter, combat, projectile, game, input's `InputState`, loop's `FixedStepper`, config)
@@ -103,7 +106,9 @@ rollback netcode possible later. Rendering reads simulation state and never writ
   origin is the centre of the main platform's top. A fighter's `(x, y)` is its feet.
 - **Players.** `new Game({ players })`: 1 (default) is player + an `opponent` (`'dummy'` by default,
   `'cpu'` in the page, see "CPU opponent" below), 2 is ids `p1`/`p2`
-  at `stage.duelSpawns` (x ∓160, facing each other), both `kind: 'player'`. `fighter.slot` is its
+  at `stage.duelSpawns` (x ∓160, facing each other), both `kind: 'player'`. 0 is CPU vs CPU
+  (`cpu1`/`cpu2` at the duel spawns, seeds `cpuSeed` and `cpuSeed + 7919`; used by
+  tools/matchlength.js). A CPU targets the first other fighter still in. `fighter.slot` is its
   index in `game.fighters`. The body colours are the character's; the slot shows as a rim around
   the silhouette, the name tag and the HUD card (`SLOT_COLORS` in render.js: P1 red, P2 blue, CPU
   violet).
@@ -114,7 +119,7 @@ rollback netcode possible later. Rendering reads simulation state and never writ
   `fighter.spawns` → blast zone → `resolveHits(fighters, events, combat, projectiles)` → dead
   projectiles removed.
 - **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `landing`, `helpless`,
-  `hitstun`, `shield`, `roll`, `airdodge`. `stateFrame` counts frames in the current state. A timed
+  `hitstun`, `shield`, `roll`, `airdodge`, `ledge`, `ledgeclimb`. `stateFrame` counts frames in the current state. A timed
   state (`attack`, `landing`, `hitstun`, `roll`, `airdodge`) that ends hands over *before* that
   frame's state logic runs, so there are no dead frames. Physics constants and frame data are per
   character, in `CHARACTERS` in `config.js` (see "Characters" under Combat).
@@ -152,6 +157,31 @@ rollback netcode possible later. Rendering reads simulation state and never writ
     Presses still fill the buffers, and the buffers don't run down while frozen. `frozen` records
     that the latest step was spent frozen. `resolveHits` checks it rather than `hitpause`, which
     is already 0 on the last frozen step.
+- **Ledges** (`stage.ledges`: `{ id, x, y, side, surfaceId }`, the main solid's top corners;
+  `side` points off stage). Numbers per character (`ledge*` in `CHARACTERS`, defaults in
+  `LEDGE_DEFAULTS` in fighter.js):
+  - **Auto grab** (`checkLedgeGrab`, after collision): in `air` or `helpless` (not hitstun,
+    attacks or dodges), falling (`vy >= 0`), outside the stage, facing the ledge (helpless: either
+    way), not in `ledgeRegrab`, and the ledge point inside the grab box. The grab box is in ECB units
+    (`ledgeGrabScale` × ecbWidth/ecbHeight; brawler: centre (12, −84), 54 × 48, so the feet are
+    60–108 below the edge) so other body sizes scale; an absolute `ledgeGrab` overrides it
+    (`fighter.ledgeGrabBox`, `ledgeGrabRect()`). It snaps to `ledge` hanging just outside the wall
+    with the feet `ledgeHang` × ecbHeight below the edge, facing in; restores the air jump and air
+    dodge and clears helpless/fast-fall. Event `ledgegrab` (`ledge`, `side`, `fresh`).
+  - **One fighter per ledge:** a ledge someone hangs on can't be grabbed; on the same step the
+    lower slot wins. Game passes a `ledgesTaken` Set to `fighter.step(input, stage, ledgesTaken)`;
+    a standalone Fighter ignores occupancy.
+  - **Anti-stall:** a grab is intangible for `ledgeIntangible` (40) frames only if `ledgeFresh`
+    (set by being grounded, being hit or respawning, cleared by a grab). Letting go, a ledge jump or
+    the auto drop after `ledgeHangMax` (150) start `ledgeRegrab` (30 frames) with no grab.
+  - **Options** after `ledgeActDelay` (6) frames (presses made earlier stay buffered): jump →
+    ledge jump (straight up, `ledgeJumpVelocity`; the up key is tap-jump, so it jumps), attack →
+    the `ledgeAttack` moveset slot from standing on the edge (brawler: a sweep, move-level
+    `intangible: [0, 14]`; without one, attack climbs), ▼ or away → let go (`ledgedrop`), ▲ held or
+    toward the stage → `ledgeclimb` (`ledgeClimbFrames` 20: up the wall, then in onto the edge,
+    intangible for `ledgeClimbIntangible` 14; ends idle). Event `ledgeclimb` (`attack: true` for
+    the getup attack). Special/shield presses are eaten. A hit knocks it off.
+  - A move may have `intangible: [start, end)` (fighter.intangible covers it).
 - **Collision:** one environment collision box (ECB; the brawler's is 30×80 wu, narrower than the ~40 wu drawn body)
   against axis-aligned solids (blocked from every side) and one-way platforms (landed on only when
   the feet cross the top while moving down). X is resolved before Y. A grounded fighter stays
@@ -159,7 +189,7 @@ rollback netcode possible later. Rendering reads simulation state and never writ
   other; attacks use the hurtbox, not the ECB.
 - **Match rules** (game.js options, all off in a bare `new Game()`, which is endless training; the
   page passes `MATCH` from config.js for VS CPU and 2 players, not for training):
-  - `stocks`: lives each (3). Leaving the blast zone on any side costs one (`ko` event carries
+  - `stocks`: lives each (`MATCH.stocks` 2). Leaving the blast zone on any side costs one (`ko` event carries
     `stocks`). At 0 the fighter is `out`: no longer stepped, drawn or hittable. When one fighter or
     none is left, `game.phase` becomes `'over'`, `game.winner` is its id (null = draw, both out on
     one step), `game.overFrame` is set and a `gameover` event goes out. The winner keeps playing.
@@ -167,6 +197,16 @@ rollback netcode possible later. Rendering reads simulation state and never writ
     through; it counts down only on unfrozen steps and ends early when the fighter attacks.
   - `countdownFrames`: `phase` is `'countdown'` first and every fighter (CPUs too) gets `NO_INPUT`;
     a `go` event marks the start.
+  - `game.clock`: frames of play since GO (not the countdown; stops when over). The HUD shows it
+    as m:ss under the cards, red with "OVERTIME" once the squeeze starts.
+  - **Overtime squeeze** (`squeezeStart`, `squeezeFrames`, `squeezeMin`, `squeezeLaunch`; stock
+    matches only, `game.squeeze` is null otherwise): from clock `squeezeStart` (2400 = 40 s) the
+    current blast zone `game.blastZone` moves linearly from `stage.blastZone` (unchanged) to
+    `squeezeMin` (±470, top −380, bottom 280) over `squeezeFrames` (900 = 15 s)
+    (`Game.squeezedZone(orig, min, t)`, `game.squeezeT`, `game.squeezing`), and knockback growth
+    rises to × `squeezeLaunch` (3) via `game.hitCombat()`. Event `squeeze` when it starts. The
+    renderer tints outside the zone red and runs crawling hazard stripes along its edges (a faint
+    band at the screen edge while an edge is still off screen), with an "OVERTIME!" banner.
   - main.js plays the last `MATCH.slowMoFrames` after the final KO at half speed (it skips every
     other step; the simulation itself is unchanged), then shows the winner screen after
     `resultsDelayFrames`. Rematch builds a new Game with the next CPU seed.
@@ -286,8 +326,9 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   strongest launch (at the percent after all of it) wins, so slot order doesn't change the result.
 - **On hit:**
   1. `percent += damage × chargeMul`.
-  2. `speed = (baseKnockback + percent × knockbackGrowth) × chargeMul × weightFactor`, using the
-     percent after this hit (`launchSpeed(hit, percent, { weight, mul })`).
+  2. `speed = (baseKnockback + percent × knockbackGrowth × COMBAT.growthScale) × chargeMul ×
+     weightFactor`, using the percent after this hit (`launchSpeed(hit, percent, { weight, mul, c })`).
+     `growthScale` (1.4) is the one knob for how early things KO (tuned with tools/matchlength.js).
   3. The victim's velocity becomes `(dir × speed × cos angle, −speed × sin angle)`. From there its
      normal gravity and air friction take over. An upward launch lifts a grounded victim off the
      ground; a flat or downward one makes it skid.
@@ -300,10 +341,13 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   The knobs in steps 4 and 5 are in `COMBAT`.
 - **What the defaults give** (`node tools/numbers.js`; victim at mid-stage, no DI, KO = leaves the
   blast zone while still in hitstun; `tests/tuning.test.js` keeps these in range):
-  - Side strong KOs at 122% uncharged, 64% fully charged (43% near the edge). Up strong 136% /
-    74%, down strong 123% / 67%. Bair 106% (79% near the edge), fair 143%, nair 271%, sspecial
-    180%. Jab and uair never (jab chains don't KO before 150%).
-  - Combos: uair is +6 frames on hit at 0%, +11 at 30%; fair/bair/nair turn plus from ~30%.
+  - Side strong KOs at 83% uncharged, 40% fully charged (25% near the edge). Up strong 94% /
+    48%, down strong 85% / 43%. Bair 72% (53% near the edge), fair 99%, nair 191%, sspecial
+    126%. Jab and uair never before ~290% (jab chains don't KO before 150%).
+  - Combos: uair is +6 frames on hit at 0%, +14 at 30%; fair/bair/nair are plus by 30%.
+  - **Match length** (`node tools/matchlength.js 100`, CPU vs CPU, 2 stocks): mean ~58 s, median
+    ~57 s, max ~75 s, none past 80 s. The CPU deals only ~2%/s, so most of its KOs come in
+    overtime; people deal damage faster and mostly finish before it.
 - **Projectiles** (js/projectile.js, kinds in `PROJECTILES` in config.js, data only: `w, h, gravity,
   maxFall, lifetime, bounces, restitution, bounceKeep, pierce`, hit data, `radius`, `color`).
   `game.projectiles` holds live ones; ids are `proj0, proj1…` from `game.projectileCount`. A move's
@@ -357,8 +401,14 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   - `CpuController.think(self, target, stage)` returns an ordinary InputFrame, so the fighter
     can't tell it from a person. `Game.step` asks it for any CPU fighter that wasn't given a frame,
     before anyone moves; passing a frame for that slot overrides it (handy in tests).
-  - Rules, in order: no input during hitstun, an attack or landing lag; off stage, drift back and
-    double jump; attack when a move reaches the target's hurtbox (`chooseAttack`: on the ground
+  - Rules, in order: no input during hitstun, an attack or landing lag (but an aerial or up
+    special off stage keeps drifting back); on a ledge, wait a seeded `ledgeWaitMin..Max` steps
+    then climb / ledge jump / getup attack (`ledgeClimbChance`, `ledgeJumpChance`); off stage,
+    recover to the nearer ledge (`recover`: drift out from under the stage, aim the feet
+    `ledgeAim` outside the ledge, double jump once falling near ledge height or when further out
+    than `recoverFar`, then with the double jump spent the up special once `recoverUpSpecialBelow`
+    below; helpless grabs either way); no aerials past the edge without a double jump, and the
+    down aerial only well over the stage at a target not below it; attack when a move reaches the target's hurtbox (`chooseAttack`: on the ground
     the jab, or the side strong to turn around, and with chance `moveMixChance` an up/down/side
     strong that also reaches; in the air any aerial by direction); otherwise
     walk toward the target without walking off the main platform, full hop onto a platform the
@@ -533,9 +583,14 @@ touch updates.
 effects, slot rims, Kettle (heavy) and Pip (small) with full movesets, seed shot and
 leaf-a-rang projectiles, the character select, `?p1`/`?p2`; roster tests.
 
+**Match pace and recovery (done, mech-b1):** ledges (auto grab, hang, climb, getup attack, ledge
+jump, anti-stall), 2 stocks, overtime squeeze with hazard frame and banner, match clock, CPU vs
+CPU games and tools/matchlength.js, knockback retune (`growthScale`), CPU ledge recovery; tests.
+
 **Not built yet (deliberately):**
-- Directional influence (DI); knockdowns and techs; grabs; CPU shielding and specials.
-- Ledges; a respawn platform.
+- Directional influence (DI); knockdowns and techs; grabs; CPU shielding and specials (it only
+  uses the up special to recover).
+- Ledge trumping, ledge rolls; a respawn platform.
 - Crouch; touch buttons for up/special.
 - A moving camera.
 - Music; gamepad support; CPU use of specials (its pair fights only use its normal moves).

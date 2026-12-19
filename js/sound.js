@@ -183,6 +183,9 @@ const SOUNDS = {
   roll: (s) => s.noise({ filter: 'bandpass', f0: 500, f1: 1600, q: 1.5, dur: 0.2, gain: 0.08 }),
   airdodge: (s) => s.noise({ filter: 'bandpass', f0: 2200, f1: 800, q: 1.5, dur: 0.18, gain: 0.08 }),
   // Placeholders for the mechanics v2 events; later passes can make them richer.
+  ledgegrab: (s) => s.tone({ type: 'square', f0: 900, f1: 600, dur: 0.06, gain: 0.05 }),
+  ledgeclimb: (s) => s.tone({ type: 'triangle', f0: 300, f1: 700, dur: 0.14, gain: 0.05 }),
+  squeeze: (s) => s.tone({ type: 'sawtooth', f0: 220, f1: 880, dur: 0.6, gain: 0.07, vibrato: 30, vibratoRate: 8 }),
   fastfall: (s) => s.tone({ type: 'triangle', f0: 700, f1: 260, dur: 0.08, gain: 0.04 }),
   chargestart: (s) => s.tone({ type: 'sawtooth', f0: 180, f1: 420, dur: 0.5, gain: 0.04, vibrato: 12, vibratoRate: 18 }),
   projectile: (s) => s.tone({ type: 'square', f0: 420, f1: 260, dur: 0.09, gain: 0.05 }),
