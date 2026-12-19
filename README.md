@@ -6,6 +6,12 @@ A browser platform fighter in plain JavaScript and Canvas: no build step, no dep
 Run, short and full hop, double jump, drop through platforms and a placeholder jab, on a fixed
 60 Hz simulation, with keyboard and on-screen touch controls.
 
+**Milestone 2:** combat core.
+- Data-driven moves (a jab and a neutral aerial), with hitboxes and hurtboxes.
+- Damage percent, knockback that grows with percent, hitstun and hit-pause.
+- A training dummy that shows its percent and respawns at the centre when knocked off the stage.
+- A view of the hitboxes and hurtboxes.
+
 Play: https://jscheffey.github.io/smash-clone/ (GitHub Pages, deployed from `main`).
 
 ## Controls
@@ -15,7 +21,8 @@ Play: https://jscheffey.github.io/smash-clone/ (GitHub Pages, deployed from `mai
 | Run | A / D or ← / → | ◀ ▶ |
 | Jump: tap for a short hop, hold for a full hop, press again in the air to double jump | W, ↑ or Space | JUMP |
 | Drop through a platform | S or ↓ | ▼ |
-| Attack (placeholder, hits nothing yet) | J or X | ATTACK |
+| Attack: a jab on the ground, a spinning neutral aerial in the air | J or X | ATTACK |
+| Show hitboxes (red) and hurtboxes (blue) | H | small button, top right |
 | Debug overlay | ` (backquote) | add `?debug` to the URL |
 
 On a phone, play in landscape. Add to Home Screen runs it full screen.
@@ -24,8 +31,13 @@ On a phone, play in landscape. Add to Home Screen runs it full screen.
 
 ```sh
 python3 -m http.server 8000   # then open http://localhost:8000
-npm test                      # simulation tests (Node 20+, no install step)
+npm test                      # simulation and combat tests (Node 20+, no install step)
 ```
 
-`?touch=1` shows the touch controls on a desktop. See [CLAUDE.md](CLAUDE.md) for the
-architecture and conventions.
+URL flags:
+- `?touch=1` shows the touch controls on a desktop.
+- `?boxes` starts with the hitboxes and hurtboxes shown.
+- `?debug` opens the debug overlay.
+
+Moves and combat rules are plain numbers in `js/config.js` (`MOVES`, `COMBAT`). See
+[CLAUDE.md](CLAUDE.md) for the architecture and conventions.

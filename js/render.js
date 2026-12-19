@@ -20,17 +20,73 @@ const COLORS = {
   glow: '121, 216, 200',
   platform: '#363d66',
   platformTop: '#a8f3e7',
-  body: '#ffb347',
-  bodyShade: '#e58a2e',
   ink: '#1d1a33',
-  glint: '#7fe7ff',
-  scarf: '#ff5e7a',
   dust: '236, 228, 255',
   ring: '168, 243, 231',
+  spark: '255, 216, 74',
+  hurtFill: 'rgba(64, 150, 255, 0.28)',
+  hurtLine: 'rgba(130, 195, 255, 0.95)',
+  hitFill: 'rgba(255, 46, 46, 0.42)',
+  hitLine: 'rgba(255, 140, 140, 1)',
 };
 
-// How long each event's effect lasts, in frames. Events not listed draw nothing.
-const EFFECT_FRAMES = { jump: 16, shorthop: 14, land: 16, doublejump: 18, respawn: 40 };
+// Fighter colours, and white-hot versions for a hit victim frozen in hit-pause.
+const PLAYER = { body: '#ffb347', shade: '#e58a2e', ink: '#1d1a33', glint: '#7fe7ff', scarf: '#ff5e7a' };
+const DUMMY = {
+  body: '#8fa6d6',
+  shade: '#7189bd',
+  base: '#3b4366',
+  ink: '#1d1a33',
+  glint: '#7fe7ff',
+  target: '#ff5e7a',
+  targetLight: '#f4f1ff',
+  antenna: '#ffd84a',
+};
+const flashOf = (pal) => ({
+  ...pal,
+  body: '#ffffff',
+  shade: '#dfe4ff',
+  base: '#c9cff0',
+  scarf: '#ffd6de',
+  target: '#ffc2cc',
+});
+const PLAYER_FLASH = flashOf(PLAYER);
+const DUMMY_FLASH = flashOf(DUMMY);
+
+// Moves drawn as a spin with the limbs spread. Every other move is drawn as a punch.
+const SPIN_MOVES = new Set(['nair']);
+
+// How long each event's effect lasts, in frames, and whether it draws in front of the fighters.
+// Events not listed draw nothing.
+const EFFECTS = {
+  jump: { frames: 16 },
+  shorthop: { frames: 14 },
+  land: { frames: 16 },
+  doublejump: { frames: 18 },
+  respawn: { frames: 40 },
+  hit: { frames: 14, front: true },
+};
+
+// The dummy's percent label: its bottom sits this far above the feet (wu), just clear of the
+// antenna. The dummy stands under the right platform, so on small screens the label overlaps the
+// platform's underside; it is drawn last, on top, so it stays readable.
+const LABEL_LIFT = 96;
+// Label colour by percent: cool at 0%, warming to red as launches get dangerous.
+const PERCENT_COLORS = [
+  [0, [214, 255, 247]],
+  [50, [255, 226, 110]],
+  [100, [255, 160, 70]],
+  [150, [255, 80, 80]],
+];
+
+function percentColor(percent) {
+  let i = 0;
+  while (i < PERCENT_COLORS.length - 2 && percent > PERCENT_COLORS[i + 1][0]) i++;
+  const [p0, c0] = PERCENT_COLORS[i];
+  const [p1, c1] = PERCENT_COLORS[i + 1];
+  const k = clamp01((percent - p0) / (p1 - p0));
+  return `rgb(${c0.map((c, j) => Math.round(lerp(c, c1[j], k))).join(', ')})`;
+}
 
 function roundRect(ctx, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
@@ -56,6 +112,8 @@ export class Renderer {
     this.effects = [];
     this.background = null;
     this.backgroundKey = '';
+    this.showBoxes = false; // hitboxes (red) and hurtboxes (blue); main.js toggles it
+    this.labels = new Map(); // fighter id → { value, at }: percent shown and when it last changed
   }
 
   /** Canvas size in CSS pixels, and the device pixel ratio to render at. */
@@ -86,7 +144,7 @@ export class Renderer {
   /** Queue effects for the simulation events of one step. */
   addEvents(events, frame) {
     for (const e of events) {
-      if (EFFECT_FRAMES[e.type]) this.effects.push({ ...e, frame });
+      if (EFFECTS[e.type]) this.effects.push({ ...e, frame });
     }
   }
 
@@ -100,22 +158,33 @@ export class Renderer {
 
     this.setWorldTransform();
     drawStage(ctx, game.stage, t);
-    this.effects = this.effects.filter((e) => t - e.frame < EFFECT_FRAMES[e.type]);
-    for (const e of this.effects) drawEffect(ctx, e, t - e.frame);
-    for (const f of game.fighters) drawFighter(ctx, f, game.stage, alpha, t);
+    this.effects = this.effects.filter((e) => t - e.frame < EFFECTS[e.type].frames);
+    for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame);
+    // Back to front, so the player (fighters[0]) is drawn on top.
+    for (let i = game.fighters.length - 1; i >= 0; i--) {
+      drawFighter(ctx, game.fighters[i], game.stage, alpha, t);
+    }
+    for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame);
+    if (this.showBoxes) drawBoxes(ctx, game.fighters, alpha, 1 / this.scale);
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    for (const f of game.fighters) this.drawOffscreenMarker(f, alpha);
+    for (const f of game.fighters) {
+      const offscreen = this.drawOffscreenMarker(f, alpha);
+      if (!offscreen && f.kind === 'dummy') this.drawPercentLabel(f, alpha, t);
+    }
   }
 
-  /** The camera is fixed, so point at a fighter that has left the screen (e.g. jumping high). */
+  /**
+   * The camera is fixed, so point at a fighter that has left the screen (e.g. jumping high, or a
+   * launched dummy). Returns whether the fighter is off-screen.
+   */
   drawOffscreenMarker(f, alpha) {
     const halfW = (f.p.ecbWidth / 2) * this.scale;
     const feet = this.oy + lerp(f.prevY, f.y, alpha) * this.scale;
     const head = feet - f.p.ecbHeight * this.scale;
     const cx = this.ox + lerp(f.prevX, f.x, alpha) * this.scale;
     const cy = (feet + head) / 2;
-    if (cx + halfW >= 0 && cx - halfW <= this.w && feet >= 0 && head <= this.h) return;
+    if (cx + halfW >= 0 && cx - halfW <= this.w && feet >= 0 && head <= this.h) return false;
     const margin = 18;
     const px = Math.max(margin, Math.min(this.w - margin, cx));
     const py = Math.max(margin, Math.min(this.h - margin, cy));
@@ -128,11 +197,42 @@ export class Renderer {
     ctx.lineTo(-7, -9);
     ctx.lineTo(-7, 9);
     ctx.closePath();
-    ctx.fillStyle = COLORS.body;
+    ctx.fillStyle = f.kind === 'dummy' ? DUMMY.body : PLAYER.body;
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 2;
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
+    return true;
+  }
+
+  /** The dummy's damage percent in a pill above its head. Screen space, so it stays readable. */
+  drawPercentLabel(f, alpha, t) {
+    const ctx = this.ctx;
+    const value = Math.floor(f.percent);
+    let label = this.labels.get(f.id);
+    if (!label) this.labels.set(f.id, (label = { value, at: -Infinity }));
+    else if (label.value !== value) Object.assign(label, { value, at: t });
+    const pop = 1 + 0.35 * clamp01(1 - (t - label.at) / 10); // briefly bigger when it changes
+    const size = Math.max(13, Math.min(18, 22 * this.scale)) * pop;
+    const text = `${value}%`;
+    ctx.font = `800 ${size.toFixed(1)}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+    const w = ctx.measureText(text).width + size * 0.9;
+    const h = size * 1.4;
+    const cx = this.ox + lerp(f.prevX, f.x, alpha) * this.scale;
+    const bottom = this.oy + (lerp(f.prevY, f.y, alpha) - LABEL_LIFT) * this.scale;
+    const color = percentColor(f.percent);
+    ctx.save();
+    roundRect(ctx, cx - w / 2, bottom - h, w, h, h / 2);
+    ctx.fillStyle = 'rgba(18, 20, 43, 0.82)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, bottom - h / 2 + size * 0.04);
     ctx.restore();
   }
 
@@ -271,18 +371,49 @@ function surfaceBelow(stage, x, y) {
   return best;
 }
 
-/** 0..1 arm extension over the jab's startup, active and recovery frames. */
-function jabReach(f) {
-  if (f.state !== 'attack') return 0;
-  const { startup, active, recovery } = f.p.jab;
+/** Hurtboxes (blue) under hitboxes (red), where the fighters are drawn (interpolated). */
+function drawBoxes(ctx, fighters, alpha, px) {
+  const box = (f, r, fill, line) => {
+    const left = r.left + lerp(f.prevX, f.x, alpha) - f.x;
+    const top = r.top + lerp(f.prevY, f.y, alpha) - f.y;
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = line;
+    ctx.fillRect(left, top, r.right - r.left, r.bottom - r.top);
+    ctx.strokeRect(left, top, r.right - r.left, r.bottom - r.top);
+  };
+  ctx.save();
+  ctx.lineWidth = 1.5 * px;
+  for (const f of fighters) box(f, f.hurtboxRect(), COLORS.hurtFill, COLORS.hurtLine);
+  for (const f of fighters) {
+    const hit = f.hitboxRect();
+    if (hit) box(f, hit, COLORS.hitFill, COLORS.hitLine);
+  }
+  ctx.restore();
+}
+
+/** 0..1 arm extension over a punch move's startup, active and recovery frames. */
+function punchReach(f) {
+  const move = f.move;
+  if (!move || SPIN_MOVES.has(f.moveId)) return 0;
+  const { startup, active, recovery } = move;
   const fr = f.stateFrame;
   if (fr < startup) return (fr + 1) / startup;
   if (fr < startup + active) return 1;
   return clamp01(1 - (fr - startup - active + 1) / (recovery * 0.6));
 }
 
+/**
+ * Lean in radians (negative tips backward) while in hitstun. It starts at `amount` and settles
+ * as the hitstun runs out; with `rock` it swings back and forth like a weighted post.
+ */
+function hitstunLean(f, alpha, amount, rock) {
+  if (f.state !== 'hitstun') return 0;
+  const fr = f.stateFrame + (f.hitpause > 0 || f.frozen ? 0 : alpha);
+  const left = 1 - clamp01(fr / Math.max(1, f.hitstunFrames));
+  return -amount * left * (rock ? Math.cos(fr * 0.5) : 1);
+}
+
 function drawFighter(ctx, f, stage, alpha, t) {
-  const p = f.p;
   const x = lerp(f.prevX, f.x, alpha);
   const y = lerp(f.prevY, f.y, alpha);
 
@@ -295,6 +426,23 @@ function drawFighter(ctx, f, stage, alpha, t) {
     ctx.ellipse(x, ground + 1, 22 * (0.5 + 0.5 * k), 5 * (0.5 + 0.5 * k), 0, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  // A hit victim shakes and flashes white from the hit until the hit-pause lets go.
+  const frozen = f.state === 'hitstun' && (f.hitpause > 0 || f.frozen);
+  ctx.save();
+  if (f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0) ctx.globalAlpha = 0.4;
+  ctx.translate(x + (frozen ? (Math.floor(t) % 2 ? 4 : -4) : 0), y);
+  if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY);
+  else drawPlayer(ctx, f, alpha, t, frozen ? PLAYER_FLASH : PLAYER);
+  ctx.restore();
+}
+
+/** The player, drawn at its feet (the context is already translated there). */
+function drawPlayer(ctx, f, alpha, t, pal) {
+  const p = f.p;
+  const move = f.move;
+  const spin = move !== null && SPIN_MOVES.has(f.moveId);
+  const stunned = f.state === 'hitstun';
 
   // Squash and stretch, anchored at the feet.
   let sx = 1;
@@ -314,9 +462,6 @@ function drawFighter(ctx, f, stage, alpha, t) {
     sy *= 1 - 0.16 * k;
   }
 
-  ctx.save();
-  if (f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0) ctx.globalAlpha = 0.4;
-  ctx.translate(x, y);
   ctx.scale(sx, sy);
   if (f.doubleJumpTimer > 0) {
     // One forward flip around the body's centre, easing out.
@@ -326,12 +471,18 @@ function drawFighter(ctx, f, stage, alpha, t) {
     ctx.translate(0, 42);
   }
   ctx.scale(f.facing, 1); // everything below is drawn facing right
+  if (stunned) {
+    // Knocked back: tip away from the hit, straightening up as the hitstun runs out.
+    ctx.translate(0, -42);
+    ctx.rotate(hitstunLean(f, alpha, 0.45, false));
+    ctx.translate(0, 42);
+  }
 
   // Scarf, trailing behind.
   const flutter = Math.sin(t * 0.35) * 4;
   const trail = 26 + Math.min(18, Math.abs(f.vx) * 2.2);
   const lift = f.grounded ? 3 : Math.sign(f.vy) * -6;
-  ctx.strokeStyle = COLORS.scarf;
+  ctx.strokeStyle = pal.scarf;
   ctx.lineWidth = 8;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -341,8 +492,14 @@ function drawFighter(ctx, f, stage, alpha, t) {
   ctx.stroke();
 
   // Legs.
-  ctx.fillStyle = COLORS.ink;
-  if (!f.grounded) {
+  ctx.fillStyle = pal.ink;
+  if (spin) {
+    // Kicked out front and back.
+    roundRect(ctx, -27, -25, 17, 10, 5);
+    ctx.fill();
+    roundRect(ctx, 10, -23, 17, 10, 5);
+    ctx.fill();
+  } else if (!f.grounded) {
     roundRect(ctx, -15, -26, 11, 16, 5);
     ctx.fill();
     roundRect(ctx, 4, -23, 11, 15, 5);
@@ -362,64 +519,149 @@ function drawFighter(ctx, f, stage, alpha, t) {
     ctx.fill();
   }
 
-  // Back arm.
-  ctx.fillStyle = COLORS.bodyShade;
-  roundRect(ctx, -23, -50, 10, 22, 5);
+  // Back arm: hanging; stretched out behind in a spin; flung up when hit.
+  ctx.fillStyle = pal.shade;
+  if (spin) roundRect(ctx, -46, -53, 28, 10, 5);
+  else if (stunned) roundRect(ctx, -27, -78, 10, 22, 5);
+  else roundRect(ctx, -23, -50, 10, 22, 5);
   ctx.fill();
 
   // Body, belt, visor.
-  ctx.fillStyle = COLORS.body;
-  ctx.strokeStyle = COLORS.ink;
+  ctx.fillStyle = pal.body;
+  ctx.strokeStyle = pal.ink;
   ctx.lineWidth = 3;
   roundRect(ctx, -20, -78, 40, 62, 16);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = COLORS.ink;
+  ctx.fillStyle = pal.ink;
   ctx.fillRect(-19, -32, 38, 5);
   roundRect(ctx, 1, -68, 19, 13, 6);
   ctx.fill();
-  ctx.fillStyle = COLORS.glint;
+  ctx.fillStyle = pal.glint;
   roundRect(ctx, 11, -65, 6, 4, 2);
   ctx.fill();
 
-  // Front arm: hangs at the side (swinging while running), straightens into a punch for the jab.
-  const reach = jabReach(f);
+  // Front arm: hangs at the side (swinging while running), straightens into a punch for punch
+  // moves, stretches straight out in a spin, and flies up when hit.
+  const reach = punchReach(f);
   let armAngle = 1.15; // radians below horizontal
   if (!f.grounded) armAngle = 0.55;
   else if (Math.abs(f.vx) > 0.5) armAngle = 1.0 + Math.sin(f.runPhase * 0.09) * 0.45;
   armAngle *= 1 - reach;
-  const armLength = 15 + reach * 26;
+  let armLength = 15 + reach * 26;
+  if (spin) {
+    armAngle = 0;
+    armLength = 30;
+  } else if (stunned) {
+    armAngle = -1.9;
+    armLength = 17;
+  }
   ctx.save();
   ctx.translate(6, -47);
   ctx.rotate(armAngle);
-  ctx.fillStyle = COLORS.body;
+  ctx.fillStyle = pal.body;
   ctx.lineWidth = 2.5;
   roundRect(ctx, -5, -5, armLength + 5, 10, 5);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = COLORS.ink;
+  ctx.fillStyle = pal.ink;
   ctx.beginPath();
   ctx.arc(armLength, 0, 6, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // Swoosh on the active frames (and a little after, fading).
-  if (f.state === 'attack') {
-    const { startup, active } = p.jab;
-    const k = (f.stateFrame - startup) / (active + 2);
+  // Swoosh on the active frames (and a little after, fading): an arc in front for a punch, a
+  // ring sweeping around the body for a spin.
+  if (move) {
+    const k = (f.stateFrame - move.startup) / (move.active + 2);
     if (k >= 0 && k < 1) {
       ctx.strokeStyle = `rgba(255, 255, 255, ${0.75 * (1 - k)})`;
       ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.arc(14, -44, 40, -0.7, 0.7);
+      if (spin) {
+        const start = -Math.PI / 2 + k * Math.PI * 2.2;
+        ctx.arc(0, -42, 50, start, start + Math.PI * 1.3);
+      } else {
+        ctx.arc(14, -44, 40, -0.7, 0.7);
+      }
       ctx.stroke();
     }
   }
-  ctx.restore();
+}
+
+/**
+ * The training dummy: a steel-blue post on a weighted base, a target on its chest, a sensor band
+ * for eyes and a short antenna. Drawn at its feet (the context is already translated there).
+ */
+function drawDummy(ctx, f, alpha, pal) {
+  ctx.scale(f.facing, 1); // drawn facing right
+  if (f.state === 'hitstun') {
+    // Rocks back and forth from a hit, settling as the hitstun runs out: around its base on the
+    // ground, around its middle in the air. Longer hitstun (a harder hit) rocks harder.
+    const pivot = f.grounded ? 0 : -40;
+    ctx.translate(0, pivot);
+    ctx.rotate(hitstunLean(f, alpha, Math.min(0.7, 0.2 + f.hitstunFrames * 0.012), true));
+    ctx.translate(0, -pivot);
+  }
+
+  ctx.strokeStyle = pal.ink;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+
+  // Antenna.
+  ctx.beginPath();
+  ctx.moveTo(0, -76);
+  ctx.lineTo(0, -86);
+  ctx.stroke();
+  ctx.fillStyle = pal.antenna;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, -88, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Weighted base.
+  ctx.lineWidth = 3;
+  ctx.fillStyle = pal.base;
+  roundRect(ctx, -21, -13, 42, 13, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Body.
+  ctx.fillStyle = pal.body;
+  roundRect(ctx, -18, -78, 36, 68, 18);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = pal.shade;
+  roundRect(ctx, -14, -62, 6, 40, 3);
+  ctx.fill();
+
+  // Sensor band with two eyes, looking the way it faces.
+  ctx.fillStyle = pal.ink;
+  roundRect(ctx, -7, -69, 23, 11, 5.5);
+  ctx.fill();
+  ctx.fillStyle = pal.glint;
+  for (const ex of [4, 11]) {
+    ctx.beginPath();
+    ctx.arc(ex, -63.5, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Target on the chest.
+  for (const [r, color] of [
+    [11, pal.target],
+    [7.5, pal.targetLight],
+    [4, pal.target],
+  ]) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, -36, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function drawEffect(ctx, e, age) {
-  const k = clamp01(age / EFFECT_FRAMES[e.type]);
+  const k = clamp01(age / EFFECTS[e.type].frames);
   switch (e.type) {
     case 'jump':
     case 'shorthop':
@@ -451,6 +693,40 @@ function drawEffect(ctx, e, age) {
       beam.addColorStop(1, `rgba(${COLORS.ring}, ${0.45 * a})`);
       ctx.fillStyle = beam;
       ctx.fillRect(e.x - 26 * a, e.y - 420, 52 * a, 420);
+      break;
+    }
+    case 'hit': {
+      // A flash, spikes flying out, and a streak along the launch direction. Bigger for
+      // stronger hits.
+      const s = Math.max(0.7, Math.min(2.2, e.strength / 9));
+      const a = 1 - k;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.fillStyle = `rgba(255, 251, 230, ${0.85 * a * a})`;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, (9 + 20 * k) * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${COLORS.spark}, ${a})`;
+      ctx.lineWidth = 4 * s * (1 - 0.5 * k);
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2 + 0.2;
+        const r0 = (10 + 26 * k) * s;
+        const r1 = (20 + 44 * k) * s * (i % 2 ? 0.7 : 1);
+        ctx.moveTo(e.x + Math.cos(angle) * r0, e.y + Math.sin(angle) * r0);
+        ctx.lineTo(e.x + Math.cos(angle) * r1, e.y + Math.sin(angle) * r1);
+      }
+      ctx.stroke();
+      const launch = (e.angle * Math.PI) / 180;
+      const lx = e.dir * Math.cos(launch);
+      const ly = -Math.sin(launch);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.8 * a})`;
+      ctx.lineWidth = 3 * s;
+      ctx.beginPath();
+      ctx.moveTo(e.x + lx * 14 * s, e.y + ly * 14 * s);
+      ctx.lineTo(e.x + lx * (30 + 70 * k) * s, e.y + ly * (30 + 70 * k) * s);
+      ctx.stroke();
+      ctx.restore();
       break;
     }
   }
