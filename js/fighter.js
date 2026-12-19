@@ -1,5 +1,5 @@
 import { boxRect, moveFrames, normaliseMoves } from './combat.js';
-import { CHARACTERS, COMBAT, DEFAULT_CHARACTER } from './config.js';
+import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, MECHANICS } from './config.js';
 
 const approach = (value, target, delta) =>
   value < target ? Math.min(value + delta, target) : Math.max(value - delta, target);
@@ -59,6 +59,7 @@ export class Fighter {
     params = typeof character === 'string' ? CHARACTERS[character] : character,
     moves = params?.moves,
     combat = COMBAT,
+    mechanics = MECHANICS,
   } = {}) {
     if (!params) throw new RangeError(`unknown character ${character}`);
     if (!moves) throw new RangeError(`character ${params.name ?? character} has no moves`);
@@ -68,6 +69,7 @@ export class Fighter {
     this.p = params; // the character: stats, hurtbox, moveset (read-only, shared between fighters)
     this.moves = normaliseMoves(moves); // every move in one shape (combat.normaliseMove)
     this.combat = combat;
+    this.mech = mechanics; // signature mechanics: momentum, rally, splat, flail (config.MECHANICS)
     this.x = 0;
     this.y = 0;
     this.prevX = 0; // position after the previous step, for render interpolation
@@ -102,6 +104,17 @@ export class Fighter {
     this.invincible = 0; // frames left of respawn invincibility: attacks pass through the hurtbox
     this.stocks = null; // lives left in a stock match (game.js sets it); null = endless
     this.out = false; // lost its last stock: Game stops stepping it and it can't be hit
+    // Signature mechanics (see MECHANICS in config.js).
+    this.attackSeq = 0; // counts move uses; `${id}:${attackSeq}` names one attack for rally
+    this.rally = 0; // distinct attacks that hit it since it last had control (combo heat)
+    this.rallyLast = null; // the attack that raised `rally` last (a multi-hit move counts once)
+    this.rallyFree = 0; // unfrozen steps out of hitstun since the last hit; rally resets at the grace
+    this.splat = 0; // frames left stuck to a wall or ceiling (in hitstun, its clock waiting)
+    this.splatNx = 0; // the splat surface's normal
+    this.splatNy = 0;
+    this.splats = 0; // splats in the current rally (MECHANICS.splatsPerRally)
+    this.flailDir = { x: 0, y: 0 }; // direction held while flailing in hitstun this step (-1/0/1)
+    this.flailSum = { x: 0, y: 0 }; // velocity flail has added since the last hit (capped)
     // Cosmetic only: read by the renderer, never by gameplay.
     this.runPhase = 0;
     this.landTimer = 0;
@@ -135,6 +148,7 @@ export class Fighter {
     this.frozen = false;
     this.airDodgeUsed = false;
     this.fastFalling = false;
+    this.splat = 0;
     this.setState('idle');
   }
 
@@ -157,6 +171,9 @@ export class Fighter {
     this.hitpause = 0;
     this.frozen = false;
     this.hitIds.length = 0;
+    this.resetRally();
+    this.splat = 0;
+    this.flailDir.x = this.flailDir.y = 0;
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
     this.invincible = invincibleFrames;
@@ -183,6 +200,13 @@ export class Fighter {
       return;
     }
 
+    this.flailDir.x = this.flailDir.y = 0;
+    // Stuck to a wall or ceiling: hold there (the hitstun clock waits), then peel off.
+    if (this.splat > 0) {
+      this.updateSplat(stage);
+      return;
+    }
+
     this.stateFrame++;
     if (this.invincible > 0) this.invincible--;
     // Timed states that are over hand over before the state logic runs, so there is no dead frame.
@@ -198,6 +222,8 @@ export class Fighter {
       this.setState(this.grounded ? 'idle' : helpless ? 'helpless' : 'air');
     }
     if (this.state !== 'shield') this.shieldHp = Math.min(p.shieldMax, this.shieldHp + p.shieldRegen);
+    // Rally: back in control long enough, and the combo is over.
+    if (this.state !== 'hitstun' && this.rally > 0 && ++this.rallyFree >= this.mech.rallyGraceFrames) this.resetRally();
 
     switch (this.state) {
       case 'idle':
@@ -220,7 +246,7 @@ export class Fighter {
         this.updateHelpless(input);
         break;
       case 'hitstun':
-        this.updateHitstun();
+        this.updateHitstun(input);
         break;
       case 'shield':
         this.updateShield(input);
@@ -467,7 +493,7 @@ export class Fighter {
     }
 
     if (this.grounded) {
-      this.vx = approach(this.vx, 0, this.p.groundFriction);
+      this.vx = approach(this.vx, 0, move.slideFriction ?? this.p.groundFriction);
     } else {
       this.checkFastFall(input);
       if (!inWindow(this.stateFrame, move.noGravity)) this.applyGravity();
@@ -513,14 +539,76 @@ export class Fighter {
     return !!move?.armor && inWindow(this.stateFrame, move.armor) && speed <= (move.armorMax ?? Infinity);
   }
 
-  /** Launched by a hit: no control at all. Skids to a stop on the ground, arcs in the air. */
-  updateHitstun() {
+  /**
+   * Launched by a hit: no control. Skids to a stop on the ground, arcs in the air, where a held
+   * direction flails (bends the arc a little; see flail()).
+   */
+  updateHitstun(input = null) {
     if (this.grounded) {
       this.vx = approach(this.vx, 0, this.p.groundFriction);
     } else {
       this.applyGravity();
       this.drift(0);
+      if (input) this.flail(input.dirX, dirYOf(input));
     }
+  }
+
+  /**
+   * Flail (replaces DI): a held direction adds flailAccel per frame to the velocity, at most
+   * flailMax in total per axis since the hit. Hitstun is untouched, so it can't escape a combo.
+   */
+  flail(dx, dy) {
+    const m = this.mech;
+    this.flailDir.x = dx;
+    this.flailDir.y = dy;
+    for (const [axis, d, v] of [['x', dx, 'vx'], ['y', dy, 'vy']]) {
+      if (!d) continue;
+      const sum = this.flailSum[axis];
+      const add = clamp(d * m.flailAccel, -m.flailMax - sum, m.flailMax - sum);
+      this.flailSum[axis] = sum + add;
+      this[v] += add;
+    }
+  }
+
+  resetRally() {
+    this.rally = 0;
+    this.rallyLast = null;
+    this.rallyFree = 0;
+    this.splats = 0;
+  }
+
+  /** Hitting a wall or ceiling this fast (along its normal) in hitstun sticks (once per rally). */
+  splatsAt(normalSpeed) {
+    const m = this.mech;
+    return this.state === 'hitstun' && Math.abs(normalSpeed) >= m.splatMinSpeed && this.splats < m.splatsPerRally;
+  }
+
+  /** Splat against a surface whose normal is (nx, ny): stuck, flattened, still hittable. */
+  startSplat(nx, ny) {
+    const strength = Math.abs(nx !== 0 ? this.vx : this.vy);
+    this.splat = this.mech.splatFrames;
+    this.splatNx = nx;
+    this.splatNy = ny;
+    this.splats++;
+    this.vx = this.vy = 0;
+    this.fastFalling = false;
+    this.emit('splat', { nx, ny, strength });
+  }
+
+  /** One step stuck: slide slowly down a wall (not a ceiling); peel off when time's up or landed. */
+  updateSplat(stage) {
+    const m = this.mech;
+    this.splat--;
+    this.vx = 0;
+    this.vy = this.splatNx !== 0 ? m.splatSlide : 0;
+    this.moveAndCollide(stage);
+    if (this.grounded) this.splat = 0;
+    if (this.splat > 0) return;
+    // Peel off: away from the surface, tumbling for a while longer.
+    this.vx = this.splatNx * m.splatPeelSpeed;
+    this.vy = this.splatNy > 0 ? m.splatPeelSpeed : this.grounded ? 0 : -m.splatPeelSpeed;
+    this.hitstunFrames = Math.max(this.hitstunFrames, this.stateFrame + m.splatPeelStun);
+    this.emit('unsplat', { nx: this.splatNx, ny: this.splatNy });
   }
 
   /**
@@ -554,6 +642,7 @@ export class Fighter {
   /** Start a move by its key in `moves`, whatever the input. */
   startMove(id) {
     this.invincible = 0; // attacking gives up respawn invincibility, so it can't be used to bully
+    this.attackSeq++;
     this.moveId = id;
     this.hitIds.length = 0; // a new use can hit everyone again
     this.charge = 0;
@@ -587,6 +676,8 @@ export class Fighter {
     this.fastFalling = false;
     this.charging = false;
     this.airDodgeUsed = false; // launched: gets its air dodge back to recover with
+    this.splat = 0; // knocked off the wall
+    this.flailSum.x = this.flailSum.y = 0;
     // An upward launch leaves the ground. A flat or downward one on the ground skids along it.
     if (vy < 0) this.groundId = null;
     else if (this.grounded) this.vy = 0;
@@ -636,7 +727,8 @@ export class Fighter {
       if (!this.overlaps(s)) continue;
       const side = x0 < (s.left + s.right) / 2 ? -1 : 1; // which side of the solid we hit
       this.x = side < 0 ? s.left - hw : s.right + hw;
-      if (this.bounces(this.vx)) this.bounce(side, 0);
+      if (this.splatsAt(this.vx)) this.startSplat(side, 0);
+      else if (this.bounces(this.vx)) this.bounce(side, 0);
       else this.vx = 0;
     }
 
@@ -656,7 +748,8 @@ export class Fighter {
         if (!landOn || s.top < landOn.top) landOn = s;
       } else if (this.vy < 0 && feet0 - h >= s.bottom) {
         this.y = s.bottom + h; // head hits the underside
-        if (this.bounces(this.vy)) this.bounce(0, 1);
+        if (this.splatsAt(this.vy)) this.startSplat(0, 1);
+        else if (this.bounces(this.vy)) this.bounce(0, 1);
         else this.vy = 0;
       }
     }

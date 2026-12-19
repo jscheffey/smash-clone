@@ -153,6 +153,9 @@ const SOUNDS = {
     s.noise({ filter: 'highpass', f0: 1800, f1: 900, dur: 0.05 + 0.05 * k, gain: 0.12 + 0.2 * k });
     // A big launch gets a slide whistle on the way out.
     if (e.strength >= 12) s.tone({ type: 'sine', f0: 500, f1: 1900, dur: 0.55, gain: 0.09, delay: 0.08, vibrato: 18, vibratoRate: 9 });
+    // A rally hit rings higher with each hit of the combo; a momentum hit adds a whoosh.
+    if (e.rally >= 2) s.tone({ type: 'triangle', f0: 600 * 1.12 ** Math.min(e.rally, 8), dur: 0.12, gain: 0.07, delay: 0.02 });
+    if (e.momentum >= 2) s.noise({ filter: 'bandpass', f0: 3000, f1: 600, q: 1.2, dur: 0.25, gain: 0.12 });
   },
   bounce: (s, e) => {
     // A spring: a wobbling sweep upward.
@@ -189,4 +192,12 @@ const SOUNDS = {
   projbounce: (s) => s.tone({ type: 'sine', f0: 240, f1: 420, dur: 0.1, gain: 0.06 }),
   clank: (s) => s.tone({ type: 'triangle', f0: 2200, f1: 1900, dur: 0.12, gain: 0.08 }),
   fizzle: (s) => s.noise({ filter: 'highpass', f0: 3000, f1: 1500, dur: 0.12, gain: 0.04 }),
+  // Signature mechanics: a wet splat into a wall, and a sticky peel off it.
+  splat: (s, e) => {
+    const k = clamp(e.strength / 16, 0.4, 1);
+    s.noise({ filter: 'lowpass', f0: 900, f1: 90, dur: 0.22, gain: 0.3 + 0.2 * k });
+    s.tone({ type: 'sine', f0: 140, f1: 40, dur: 0.25, gain: 0.35 * k });
+    s.tone({ type: 'square', f0: 620, f1: 180, dur: 0.18, gain: 0.04, delay: 0.03, vibrato: 30, vibratoRate: 25 });
+  },
+  unsplat: (s) => s.noise({ filter: 'bandpass', f0: 600, f1: 2200, q: 3, dur: 0.14, gain: 0.08 }),
 };

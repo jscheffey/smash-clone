@@ -163,10 +163,12 @@ test('in a real game, the CPU fights the player and its hits land', () => {
   assert.equal(game.dummy, null);
   let hits = 0;
   let kos = 0;
-  for (let i = 0; i < 600; i++) {
+  // Mechanics v2 (momentum, rally) changed this chaotic run: the first KO now comes at ~20 s (it
+  // was ~8 s), so the window is 25 s; the hit count is still checked over the first 10 s.
+  for (let i = 0; i < 1500; i++) {
     game.step(IDLE);
     for (const e of game.events) {
-      if (e.type === 'hit' && e.id === 'player' && e.by === 'cpu') hits++;
+      if (e.type === 'hit' && e.id === 'player' && e.by === 'cpu' && i < 600) hits++;
       if (e.type === 'ko' && e.id === 'player') kos++;
     }
   }

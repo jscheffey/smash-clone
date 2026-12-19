@@ -163,7 +163,7 @@ export function resolveHits(fighters, events, c = COMBAT, projectiles = []) {
       for (const { rect, data } of boxes) {
         if (attacker.hitIds.includes(hitKey(victim.id, data.group))) continue;
         if (overlaps(rect, hurtbox)) {
-          hits.push({ attacker, by: attacker.id, victim, data, mul: attacker.chargeMul, hitbox: rect, hurtbox });
+          hits.push({ attacker, by: attacker.id, victim, data, mul: attacker.chargeMul, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
           break; // earlier hitboxes win
         }
       }
@@ -176,7 +176,7 @@ export function resolveHits(fighters, events, c = COMBAT, projectiles = []) {
       if (victim.id === proj.owner || !hittable(victim) || proj.hitIds.includes(victim.id)) continue;
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
-      hits.push({ projectile: proj, by: proj.owner, victim, data: proj, mul: 1, hitbox: rect, hurtbox });
+      hits.push({ projectile: proj, by: proj.owner, victim, data: proj, mul: 1, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
       if (!proj.pierce) break;
     }
   }
@@ -209,8 +209,10 @@ export function resolveHits(fighters, events, c = COMBAT, projectiles = []) {
   const strongest = new Map(); // victim → the hit that launches it
   for (const hit of hits) {
     const { victim, data } = hit;
-    hit.speed = launchSpeed(data, victim.percent, { weight: victim.p.weight ?? c.weightRef, mul: hit.mul, c });
+    // The move's own launch sets the hitstun; the signature bonuses only add speed (see bonusLaunch).
+    hit.baseSpeed = launchSpeed(data, victim.percent, { weight: victim.p.weight ?? c.weightRef, mul: hit.mul, c });
     hit.dir = launchDirection(hit);
+    bonusLaunch(hit);
     const best = strongest.get(victim);
     if (!best || hit.speed > best.speed) strongest.set(victim, hit);
   }
@@ -225,12 +227,17 @@ export function resolveHits(fighters, events, c = COMBAT, projectiles = []) {
     victim.applyHit({
       vx: dir * speed * ux,
       vy: -speed * uy,
-      hitstun: hitstunFrames(speed, c, data.hitstunMul ?? 1),
+      hitstun: hitstunFrames(hit.baseSpeed, c, data.hitstunMul ?? 1),
       facing: -dir,
     });
+    // Rally: this attack joins the combo (a multi-hit move's later hits don't count again).
+    victim.rally = hit.rally;
+    victim.rallyLast = hit.rallyKey;
+    victim.rallyFree = 0;
   }
 
-  for (const { attacker, projectile, by, victim, data, hitbox, hurtbox, speed, dir, armored } of hits) {
+  for (const h of hits) {
+    const { attacker, projectile, by, victim, data, hitbox, hurtbox, speed, dir, armored } = h;
     const pause = hitpauseFrames(speed, c);
     attacker?.freeze(pause);
     victim.freeze(pause);
@@ -244,8 +251,43 @@ export function resolveHits(fighters, events, c = COMBAT, projectiles = []) {
       strength: speed,
       dir,
       angle: data.angle,
+      momentum: h.momentum,
+      rally: h.rally,
+      rallyMul: h.rallyMul,
+      ...(h.splatted && { splatted: true }),
     });
   }
+}
+
+/**
+ * Launch speed of the attacker's velocity along the launch: momentumGain × max(0, v·u), capped at
+ * momentumMax and scaled by the move's momentumMul. u is the launch unit vector (dir·cos a, −sin a)
+ * in screen coordinates (+y down). 0 for projectiles.
+ */
+export function momentumBonus(attacker, data, dir, m = attacker?.mech) {
+  if (!attacker || !m) return 0;
+  const [ux, uy] = angleVector(data.angle);
+  const dot = attacker.vx * dir * ux - attacker.vy * uy;
+  const bonus = Math.min(m.momentumMax, m.momentumGain * Math.max(0, dot)) * (attacker.move?.momentumMul ?? 1);
+  return round6(bonus);
+}
+
+/** Launch multiplier for the `n`th attack of a rally: min(rallyMax, 1 + rallyStep × (n − 1)). */
+export const rallyMultiplier = (n, m) => Math.min(m.rallyMax, 1 + m.rallyStep * Math.max(0, n - 1));
+
+/**
+ * The signature bonuses on top of the move's own launch (`hit.baseSpeed`, which alone sets the
+ * hitstun): speed = baseSpeed × rallyMul × (splatted ? splatHitMul : 1) + momentum. Sets
+ * hit.rally/rallyKey (what the victim's rally becomes), rallyMul, momentum and speed.
+ */
+function bonusLaunch(hit) {
+  const { attacker, projectile, victim, data, dir } = hit;
+  const m = victim.mech;
+  hit.rallyKey = projectile ? projectile.id : `${attacker.id}:${attacker.attackSeq}`;
+  hit.rally = victim.rally + (hit.rallyKey === victim.rallyLast ? 0 : 1);
+  hit.rallyMul = round6(rallyMultiplier(hit.rally, m));
+  hit.momentum = projectile ? 0 : momentumBonus(attacker, data, dir, attacker.mech ?? m);
+  hit.speed = hit.baseSpeed * hit.rallyMul * (hit.splatted ? m.splatHitMul : 1) + hit.momentum;
 }
 
 /** Sideways launch direction (-1 or 1) for a hit. A target dead centre goes the way it faces. */

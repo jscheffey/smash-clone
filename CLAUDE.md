@@ -77,6 +77,7 @@ tests/match.test.js    stocks, four-sided blast zone, respawn invincibility, cou
 tests/defense.test.js  shield, shield hits and breaks, roll, air dodge, intangibility, lying-flat hurtbox
 tests/moves.test.js    move slots, tap-jump, charge, several hitboxes/groups, motion, landing lag, helpless, onLand, armor, fast-fall, weight
 tests/projectile.test.js  spawning, bounces, fizzles, hits, shields, clanks, blast zone
+tests/mechanics.test.js  momentum hits, rally, wall/ceiling splat, flail, CPU flail, determinism
 tests/tuning.test.js   jump heights/airtimes, KO percents and combo advantage stay in their design ranges
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number
@@ -131,7 +132,8 @@ rollback netcode possible later. Rendering reads simulation state and never writ
   - **Helpless:** a move with `helpless: true` that ends in the air leaves the fighter `helpless`:
     drift and fast-fall only (no jump, attack, special or dodge) until it lands.
   - Attack and special pick a move by direction: see "Moveset" under Combat.
-  - **Hitstun** ignores all input. The fighter falls under normal gravity and air friction, or
+  - **Hitstun** ignores all input except a held direction in the air, which flails (see
+    "Signature mechanics"). The fighter falls under normal gravity and air friction, or
     slides to a stop under ground friction. Landing and skidding off an edge keep it in hitstun.
   - **Bounces.** A fighter in hitstun that hits a floor, platform top, wall or ceiling at
     `COMBAT.bounceMinSpeed` or faster (along the surface's normal) bounces: that speed reverses
@@ -258,9 +260,9 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   The knobs in steps 4 and 5 are in `COMBAT`.
 - **What the defaults give** (`node tools/numbers.js`; victim at mid-stage, no DI, KO = leaves the
   blast zone while still in hitstun; `tests/tuning.test.js` keeps these in range):
-  - Side strong KOs at 122% uncharged, 64% fully charged (43% near the edge). Up strong 136% /
+  - Side strong KOs at 115% uncharged, 60% fully charged (39% near the edge, 86% uncharged). Up strong 136% /
     74%, down strong 123% / 67%. Bair 106% (79% near the edge), fair 143%, nair 271%, sspecial
-    180%. Jab and uair never (jab chains don't KO before 150%).
+    149% (side strong and sspecial include their own momentum). Jab and uair never (jab chains don't KO before 150%).
   - Combos: uair is +6 frames on hit at 0%, +11 at 30%; fair/bair/nair turn plus from ~30%.
 - **Projectiles** (js/projectile.js, kinds in `PROJECTILES` in config.js, data only: `w, h, gravity,
   maxFall, lifetime, bounces, restitution, bounceKeep, pierce`, hit data, `radius`, `color`).
@@ -320,6 +322,47 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     `new Game({ cpuSeed })`; no `Math.random`, so it stays deterministic.
   - All its tunables are `CPU` in config.js. For an easier CPU raise `reactionFrames` and
     `attackCooldown`.
+
+## Signature mechanics
+
+Tunables: `MECHANICS` in config.js (the fighter keeps it as `fighter.mech`). All three bonuses add
+launch speed only; **hitstun always comes from the move's own launch** (`baseSpeed`: knockback,
+percent, charge, weight), so combos and frame advantage don't change with them. In combat.js:
+`speed = baseSpeed × rallyMul × (splatted ? splatHitMul : 1) + momentum` (`bonusLaunch`); armor,
+the strongest-hit choice, hit-pause and the `hit` event's `strength` use the final speed.
+- **Momentum hits** (`momentumBonus`): `momentum = min(momentumMax, momentumGain × max(0, v·u)) ×
+  move.momentumMul`, v the attacker's velocity on the hit step, u the launch unit vector
+  `(dir·cos a, −sin a)` (+y down). Bonus only; none for projectiles. `momentumMul: 0` turns it off
+  (the up special's carrying links). Moves can keep a run's speed with `slideFriction` (the side
+  strong: 0.25, and its lunge `add`s to the run). Event field `hit.momentum`. Gain 0.5, cap 5: a
+  fast-falling dair spike gets +5, a falling one +3.8; a running side strong +~3.4 vs +~1.6.
+- **Rally** (combo heat): `fighter.rally` counts distinct attacks (`${attackerId}:${attackSeq}`, or
+  a projectile id; a multi-hit move counts once) that hit it before it regains control. Launch ×
+  `rallyMul = min(rallyMax 1.6, 1 + rallyStep 0.12 × (rally − 1))`. Resets after `rallyGraceFrames`
+  (10) unfrozen steps out of hitstun (`fighter.rallyFree`), and on respawn. Fields `rally`,
+  `rallyLast`, `rallyFree`; event fields `hit.rally`, `hit.rallyMul`.
+- **Wall splat**: a fighter in hitstun hitting a solid's side or underside at ≥ `splatMinSpeed` (9)
+  along the normal sticks (`fighter.splat` frames left, `splatNx/splatNy`, event `splat` with
+  `nx, ny, strength`) instead of bouncing. It stays in `hitstun` (the hitstun clock waits), slides
+  down a wall at `splatSlide`, then peels off (`unsplat`) at `splatPeelSpeed` with at least
+  `splatPeelStun` hitstun left; landing ends it early. It stays hittable; a hit on it gets
+  × `splatHitMul` (1.3) and `hit.splatted`. One splat per rally (`splatsPerRally`,
+  `fighter.splats`); further wall hits bounce (pinball). Slower hits bounce as before. Walls today
+  are the main platform's sides and underside: edge-guarding territory.
+- **Flail** (deliberately replaces DI, kept small): in the air in hitstun, after hit-pause, a held
+  direction adds `flailAccel` (0.05) per frame to the velocity, at most `flailMax` (1.2) per axis
+  in total per hit (`fighter.flailSum`, reset by each hit). It never changes hitstun, so it bends
+  a launch (tens of wu) but doesn't escape a combo. `fighter.flailDir {x, y}` records the held
+  direction (ragdoll.js thrashes the limbs that way). The CPU flails toward the stage centre (and
+  up when below the stage top) on `cpuFlailChance` of its decisions.
+- **Renderer** (cosmetic): momentum ≥ `momentumBig` → speed lines and a bigger `MOMENTUM_WORDS`
+  word; rally ≥ 2 → flames behind the fighter and an "xN RALLY!" counter that pops and heats up
+  (yellow → orange → red → pink → violet); splat → flattened body against the surface, "SPLAT!",
+  a crack decal, a peel puff. Sounds: `splat`, `unsplat`, a rising ping per rally hit, a whoosh
+  on momentum hits.
+- **Numbers** (`node tools/numbers.js`, mid-stage): side strong standing 115%, running 106%, as a
+  rally x3 finisher 94%, running + x3 89%; bair x3 86% (106% alone); on a splatted victim fair
+  115% (143%), side 91%, side + x3 74%. `kos()` in tools/measure.js takes `vx`, `rally`, `splat`.
 
 ## Defence: shield, roll, air dodge
 
@@ -468,7 +511,7 @@ specials, new characters and a body-rig renderer, ledges, novel mechanics, overt
 touch updates.
 
 **Not built yet (deliberately):**
-- Directional influence (DI); knockdowns and techs; grabs; CPU shielding and specials.
+- Directional influence (DI; flail replaces it); knockdowns and techs; grabs; CPU shielding and specials.
 - Ledges; a respawn platform.
 - Crouch; touch buttons for up/special.
 - A moving camera.

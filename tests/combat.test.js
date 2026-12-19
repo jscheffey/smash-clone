@@ -10,7 +10,7 @@ import {
   moveFrames,
   normaliseMove,
 } from '../js/combat.js';
-import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, FIGHTER, MOVES, PROJECTILES } from '../js/config.js';
+import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, FIGHTER, MECHANICS, MOVES, PROJECTILES } from '../js/config.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
@@ -210,11 +210,9 @@ test('hitstun: the victim cannot move or act until it ends, then acts on the nex
     control.game.step(NO_INPUT);
     mashed.game.step(MASH);
     assert.equal(p.state, 'hitstun', `still in hitstun on step ${i}`);
-    assert.deepEqual(
-      [p.x, p.y, p.vx, p.vy],
-      [control.p.x, control.p.y, control.p.vx, control.p.vy],
-      `input ignored on step ${i}`,
-    );
+    // Mechanics v2: a held direction flails (replacing DI), a small capped nudge; buttons do nothing.
+    assert.ok(Math.abs(p.vx - control.p.vx) <= MECHANICS.flailMax + 1e-9, `only a flail nudge on step ${i}`);
+    assert.equal(p.vy, control.p.vy, `no vertical change on step ${i}`);
     landed ||= p.grounded;
   }
   assert.ok(landed, 'landed and skidded while still in hitstun');
@@ -389,14 +387,15 @@ test('only launched fighters bounce, and only off hard impacts', () => {
 test('a launched fighter bounces off the side and underside of the main platform', () => {
   const main = new Game().stage.byId.main;
   const hw = FIGHTER.ecbWidth / 2;
-  const side = launchedDummy({ x: main.left - hw - 2, y: 40, vx: 10 });
+  // Mechanics v2: under splatMinSpeed (faster ones splat, see mechanics.test.js).
+  const side = launchedDummy({ x: main.left - hw - 2, y: 40, vx: 8 });
   const e = stepUntil(side.game, bounceEvent(side.game));
   assert.deepEqual([e.nx, e.ny], [-1, 0]);
   // One step of air friction before it reaches the wall.
-  near(side.d.vx, -(10 - FIGHTER.airFriction) * COMBAT.bounceRestitution, 'sent back the way it came');
+  near(side.d.vx, -(8 - FIGHTER.airFriction) * COMBAT.bounceRestitution, 'sent back the way it came');
   assert.equal(side.d.x, main.left - hw);
 
-  const under = launchedDummy({ x: 0, y: main.bottom + FIGHTER.ecbHeight + 4, vy: -12 });
+  const under = launchedDummy({ x: 0, y: main.bottom + FIGHTER.ecbHeight + 4, vy: -8.5 });
   const u = stepUntil(under.game, bounceEvent(under.game));
   assert.deepEqual([u.nx, u.ny], [0, 1]);
   assert.ok(under.d.vy > 0, 'knocked back down');
