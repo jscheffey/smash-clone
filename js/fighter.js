@@ -12,8 +12,9 @@ const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
  * bottom-centre of the collision box (the feet). Hits are found and applied by combat.js.
  */
 export class Fighter {
-  constructor({ id = 'player', kind = 'player', params = FIGHTER, moves = MOVES, combat = COMBAT } = {}) {
+  constructor({ id = 'player', kind = 'player', slot = 0, params = FIGHTER, moves = MOVES, combat = COMBAT } = {}) {
     this.id = id; // unique in a game; hit bookkeeping stores ids, not references
+    this.slot = slot; // index in game.fighters: player number - 1, picks the colours
     this.kind = kind; // which look the renderer draws: 'player' or 'dummy'
     this.p = params;
     this.moves = moves;

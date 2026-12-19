@@ -7,11 +7,12 @@ import { createStage } from './stage.js';
 
 /**
  * The whole simulation: stage + fighters, advanced one fixed step at a time.
- * fighters[0] is the player. fighters[1] is the opponent, picked by `opponent`:
+ * fighters[0] is player 1. With `players: 2`, fighters[1] is player 2, a second fighter driven by
+ * its own input. With one player, fighters[1] is the opponent, picked by `opponent`:
  *   'dummy' (the default) a training dummy: an ordinary Fighter that never gets input, so it
  *           stands still and takes hits.
  *   'cpu'   a CPU fighter: an ordinary Fighter whose InputFrames come from a CpuController.
- *   null    no opponent.
+ *   null    no opponent (same as `dummy: false`).
  * Pure (no DOM, no timers), so it runs the same in the browser and in Node tests.
  */
 export class Game {
@@ -20,27 +21,35 @@ export class Game {
     fighterParams = FIGHTER,
     moves = MOVES,
     combat = COMBAT,
-    opponent = 'dummy',
-    dummy = true, // false is the same as `opponent: null`
+    players = 1,
+    dummy = players === 1,
+    opponent = dummy ? 'dummy' : null,
     cpu = CPU,
     cpuSeed = 1,
   } = {}) {
+    if (players !== 1 && players !== 2) throw new RangeError(`players must be 1 or 2, got ${players}`);
+    if (players === 2 && opponent) throw new RangeError('a two-player game has no training dummy or CPU');
     this.stage = stage;
     this.combat = combat;
+    this.players = players;
     this.frame = 0; // simulation steps taken
     this.events = []; // effects-worthy events from the latest step, for the renderer
-    const player = new Fighter({ id: 'player', kind: 'player', params: fighterParams, moves, combat });
-    player.placeOnGround(stage.spawn.x, stage.byId[stage.spawn.groundId]);
-    this.fighters = [player];
+    this.fighters = [];
     this.cpus = new Map(); // CPU fighter → its CpuController
-    if (!dummy) opponent = null;
-    if (opponent) {
-      const spawn = stage.dummySpawn;
-      const d = new Fighter({ id: opponent, kind: opponent, params: fighterParams, moves, combat });
-      d.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
-      d.facing = spawn.facing;
-      this.fighters.push(d);
-      if (opponent === 'cpu') this.cpus.set(d, new CpuController({ params: cpu, seed: cpuSeed }));
+    const add = (id, kind, spawn) => {
+      const f = new Fighter({ id, kind, slot: this.fighters.length, params: fighterParams, moves, combat });
+      f.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
+      if (spawn.facing) f.facing = spawn.facing;
+      this.fighters.push(f);
+    };
+    if (players === 2) {
+      add('p1', 'player', stage.duelSpawns[0]);
+      add('p2', 'player', stage.duelSpawns[1]);
+    } else {
+      add('player', 'player', stage.spawn);
+      if (opponent) add(opponent, opponent, stage.dummySpawn);
+      const cpuFighter = this.cpu;
+      if (cpuFighter) this.cpus.set(cpuFighter, new CpuController({ params: cpu, seed: cpuSeed }));
     }
   }
 
@@ -57,9 +66,10 @@ export class Game {
   }
 
   /**
-   * Advance one step. `inputs` is the player's InputFrame, or an array with one InputFrame per
-   * fighter (tests use that to make the dummy act). A CPU fighter without one asks its
-   * CpuController, which targets the player. Any other fighter without one gets NO_INPUT.
+   * Advance one step. `inputs` is an array with one InputFrame per fighter, in slot order (two
+   * players: `[p1Frame, p2Frame]`), or just player 1's InputFrame. A CPU fighter without one asks
+   * its CpuController, which targets player 1. Any other fighter without one gets NO_INPUT, which
+   * is how the training dummy stands still.
    */
   step(inputs) {
     this.frame++;

@@ -26,10 +26,32 @@ export const KEY_BINDINGS = {
   attack: ['KeyJ', 'KeyX'],
 };
 
-/** View toggles. Not gameplay actions, so they don't go through InputState. */
+/**
+ * Two-player mode: one map per player, sharing one keyboard. Player 1 on the left half, player 2
+ * on the arrows and the keys beside them. No key is in both maps. Touch controls drive player 1.
+ */
+export const KEY_BINDINGS_2P = [
+  {
+    left: ['KeyA'],
+    right: ['KeyD'],
+    down: ['KeyS'],
+    jump: ['KeyW', 'Space'],
+    attack: ['KeyF', 'KeyC'],
+  },
+  {
+    left: ['ArrowLeft'],
+    right: ['ArrowRight'],
+    down: ['ArrowDown'],
+    jump: ['ArrowUp'],
+    attack: ['Slash', 'Period', 'Numpad0'],
+  },
+];
+
+/** View toggles and the mode switch. Not gameplay actions, so they don't go through InputState. */
 export const UI_KEYS = {
   debug: ['Backquote'], // debug overlay
   boxes: ['KeyH'], // hitboxes (red) and hurtboxes (blue)
+  players: ['Digit2'], // switch between training (1 player + dummy) and 2 players; restarts the match
 };
 
 export const FIGHTER = {

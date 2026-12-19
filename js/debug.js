@@ -15,7 +15,7 @@ export class DebugOverlay {
     this.steps = 0;
     this.windowStart = 0;
     this.lastText = 0;
-    this.lastInput = null;
+    this.lastInputs = null; // the latest step's InputFrames, one per player
     this.setEnabled(enabled);
   }
 
@@ -24,9 +24,9 @@ export class DebugOverlay {
     this.el.hidden = !on;
   }
 
-  onStep(input) {
+  onStep(inputs) {
     this.steps++;
-    this.lastInput = input;
+    this.lastInputs = inputs;
   }
 
   onFrame(now, renderer, game, alpha) {
@@ -50,9 +50,7 @@ export class DebugOverlay {
   }
 
   describe(game) {
-    const p = game.fighter;
-    const i = this.lastInput ?? {};
-    const held =
+    const heldText = (i = {}) =>
       [i.dirX < 0 && '◀', i.dirX > 0 && '▶', i.down && '▼', i.jump && 'jump', i.attack && 'attack']
         .filter(Boolean)
         .join(' ') || '-';
@@ -67,8 +65,9 @@ export class DebugOverlay {
         `       pos ${num(f.x)} ${num(f.y)}   vel ${num(f.vx, 2)} ${num(f.vy, 2)}   ` +
           `facing ${f.facing > 0 ? 'R' : 'L'}`,
       );
+      const i = this.lastInputs?.[f.slot];
+      if (i) lines.push(`       buffer jump ${f.jumpBuffer} attack ${f.attackBuffer}   held ${heldText(i)}`);
     }
-    lines.push(`buffer jump ${p.jumpBuffer} attack ${p.attackBuffer}   held ${held}`);
     return lines.join('\n');
   }
 

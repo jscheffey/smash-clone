@@ -179,6 +179,11 @@ body {
   pointer-events: none;
 }
 
+body:not(.two-player) .hint-2p,
+body.two-player .hint-1p {
+  display: none;
+}
+
 body.touch-ui #hint {
   display: none;
 }
