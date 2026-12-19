@@ -43,6 +43,7 @@ competitive-fighter systems (DI, techs, frame-perfect options are low priority).
   `__game.startMatch('cpu' | 'party' | '2p' | 'training' | 'tutorial')` (with the current
   `__game.picks`, `__game.slots` and `__game.settings`),
   `__game.showSelect(mode)`, `__game.showMenu()`; `__game.setPlayers(n)` still works.
+- `?art=classic` draws the fighters with the original rig art instead of the bobbleheads (`setArt` in figure.js).
 - `?mute` starts with sound off; M (or the speaker toggle on touch) mutes and unmutes, remembered in
   `localStorage`.
 - `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, gamepads, settings, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks, lesson, slots }` (`input`
@@ -76,6 +77,7 @@ js/render.js   Renderer: camera fit, screen shake, background, stage, fighters (
                countdown/GAME! banner, respawn bubble, off-screen marker; reset() per match
 js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles, incl. ledge hang/climb and
                grab/hold/pummel/throw via its `extra` { hand, grip }), drawFigure, drawRagdollFigure
+js/bobble.js   bobblehead art: every roster character (and the planned Slugger) as a caricature bobblehead, drawn from figure.js's pose
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
 js/debug.js    DebugOverlay
@@ -104,6 +106,7 @@ tests/cpulevels.test.js  CPU levels, shielding, spacing, finishers, CPU wrigglin
 tests/party.test.js    free-for-all lineups, items (each kind, drops, determinism), mutators
 tests/gamepad.test.js  standard mapping, pad → player, menu edges
 tests/tutorial.test.js the lesson played through step by step
+tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright and ragdoll) without touching the game
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
@@ -617,6 +620,25 @@ All numbers are per character (shield*, roll*, airDodge*, `lyingHurtbox` in `CHA
 - **Lying flat**: a fighter skidding on the ground in hitstun (`fighter.lying`, when the ragdoll is
   drawn on its back) uses its character's `lyingHurtbox`, low and wide, so high attacks sail over it.
 
+## Bobblehead art (js/bobble.js; cosmetic)
+
+John picked this look (2026-12-19, desktop first) from five style explorations
+(/mnt/project-files/art-styles/ in the project, not in the repo). Huge caricature heads on small
+springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whose spout is his nose
+(the lid flies off when hit), Pip a buck-toothed eager sprout.
+- figure.js still computes every pose (`poseFigure`); `drawFigure` / `drawRagdollFigure` hand any
+  fighter whose character has art (`bobbleKey`: `character.art` or its lower-cased name) to
+  `drawBobble` / `drawBobbleRagdoll`. Characters without art keep the rig drawing.
+- The game's single-segment limbs become two-bone limbs (`ik`): the hand or foot goes the same
+  way at the same share of its reach, and as far past it as the game's arm stretches, so a punch
+  still lands on its hitbox. On the ground the hips drop until the lower foot touches the floor.
+- Faces come from `pose.eye` (`FACES`: open/blink/narrow/wide/x/dizzy). The head lags the body's
+  velocity on its spring. Per-character proportions and both palettes are `CHARS` in bobble.js
+  (`pal[1]` is the mirror-match palette, chosen by `look.alt` from render.js `lookOf`).
+- The slot colour is a halo: a first pass strokes every outlined shape wider in the rim colour,
+  then the figure draws on top (skipped when see-through). The hit flash paints the fills white.
+- Hurtboxes, ECBs and the simulation are unchanged. About +0.5 ms per fighter per frame on desktop.
+
 ## Game feel (render.js, sound.js; cosmetic)
 
 - **Particles** (`PARTICLES` in render.js): debris flung along a hit's launch, a smoke trail behind a
@@ -845,6 +867,9 @@ on `claude/project-thread-mo5s0m` and retuned together.
   glove) and mutators (moon, bouncy castle, big hits, ice rink), rules on the select screen.
 - Needs a human playtest: whether KOs now come from fighting before overtime, the wriggle's
   strength, item frequency, 4-player readability on a phone.
+
+**Bobblehead art (on `claude/project-thread-nno29q`):** the fighters' new look, see "Bobblehead
+art". `?art=classic` keeps the old one for comparison.
 
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.

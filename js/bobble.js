@@ -1,0 +1,591 @@
+// Bobblehead art: the fighters drawn as caricature bobbleheads, huge expressive faces on small
+// springy bodies. Cosmetic only, like figure.js: it reads a Fighter and the pose figure.js computes
+// (`poseFigure`), and never changes either. figure.js hands a fighter here when its character has
+// bobblehead art (`hasBobble`); anything else keeps the rig drawing.
+//
+// Coordinates: world units, the origin at the feet, facing right, +y down (the caller has already
+// translated to the feet). The game's pose gives each limb as one angle and length from the rig's
+// shoulder or hip; here each limb has an elbow or knee, solved so the hand or foot lands in the
+// same direction, at the same share of its reach (and as far past it as the game's arm stretches,
+// so a punch still reaches its hitbox).
+//
+// Two passes per fighter: the slot colour (P1 red, P2 blue, …) as a halo stroked around every
+// outlined shape, then the figure itself on top. `M` holds the pass and the hit flash.
+
+import { ragdollRig } from './ragdoll.js';
+
+const M = { rimPass: false, rim: null, flash: false };
+const RIMW = 5; // halo width beyond the ink outline, wu
+const FLASH = '#ffffff';
+const FLASH_SHADE = '#e3dcff';
+
+const OL = '#1a0f2a';      // ink
+const OLW = 2.6;           // outline half-width in wu (stroked at 2x behind fills)
+const D = Math.PI / 180;
+const WHITE = '#fffaf0';
+const MOUTH = '#4a0f22';
+const TONGUE = '#ff6f8e';
+
+// ---------- per-character data ----------
+const CHARS = {
+  brawler: {
+    legLen: 13, legW: 7, footL: 6, footH: 3.6, hipW: 5,
+    armU: 10, armF: 9, armW: 6, handR: 6.5,
+    shoulderF: [7, -37], shoulderB: [-7, -37],
+    head: [1, -60], headR: 20,
+    pal: [
+      { body: '#ff9b3d', shade: '#d66a1c', skin: '#ffb067', skinShade: '#e07f35', hair: '#3a1f45', scarf: '#ff5f9e', scarfShade: '#cf3a78', pants: '#6c5ad6', shoe: '#2a2140', hand: '#fff1d8', belt: '#2a2140', buckle: '#ffd34d' },
+      { body: '#7cc8ff', shade: '#4f95d8', skin: '#9bd6ff', skinShade: '#62a6e0', hair: '#24306e', scarf: '#ffd23f', scarfShade: '#d9a514', pants: '#3d6fd0', shoe: '#1c2340', hand: '#fff1d8', belt: '#1c2340', buckle: '#ff7a9a' },
+    ],
+  },
+  kettle: {
+    legLen: 12, legW: 11, footL: 9, footH: 5, hipW: 9,
+    armU: 11, armF: 10, armW: 9, handR: 10,
+    shoulderF: [16, -36], shoulderB: [-16, -36],
+    head: [0, -70], headR: 31,
+    pal: [
+      { body: '#de8048', shade: '#a8532c', accent: '#3fd0b8', accentShade: '#24998a', brow: '#f6f2ea', browShade: '#c9c2d6', belly: '#c4673a', shoe: '#3a2430', steam: 'rgba(255,255,255,0.8)' },
+      { body: '#9aa6ff', shade: '#6772d0', accent: '#ffc93c', accentShade: '#d39a12', brow: '#f6f2ea', browShade: '#c9c2d6', belly: '#7d88e6', shoe: '#2a2650', steam: 'rgba(255,255,255,0.8)' },
+    ],
+  },
+  pip: {
+    legLen: 8, legW: 5, footL: 4.6, footH: 3, hipW: 3.5,
+    armU: 6, armF: 6, armW: 4.5, handR: 4.6,
+    shoulderF: [2, -19], shoulderB: [-4, -20],
+    head: [1, -37], headR: 17,
+    pal: [
+      { body: '#7ddc5c', shade: '#46a63c', leaf: '#3fb84a', leafShade: '#2a8a35', cheek: '#ff8f8f', shoe: '#355c2a', hand: '#7ddc5c', pants: '#46a63c' },
+      { body: '#ff9cc8', shade: '#d9649c', leaf: '#ff5f9e', leafShade: '#c73b78', cheek: '#ff5c7a', shoe: '#6a2a52', hand: '#ff9cc8', pants: '#d9649c' },
+    ],
+  },
+  slugger: {
+    legLen: 13, legW: 10, footL: 8, footH: 4.4, hipW: 7,
+    armU: 19, armF: 17, armW: 13, handR: 9,
+    shoulderF: [20, -68], shoulderB: [-18, -68],
+    head: [4, -86], headR: 8,
+    pal: [
+      { jersey: '#e2473b', jerseyShade: '#ae2a2a', cap: '#273a8f', capShade: '#18245e', skin: '#f2b88f', skinShade: '#cf8a63', pants: '#ece6dc', pantsShade: '#b9afc4', shoe: '#22203a', glove: '#fff6e6', bat: '#d39250', batShade: '#9c6331', stripe: '#fff6e6' },
+      { jersey: '#2f8fe0', jerseyShade: '#1d63a8', cap: '#ffc42e', capShade: '#d39710', skin: '#f2b88f', skinShade: '#cf8a63', pants: '#3a3550', pantsShade: '#262138', shoe: '#ece6dc', glove: '#ffd84a', bat: '#ece2cc', batShade: '#b3a588', stripe: '#ffc42e' },
+    ],
+  },
+};
+
+
+// ---------- helpers ----------
+const vec = (a, len) => [Math.sin(a * D) * len, Math.cos(a * D) * len];
+
+/** Outline + shade + main colour, lit from the upper front: the shade shows low and at the back. */
+function blob(ctx, path, main, shade, k = 3) {
+  if (M.rimPass) { ctx.lineWidth = OLW * 2 + RIMW; ctx.strokeStyle = M.rim; ctx.stroke(path); return; }
+  if (M.flash) { main = FLASH; shade = shade && FLASH_SHADE; }
+  ctx.lineWidth = OLW * 2; ctx.strokeStyle = OL; ctx.stroke(path);
+  if (shade) {
+    ctx.fillStyle = shade; ctx.fill(path);
+    ctx.save(); ctx.clip(path); ctx.translate(k * 0.7, -k); ctx.fillStyle = main; ctx.fill(path); ctx.restore();
+  } else { ctx.fillStyle = main; ctx.fill(path); }
+}
+
+function limb(ctx, pts, w, color) {
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  if (M.rimPass) { ctx.strokeStyle = M.rim; ctx.lineWidth = w + OLW * 2 + RIMW; ctx.stroke(); return; }
+  if (M.flash) color = FLASH;
+  ctx.strokeStyle = OL; ctx.lineWidth = w + OLW * 2; ctx.stroke();
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
+}
+
+function disc(ctx, x, y, rx, ry, fill, rot = 0, lw = OLW) {
+  if (M.rimPass && !lw) return;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+  if (M.rimPass) { ctx.lineWidth = lw + RIMW; ctx.strokeStyle = M.rim; ctx.stroke(); return; }
+  if (M.flash && lw) fill = FLASH;
+  ctx.fillStyle = fill; ctx.fill();
+  if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = OL; ctx.stroke(); }
+}
+
+function line(ctx, pts, w, color = OL) {
+  if (M.rimPass) return;
+  ctx.beginPath(); ctx.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+  ctx.lineWidth = w; ctx.strokeStyle = color; ctx.stroke();
+}
+
+function curve(ctx, x0, y0, cx, cy, x1, y1, w, color = OL) {
+  if (M.rimPass) return;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx, cy, x1, y1);
+  ctx.lineWidth = w; ctx.strokeStyle = color; ctx.stroke();
+}
+
+/** A pop eye: white, pupil, optional highlight and a lid (fraction covered from the top, tilted). */
+function eye(ctx, x, y, rx, ry, o) {
+  if (M.rimPass) return;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = WHITE; ctx.fill();
+  const pr = o.pupil ?? rx * 0.5;
+  if ((o.lid ?? 0) < 0.98) {
+    ctx.fillStyle = OL; ctx.beginPath(); ctx.arc(x + (o.lx ?? 1) * (rx - pr) * 0.6, y + (o.ly ?? 0) * (ry - pr) * 0.6, pr, 0, Math.PI * 2); ctx.fill();
+    if (o.shine) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + (o.lx ?? 1) * (rx - pr) * 0.6 + pr * 0.35, y - pr * 0.4, pr * 0.38, 0, Math.PI * 2); ctx.fill(); }
+  }
+  if (o.lid) {
+    ctx.save(); ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.clip();
+    const ly = y - ry + 2 * ry * o.lid, tl = Math.tan((o.tilt ?? 0) * D) * rx * 1.2;
+    ctx.beginPath(); ctx.moveTo(x - rx - 1, ly - tl); ctx.lineTo(x + rx + 1, ly + tl); ctx.lineTo(x + rx + 1, y - ry - 1); ctx.lineTo(x - rx - 1, y - ry - 1); ctx.closePath();
+    ctx.fillStyle = o.lidColor; ctx.fill();
+    ctx.lineWidth = OLW * 0.9; ctx.strokeStyle = OL; ctx.beginPath(); ctx.moveTo(x - rx - 1, ly - tl); ctx.lineTo(x + rx + 1, ly + tl); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.lineWidth = OLW * 0.9; ctx.strokeStyle = OL; ctx.stroke();
+}
+
+/** Open mouth (yell/ouch/grin): a dark shape with a row of teeth along the top and a tongue. */
+function openMouth(ctx, x0, y0, x1, y1, depth, o = {}) {
+  if (M.rimPass) return;
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  const path = new Path2D();
+  path.moveTo(x0, y0); path.quadraticCurveTo(mx, my + (o.top ?? 1), x1, y1);
+  path.quadraticCurveTo(mx + (o.skew ?? 0), my + depth * 2, x0, y0); path.closePath();
+  ctx.fillStyle = MOUTH; ctx.fill(path);
+  ctx.save(); ctx.clip(path);
+  if (o.tongue !== false) disc(ctx, mx + 1, my + depth * 1.2, (x1 - x0) * 0.32, depth * 0.55, TONGUE, 0, 0);
+  ctx.fillStyle = WHITE;
+  if (o.buck) { ctx.fillRect(mx - 3.6, my - 2, 3.4, o.buck + 2); ctx.fillRect(mx + 0.4, my - 2, 3.4, o.buck + 2); ctx.fillStyle = OL; ctx.fillRect(mx - 0.25, my - 2, 0.6, o.buck + 2); }
+  else ctx.fillRect(x0 - 2, Math.min(y0, y1) - 3, x1 - x0 + 4, (o.teeth ?? 3) + Math.abs(y1 - y0) / 2 + 2);
+  ctx.restore();
+  ctx.lineWidth = OLW; ctx.strokeStyle = OL; ctx.stroke(path);
+}
+
+// ---------- heads (local coords: head centre at 0,0, facing right) ----------
+function headBrawler(ctx, P, c, face, t) {
+  const p = new Path2D();
+  p.ellipse(-1, -3, 19, 18, 0, 0, Math.PI * 2);
+  p.ellipse(7, 9, 15.5, 11, -0.18, 0, Math.PI * 2);      // the jaw
+  p.ellipse(20.5, 1, 6.2, 5.6, 0, 0, Math.PI * 2);        // the nose
+  // ear at the back
+  disc(ctx, -17, 1, 4.5, 6, c.skinShade, 0);
+  blob(ctx, p, c.skin, c.skinShade, 3.2);
+  // hair: a cocky quiff swept forward
+  const h = new Path2D();
+  h.moveTo(-19, -2); h.quadraticCurveTo(-22, -18, -10, -22); h.lineTo(-8, -28); h.lineTo(-1, -22);
+  h.lineTo(6, -30); h.lineTo(9, -21); h.quadraticCurveTo(20, -26, 24, -15); h.quadraticCurveTo(14, -18, 4, -14);
+  h.quadraticCurveTo(-8, -14, -13, -6); h.closePath();
+  blob(ctx, h, c.hair, null);
+  const blink = face === 'blink';
+  if (face === 'hit') {
+    eye(ctx, 4, -5, 6.5, 8, { lx: -0.8, ly: -0.6, pupil: 1.8 });
+    eye(ctx, 16, -4, 7.5, 9, { lx: 0.6, ly: 0.7, pupil: 1.8 });
+    curve(ctx, -2, -15, 3, -19, 9, -16, 2.6); curve(ctx, 11, -16, 17, -21, 23, -15, 2.6);
+    openMouth(ctx, 4, 12, 22, 9, 5.5, { skew: -2 });
+    return;
+  }
+  const lid = blink ? 1 : face === 'attack' ? 0.38 : face === 'air' ? 0.1 : 0.48;
+  const tiltF = face === 'attack' ? 24 : -8;
+  eye(ctx, 4, -5, 5.2, 6.4, { lid, tilt: face === 'attack' ? 22 : 6, lidColor: c.skin, lx: 1, pupil: 2.8 });
+  eye(ctx, 14.5, -5, 6, 7, { lid: blink ? 1 : face === 'attack' ? 0.38 : face === 'air' ? 0.05 : 0.3, tilt: tiltF, lidColor: c.skin, lx: 1, pupil: 3 });
+  if (face === 'attack') { line(ctx, [-1, -15, 9, -11], 3.2); line(ctx, [11, -12, 21, -16], 3.2); }
+  else { line(ctx, [-1, -12, 9, -12.5], 3.2); curve(ctx, 9.5, -14, 15, -22, 22, -15.5, 3.2); }
+  // nose shine
+  disc(ctx, 22, -1, 1.6, 1.3, 'rgba(255,255,255,0.7)', 0, 0);
+  if (face === 'attack') openMouth(ctx, 5, 11, 22, 9, 5, { skew: 3 });
+  else if (face === 'air') openMouth(ctx, 5, 10, 21, 7, 3.6, { teeth: 2 });
+  else {
+    // the cocky smirk: one side hitched up, teeth flashing
+    const m = new Path2D();
+    m.moveTo(6, 12.5); m.quadraticCurveTo(14, 14.5, 21.5, 6.5); m.quadraticCurveTo(18, 15.5, 9, 15); m.closePath();
+    if (!M.rimPass) { ctx.fillStyle = WHITE; ctx.fill(m); ctx.lineWidth = OLW * 0.9; ctx.strokeStyle = OL; ctx.stroke(m); }
+    line(ctx, [15.5, 11.5, 15, 15], 1.2);
+    curve(ctx, 4.5, 11, 5.5, 13.5, 7.5, 13.2, 1.6);
+  }
+  curve(ctx, 13, 18.6, 14.5, 17.6, 16, 18.4, 1.4);   // chin cleft
+}
+
+function headKettle(ctx, P, c, face, t) {
+  // handle behind
+  ctx.beginPath(); ctx.moveTo(-26, -16); ctx.quadraticCurveTo(-48, -10, -28, 14);
+  if (M.rimPass) { ctx.lineWidth = 7 + OLW * 2 + RIMW; ctx.strokeStyle = M.rim; ctx.stroke(); }
+  else { ctx.lineWidth = 7 + OLW * 2; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 7; ctx.strokeStyle = M.flash ? FLASH : c.accent; ctx.stroke(); }
+  const p = new Path2D();
+  p.ellipse(0, 2, 31, 27, 0, 0, Math.PI * 2);
+  // the spout is the nose: a fat tapered tube ending in a bulb
+  p.moveTo(20, -8); p.quadraticCurveTo(30, -12, 36, -20); p.lineTo(44, -12); p.quadraticCurveTo(34, -2, 24, 6); p.closePath();
+  p.moveTo(46.5, -16); p.ellipse(40, -16, 6.5, 6.5, 0, 0, Math.PI * 2);
+  blob(ctx, p, c.body, c.shade, 4);
+  // rivets + a dent
+  disc(ctx, -22, 14, 1.6, 1.6, c.shade, 0, 0); disc(ctx, -12, 22, 1.6, 1.6, c.shade, 0, 0);
+  // red nose tip
+  disc(ctx, 41, -17, 4, 3.6, '#ff6f6f', 0, 0);
+  // lid: pops off when hit
+  ctx.save();
+  if (face === 'hit') { ctx.translate(-8, -16); ctx.rotate(-0.55); }
+  else if (face === 'attack') { ctx.translate(0, -3 + Math.sin(t * 1.3) * 1.5); }
+  const l = new Path2D();
+  l.ellipse(0, -24, 24, 6.5, 0, 0, Math.PI * 2);
+  l.moveTo(13, -28); l.ellipse(0, -28, 13, 7, 0, Math.PI, Math.PI * 2); l.closePath();
+  l.moveTo(5, -37); l.arc(0, -37, 5, 0, Math.PI * 2);
+  blob(ctx, l, c.accent, c.accentShade, 2.5);
+  ctx.restore();
+  // face
+  if (face === 'hit') {
+    eye(ctx, 6, -8, 6, 7.5, { lx: -0.5, ly: -0.8, pupil: 1.6 });
+    eye(ctx, 21, -9, 7, 8.5, { lx: 0.8, ly: 0.5, pupil: 1.6 });
+    openMouth(ctx, 10, 13, 30, 12, 6, { skew: 2 });
+  } else {
+    const lid = face === 'blink' ? 1 : face === 'attack' ? 0.45 : 0.35;
+    eye(ctx, 7, -6, 4.6, 5.6, { lid, tilt: 26, lidColor: c.body, lx: 1, pupil: 2.4 });
+    eye(ctx, 19, -7, 5, 6, { lid, tilt: 26, lidColor: c.body, lx: 1, pupil: 2.5 });
+    if (face === 'attack' || face === 'air') openMouth(ctx, 11, 14, 29, 13, face === 'air' ? 3.5 : 5, { tongue: face !== 'air' });
+    else { curve(ctx, 12, 18, 20, 10, 28, 17, 3); curve(ctx, 13, 21, 20, 19, 25, 21, 1.6); }
+  }
+  // bushy brows: grumpy shelf, pulled down toward the nose
+  const b = new Path2D();
+  const by = face === 'hit' ? -22 : face === 'attack' ? -14 : -15;
+  for (const [x, y, r] of [[-2, by + 1, 5], [4, by - 1, 5.8], [10, by + 1.5, 5.2], [15, by - 1, 5], [21, by - 0.5, 5.8], [27, by + 2.5, 5]]) {
+    b.moveTo(x + r, y); b.arc(x, y, r, 0, Math.PI * 2);
+  }
+  blob(ctx, b, c.brow, c.browShade, 2);
+  // droopy walrus moustache under the spout
+  const m = new Path2D();
+  m.moveTo(20, 2); m.quadraticCurveTo(10, 2, 6, 12); m.quadraticCurveTo(13, 9, 18, 10); m.quadraticCurveTo(22, 6, 27, 10);
+  m.quadraticCurveTo(33, 8, 39, 14); m.quadraticCurveTo(36, 3, 26, 2); m.closePath();
+  blob(ctx, m, c.brow, c.browShade, 1.8);
+  // steam from the spout tip
+  if (face !== 'hit' && !M.rimPass) {
+    ctx.fillStyle = c.steam;
+    const n = face === 'attack' ? 4 : 3;
+    for (let i = 0; i < n; i++) {
+      const a = ((t * 0.6 + i * 14) % 42) / 42;
+      ctx.beginPath(); ctx.arc(46 + a * 10 + Math.sin(t * 0.1 + i) * 2, -24 - a * 22, 2.5 + a * (face === 'attack' ? 6 : 4), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function headPip(ctx, P, c, face, t) {
+  // sprout (flops over when hit)
+  const flop = face === 'hit' ? -70 : face === 'air' ? -25 : Math.sin(t * 0.09) * 8;
+  ctx.save(); ctx.translate(-1, -16); ctx.rotate(flop * D);
+  line(ctx, [0, 0, 1, -9], 2.6 + OLW * 2); line(ctx, [0, 0, 1, -9], 2.6, c.leafShade);
+  const lf = new Path2D();
+  lf.moveTo(1, -8); lf.quadraticCurveTo(10, -20, 19, -13); lf.quadraticCurveTo(10, -4, 1, -8); lf.closePath();
+  lf.moveTo(1, -8); lf.quadraticCurveTo(-6, -19, -14, -14); lf.quadraticCurveTo(-6, -6, 1, -8); lf.closePath();
+  blob(ctx, lf, c.leaf, c.leafShade, 1.6);
+  line(ctx, [3, -9, 13, -13], 1.2, c.leafShade);
+  ctx.restore();
+  const p = new Path2D();
+  p.ellipse(0, 0, 17, 16.5, 0, 0, Math.PI * 2);
+  p.moveTo(16, 6); p.ellipse(13, 6, 5, 6, 0, 0, Math.PI * 2);   // chubby cheek forward
+  blob(ctx, p, c.body, c.shade, 2.8);
+  disc(ctx, -6, 5, 3.4, 2.4, c.cheek, 0, 0);
+  // freckles
+  if (!M.rimPass) ctx.fillStyle = c.shade;
+  if (!M.rimPass) for (const [x, y] of [[5, 4], [7.5, 5.5], [4, 6.5]]) { ctx.beginPath(); ctx.arc(x, y, 0.9, 0, Math.PI * 2); ctx.fill(); }
+  if (face === 'hit') {
+    eye(ctx, 2, -3, 7, 8, { lx: 0.6, ly: -0.8, pupil: 1.6 });
+    eye(ctx, 14, -3, 7.5, 9, { lx: -0.6, ly: 0.7, pupil: 1.6 });
+    openMouth(ctx, 3, 9, 15, 9, 4.5, { skew: 1 });
+    return;
+  }
+  const blink = face === 'blink';
+  const wide = face === 'attack' ? 0 : 0;
+  eye(ctx, 2.5, -4, 6.4, 7.6, { lid: blink ? 1 : wide, lidColor: c.body, lx: 0.9, ly: face === 'air' ? -0.6 : 0.1, pupil: 3.9, shine: true });
+  eye(ctx, 14, -4, 6.8, 8, { lid: blink ? 1 : wide, lidColor: c.body, lx: 0.9, ly: face === 'air' ? -0.6 : 0.1, pupil: 4.1, shine: true });
+  if (face === 'attack') { line(ctx, [-2, -13, 6, -10.5], 2.2); line(ctx, [10, -11, 18, -13.5], 2.2); }
+  else { curve(ctx, -2, -12, 2, -16, 7, -13, 2); curve(ctx, 10, -13.5, 15, -17, 19, -13, 2); }
+  openMouth(ctx, 0, 8, 17, 7, face === 'attack' ? 6.5 : 5.5, { buck: 3.2, top: 2, skew: -2 });
+}
+
+function headSlugger(ctx, P, c, face, t) {
+  const p = new Path2D();
+  p.ellipse(0, 0, 7.5, 7.5, 0, 0, Math.PI * 2);
+  p.moveTo(18, 6); p.ellipse(6, 6, 12, 6.5, -0.12, 0, Math.PI * 2);  // the jaw is bigger than the skull
+  p.moveTo(9.8, 0); p.ellipse(7.5, 0, 2.6, 2, 0, 0, Math.PI * 2);
+  blob(ctx, p, c.skin, c.skinShade, 2);
+  // stubble
+  ctx.fillStyle = c.skinShade;
+  if (!M.rimPass) for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(3 + i * 2.3, 9.6 - (i % 2), 0.7, 0, Math.PI * 2); ctx.fill(); }
+  // cap: dome + long bill
+  const cp = new Path2D();
+  cp.moveTo(-8.5, -1); cp.quadraticCurveTo(-8, -11, 1, -11); cp.quadraticCurveTo(9, -11, 9, -3); cp.lineTo(19, -2.5);
+  cp.quadraticCurveTo(14, 0.5, 6, -0.5); cp.lineTo(-8.5, -1); cp.closePath();
+  blob(ctx, cp, c.cap, c.capShade, 1.6);
+  if (face === 'hit') {
+    eye(ctx, 4, 2, 2.8, 3, { pupil: 0.9, lx: 0.5 });
+    openMouth(ctx, 2, 8.5, 15, 7, 2.8, { tongue: true });
+  } else {
+    eye(ctx, 4.5, 2, 2.6, 2.4, { lid: face === 'attack' ? 0.5 : 0.62, tilt: face === 'attack' ? 20 : -6, lidColor: c.skin, pupil: 1.3 });
+    if (face === 'attack') openMouth(ctx, 3, 8, 16, 7, 2.8, { tongue: false, teeth: 2 });
+    else {
+      const m = new Path2D(); m.moveTo(5, 9); m.quadraticCurveTo(11, 10, 16, 5.5); m.quadraticCurveTo(14, 10.5, 8, 10.6); m.closePath();
+      if (!M.rimPass) { ctx.fillStyle = WHITE; ctx.fill(m); ctx.lineWidth = 1.6; ctx.strokeStyle = OL; ctx.stroke(m); }
+    }
+  }
+}
+
+// ---------- torsos (absolute standing coords) ----------
+function torso(ctx, key, c, P, t) {
+  if (key === 'brawler') {
+    const p = new Path2D();
+    p.moveTo(-10, -16); p.quadraticCurveTo(-13, -30, -9, -38); p.quadraticCurveTo(0, -42, 9, -38); p.quadraticCurveTo(14, -30, 10, -16); p.closePath();
+    blob(ctx, p, c.body, c.shade, 2.5);
+    const b = new Path2D(); b.rect(-11, -22, 22, 5); blob(ctx, b, c.belt, null);
+    disc(ctx, 5, -19.5, 3.2, 3, c.buckle, 0, 1.6);
+  } else if (key === 'kettle') {
+    const p = new Path2D(); p.ellipse(0, -27, 23, 16, 0, 0, Math.PI * 2);
+    blob(ctx, p, c.belly, c.shade, 3);
+    const b = new Path2D(); b.moveTo(-22, -30); b.quadraticCurveTo(0, -24, 22, -30); b.lineTo(21, -24); b.quadraticCurveTo(0, -18, -21, -24); b.closePath();
+    blob(ctx, b, c.accent, null);
+  } else if (key === 'pip') {
+    const p = new Path2D(); p.ellipse(0, -15, 7.5, 7.5, 0, 0, Math.PI * 2);
+    blob(ctx, p, c.body, c.shade, 1.5);
+  } else {
+    // pants first, then the enormous V of a torso on top
+    const pa = new Path2D(); pa.moveTo(-13, -10); pa.lineTo(13, -10); pa.lineTo(15, -24); pa.lineTo(-15, -24); pa.closePath();
+    blob(ctx, pa, c.pants, c.pantsShade, 2);
+    const p = new Path2D();
+    p.moveTo(-14, -20); p.lineTo(14, -20); p.quadraticCurveTo(36, -44, 31, -68); p.quadraticCurveTo(30, -79, 16, -80);
+    p.lineTo(-14, -80); p.quadraticCurveTo(-30, -79, -31, -68); p.quadraticCurveTo(-34, -44, -14, -20); p.closePath();
+    blob(ctx, p, c.jersey, c.jerseyShade, 4);
+    // traps sloping up to the tiny head, collar V, pecs, a sleeve stripe
+    const tr = new Path2D(); tr.moveTo(-17, -79); tr.quadraticCurveTo(-4, -96, 2, -88); tr.lineTo(10, -88); tr.quadraticCurveTo(16, -84, 20, -79); tr.closePath();
+    blob(ctx, tr, c.skin, c.skinShade, 1.5);
+    line(ctx, [-6, -77, 3, -66, 12, -77], 2.2, c.stripe);
+    curve(ctx, -14, -52, -4, -47, 3, -54, 2.2); curve(ctx, 5, -54, 14, -46, 24, -53, 2.2);
+    curve(ctx, -2, -40, 4, -36, 10, -40, 1.6, c.jerseyShade); curve(ctx, 0, -32, 4, -29, 8, -32, 1.6, c.jerseyShade);
+    const b = new Path2D(); b.rect(-15, -24, 30, 5); blob(ctx, b, OL, null);
+  }
+}
+
+function scarf(ctx, c, P, t) {
+  // brawler's scarf: a wrap at the neck and a tail that streams behind
+  const wave = Math.sin(t * 0.25);
+  const run = P.face === 'run' || P.face === 'hit' || P.face === 'air' ? 1 : 0.35;
+  const s = new Path2D();
+  s.moveTo(-7, -42); s.quadraticCurveTo(-18, -44 + wave * 3, -24 - 8 * run, -40 + wave * 4 - 6 * run);
+  s.lineTo(-22 - 8 * run, -33 + wave * 4 - 6 * run); s.quadraticCurveTo(-16, -38 - wave * 2, -7, -36); s.closePath();
+  blob(ctx, s, c.scarf, c.scarfShade, 1.5);
+  const w = new Path2D(); w.ellipse(0, -40, 12, 5, 0, 0, Math.PI * 2);
+  blob(ctx, w, c.scarf, c.scarfShade, 1.5);
+}
+
+// ---------- assembly ----------
+
+const HEADS = { brawler: headBrawler, kettle: headKettle, pip: headPip, slugger: headSlugger };
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** The character key whose bobblehead art draws this fighter, or null (keeps the rig drawing). */
+export function bobbleKey(f) {
+  const k = f.p?.art ?? f.p?.name?.toLowerCase();
+  return k && CHARS[k] ? k : null;
+}
+
+/**
+ * A two-bone limb from `o` toward `target`, segments `a` and `b`. The joint bends to the side
+ * `side` (+1: clockwise of the reach on screen, which puts an elbow under a forward arm; −1: a
+ * knee in front of a downward leg). Past full reach the segments stretch, cartoon style.
+ */
+function ik(o, target, a, b, side) {
+  let dx = target[0] - o[0];
+  let dy = target[1] - o[1];
+  const d = Math.max(1e-6, Math.hypot(dx, dy));
+  const ux = dx / d, uy = dy / d;
+  if (d >= a + b) {
+    const k = d / (a + b);
+    const m = [o[0] + ux * a * k, o[1] + uy * a * k];
+    return [o, m, target];
+  }
+  const x = (d * d + a * a - b * b) / (2 * d); // along the reach
+  const h = Math.sqrt(Math.max(0, a * a - x * x)); // off it
+  const m = [o[0] + ux * x - uy * h * side, o[1] + uy * x + ux * h * side];
+  return [o, m, target];
+}
+
+/** Where a game limb (angle, length, rest length) puts the end of a bobble limb of reach `reach`. */
+function reachPoint(o, [ang, len], rest, reach, scale) {
+  const frac = len / Math.max(1e-6, rest);
+  const d = frac <= 1 ? frac * reach : reach + (len - rest) * scale;
+  return [o[0] + Math.cos(ang) * d, o[1] + Math.sin(ang) * d];
+}
+
+function drawLeg(ctx, C, c, key, pts) {
+  const col = key === 'kettle' ? c.shade : c.pants;
+  limb(ctx, pts, C.legW, col);
+  if (key === 'slugger') { // socks
+    const a = pts[2], m = pts[1];
+    limb(ctx, [[(a[0] + m[0]) / 2, (a[1] + m[1]) / 2], a], C.legW, c.jersey);
+  }
+  const a = pts[2], m = pts[1];
+  // The foot points forward along the floor, tipping with the shin.
+  const shin = Math.atan2(a[1] - m[1], a[0] - m[0]) - Math.PI / 2;
+  const rot = clamp(shin * 0.6, -1.2, 1.2);
+  disc(ctx, a[0] + Math.cos(rot) * C.footL * 0.45, a[1] + Math.sin(rot) * C.footL * 0.3, C.footL, C.footH, c.shoe, rot);
+}
+
+function drawArm(ctx, C, c, key, pts, front) {
+  const col = key === 'slugger' ? (front ? c.skin : c.skinShade) : front ? c.body : c.shade;
+  limb(ctx, pts, C.armW, col);
+  if (key === 'slugger') { // biceps the size of his head
+    const m = [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2];
+    const a = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
+    disc(ctx, m[0] + Math.sin(a) * 2, m[1] - Math.cos(a) * 2, 11, 8.5, col, a);
+  }
+}
+
+function drawHand(ctx, C, c, key, h, front, big) {
+  const fill = key === 'kettle' ? (front ? c.accent : c.accentShade) : key === 'slugger' ? c.glove : key === 'pip' ? (front ? c.hand : c.shade) : c.hand;
+  const r = C.handR * (big ? 1.25 : 1);
+  disc(ctx, h[0], h[1], r, r * 0.92, fill, 0, OLW);
+  if (key !== 'pip') curve(ctx, h[0] - r * 0.1, h[1] - r * 0.6, h[0] + r * 0.4, h[1] - r * 0.1, h[0] + r * 0.1, h[1] + r * 0.5, 1.4);
+}
+
+/** The game's eye state (figure.js) → a face. */
+const FACES = { open: 'idle', blink: 'blink', narrow: 'attack', wide: 'air', x: 'hit', dizzy: 'hit', shut: 'blink' };
+
+/**
+ * Draw one bobblehead from a solved pose B (feet-origin world units, facing right):
+ *   B.hip [x, y] (hip centre), B.legF/legB (three points each), B.armF/armB (three points each,
+ *   in the upper-body frame), B.lean (radians, around the hip), B.face, B.headLag [x, y],
+ *   B.headTilt (radians), B.big (front fist swollen: a punch), B.stream (scarf streams).
+ */
+function drawBody(ctx, key, c, B, t) {
+  const C = CHARS[key];
+  const dy = B.hip[1] - -(C.legLen + C.footH);
+  drawLeg(ctx, C, c, key, B.legB);
+  ctx.save();
+  ctx.translate(0, B.hip[1]); ctx.rotate(B.lean); ctx.translate(0, -B.hip[1]);
+  ctx.translate(0, dy);
+  drawArm(ctx, C, c, key, B.armB, false);
+  drawHand(ctx, C, c, key, B.armB[2], false, false);
+  ctx.restore();
+  drawLeg(ctx, C, c, key, B.legF);
+  ctx.save();
+  ctx.translate(0, B.hip[1]); ctx.rotate(B.lean); ctx.translate(0, -B.hip[1]);
+  ctx.translate(0, dy);
+  if (key === 'brawler') scarf(ctx, c, { face: B.stream ? 'run' : 'idle' }, t);
+  torso(ctx, key, c, B, t);
+  ctx.save();
+  ctx.translate(C.head[0] + B.headLag[0], C.head[1] + B.headLag[1]);
+  ctx.rotate(B.headTilt);
+  HEADS[key](ctx, B, c, B.face, t);
+  ctx.restore();
+  drawArm(ctx, C, c, key, B.armF, true);
+  drawHand(ctx, C, c, key, B.armF[2], true, B.big);
+  ctx.restore();
+}
+
+/** Both passes: the slot-colour halo, then the figure. */
+function drawPasses(ctx, key, c, B, t, rim, flash) {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // See-through (dodging, ledge intangibility): no halo, which would show through the body.
+  if (rim && ctx.globalAlpha >= 0.99) {
+    M.rimPass = true; M.rim = rim;
+    drawBody(ctx, key, c, B, t);
+    M.rimPass = false;
+  }
+  M.flash = !!flash;
+  drawBody(ctx, key, c, B, t);
+  M.flash = false;
+}
+
+/** Limbs, hips and face for the upright figure, from figure.js's pose. */
+function solve(key, f, L, pose) {
+  const C = CHARS[key];
+  const s = L.scale;
+  const rig = L.body;
+  const legReach = C.legLen;
+  const armReach = C.armU + C.armF;
+  const hipX = C.hipW;
+  // Legs from the hips at standing height; then, on the ground, the hips drop until the lower foot
+  // touches the floor (so a squat or a planted stance keeps the feet down).
+  const hip0 = -(C.legLen + C.footH);
+  const fEnd = reachPoint([0, 0], pose.fl, L.legSeg, legReach, s);
+  const bEnd = reachPoint([0, 0], pose.bl, L.legSeg, legReach, s);
+  let hipY = hip0 + (pose.dy || 0) * s;
+  if (f.grounded && f.state !== 'ledge' && f.state !== 'ledgeclimb') hipY = -Math.max(fEnd[1], bEnd[1], 2) - C.footH;
+  const legF = ik([hipX, hipY], [hipX + fEnd[0], hipY + fEnd[1]], legReach / 2, legReach / 2, -1);
+  const legB = ik([-hipX, hipY], [-hipX + bEnd[0], hipY + bEnd[1]], legReach / 2, legReach / 2, -1);
+  // Arms in the upper-body frame (already leaned): the game's angles are relative to the torso too.
+  const shF = C.shoulderF, shB = C.shoulderB;
+  const aF = reachPoint(shF, pose.fa, L.armSeg, armReach, s);
+  const aB = reachPoint(shB, pose.ba, L.armSeg, armReach, s);
+  const armF = ik(shF, aF, C.armU, C.armF, 1);
+  const armB = ik(shB, aB, C.armU, C.armF, 1);
+  const face = FACES[pose.eye] ?? 'idle';
+  const fast = Math.abs(f.vx) > 2 || !f.grounded;
+  return {
+    hip: [0, hipY], legF, legB, armF, armB,
+    lean: pose.lean,
+    face: f.state === 'run' || (f.grounded && Math.abs(f.vx) > 0.5 && face === 'idle') ? 'run' : face,
+    // The head lags behind the body's motion, on its spring.
+    headLag: [clamp(-f.vx * f.facing * 0.5, -5, 5), clamp(f.vy * 0.35, -4, 5)],
+    headTilt: clamp(-pose.lean * 0.5 + (f.grounded ? 0 : -f.vy * 0.012), -0.4, 0.4),
+    big: f.state === 'attack' && pose.fa[1] > L.armSeg * 1.25 && !pose.palms,
+    stream: fast,
+  };
+}
+
+/** The upright fighter: figure.js's transforms (rot, squash, spin, tremble), then the bobblehead. */
+export function drawBobble(ctx, f, L, pose, look, t) {
+  const key = bobbleKey(f);
+  const c = CHARS[key].pal[look.alt ? 1 : 0];
+  const B = solve(key, f, L, pose);
+  const cY = L.centreY;
+  ctx.save();
+  ctx.scale(pose.sx, pose.sy);
+  ctx.scale(f.facing, 1);
+  if (pose.rot) { ctx.translate(0, cY); ctx.rotate(pose.rot); ctx.translate(0, -cY); }
+  if (pose.spinX !== 1) ctx.scale(pose.spinX, 1);
+  if (pose.tremble) ctx.translate(pose.tremble * L.scale, 0);
+  drawPasses(ctx, key, c, B, t, look.rim, look.flash);
+  ctx.restore();
+}
+
+/** Each body's ragdoll limb lengths (ragdollRig), by body. */
+const rigLengths = new WeakMap();
+
+/**
+ * A launched fighter (ragdoll.js `pose(alpha)`): the body turned by theta about its centre, each
+ * limb pointing where the ragdoll's verlet point hangs. World coordinates.
+ */
+export function drawBobbleRagdoll(ctx, f, L, rp, look, t = 0) {
+  const key = bobbleKey(f);
+  const C = CHARS[key];
+  const c = C.pal[look.alt ? 1 : 0];
+  const { cx, cy, theta, facing, limbs } = rp;
+  const cos = Math.cos(theta), sin = Math.sin(theta);
+  // A ragdoll point in the body frame (feet origin, facing right).
+  const local = ([x, y]) => {
+    const dx = x - cx, dy = y - cy;
+    return [(dx * cos + dy * sin) * facing, -dx * sin + dy * cos + L.centreY];
+  };
+  let lengths = rigLengths.get(f.p.body);
+  if (!lengths) rigLengths.set(f.p.body, (lengths = Object.fromEntries(ragdollRig(f.p.body).limbs.map((l) => [l.name, l.length]))));
+  const toward = (name, from, reach, a, b, side) => {
+    const l = limbs[name];
+    const an = [l.anchor[0], l.anchor[1] + L.centreY];
+    const at = local(l.at);
+    const ang = Math.atan2(at[1] - an[1], at[0] - an[0]);
+    const frac = clamp(Math.hypot(at[0] - an[0], at[1] - an[1]) / lengths[name], 0.4, 1.15);
+    return ik(from, [from[0] + Math.cos(ang) * reach * frac, from[1] + Math.sin(ang) * reach * frac], a, b, side);
+  };
+  const hip = [0, -(C.legLen + C.footH)];
+  const B = {
+    hip,
+    legF: toward('frontLeg', [C.hipW, hip[1]], C.legLen, C.legLen / 2, C.legLen / 2, -1),
+    legB: toward('backLeg', [-C.hipW, hip[1]], C.legLen, C.legLen / 2, C.legLen / 2, -1),
+    armF: toward('frontArm', C.shoulderF, C.armU + C.armF, C.armU, C.armF, 1),
+    armB: toward('backArm', C.shoulderB, C.armU + C.armF, C.armU, C.armF, 1),
+    lean: 0,
+    face: 'hit',
+    headLag: [-3 * Math.sin(t * 0.3), -2],
+    headTilt: -0.3 + 0.15 * Math.sin(t * 0.4),
+    big: false,
+    stream: true,
+  };
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(theta);
+  ctx.scale(facing, 1);
+  ctx.translate(0, -L.centreY);
+  drawPasses(ctx, key, c, B, t, look.rim, look.flash);
+  ctx.restore();
+}

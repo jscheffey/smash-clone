@@ -1,7 +1,7 @@
 // Entry point: wires the simulation, input devices, renderer and fixed-step loop together.
 import { CHARACTERS, CPU_LEVEL_NAMES, DEFAULT_CHARACTER, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, MUTATORS, RENDER, ROSTER, UI_KEYS } from './config.js';
 import { DebugOverlay } from './debug.js';
-import { drawFigure, layoutOf, poseFigure } from './figure.js';
+import { drawFigure, layoutOf, poseFigure, setArt } from './figure.js';
 import { Fighter } from './fighter.js';
 import { Game } from './game.js';
 import { Gamepads } from './gamepad.js';
@@ -22,6 +22,8 @@ import { Lesson } from './tutorial.js';
 // ?level=easy|normal|hard, ?items=off|some|lots and ?mutator=<name>|random|none set the rules.
 const params = new URLSearchParams(location.search);
 const flag = (name) => (params.has(name) ? params.get(name) !== '0' : null);
+// ?art=classic draws the fighters with the original rig art instead of the bobbleheads.
+if (params.get('art') === 'classic') setArt('classic');
 
 const canvas = document.getElementById('game');
 const inputs = [new InputState(), new InputState(), new InputState(), new InputState()]; // one per slot

@@ -6,6 +6,14 @@
 // down; the caller's context is already translated to the feet. Angles are radians on screen:
 // 0 points forward, π/2 straight down, −π/2 straight up, π backward.
 import { bodyLayout } from './body.js';
+import { bobbleKey, drawBobble, drawBobbleRagdoll } from './bobble.js';
+
+// Which art draws the fighters: 'bobble' (bobble.js, for characters that have it) or 'classic'
+// (the rig drawing below, for everyone). main.js sets it from ?art=classic.
+let art = 'bobble';
+export function setArt(name) { art = name === 'classic' ? 'classic' : 'bobble'; }
+export const artOf = () => art;
+const useBobble = (f) => art === 'bobble' && bobbleKey(f) !== null;
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -596,6 +604,7 @@ function limb(ctx, ax, ay, [a, len], width, color, outline, end) {
  * optional legs/fist), the slot colour drawn as a rim around the silhouette (null: none).
  */
 export function drawFigure(ctx, f, L, pose, look, t) {
+  if (useBobble(f)) return drawBobble(ctx, f, L, pose, look, t);
   const b = L.body;
   const pal = look.pal;
   const cY = L.centreY / L.scale; // body centre, body units
@@ -1024,7 +1033,8 @@ function drawFx(ctx, L, pose, t) {
  * A launched fighter as a ragdoll (ragdoll.js `pose(alpha)`): the torso turned by theta about the
  * body centre, limbs and scarf wherever their own physics put them. World coordinates.
  */
-export function drawRagdollFigure(ctx, f, L, rp, look) {
+export function drawRagdollFigure(ctx, f, L, rp, look, t = 0) {
+  if (useBobble(f)) return drawBobbleRagdoll(ctx, f, L, rp, look, t);
   const b = L.body;
   const s = L.scale;
   const pal = look.pal;
