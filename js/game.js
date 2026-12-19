@@ -1,5 +1,5 @@
 import { resolveGrabs, resolveHits } from './combat.js';
-import { COMBAT, CPU, PROJECTILES } from './config.js';
+import { COMBAT, PROJECTILES, cpuParams } from './config.js';
 import { CpuController } from './cpu.js';
 import { Fighter } from './fighter.js';
 import { NO_INPUT } from './input.js';
@@ -43,7 +43,9 @@ export class Game {
     players = 1,
     dummy = players === 1,
     opponent = dummy ? 'dummy' : null,
-    cpu = CPU,
+    cpuLevel = 'normal',
+    cpu = cpuParams(cpuLevel),
+    cpuLevels = null,
     cpuSeed = 1,
     stocks = null,
     invincibleFrames = 0,
@@ -95,7 +97,9 @@ export class Game {
       // CPU vs CPU (tools/matchlength.js, demos): two CPUs at the duel spawns, each with its own seed.
       add('cpu1', 'cpu', stage.duelSpawns[0]);
       add('cpu2', 'cpu', stage.duelSpawns[1]);
-      this.fighters.forEach((f, i) => this.cpus.set(f, new CpuController({ params: cpu, seed: cpuSeed + i * 7919 })));
+      this.fighters.forEach((f, i) =>
+        this.cpus.set(f, new CpuController({ params: cpuLevels ? cpuParams(cpuLevels[i]) : cpu, seed: cpuSeed + i * 7919 })),
+      );
     } else {
       add('player', 'player', stage.spawn);
       if (opponent) add(opponent, opponent, stage.dummySpawn);
@@ -127,11 +131,16 @@ export class Game {
     };
   }
 
-  /** The combat rules for this step's hits: in overtime, knockback growth × up to squeezeLaunch. */
-  hitCombat() {
+  /** Overtime's knockback-growth multiplier now: 1, rising linearly to squeezeLaunch. */
+  get launchBoost() {
     const t = this.squeezeT;
-    if (t === 0 || this.squeeze.launch === 1) return this.combat;
-    const mul = 1 + (this.squeeze.launch - 1) * t;
+    return t === 0 ? 1 : 1 + (this.squeeze.launch - 1) * t;
+  }
+
+  /** The combat rules for this step's hits: in overtime, knockback growth × launchBoost. */
+  hitCombat() {
+    const mul = this.launchBoost;
+    if (mul === 1) return this.combat;
     return { ...this.combat, growthScale: (this.combat.growthScale ?? 1) * mul };
   }
 
@@ -143,6 +152,24 @@ export class Game {
     if (this.clock === this.squeeze.start) this.events.push({ type: 'squeeze', frames: this.squeeze.frames });
     if (this.clock >= this.squeeze.start) {
       this.blastZone = Game.squeezedZone(this.stage.blastZone, this.squeeze.min, this.squeezeT);
+    }
+  }
+
+  /** A fighter that just wriggled free shoves the others within escapePushRadius away from it. */
+  wriggleShove(f, live) {
+    const m = f.mech;
+    const fc = f.hurtboxRect();
+    const cx = (fc.left + fc.right) / 2;
+    const cy = (fc.top + fc.bottom) / 2;
+    for (const o of live) {
+      if (o === f || o.intangible || o.invincible > 0 || o.state === 'grabbed') continue;
+      const r = o.hurtboxRect();
+      const dx = (r.left + r.right) / 2 - cx;
+      const dy = (r.top + r.bottom) / 2 - cy;
+      if (dx * dx + dy * dy > m.escapePushRadius * m.escapePushRadius) continue;
+      const dir = dx === 0 ? -f.facing : Math.sign(dx);
+      o.applyHit({ vx: dir * m.escapePush, vy: -m.escapePush * 0.45, hitstun: m.escapePushStun, facing: -dir });
+      o.events.push({ type: 'shoved', id: o.id, by: f.id, x: o.x, y: o.y, facing: -dir });
     }
   }
 
@@ -177,15 +204,16 @@ export class Game {
     const frames = this.fighters.map((f, i) => {
       const brain = this.cpus.get(f);
       if (list[i] || !brain || this.phase === 'countdown') return list[i] ?? NO_INPUT;
-      // Its target: the first other fighter still in (player 1 in a one-player game).
-      const target = this.fighters.find((o) => o !== f && !o.out) ?? null;
-      return brain.think(f, target, this.stage);
+      // Its target: the closest other fighter still in (player 1 in a one-player game).
+      return brain.think(f, brain.pickTarget(f, this.fighters), this.stage, this);
     });
     const live = this.fighters.filter((f) => !f.out);
     // One fighter per ledge: a ledge someone hangs on can't be grabbed; on the same step the
     // lower slot grabs first.
     const ledgesTaken = new Set(live.filter((f) => f.state === 'ledge').map((f) => f.ledgeId));
     for (const f of live) f.step(frames[f.slot], this.stage, ledgesTaken);
+    // Wriggle free: whoever broke out shoves everyone close by away.
+    for (const f of live) if (f.events.some((e) => e.type === 'wriggle')) this.wriggleShove(f, live);
 
     // Projectiles: the ones already out move, then this step's throws appear where they were fired.
     const { respawn } = this.stage;

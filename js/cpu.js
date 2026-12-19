@@ -34,12 +34,50 @@ export class CpuController {
     this.ledgeWait = -1; // steps left before acting while hanging on a ledge (-1: not chosen yet)
     this.ledgeOption = null; // what it will do from the ledge: 'climb', 'jump' or 'attack'
     this.flailing = false; // in hitstun: flailing toward the stage centre (decided by coin flips)
+    // Defence and spacing decisions use a stream of their own, so adding them didn't shift the
+    // older decisions for a seed.
+    this.defRngState = (Math.imul(this.seed, 0xc2b2ae35) ^ 0x27d4eb2f) >>> 0 || 1;
+    this.shieldFor = null; // the attack (or projectile) it last decided about shielding
+    this.blocking = false; // ... and whether it decided to shield it
+    this.shieldHold = 0; // steps the shield has been up
+    this.spacing = 0; // steps left of hanging back at spaceDistance
+    this.punish = 0; // steps left of running in on a whiff
+    this.targetId = null; // who it is fighting (pickTarget)
   }
 
-  think(self, target, stage) {
+  /**
+   * `world` (optional) is { projectiles }: what else is flying about, for shielding. Game passes it.
+   */
+  think(self, target, stage, world = null) {
     this.tick++;
+    this.world = world;
     const want = this.decide(self, this.perceive(target), stage);
     return this.press(want);
+  }
+
+  /**
+   * Who to fight among `fighters` (free-for-all): the closest other fighter still in, counting a
+   * respawn-invincible or held one as further away. It sticks with its current target unless
+   * another is clearly closer (under 70% of the distance), so it doesn't dither between two.
+   */
+  pickTarget(self, fighters) {
+    let current = null;
+    let best = null;
+    let bestD = Infinity;
+    const dist = (o) => Math.hypot(o.x - self.x, o.y - self.y) + (o.invincible > 0 ? 300 : 0) + (o.state === 'grabbed' ? 200 : 0);
+    for (const o of fighters) {
+      if (o === self || o.out) continue;
+      const d = dist(o);
+      if (o.id === this.targetId) current = { o, d };
+      if (d < bestD) {
+        best = o;
+        bestD = d;
+      }
+    }
+    const pick = !current || (best && bestD < current.d * 0.7) ? best : current.o;
+    if ((pick?.id ?? null) !== this.targetId) this.seen.length = 0; // a new target: fresh eyes
+    this.targetId = pick?.id ?? null;
+    return pick;
   }
 
   /** Deterministic coin flip in [0, 1) (mulberry32). */
@@ -64,6 +102,11 @@ export class CpuController {
       hurtbox: target.hurtboxRect(),
       state: target.state,
       percent: target.percent,
+      // Its attack, for shielding and whiff punishing: the move, how far into it, and where.
+      attack:
+        target.state === 'attack'
+          ? { move: target.move, frame: target.stateFrame, facing: target.facing, x: target.x, y: target.y, key: `${target.id}:${target.attackSeq}` }
+          : null,
     });
     if (this.seen.length > this.p.reactionFrames + 1) this.seen.shift();
     return this.seen[0];
@@ -87,7 +130,16 @@ export class CpuController {
     // Launched, it may flail toward the stage centre (and up, when below the stage top).
     if (self.state === 'hitstun') {
       this.hopIn = false;
-      if (this.tick % p.thinkEvery === 0) this.flailing = this.random() < this.mech.cpuFlailChance;
+      // Mid-combo: maybe wriggle free, more likely the longer the combo or the nearer the edge.
+      if (self.canEscape && this.tick % p.thinkEvery === 0 && p.escapeChance > 0) {
+        const bz = stage.blastZone;
+        const nearEdge = bz && Math.min(self.x - bz.left, bz.right - self.x, self.y - bz.top) < p.escapeEdge;
+        if ((self.rally >= 3 || nearEdge) && this.random('defRngState') < p.escapeChance) {
+          want.shield = true;
+          return want;
+        }
+      }
+      if (this.tick % p.thinkEvery === 0) this.flailing = this.random() < (p.flailChance ?? this.mech.cpuFlailChance);
       if (this.flailing && !self.grounded) {
         want.dirX = Math.sign(-self.x);
         if (self.y > main.top) want.dirY = -1;
@@ -114,10 +166,44 @@ export class CpuController {
     // Off the stage: get back before anything else.
     if (!self.grounded && isOffstage(self, main)) return this.recover(self, main, stage, want);
 
-    if (!target) return want;
+    if (!target) {
+      this.shieldHold = 0;
+      return want;
+    }
     const dx = target.x - self.x;
     const dy = target.y - self.y; // negative: the target is higher up
     const dir = Math.sign(dx);
+
+    // Shield: keep it up while the attack it saw coming is still out, then let go (grabbing out
+    // of shield if the target whiffed in reach).
+    if (self.state === 'shield') {
+      this.shieldHold++;
+      const threat = this.threat(self, target) || this.projectileThreat(self);
+      const low = self.shieldHp < self.p.shieldMax * p.shieldLowHp;
+      if (this.grabReach(self, target, dir) && this.whiffed(target)) {
+        want.shield = want.attack = true;
+        this.shieldHold = 0;
+        return want;
+      }
+      if ((threat || this.shieldHold < p.shieldMin) && this.shieldHold < p.shieldMax && !low) {
+        want.shield = true;
+        return want;
+      }
+      this.shieldHold = 0;
+      return want;
+    }
+    if (self.grounded && (self.state === 'idle' || self.state === 'run') && p.shieldChance > 0) {
+      const key = this.threat(self, target) || this.projectileThreat(self);
+      if (key && key !== this.shieldFor) {
+        this.shieldFor = key;
+        this.blocking = this.random('defRngState') < p.shieldChance;
+      }
+      if (key && this.blocking) {
+        want.shield = true;
+        this.shieldHold = 0;
+        return want;
+      }
+    }
 
     // Helpless after a recovery move: just drift back.
     if (self.state === 'helpless') {
@@ -143,6 +229,19 @@ export class CpuController {
       return want;
     }
 
+    // A mistake: swinging at a target that is close but not in reach.
+    if (
+      this.cooldown === 0 &&
+      self.grounded &&
+      p.whiffChance > 0 &&
+      this.tick % p.thinkEvery === 0 &&
+      Math.abs(dx) < p.whiffRange &&
+      this.random('defRngState') < p.whiffChance
+    ) {
+      want.attack = true;
+      return want;
+    }
+
     // Specials: projectiles from range, a dash to close in, an armored burst, a rare slam.
     const sp = this.cooldown === 0 && !risky ? this.chooseSpecial(self, target, dir, main) : null;
     if (sp) {
@@ -162,8 +261,43 @@ export class CpuController {
       }
     }
 
+    // Spacing: sometimes hang back just out of reach and wait for a whiff, then run in on it.
+    // Spacing that drew no whiff ends in a walk in, so a patient target still gets pressured.
+    if (this.spacing > 0 && --this.spacing === 0) this.punish = 30;
+    if (target.state === 'shield') this.spacing = 0; // a turtling target gets walked up to and grabbed
+    if (this.punish > 0) this.punish--;
+    if (this.whiffed(target) && Math.abs(dx) < p.punishRange && sameLevel) {
+      this.spacing = 0;
+      this.punish = 20;
+    }
+    if (
+      p.spacingChance > 0 &&
+      this.tick % p.thinkEvery === 0 &&
+      this.spacing === 0 &&
+      this.punish === 0 &&
+      self.grounded &&
+      target.grounded &&
+      target.state !== 'shield' &&
+      sameLevel &&
+      Math.abs(dx) < p.spaceDistance * 2.5 &&
+      this.random('defRngState') < p.spacingChance
+    ) {
+      this.spacing = p.spaceFrames;
+    }
+
     if (self.grounded) {
       const ground = stage.byId[self.groundId];
+      if (this.punish > 0 && sameLevel) {
+        want.dirX = ground === main ? keepOnGround(self.x, dir, main, p.edgeMargin) : dir;
+        return want;
+      }
+      if (this.spacing > 0 && sameLevel && target.grounded && !this.hopIn) {
+        const d = Math.abs(dx);
+        if (d < p.spaceDistance - p.spaceBand) want.dirX = -dir;
+        else if (d > p.spaceDistance + p.spaceBand) want.dirX = dir;
+        if (ground === main) want.dirX = keepOnGround(self.x, want.dirX, main, p.edgeMargin);
+        return want;
+      }
       if (this.hopIn) {
         want.jump = true;
         want.dirX = dir;
@@ -233,6 +367,11 @@ export class CpuController {
     if (armored.length && this.random('specialRngState') < this.p.armorChance) {
       return armored[Math.floor(this.random('specialRngState') * armored.length)];
     }
+    // A damaged target: finish with a strong that reaches.
+    if (self.grounded && (target.percent ?? 0) >= this.p.finisherPercent) {
+      const strongs = reach.filter((o) => o.dirX !== 0 || o.dirY !== 0);
+      if (strongs.length) return strongs[Math.floor(this.random('defRngState') * strongs.length)];
+    }
     // On the ground, wait until the quick first option (the jab, or the side move that turns
     // around) reaches, so it doesn't swing slow strongs from their longer range.
     if (self.grounded && reach[0] !== options[0]) return null;
@@ -298,6 +437,58 @@ export class CpuController {
       return { dirX: 0, dirY: 1 };
     }
     return null;
+  }
+
+  /**
+   * The target's attack it can see that will still hit it: a hitbox not yet over that, placed
+   * where the target was, reaches its hurtbox grown by shieldSlack. Returns the attack's key, or
+   * null. It sees the attack `reactionFrames` late, so it counts that many frames as gone.
+   */
+  threat(self, target) {
+    const a = target?.attack;
+    if (!a || !a.move) return null;
+    const now = a.frame + this.seen.length - 1;
+    const me = self.hurtboxRect();
+    const s = this.p.shieldSlack;
+    const hits = a.move.hitboxes.some((hb) => {
+      if (hb.frames[1] <= now) return false;
+      const cx = a.x + a.facing * hb.x;
+      const cy = a.y + hb.y;
+      return cx - hb.w / 2 < me.right + s && cx + hb.w / 2 > me.left - s && cy - hb.h / 2 < me.bottom + s && cy + hb.h / 2 > me.top - s;
+    });
+    return hits ? a.key : null;
+  }
+
+  /** The target is (as far as it can see) in the recovery of an attack whose hitboxes are over. */
+  whiffed(target) {
+    const a = target?.attack;
+    if (!a || !a.move?.hitboxes.length) return false;
+    const now = a.frame + this.seen.length - 1;
+    return a.move.hitboxes.every((hb) => hb.frames[1] <= now) && now < (a.move.frames ?? 0);
+  }
+
+  /** Another fighter's projectile flying at it, close and level: its id, or null. */
+  projectileThreat(self) {
+    const list = this.world?.projectiles;
+    if (!list) return null;
+    const me = self.hurtboxRect();
+    const cx = (me.left + me.right) / 2;
+    for (const pr of list) {
+      if (pr.dead || pr.owner === self.id) continue;
+      const dx = cx - pr.x;
+      if (Math.abs(dx) > this.p.projectileShieldRange || Math.sign(pr.vx) !== Math.sign(dx)) continue;
+      if (pr.y + pr.h / 2 < me.top - 20 || pr.y - pr.h / 2 > me.bottom + 20) continue;
+      return pr.id;
+    }
+    return null;
+  }
+
+  /** Facing a grounded target its grab box would reach now. */
+  grabReach(self, target, dir) {
+    if (dir !== self.facing || !target.grounded) return false;
+    const id = self.moveIdFor('grab');
+    const gb = id && self.moves[id].grabbox;
+    return !!gb && this.inReach(self, { hitboxes: [gb] }, self.facing, target);
   }
 
   /** Would any of `move`'s hitboxes, placed where it is now, reach the target's hurtbox? */

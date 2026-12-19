@@ -147,6 +147,9 @@ export class Fighter {
     this.splats = 0; // splats in the current rally (MECHANICS.splatsPerRally)
     this.flailDir = { x: 0, y: 0 }; // direction held while flailing in hitstun this step (-1/0/1)
     this.flailSum = { x: 0, y: 0 }; // velocity flail has added since the last hit (capped)
+    // Wriggle free (the victim's escape): uses left this stock, and frames left of its intangibility.
+    this.escapes = mechanics.escapesPerStock ?? 0;
+    this.escapeInvuln = 0;
     // Cosmetic only: read by the renderer, never by gameplay.
     this.runPhase = 0;
     this.landTimer = 0;
@@ -211,6 +214,8 @@ export class Fighter {
     this.resetRally();
     this.splat = 0;
     this.flailDir.x = this.flailDir.y = 0;
+    this.escapes = this.mech.escapesPerStock ?? 0;
+    this.escapeInvuln = 0;
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
     this.invincible = invincibleFrames;
@@ -242,6 +247,9 @@ export class Fighter {
     }
 
     this.flailDir.x = this.flailDir.y = 0;
+    if (this.escapeInvuln > 0) this.escapeInvuln--;
+    // Wriggle free: a shield press in the middle of a combo (rally 2+), once per stock.
+    if (this.shieldBuffer > 0 && this.canEscape) this.wriggleFree();
     // Stuck to a wall or ceiling: hold there (the hitstun clock waits), then peel off.
     if (this.splat > 0) {
       this.updateSplat(stage);
@@ -517,6 +525,7 @@ export class Fighter {
 
   /** Can't be hit: the intangible part of a roll or an air dodge. */
   get intangible() {
+    if (this.escapeInvuln > 0) return true; // just wriggled free
     if (this.state === 'ledge') return this.stateFrame < this.ledgeInvuln;
     if (this.state === 'ledgeclimb') return this.stateFrame < this.ledgeParam('ledgeClimbIntangible');
     if (this.state === 'attack') return inWindow(this.stateFrame, this.move.intangible); // a move's `intangible: [start, end)`
@@ -697,6 +706,8 @@ export class Fighter {
   /**
    * Flail (replaces DI): a held direction adds flailAccel per frame to the velocity, at most
    * flailMax in total per axis since the hit. Hitstun is untouched, so it can't escape a combo.
+   * Flailing up never speeds a rise (that would only carry it toward the top blast zone), so
+   * holding toward safety is never a mistake.
    */
   flail(dx, dy) {
     const m = this.mech;
@@ -704,11 +715,41 @@ export class Fighter {
     this.flailDir.y = dy;
     for (const [axis, d, v] of [['x', dx, 'vx'], ['y', dy, 'vy']]) {
       if (!d) continue;
+      if (axis === 'y' && d < 0 && this.vy < 0) continue;
       const sum = this.flailSum[axis];
       const add = clamp(d * m.flailAccel, -m.flailMax - sum, m.flailMax - sum);
       this.flailSum[axis] = sum + add;
       this[v] += add;
     }
+  }
+
+  /** Can wriggle free now: in hitstun, mid-combo (rally ≥ escapeMinRally), with a use left. */
+  get canEscape() {
+    return this.state === 'hitstun' && this.escapes > 0 && this.rally >= (this.mech.escapeMinRally ?? 2);
+  }
+
+  /**
+   * Wriggle free (the shared escape, once per stock): out of hitstun at once, most of the launch
+   * gone, a little hop up, the double jump and air dodge back, intangible for escapeIntangible
+   * frames and the rally over. Game shoves anyone close away (event `wriggle`).
+   */
+  wriggleFree() {
+    const m = this.mech;
+    this.escapes--;
+    this.splat = 0;
+    this.shieldBuffer = 0;
+    this.vx *= m.escapeKeep;
+    this.vy = Math.min(this.vy * m.escapeKeep, -m.escapeHop);
+    this.groundId = null;
+    this.fastFalling = false;
+    this.bodyHit = null;
+    this.airJumpsLeft = Math.max(this.airJumpsLeft, 1);
+    this.airDodgeUsed = false;
+    this.escapeInvuln = m.escapeIntangible;
+    const rally = this.rally;
+    this.resetRally();
+    this.setState('air');
+    this.emit('wriggle', { rally, escapes: this.escapes });
   }
 
   resetRally() {

@@ -265,7 +265,7 @@ test('splat: the stuck fighter is hittable, and the hit gets the splat bonus and
 
 // --- Flail ----------------------------------------------------------------------------------
 
-test('flail: a held direction bends a launch a little, capped, without shortening hitstun', () => {
+test('flail: a held direction bends a launch visibly, capped, without shortening hitstun', () => {
   const run = (frame) => {
     const { game, d } = launchedDummy({ x: 0, y: -600, vx: 6, vy: -10, hitstun: 50 });
     d.freeze(5);
@@ -289,7 +289,7 @@ test('flail: a held direction bends a launch a little, capped, without shortenin
   assert.ok(maxDev > 0.5, `it does bend the launch (${maxDev})`);
   assert.ok(maxDev <= M.flailMax + 1e-9, `velocity deviation ${maxDev} within flailMax`);
   const posDev = Math.abs(back.xs[still.ended - 1].x - still.xs[still.ended - 1].x);
-  assert.ok(posDev < 60, `position bent by ${posDev} wu`);
+  assert.ok(posDev > 40 && posDev < 220, `position bent by ${posDev} wu`);
   assert.deepEqual(back.xs[10].flail, { x: -1, y: -1 }, 'flailDir recorded');
   assert.deepEqual(still.xs[10].flail, { x: 0, y: 0 });
 });

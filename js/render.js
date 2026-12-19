@@ -798,7 +798,9 @@ export class Renderer {
     ctx.lineJoin = 'round';
     ctx.lineWidth = 4;
     ctx.strokeStyle = COLORS.ink;
-    const label = ot ? `OVERTIME ${text}` : text;
+    // Overtime: the launch boost is on screen, so nobody is KO'd by a hidden multiplier.
+    const boost = ot ? game.launchBoost : 1;
+    const label = ot ? `OVERTIME ${text}${boost > 1.005 ? ` · LAUNCH ×${boost.toFixed(1)}` : ''}` : text;
     if (ot) {
       // A dark pill behind it, so it reads over the hazard frame's stripes.
       const w = ctx.measureText(label).width + size;
