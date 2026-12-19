@@ -672,9 +672,13 @@ const {
   ...BASE_STATS
 } = CHARACTERS.brawler;
 
-// Every slot of the 13-slot moveset pointing at the move of the same name.
+// Every slot of the moveset (13 attack slots, the ledge attack, grab, pummel and four throws)
+// pointing at the move of the same name.
 const FULL_MOVESET = Object.fromEntries(
-  ['jab', 'side', 'up', 'down', 'nair', 'fair', 'bair', 'uair', 'dair', 'nspecial', 'sspecial', 'uspecial', 'dspecial'].map((k) => [k, k]),
+  [
+    'jab', 'side', 'up', 'down', 'nair', 'fair', 'bair', 'uair', 'dair', 'nspecial', 'sspecial', 'uspecial', 'dspecial',
+    'ledgeAttack', 'grab', 'pummel', 'fthrow', 'bthrow', 'uthrow', 'dthrow',
+  ].map((k) => [k, k]),
 );
 
 /**
@@ -946,6 +950,82 @@ CHARACTERS.kettle = withBodyBoxes({
       frames: 30,
       pose: 'stomp',
     },
+    // Ledge getup attack: hauls itself up and swings its lid round in front. Slow but wide.
+    ledgeAttack: {
+      damage: 10,
+      baseKnockback: 7,
+      knockbackGrowth: 0.06,
+      angle: 30,
+      launchDir: 'facing',
+      hitboxes: [{ x: 50, y: -28, w: 84, h: 48, frames: [16, 21] }],
+      frames: 46,
+      intangible: [0, 18],
+      pose: 'sweep',
+    },
+    // Grab: a slow, wide two-armed hug that reaches a long way. Very punishable on a whiff.
+    grab: {
+      grabbox: { x: 58, y: -60, w: 68, h: 64, frames: [9, 13] },
+      frames: 44,
+      pose: 'grab',
+    },
+    // Pummel: a hollow belly bonk.
+    pummel: {
+      damage: 3,
+      pummelAt: 7,
+      frames: 20,
+      pose: 'pummel',
+    },
+    // Forward throw: hoists the victim and heaves it like a sack of coal.
+    fthrow: {
+      damage: 11,
+      baseKnockback: 8,
+      knockbackGrowth: 0.05,
+      angle: 38,
+      launchDir: 'facing',
+      release: 13,
+      frames: 36,
+      swing: [[0, 1, 0], [7, 0.6, -24], [13, 1.4, -20]],
+      pose: 'throw',
+    },
+    // Back throw: a full-body spin, flinging the victim out behind. Its KO throw.
+    bthrow: {
+      damage: 13,
+      baseKnockback: 7,
+      knockbackGrowth: 0.085,
+      angle: 40,
+      launchDir: 'facing',
+      turn: true,
+      release: 16,
+      frames: 42,
+      swing: [[0, -1, 0], [8, -0.2, -70], [16, 1.4, -30]],
+      pose: 'throw',
+    },
+    // Up throw: pops the victim off like a lid on a boil.
+    uthrow: {
+      damage: 10,
+      baseKnockback: 8,
+      knockbackGrowth: 0.045,
+      angle: 86,
+      launchDir: 'facing',
+      release: 12,
+      frames: 32,
+      swing: [[0, 1, 0], [6, 0.8, 6], [12, 0.3, -70]],
+      pose: 'throw',
+    },
+    // Down throw: sits on the victim (a belly squash), and it pops back up out of the floor.
+    dthrow: {
+      damage: 10,
+      baseKnockback: 8,
+      knockbackGrowth: 0.03,
+      angle: 70,
+      floorBounce: true,
+      launchDir: 'facing',
+      hitstunMul: 1.1,
+      release: 14,
+      frames: 34,
+      swing: [[0, 1, 0], [7, 0.9, -50], [14, 1, 14]],
+      pose: 'throw',
+    },
   },
 });
 
@@ -1182,6 +1262,82 @@ CHARACTERS.pip = withBodyBoxes({
       ],
       frames: 16,
       pose: 'stomp',
+    },
+    // Ledge getup attack: springs up over the edge with a quick heel kick.
+    ledgeAttack: {
+      damage: 5,
+      baseKnockback: 5,
+      knockbackGrowth: 0.045,
+      angle: 35,
+      launchDir: 'facing',
+      hitboxes: [{ x: 24, y: -14, w: 40, h: 26, frames: [8, 11] }],
+      frames: 24,
+      intangible: [0, 10],
+      pose: 'kick',
+    },
+    // Grab: a quick snatch with tiny hands. Fast, short reach, little whiff lag.
+    grab: {
+      grabbox: { x: 26, y: -30, w: 30, h: 32, frames: [4, 6] },
+      frames: 22,
+      pose: 'grab',
+    },
+    // Pummel: a rapid little nibble.
+    pummel: {
+      damage: 1,
+      pummelAt: 3,
+      frames: 9,
+      pose: 'pummel',
+    },
+    // Throws: weak, but the victim stays in reach (long hitstun for the launch): combo starters.
+    fthrow: {
+      damage: 5,
+      baseKnockback: 6,
+      knockbackGrowth: 0.025,
+      angle: 35,
+      launchDir: 'facing',
+      hitstunMul: 1.25,
+      release: 6,
+      frames: 18,
+      swing: [[0, 1, 0], [3, 0.7, -4], [6, 1.3, -10]],
+      pose: 'throw',
+    },
+    bthrow: {
+      damage: 6,
+      baseKnockback: 6,
+      knockbackGrowth: 0.035,
+      angle: 40,
+      launchDir: 'facing',
+      turn: true,
+      hitstunMul: 1.15,
+      release: 8,
+      frames: 22,
+      swing: [[0, -1, 0], [4, -0.2, -40], [8, 1.2, -16]],
+      pose: 'throw',
+    },
+    uthrow: {
+      damage: 4,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.015,
+      angle: 90,
+      launchDir: 'facing',
+      hitstunMul: 1.35,
+      release: 6,
+      frames: 16,
+      swing: [[0, 1, 0], [3, 0.9, 2], [6, 0.4, -36]],
+      pose: 'throw',
+    },
+    dthrow: {
+      damage: 4,
+      baseKnockback: 6,
+      knockbackGrowth: 0.015,
+      angle: 75,
+      floorBounce: true,
+      launchDir: 'facing',
+      hitstunMul: 1.4,
+      release: 7,
+      frames: 16,
+      swing: [[0, 1, 0], [3, 0.9, -24], [7, 1.1, 6]],
+      pose: 'throw',
     },
   },
 });

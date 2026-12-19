@@ -12,6 +12,7 @@ import { NO_INPUT } from '../js/input.js';
 import { Projectile } from '../js/projectile.js';
 import { ragdollRig } from '../js/ragdoll.js';
 import { createStage } from '../js/stage.js';
+import { throwKoPercent, throwResult } from '../tools/measure.js';
 
 const input = (fields = {}) => ({ ...NO_INPUT, ...fields });
 const AIR_SLOTS = new Set(['nair', 'fair', 'bair', 'uair', 'dair']);
@@ -389,3 +390,120 @@ for (const a of ROSTER) {
     });
   }
 }
+
+// ---- Grabs, throws and ledges for every character ---------------------------------------------
+
+const GRAB_SLOTS = ['ledgeAttack', 'grab', 'pummel', 'fthrow', 'bthrow', 'uthrow', 'dthrow'];
+const THROW_INPUT = {
+  fthrow: input({ dirX: 1 }),
+  bthrow: input({ dirX: -1 }),
+  uthrow: input({ dirY: -1, up: true }),
+  dthrow: input({ dirY: 1, down: true }),
+};
+
+test('every character has a ledge attack, a grab, a pummel and all four throws of its own', () => {
+  for (const key of ROSTER) {
+    const c = CHARACTERS[key];
+    for (const slot of GRAB_SLOTS) {
+      assert.equal(c.moveset[slot], slot, `${key} ${slot} slot`);
+      assert.ok(c.moves[slot], `${key} ${slot} move`);
+    }
+    assert.ok(c.moves.grab.grabbox, `${key} grab has a grab box`);
+    assert.ok(c.moves.pummel.pummelAt > 0 && c.moves.pummel.damage > 0, `${key} pummel`);
+    for (const t of ['fthrow', 'bthrow', 'uthrow', 'dthrow']) assert.ok(c.moves[t].release > 0, `${key} ${t} release`);
+    assert.ok(c.moves.ledgeAttack.hitboxes?.length && c.moves.ledgeAttack.intangible, `${key} ledge attack`);
+  }
+});
+
+/** Walk `a` up to `b` (both grounded, a facing right) and grab with shield + attack. */
+function grabPair(a, b) {
+  const game = new Game({ characters: [a, b] });
+  const [g, v] = game.fighters;
+  const main = game.stage.byId.main;
+  const gb = g.moves.grab.grabbox;
+  g.placeOnGround(-60, main);
+  g.facing = 1;
+  v.placeOnGround(-60 + gb.x, main); // the victim's middle on the grab box
+  v.facing = -1;
+  game.step([input({ shield: true, shieldPressed: true, attack: true, attackPressed: true }), NO_INPUT]);
+  for (let i = 0; i < 40 && g.state !== 'grabbing'; i++) game.step([NO_INPUT, NO_INPUT]);
+  return { game, g, v };
+}
+
+test('every character grabs every character, pummels it and throws it four ways', () => {
+  for (const a of ROSTER) {
+    for (const b of ROSTER) {
+      for (const slot of ['fthrow', 'bthrow', 'uthrow', 'dthrow']) {
+        const { game, g, v } = grabPair(a, b);
+        assert.equal(g.state, 'grabbing', `${a} grabs ${b}`);
+        assert.equal(v.state, 'grabbed');
+        // Pummel once.
+        const before = v.percent;
+        game.step([input({ attack: true, attackPressed: true }), NO_INPUT]);
+        for (let i = 0; i < 40 && g.state !== 'grabbing'; i++) game.step([NO_INPUT, NO_INPUT]);
+        assert.equal(v.percent, before + CHARACTERS[a].moves.pummel.damage, `${a} pummels ${b}`);
+        // Throw.
+        let thrown = null;
+        game.step([THROW_INPUT[slot], NO_INPUT]);
+        for (let i = 0; i < 80 && !thrown; i++) {
+          thrown = game.events.find((e) => e.type === 'throw');
+          if (!thrown) game.step([NO_INPUT, NO_INPUT]);
+        }
+        assert.ok(thrown, `${a} ${slot} ${b}`);
+        assert.equal(thrown.move, slot);
+        assert.equal(v.state, 'hitstun');
+        assert.equal(g.holding, null);
+        assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y));
+      }
+    }
+  }
+});
+
+test('grab reach and speed: Kettle reaches furthest but slowest, Pip is quickest but shortest', () => {
+  const reach = (k) => {
+    const gb = CHARACTERS[k].moves.grab.grabbox;
+    return gb.x + gb.w / 2;
+  };
+  const first = (k) => CHARACTERS[k].moves.grab.grabbox.frames[0];
+  assert.ok(reach('kettle') > reach('brawler') && reach('brawler') > reach('pip'));
+  assert.ok(first('kettle') > first('brawler') && first('brawler') > first('pip'));
+  assert.ok(CHARACTERS.kettle.moves.grab.frames > CHARACTERS.pip.moves.grab.frames);
+});
+
+test('throw strength: Kettle throws hardest, Pip throws are weak combo starters', () => {
+  const kettle = throwKoPercent('bthrow', { character: 'kettle' });
+  const brawler = throwKoPercent('bthrow');
+  const pip = throwKoPercent('bthrow', { character: 'pip' });
+  assert.ok(kettle !== null && kettle < brawler, `kettle bthrow ${kettle}% vs brawler ${brawler}%`);
+  assert.ok(pip === null || pip > brawler + 40, `pip bthrow ${pip}%`);
+  for (const t of ['uthrow', 'dthrow']) {
+    const adv = throwResult(t, 0, { character: 'pip' }).advantage;
+    assert.ok(adv >= 10, `pip ${t} is a combo starter (+${adv})`);
+  }
+});
+
+test('every character grabs a ledge, hangs, and its getup attack hits from the edge', () => {
+  for (const key of ROSTER) {
+    const game = new Game({ characters: [key, 'brawler'] });
+    const [f, d] = game.fighters;
+    const main = game.stage.byId.main;
+    const ledge = game.stage.ledges.find((l) => l.id === 'mainRight');
+    d.placeOnGround(ledge.x - 60, main);
+    f.respawn(ledge.x + f.p.ecbWidth / 2 + 6, -60);
+    f.facing = -1;
+    f.airJumpsLeft = 0;
+    for (let i = 0; i < 200 && f.state !== 'ledge'; i++) game.step([NO_INPUT, NO_INPUT]);
+    assert.equal(f.state, 'ledge', `${key} grabs the ledge`);
+    assert.ok(f.y > ledge.y, `${key} hangs below the edge`);
+    // Wait out the grab delay, then attack.
+    for (let i = 0; i < 10; i++) game.step([NO_INPUT, NO_INPUT]);
+    game.step([input({ attack: true, attackPressed: true }), NO_INPUT]);
+    let hit = null;
+    for (let i = 0; i < 80 && !hit; i++) {
+      hit = game.events.find((e) => e.type === 'hit' && e.id === d.id);
+      if (!hit) game.step([NO_INPUT, NO_INPUT]);
+    }
+    assert.ok(hit, `${key} getup attack hits a fighter standing near the edge`);
+    assert.equal(f.y, main.top, `${key} ends up on the stage`);
+  }
+});

@@ -337,3 +337,30 @@ test('determinism: a fight with momentum, rallies, splats and flails replays exa
   for (const key of ['rally', 'rallyLast', 'rallyFree', 'splat', 'splats', 'attackSeq']) assert.ok(key in copy, key);
   assert.deepEqual(Object.keys(copy.flailDir), ['x', 'y']);
 });
+
+test('a throw joins the rally (multiplier, no momentum) and its thrown body counts as that throw', async () => {
+  const { startGrabHold } = await import('../js/combat.js');
+  const game = new Game({ players: 2 });
+  const [a, b] = game.fighters;
+  const main = game.stage.byId.main;
+  a.placeOnGround(-100, main);
+  a.facing = 1;
+  b.placeOnGround(-60, main);
+  b.percent = 50;
+  startGrabHold(a, b, []);
+  // A rally already running on b (as if it never got control back).
+  b.rally = 2;
+  b.rallyLast = 'earlier';
+  b.rallyFree = -1e9;
+  a.vx = 9; // a running thrower gets no momentum bonus
+  game.step([input({ dirX: 1 }), NO_INPUT]);
+  const thrown = stepUntil(game, eventOf(game, 'throw'), [NO_INPUT, NO_INPUT], 80);
+  assert.equal(thrown.rally, 3);
+  near(thrown.rallyMul, rallyMultiplier(3, M), 'rally multiplier');
+  assert.equal(thrown.momentum, 0);
+  near(thrown.strength, launchSpeed(MOVES.fthrow, b.percent) * rallyMultiplier(3, M), 'launch × rally');
+  assert.equal(b.rally, 3);
+  assert.equal(b.bodyHit.key, b.rallyLast, 'the body carries the throw as its attack');
+  // Hitstun still comes from the throw's own launch.
+  assert.equal(b.hitstunFrames, hitstunFrames(launchSpeed(MOVES.fthrow, b.percent), undefined, MOVES.fthrow.hitstunMul ?? 1));
+});
