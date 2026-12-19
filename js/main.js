@@ -5,11 +5,12 @@ import { Game } from './game.js';
 import { InputState, attachKeyboard } from './input.js';
 import { startLoop } from './loop.js';
 import { Renderer } from './render.js';
+import { Sound } from './sound.js';
 import { attachTouchControls } from './touch.js';
 
 // URL flags: ?debug opens the debug overlay; ?boxes shows hitboxes and hurtboxes;
 // ?touch=1 / ?touch=0 forces the touch controls; ?players=2 starts in two-player mode;
-// ?cpu=0 swaps the CPU opponent for the training dummy.
+// ?cpu=0 swaps the CPU opponent for the training dummy; ?mute starts with sound off.
 const params = new URLSearchParams(location.search);
 const flag = (name) => (params.has(name) ? params.get(name) !== '0' : null);
 
@@ -29,6 +30,17 @@ function setBoxes(on) {
 }
 setBoxes(flag('boxes') === true);
 
+// Sound effects. Muting is remembered between visits; the touch toggle shows it.
+const sound = new Sound();
+sound.attach();
+const muteButton = document.querySelector('[data-toggle="mute"]');
+function setMuted(on) {
+  sound.setMuted(on);
+  muteButton.classList.toggle('on', on);
+  muteButton.setAttribute('aria-pressed', String(on));
+}
+setMuted(flag('mute') ?? sound.muted);
+
 const keyboards = inputs.map((s) => attachKeyboard(s, {}));
 
 /** Start a fresh match: 1 = player vs the CPU (or the training dummy with ?cpu=0), 2 = two players on one keyboard. */
@@ -41,6 +53,8 @@ function setPlayers(n) {
   renderer.labels.clear();
   renderer.ragdolls.clear();
   renderer.shake = { mag: 0, at: -Infinity };
+  renderer.particles.length = 0;
+  renderer.shieldFlash.clear();
   const maps = n === 2 ? KEY_BINDINGS_2P : [KEY_BINDINGS, {}];
   keyboards.forEach((k, i) => k.setBindings(maps[i]));
   document.body.classList.toggle('two-player', n === 2);
@@ -50,6 +64,7 @@ attachTouchControls(document.getElementById('touch'), input, {
   force: flag('touch'),
   onToggle(name) {
     if (name === 'boxes') setBoxes(!renderer.showBoxes);
+    else if (name === 'mute') setMuted(!sound.muted);
   },
 });
 
@@ -59,6 +74,7 @@ window.addEventListener('keydown', (e) => {
   if (UI_KEYS.debug.includes(e.code)) debug.setEnabled(!debug.enabled);
   else if (UI_KEYS.boxes.includes(e.code)) setBoxes(!renderer.showBoxes);
   else if (UI_KEYS.players.includes(e.code)) setPlayers(game.players === 2 ? 1 : 2);
+  else if (UI_KEYS.mute.includes(e.code)) setMuted(!sound.muted);
   else return;
   e.preventDefault();
 });
@@ -75,7 +91,8 @@ const loop = startLoop({
     // makes its own and the training dummy gets none.
     const frames = inputs.slice(0, game.players).map((s) => s.sample());
     game.step(frames);
-    renderer.addEvents(game.events, game.frame, game); // effects, and a step of the ragdolls
+    renderer.addEvents(game.events, game.frame, game); // effects, particles, a step of the ragdolls
+    sound.playEvents(game.events, game.frame);
     debug.onStep(frames);
   },
   render(alpha, now) {
@@ -85,4 +102,4 @@ const loop = startLoop({
 });
 
 // Handle for the browser console and automated tests.
-window.__game = { game, input, inputs, renderer, loop, debug, setBoxes, setPlayers };
+window.__game = { game, input, inputs, renderer, sound, loop, debug, setBoxes, setPlayers, setMuted };

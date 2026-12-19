@@ -77,6 +77,8 @@ const EFFECTS = {
   bounce: { frames: 16 },
   ko: { frames: 50, front: true },
   word: { frames: 36, front: true },
+  shieldhit: { frames: 10, front: true },
+  shieldbreak: { frames: 30, front: true },
 };
 
 // Comic words for big hits and bounces. Picked by frame, so a replay shows the same ones.
@@ -86,8 +88,20 @@ const WORD_MIN_HIT = 7; // launch speed (wu/frame) from which a hit gets a word
 const WORD_MIN_BOUNCE = 8;
 const WORD_COLORS = ['#ffd84a', '#ff7aa2', '#7fe7ff', '#b6ff6a'];
 
+// Particles: debris flung from hits, smoke and sparks trailing a launched fighter, dust from
+// running, bounces and rolls, confetti on a KO, shards from a shield. Positions are in world units
+// and advance once per simulation step; the look is all here.
+const PARTICLES = {
+  max: 400, // oldest go first past this
+  trailSpeed: 7, // launch speed (wu/frame) from which a launched fighter trails smoke...
+  sparkSpeed: 12, // ...and sparks from this
+  runDustSpeed: 6, // running faster than this kicks up dust every few steps
+  gravity: 0.35,
+};
+const CONFETTI = ['#ffd84a', '#ff7aa2', '#7fe7ff', '#b6ff6a', '#ffffff', '#ffb347'];
+
 // Screen shake, in CSS pixels per wu/frame of hit strength, with a cap, and how long it lasts.
-const SHAKE = { perHit: 0.7, perBounce: 0.5, ko: 20, max: 16, frames: 18 };
+const SHAKE = { perHit: 0.7, perBounce: 0.5, ko: 20, shieldBreak: 12, max: 16, frames: 18 };
 
 // The dummy's percent label: its bottom sits this far above the feet (wu), just clear of the
 // antenna. The dummy stands under the right platform, so on small screens the label overlaps the
@@ -138,6 +152,9 @@ export class Renderer {
     this.labels = new Map(); // fighter id → { value, at }: percent shown and when it last changed
     this.ragdolls = new Map(); // fighter id → Ragdoll: launched fighters flop around
     this.shake = { mag: 0, at: -Infinity };
+    this.particles = [];
+    this.seed = 12345; // particle scatter: seeded, so a replay looks the same
+    this.shieldFlash = new Map(); // fighter id → frame its shield was last hit (it wobbles)
     this.reduceMotion =
       typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
@@ -152,6 +169,159 @@ export class Renderer {
   addWord(word) {
     this.effects = this.effects.filter((e) => !(e.type === 'word' && e.id === word.id));
     this.effects.push({ type: 'word', ...word });
+  }
+
+  /** Seeded scatter in [0, 1) for particles (park-miller). Rendering only. */
+  rand() {
+    this.seed = (this.seed * 16807) % 2147483647;
+    return this.seed / 2147483647;
+  }
+
+  /** Add one particle: { kind, x, y, vx, vy, life, size, color, gravity, drag, spin }. */
+  addParticle(p) {
+    this.particles.push({ age: 0, gravity: 0, drag: 0.98, angle: this.rand() * 6.28, spin: 0, ...p });
+    if (this.particles.length > PARTICLES.max) this.particles.splice(0, this.particles.length - PARTICLES.max);
+  }
+
+  /** `n` particles flung from (x, y) around direction `angle` (radians, screen), ±spread. */
+  burst(n, x, y, angle, spread, speedMin, speedMax, make) {
+    for (let i = 0; i < n; i++) {
+      const a = angle + (this.rand() - 0.5) * 2 * spread;
+      const v = speedMin + this.rand() * (speedMax - speedMin);
+      this.addParticle({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, ...make(i) });
+    }
+  }
+
+  /** Particles that come from events, and the continuous ones (launch trails, run dust). */
+  spawnParticles(events, game, frame = 0) {
+    const R = () => this.rand();
+    for (const e of events) {
+      if (e.type === 'hit') {
+        // Debris thrown the way the victim flies, more and faster for bigger hits.
+        const launch = Math.atan2(-Math.sin((e.angle * Math.PI) / 180), e.dir * Math.cos((e.angle * Math.PI) / 180));
+        const n = Math.min(24, 5 + Math.floor(e.strength));
+        this.burst(n, e.x, e.y, launch, 0.9, 2, 4 + e.strength * 0.7, (i) => ({
+          kind: i % 3 === 0 ? 'star' : 'chunk',
+          life: 18 + Math.floor(R() * 16),
+          size: 3 + R() * 4,
+          color: i % 2 ? `rgb(${COLORS.spark})` : '#fffbe6',
+          gravity: PARTICLES.gravity,
+          spin: (R() - 0.5) * 0.6,
+        }));
+      } else if (e.type === 'bounce') {
+        // Dust kicked off the surface, spraying along it.
+        const along = e.nx !== 0 ? Math.PI / 2 : 0;
+        const px = e.x - e.nx * 15;
+        const py = e.ny < 0 ? e.y : e.ny > 0 ? e.y - 80 : e.y - 40;
+        for (const side of [-1, 1]) {
+          this.burst(4, px, py, along + (side < 0 ? Math.PI : 0) - e.ny * 0.4 * side, 0.4, 1.5, 2 + e.strength * 0.4, () => ({
+            kind: 'puff',
+            life: 20 + Math.floor(R() * 10),
+            size: 5 + R() * 5,
+            color: COLORS.dust,
+            drag: 0.9,
+          }));
+        }
+      } else if (e.type === 'ko') {
+        // Confetti from where it left the view.
+        const cam = game?.stage.camera;
+        const x = cam ? Math.max(cam.left, Math.min(cam.right, e.x)) : e.x;
+        const y = cam ? Math.max(cam.top, Math.min(cam.bottom, e.y)) : e.y;
+        const back = Math.atan2(-y - 100, -x);
+        this.burst(36, x, y, back, 0.8, 4, 16, (i) => ({
+          kind: 'confetti',
+          life: 50 + Math.floor(R() * 30),
+          size: 5 + R() * 4,
+          color: CONFETTI[i % CONFETTI.length],
+          gravity: 0.25,
+          drag: 0.95,
+          spin: (R() - 0.5) * 0.5,
+        }));
+      } else if (e.type === 'shieldhit') {
+        this.shieldFlash.set(e.id, frame);
+        this.burst(5, e.x, e.y, e.dir > 0 ? Math.PI : 0, 0.8, 2, 5, () => ({
+          kind: 'spark',
+          life: 10,
+          size: 2.5,
+          color: '#c8fbff',
+        }));
+      } else if (e.type === 'shieldbreak') {
+        this.burst(22, e.x, e.y - 40, -Math.PI / 2, Math.PI, 3, 10, (i) => ({
+          kind: 'shard',
+          life: 30 + Math.floor(R() * 20),
+          size: 5 + R() * 6,
+          color: i % 2 ? '#c8fbff' : '#ffffff',
+          gravity: 0.4,
+          spin: (R() - 0.5) * 0.7,
+        }));
+      } else if (e.type === 'roll' || e.type === 'airdodge') {
+        this.burst(6, e.x, e.y - (e.type === 'roll' ? 4 : 40), e.facing > 0 ? Math.PI : 0, 0.6, 1, 3, () => ({
+          kind: 'puff',
+          life: 18,
+          size: 6 + R() * 4,
+          color: e.type === 'roll' ? COLORS.dust : COLORS.ring,
+          drag: 0.88,
+        }));
+      }
+    }
+    if (!game) return;
+    for (const f of game.fighters) {
+      if (f.frozen || f.hitpause > 0) continue;
+      const speed = Math.hypot(f.vx, f.vy);
+      const cx = f.x;
+      const cy = f.y - 42;
+      if (f.state === 'hitstun' && !f.grounded && speed >= PARTICLES.trailSpeed) {
+        // A smoke trail behind a launched fighter, and sparks off a really big launch.
+        this.addParticle({
+          kind: 'puff',
+          x: cx - f.vx * 0.5 + (R() - 0.5) * 16,
+          y: cy - f.vy * 0.5 + (R() - 0.5) * 16,
+          vx: f.vx * 0.05,
+          vy: f.vy * 0.05 - 0.3,
+          life: 24,
+          size: 7 + Math.min(10, speed * 0.5),
+          color: COLORS.dust,
+          drag: 0.92,
+        });
+        if (speed >= PARTICLES.sparkSpeed) {
+          this.addParticle({
+            kind: 'spark',
+            x: cx + (R() - 0.5) * 30,
+            y: cy + (R() - 0.5) * 30,
+            vx: -f.vx * 0.3 + (R() - 0.5) * 3,
+            vy: -f.vy * 0.3 + (R() - 0.5) * 3,
+            life: 14,
+            size: 3,
+            color: CONFETTI[Math.floor(R() * 4)],
+          });
+        }
+      } else if (f.grounded && Math.abs(f.vx) >= PARTICLES.runDustSpeed && (game.frame + f.slot * 3) % 6 === 0) {
+        // Running (or skidding) kicks up little dust clouds behind the feet.
+        this.addParticle({
+          kind: 'puff',
+          x: f.x - Math.sign(f.vx) * 14,
+          y: f.y - 4,
+          vx: -Math.sign(f.vx) * (0.5 + R()),
+          vy: -0.4 - R() * 0.6,
+          life: 16,
+          size: 4 + R() * 3,
+          color: COLORS.dust,
+          drag: 0.9,
+        });
+      }
+    }
+  }
+
+  stepParticles() {
+    for (const p of this.particles) {
+      p.age++;
+      p.vx *= p.drag;
+      p.vy = p.vy * p.drag + p.gravity;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.angle += p.spin;
+    }
+    this.particles = this.particles.filter((p) => p.age < p.life);
   }
 
   addShake(mag, frame) {
@@ -209,11 +379,18 @@ export class Renderer {
         this.ragdolls.get(e.id)?.bounce(e.strength);
       } else if (e.type === 'ko') {
         this.addShake(SHAKE.ko, frame);
+      } else if (e.type === 'shieldbreak') {
+        this.addShake(SHAKE.shieldBreak, frame);
+        this.addWord({ word: 'CRASH!', id: e.id, x: e.x, y: e.y - 130, dir: e.facing || 1, size: 12, frame });
+        const victim = game?.fighters.find((f) => f.id === e.id);
+        if (victim) this.ragdollOf(e.id).hit(victim, -victim.facing, 10);
       } else if (e.type === 'respawn') {
         const r = this.ragdolls.get(e.id);
         if (r) r.active = false;
       }
     }
+    this.stepParticles();
+    this.spawnParticles(events, game, frame);
     if (game) {
       const floorAt = (x, y) => surfaceBelow(game.stage, x, y);
       for (const f of game.fighters) this.ragdolls.get(f.id)?.step(f, floorAt);
@@ -239,12 +416,15 @@ export class Renderer {
     drawStage(ctx, game.stage, t);
     this.effects = this.effects.filter((e) => t - e.frame < EFFECTS[e.type].frames);
     for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
+    drawParticles(ctx, this.particles, alpha, (p) => p.kind === 'puff');
     // Back to front, so the player (fighters[0]) is drawn on top.
     for (let i = game.fighters.length - 1; i >= 0; i--) {
       const f = game.fighters[i];
       const ragdoll = this.ragdolls.get(f.id);
       drawFighter(ctx, f, game.stage, alpha, t, ragdoll?.active ? ragdoll.pose(alpha) : null);
+      if (f.state === 'shield') drawShield(ctx, f, alpha, t, paletteOf(f), t - (this.shieldFlash.get(f.id) ?? -Infinity));
     }
+    drawParticles(ctx, this.particles, alpha, (p) => p.kind !== 'puff');
     for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
     if (this.showBoxes) drawBoxes(ctx, game.fighters, alpha, 1 / this.scale);
 
@@ -529,13 +709,144 @@ function drawFighter(ctx, f, stage, alpha, t, pose) {
   const shakeX = frozen ? (Math.floor(t) % 2 ? 4 : -4) : 0;
   const pal = paletteOf(f);
   const palFlash = f.kind === 'cpu' ? CPU_FLASH : f.slot === 1 ? PLAYER2_FLASH : PLAYER_FLASH;
+  const upright = (gx, gy) => {
+    ctx.translate(gx + shakeX, gy);
+    if (f.state === 'roll') {
+      // A cartwheel: one full turn over the fast part of the roll, curled up a little.
+      const k = clamp01((f.stateFrame + alpha) / f.p.rollIntangible[1]);
+      ctx.translate(0, -36);
+      ctx.rotate(f.dodgeDir * (1 - (1 - k) ** 2) * Math.PI * 2);
+      ctx.scale(0.85, 0.85);
+      ctx.translate(0, 36);
+    }
+    if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY, pose);
+    else drawPlayer(ctx, f, alpha, t, frozen ? palFlash : pal);
+  };
   if (pose && f.kind !== 'dummy') {
     ctx.translate(shakeX, 0);
     drawRagdollPlayer(ctx, f, pose, t, frozen ? palFlash : pal);
+  } else if (f.intangible) {
+    // Dodging: see-through, with a couple of afterimages streaming behind.
+    const base = ctx.globalAlpha;
+    for (const i of [2, 1]) {
+      ctx.save();
+      ctx.globalAlpha = base * 0.16 * (3 - i);
+      upright(x - f.vx * 2.5 * i, y - f.vy * 2.5 * i);
+      ctx.restore();
+    }
+    ctx.globalAlpha = base * 0.55;
+    upright(x, y);
   } else {
-    ctx.translate(x + shakeX, y);
-    if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY, pose);
-    else drawPlayer(ctx, f, alpha, t, frozen ? palFlash : pal);
+    upright(x, y);
+  }
+  ctx.restore();
+}
+
+/**
+ * A shield bubble around the body: shrinks as it wears down, reddens and flickers when nearly
+ * gone, and wobbles for a moment when a hit lands on it. `since` is frames since the last hit.
+ */
+function drawShield(ctx, f, alpha, t, pal, since) {
+  const x = lerp(f.prevX, f.x, alpha);
+  const y = lerp(f.prevY, f.y, alpha) - 40;
+  const k = clamp01(f.shieldHp / f.p.shieldMax);
+  const wobble = since < 10 ? Math.sin(since * 1.9) * (10 - since) * 0.6 : 0;
+  const r = 22 + 34 * k + wobble;
+  const low = k < 0.3;
+  const flicker = low && Math.floor(t / 3) % 2 === 0 ? 0.55 : 1;
+  ctx.save();
+  const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+  const tint = low ? '255, 110, 110' : hexToRgb(pal.body);
+  g.addColorStop(0, `rgba(255, 255, 255, ${0.35 * flicker})`);
+  g.addColorStop(0.6, `rgba(${tint}, ${0.22 * flicker})`);
+  g.addColorStop(1, `rgba(${tint}, ${0.5 * flicker})`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.ellipse(x, y, r * (1 + wobble * 0.01), r * (1 - wobble * 0.01), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = `rgba(255, 255, 255, ${0.7 * flicker})`;
+  ctx.stroke();
+  // A glint that slides around the rim.
+  ctx.strokeStyle = `rgba(255, 255, 255, ${0.8 * flicker})`;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  const g0 = -2.4 + Math.sin(t * 0.05) * 0.2;
+  ctx.arc(x, y, r * 0.78, g0, g0 + 0.7);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+}
+
+/** Particles, interpolated by `alpha`, for which `filter(p)` is true. World space. */
+function drawParticles(ctx, particles, alpha, filter) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const p of particles) {
+    if (!filter(p)) continue;
+    const k = p.age / p.life;
+    const x = p.x + p.vx * alpha;
+    const y = p.y + p.vy * alpha;
+    const a = 1 - k;
+    switch (p.kind) {
+      case 'puff':
+        ctx.fillStyle = `rgba(${p.color}, ${0.45 * a})`;
+        ctx.beginPath();
+        ctx.arc(x, y, p.size * (0.6 + k * 0.9), 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      case 'spark':
+        ctx.strokeStyle = p.color;
+        ctx.globalAlpha = a;
+        ctx.lineWidth = p.size;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - p.vx * 2, y - p.vy * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        break;
+      case 'star': {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = a;
+        const r = p.size * (1.2 - 0.5 * k);
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const rr = i % 2 ? r * 0.45 : r;
+          const ang = p.angle + (i / 10) * Math.PI * 2;
+          ctx.lineTo(x + Math.cos(ang) * rr, y + Math.sin(ang) * rr);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        break;
+      }
+      default: {
+        // chunk, confetti, shard: a spinning flake.
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(p.angle);
+        ctx.globalAlpha = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+        ctx.fillStyle = p.color;
+        if (p.kind === 'shard') {
+          ctx.beginPath();
+          ctx.moveTo(0, -p.size);
+          ctx.lineTo(p.size * 0.5, p.size * 0.6);
+          ctx.lineTo(-p.size * 0.5, p.size * 0.3);
+          ctx.closePath();
+          ctx.fill();
+        } else if (p.kind === 'confetti') {
+          ctx.fillRect(-p.size / 2, -p.size / 4, p.size, (p.size / 2) * Math.abs(Math.cos(p.angle * 2)) + 1);
+        } else {
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+        }
+        ctx.restore();
+      }
+    }
   }
   ctx.restore();
 }
@@ -661,6 +972,18 @@ function drawPlayer(ctx, f, alpha, t, pal) {
     sx *= 1 + 0.18 * k;
     sy *= 1 - 0.16 * k;
   }
+  if (f.state === 'idle' && Math.abs(f.vx) < 0.5) {
+    // Breathing.
+    const b = Math.sin((t + f.slot * 40) * 0.09);
+    sx *= 1 - 0.012 * b;
+    sy *= 1 + 0.025 * b;
+  } else if (f.state === 'shield') {
+    // Hunkered down behind the bubble.
+    sx *= 1.06;
+    sy *= 0.9;
+  }
+  const running = f.grounded && f.state === 'run';
+  const falling = f.state === 'air' && f.vy > 3; // arms up, flailing on the way down
 
   ctx.scale(sx, sy);
   if (f.doubleJumpTimer > 0) {
@@ -671,6 +994,7 @@ function drawPlayer(ctx, f, alpha, t, pal) {
     ctx.translate(0, 42);
   }
   ctx.scale(f.facing, 1); // everything below is drawn facing right
+  if (running) ctx.rotate(0.12 * clamp01(Math.abs(f.vx) / p.runSpeed)); // lean into the run
   if (stunned) {
     // Knocked back: tip away from the hit, straightening up as the hitstun runs out.
     ctx.translate(0, -42);
@@ -722,7 +1046,7 @@ function drawPlayer(ctx, f, alpha, t, pal) {
   // Back arm: hanging; stretched out behind in a spin; flung up when hit.
   ctx.fillStyle = pal.shade;
   if (spin) roundRect(ctx, -46, -53, 28, 10, 5);
-  else if (stunned) roundRect(ctx, -27, -78, 10, 22, 5);
+  else if (stunned || falling) roundRect(ctx, -27, -78 + (falling ? Math.sin(t * 0.7) * 4 : 0), 10, 22, 5);
   else roundRect(ctx, -23, -50, 10, 22, 5);
   ctx.fill();
 
@@ -737,9 +1061,28 @@ function drawPlayer(ctx, f, alpha, t, pal) {
   ctx.fillRect(-19, -32, 38, 5);
   roundRect(ctx, 1, -68, 19, 13, 6);
   ctx.fill();
-  ctx.fillStyle = pal.glint;
-  roundRect(ctx, 11, -65, 6, 4, 2);
-  ctx.fill();
+  if (stunned) {
+    // Hurt: X eyes.
+    ctx.strokeStyle = pal.glint;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (const ex of [7, 14]) {
+      ctx.moveTo(ex - 2.5, -64);
+      ctx.lineTo(ex + 2.5, -59);
+      ctx.moveTo(ex + 2.5, -64);
+      ctx.lineTo(ex - 2.5, -59);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 3;
+  } else {
+    // A glint for an eye: narrowed while attacking, wide while falling, blinks now and then.
+    const blink = (t + f.slot * 70) % 190 < 5;
+    const h = blink ? 1.2 : move ? 2.5 : falling ? 6 : 4;
+    ctx.fillStyle = pal.glint;
+    roundRect(ctx, 11, -63 - h / 2, 6, h, Math.min(2, h / 2));
+    ctx.fill();
+  }
 
   // Front arm: hangs at the side (swinging while running), straightens into a punch for punch
   // moves, stretches straight out in a spin, and flies up when hit.
@@ -755,6 +1098,12 @@ function drawPlayer(ctx, f, alpha, t, pal) {
   } else if (stunned) {
     armAngle = -1.9;
     armLength = 17;
+  } else if (falling) {
+    armAngle = -1.7 + Math.sin(t * 0.6) * 0.45;
+    armLength = 18;
+  } else if (f.state === 'shield') {
+    armAngle = -0.5; // braced in front
+    armLength = 14;
   }
   ctx.save();
   ctx.translate(6, -47);
@@ -944,6 +1293,24 @@ function drawEffect(ctx, e, age, stage) {
     case 'word':
       drawWord(ctx, e, age, EFFECTS.word.frames, WORD_COLORS[e.word.length % WORD_COLORS.length]);
       break;
+    case 'shieldhit': {
+      // A bright ping where the hit met the shield.
+      ctx.strokeStyle = `rgba(200, 251, 255, ${1 - k})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 6 + k * 22, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'shieldbreak': {
+      // A ring bursting outward from the body.
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.9 * (1 - k)})`;
+      ctx.lineWidth = 6 * (1 - k) + 1;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y - 40, 30 + k * 90, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
     case 'hit': {
       // A flash, spikes flying out, and a streak along the launch direction. Bigger for
       // stronger hits.

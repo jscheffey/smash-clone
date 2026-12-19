@@ -1,6 +1,6 @@
 // Rule-based CPU opponent. It drives a fighter through the same InputFrame that the keyboard
 // and touch controls produce, so the fighter can't tell a CPU from a person:
-//   { dirX, down, jump, attack, downPressed, jumpPressed, attackPressed }
+//   { dirX, down, jump, attack, shield, downPressed, jumpPressed, attackPressed, shieldPressed }
 // Pure: no DOM, timers or Math.random. Its few coin flips come from a seeded generator, so the
 // same game state and seed always give the same frames.
 import { CPU } from './config.js';
@@ -176,9 +176,11 @@ export class CpuController {
       down: want.down && !h.down,
       jump: want.jump && (!h.jump || want.holdJump),
       attack: want.attack && !h.attack,
+      shield: false,
       downPressed: false,
       jumpPressed: false,
       attackPressed: false,
+      shieldPressed: false,
     };
     frame.downPressed = frame.down;
     frame.jumpPressed = frame.jump && !h.jump;

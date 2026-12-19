@@ -1,9 +1,9 @@
 // Input pipeline: devices (keyboard, touch) only report which actions are held. InputState
 // merges them and, once per simulation step, produces an InputFrame for the fighter:
-//   { dirX, down, jump, attack, downPressed, jumpPressed, attackPressed }
+//   { dirX, down, jump, attack, shield, downPressed, jumpPressed, attackPressed, shieldPressed }
 // dirX is -1/0/1; the *Pressed flags are true on exactly one step per press.
 
-export const ACTIONS = ['left', 'right', 'down', 'jump', 'attack'];
+export const ACTIONS = ['left', 'right', 'down', 'jump', 'attack', 'shield'];
 
 /** An InputFrame with nothing held or pressed: what the training dummy gets every step. */
 export const NO_INPUT = Object.freeze({
@@ -11,9 +11,11 @@ export const NO_INPUT = Object.freeze({
   down: false,
   jump: false,
   attack: false,
+  shield: false,
   downPressed: false,
   jumpPressed: false,
   attackPressed: false,
+  shieldPressed: false,
 });
 
 export class InputState {
@@ -67,9 +69,11 @@ export class InputState {
       down: h.down,
       jump: h.jump,
       attack: h.attack,
+      shield: h.shield,
       downPressed: l.down,
       jumpPressed: l.jump,
       attackPressed: l.attack,
+      shieldPressed: l.shield,
     };
     for (const a of ACTIONS) l[a] = false;
     return frame;

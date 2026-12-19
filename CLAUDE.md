@@ -31,9 +31,11 @@ competitive-fighter systems (DI, techs, frame-perfect options are low priority).
   simulation state.
 - `?touch=1` shows the on-screen controls on desktop (the mouse can press them); `?touch=0` hides them.
 - `?cpu=0` replaces the CPU opponent with the training dummy.
+- `?mute` starts with sound off; M (or the speaker toggle on touch) mutes and unmutes, remembered in
+  `localStorage`.
 - `?players=2` or the 2 key switches to two players on one keyboard; 2 again goes back to one player
   (against the CPU, or the dummy with `?cpu=0`). Switching restarts the match. `__game.setPlayers(n)` does the same.
-- `window.__game` is `{ game, input, inputs, renderer, loop, debug, setBoxes, setPlayers }` (`input`
+- `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, setBoxes, setPlayers, setMuted }` (`input`
   is player 1's `InputState`, `inputs` has one per player). `__game.loop.stop()` freezes
   the loop so you can call `game.step(frame)` by hand and then `renderer.draw(game, 1)`, which is
   handy for frame-exact screenshots. `game.step(frame)` drives player 1 only. For scripted
@@ -60,12 +62,14 @@ js/render.js   Renderer: camera fit, screen shake, background, stage, fighters (
                effects (sparks, comic words, bounce puffs, KO flare), box view, percent label,
                off-screen marker
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters
+js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
 js/debug.js    DebugOverlay
 tests/sim.test.js      movement, collision, buffers, determinism
 tests/cpu.test.js      CPU movement, attacks, recovery, determinism
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
+tests/defense.test.js  shield, shield hits and breaks, roll, air dodge, intangibility, lying-flat hurtbox
 ```
 
 **Pure modules** (stage, fighter, combat, game, input's `InputState`, loop's `FixedStepper`, config)
@@ -88,8 +92,9 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 - **One step:** each player's `InputState.sample()` → `game.step(frames)` → every `fighter.step(input, stage)` →
   blast-zone check (`ko` event, then respawn) → `resolveHits` (combat.js) → `game.events` →
   `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
-- **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `hitstun`. `stateFrame` counts
-  frames in the current state. A timed state (`attack`, `hitstun`) that ends hands over *before*
+- **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `hitstun`, `shield`, `roll`,
+  `airdodge`. `stateFrame` counts frames in the current state. A timed state (`attack`, `hitstun`,
+  `roll`, `airdodge`) that ends hands over *before*
   that frame's state logic runs, so there are no dead frames. Physics constants are in `config.js`
   (`FIGHTER`), frame data in `MOVES`.
   - Jumpsquat is 4 frames. If jump is still held when it ends, the fighter does a full hop
@@ -209,21 +214,57 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   - All its tunables are `CPU` in config.js. For an easier CPU raise `reactionFrames` and
     `attackCooldown`.
 
+## Defence: shield, roll, air dodge
+
+All numbers are in `FIGHTER` (shield*, roll*, airDodge*) and `COMBAT` (shield*) in config.js.
+- **Shield**: hold shield on the ground (from idle or run). A bubble that blocks every hit: no damage,
+  no launch; the shield loses `damage × shieldDamage`, the defender slides back, both freeze briefly,
+  and a `shieldhit` event goes out. Holding it also wears it down (`shieldDecay`); it grows back
+  while down. At 0 it breaks (`shieldbreak` event): the fighter pops straight up and is dizzy
+  (`shieldBreakStun` frames of hitstun, so it can bounce), with a full shield for later. Jump
+  works out of shield. The CPU doesn't shield yet.
+- **Roll**: shield + a direction on the ground (pressing either first). Fast and intangible for
+  `rollIntangible` frames, then skids; it ends facing back the way it came.
+- **Air dodge**: a shield press in the air (buffered like jump/attack). A burst in the held
+  direction, intangible for `airDodgeIntangible` frames. One per airtime, restored on landing or
+  when hit. Landing ends it.
+- **Intangible** (`fighter.intangible`): `resolveHits` skips the fighter entirely, and doesn't mark it
+  as hit, so a move can still catch it once intangibility ends.
+- **Lying flat**: a fighter skidding on the ground in hitstun (`fighter.lying`, when the ragdoll is
+  drawn on its back) uses `FIGHTER.lyingHurtbox`, low and wide, so high attacks sail over it.
+
+## Game feel (render.js, sound.js; cosmetic)
+
+- **Particles** (`PARTICLES` in render.js): debris flung along a hit's launch, a smoke trail behind a
+  launched fighter from launch speed 7 (sparks from 12), dust from running, bounces and rolls,
+  confetti from a KO, shards from a shield break. They advance once per step in `addEvents` and
+  use a seeded scatter. Puffs draw behind the fighters, the rest in front.
+- **Poses**: idle breathes and blinks, running leans in and kicks up dust, falling flails its
+  arms, attacking narrows the eye, hitstun shows X eyes (and the ragdoll), shield crouches behind
+  a bubble that shrinks with `shieldHp`, a roll is a cartwheel, a dodge is see-through with
+  afterimages.
+- **Sound** (js/sound.js): one synthesised sound per event type (`SOUNDS`): jump blips, landing
+  thuds, whooshes, a bonk that deepens with hit strength plus a slide whistle on big launches,
+  boings on bounces, a KO boom, shield tinks and a glassy shield break. No audio files. The
+  AudioContext starts on the first key, click or touch (browser rule); the iPhone silent switch
+  also mutes it. At most 4 sounds per step.
+
 ## Input
 
 - Devices only report held actions: `input.set(source, action, held)`. `InputState.sample()` is
   called once per step and returns
-  `{ dirX, down, jump, attack, downPressed, jumpPressed, attackPressed }`. Each `*Pressed` is true
+  `{ dirX, down, jump, attack, shield, downPressed, jumpPressed, attackPressed, shieldPressed }`. Each `*Pressed` is true
   for exactly one step per press, even when the press was shorter than a step. When left and right
   are both held, the one pressed last wins.
-- One player uses `KEY_BINDINGS` (arrows or WASD, J/X). Two players use `KEY_BINDINGS_2P`, one map
-  each: P1 WASD/Space + F/C, P2 arrows + `/` `.` Numpad0; no key is in both. `attachKeyboard`
+- One player uses `KEY_BINDINGS` (arrows or WASD, J/X attack, K/Z shield). Two players use
+  `KEY_BINDINGS_2P`, one map each: P1 WASD/Space + F/C attack + G/V shield, P2 arrows + `/` `.`
+  Numpad0 attack + `,` Right Shift Numpad1 shield; no key is in both. `attachKeyboard`
   returns `setBindings(map)` for the switch. Touch always drives P1, so on a phone P2 stands still.
 - The keyboard binds by `KeyboardEvent.code` (physical keys), ignores keys
   pressed with Ctrl/Cmd/Alt, and releases everything on blur or when the tab is hidden.
 - Attack (J or X, the ATTACK button) is one action. The fighter picks the move: ground or air.
 - View toggles and the mode switch are not actions. `UI_KEYS` (backquote for debug, H for boxes,
-  2 for players) are handled by
+  2 for players, M for sound) are handled by
   main.js's own keydown listener, so they never reach `InputState` or the simulation.
 - To add an action: add it to `ACTIONS` and the frame built in `sample()` (input.js), bind keys in
   `KEY_BINDINGS` and both maps of `KEY_BINDINGS_2P`, add a `data-action` button in index.html if touch needs it, then use it in
@@ -233,8 +274,8 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 
 - Controls:
   - ◀ ▼ ▶ bottom-left.
-  - Attack and Jump bottom-right.
-  - A small hitbox/hurtbox toggle top-right.
+  - Shield, Attack and Jump bottom-right, along the thumb's arc. Shield + ◀/▶ rolls.
+  - Small sound and hitbox/hurtbox toggles top-right.
 
   They show when `(pointer: coarse)` matches, or on the first touch.
 - touch.js uses Touch Events for fingers (cancelling them stops iOS scrolling, zoom and the
@@ -293,8 +334,11 @@ input frames, spawns and colours, P1/P2 percent tags.
 
 **CPU opponent (done):** a rule-based CPU, the default one-player opponent (`?cpu=0` brings back the dummy).
 
+**Feel and polish (done):** launch particles, shield (with breaks), roll, air dodge, a lying-flat
+hurtbox, synthesised sound effects, idle/run/fall/attack/hurt poses; tests.
+
 **Not built yet (deliberately):**
-- Landing lag; directional influence (DI); shields; knockdowns and techs; grabs.
+- Landing lag; directional influence (DI); knockdowns and techs; grabs; CPU shielding.
 - Ledges; respawn invulnerability.
 - A damage HUD for player 1 in one-player mode.
 - Fast-fall; crouch.

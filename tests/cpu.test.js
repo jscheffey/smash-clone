@@ -14,9 +14,11 @@ const IDLE = Object.freeze({
   down: false,
   jump: false,
   attack: false,
+  shield: false,
   downPressed: false,
   jumpPressed: false,
   attackPressed: false,
+  shieldPressed: false,
 });
 
 /** A CPU fighter at cpuX on cpuGround and an idle target at targetX on targetGround. */
