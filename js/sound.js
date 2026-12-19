@@ -189,4 +189,5 @@ const SOUNDS = {
   projbounce: (s) => s.tone({ type: 'sine', f0: 240, f1: 420, dur: 0.1, gain: 0.06 }),
   clank: (s) => s.tone({ type: 'triangle', f0: 2200, f1: 1900, dur: 0.12, gain: 0.08 }),
   fizzle: (s) => s.noise({ filter: 'highpass', f0: 3000, f1: 1500, dur: 0.12, gain: 0.04 }),
+  catch: (s) => s.tone({ type: 'triangle', f0: 660, f1: 990, dur: 0.08, gain: 0.06 }),
 };

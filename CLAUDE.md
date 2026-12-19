@@ -30,14 +30,18 @@ competitive-fighter systems (DI, techs, frame-perfect options are low priority).
   (blue). It's a view setting, `renderer.showBoxes`, set with `__game.setBoxes(on)`. It isn't
   simulation state.
 - `?touch=1` shows the on-screen controls on desktop (the mouse can press them); `?touch=0` hides them.
-- The page opens on the title screen. These flags skip it: `?menu=0` starts a match vs the CPU,
-  `?cpu=0` starts training against the dummy, `?players=2` starts a two-player match.
+- The page opens on the title screen; each mode then goes through the character select. These
+  flags skip both: `?menu=0` starts a match vs the CPU, `?cpu=0` starts training against the
+  dummy, `?players=2` starts a two-player match. `?p1=<key>&p2=<key>` (keys of `CHARACTERS`:
+  `brawler`, `kettle`, `pip`; default brawler) pick the characters and skip the select; in VS CPU
+  `p2` is the CPU's.
 - In a match the 2 key switches between one and two players (restarting the match); on the title
   screen it starts two players. Esc (on touch, the top-left ☰ button) goes back to the title.
-  `__game.startMatch('cpu' | '2p' | 'training')`, `__game.showMenu()`; `__game.setPlayers(n)` still works.
+  `__game.startMatch('cpu' | '2p' | 'training')` (with the current `__game.picks`),
+  `__game.showSelect(mode)`, `__game.showMenu()`; `__game.setPlayers(n)` still works.
 - `?mute` starts with sound off; M (or the speaker toggle on touch) mutes and unmutes, remembered in
   `localStorage`.
-- `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, setBoxes, setPlayers, setMuted, startMatch, showMenu }` (`input`
+- `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks }` (`input`
   is player 1's `InputState`, `inputs` has one per player). `__game.loop.stop()` freezes
   the loop so you can call `game.step(frame)` by hand and then `renderer.draw(game, 1)`, which is
   handy for frame-exact screenshots. `game.step(frame)` drives player 1 only. For scripted
@@ -47,10 +51,10 @@ competitive-fighter systems (DI, techs, frame-perfect options are low priority).
 ## Layout
 
 ```
-index.html            canvas, touch-control DOM, title and winner screens, keyboard hint, debug readout, rotate prompt
+index.html            canvas, touch-control DOM, title, character select and winner screens, keyboard hint, debug readout, rotate prompt
 style.css             full-screen layout, touch buttons (sizes/positions), safe-area insets
 manifest.webmanifest  Add to Home Screen: fullscreen, landscape
-js/main.js     entry point: screens (title → match → winner → rematch), resize/DPR, URL flags, view keys, window.__game
+js/main.js     entry point: screens (title → character select → match → winner → rematch), resize/DPR, URL flags, view keys, window.__game
 js/loop.js     FixedStepper (pure accumulator) + startLoop (requestAnimationFrame driver)
 js/config.js   every tunable: physics, moves, combat rules, key bindings, loop and render settings
 js/input.js    InputState (pure), NO_INPUT, keyboard listeners
@@ -58,13 +62,15 @@ js/touch.js    on-screen buttons and tap toggles
 js/stage.js    stage geometry, spawn points, respawn, blast zone, camera box (pure)
 js/fighter.js  Fighter: state machine, move selection (attackSlot/specialSlot), movement, stage collision, hurtbox/hitboxes, hit reactions (pure)
 js/combat.js   normaliseMove, hit resolution: hitboxes and projectiles vs hurtboxes, damage, launch, weight, armor, hitstun, hit-pause, clanks (pure)
-js/projectile.js  Projectile: flight, gravity, bounces off the stage, lifetime, hit data (pure)
+js/projectile.js  Projectile: flight, gravity, bounces off the stage, lifetime, boomerang return/catch, hit data (pure)
+js/body.js     body rigs: BASE_BODY, bodyLayout (where everything sits), deriveBoxes / withBodyBoxes (pure)
 js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
 js/game.js     Game: stage + fighters (player + CPU or dummy, or 2 players), step, stocks/KO/respawn, countdown, winner, hits, events (pure)
 js/render.js   Renderer: camera fit, screen shake, background, stage, fighters (upright or ragdoll),
                effects (sparks, comic words, bounce puffs, KO flare), box view, name tags, HUD
                cards, countdown/GAME! banner, respawn bubble, off-screen marker
-js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters
+js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles), drawFigure, drawRagdollFigure
+js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
 js/debug.js    DebugOverlay
 tests/sim.test.js      movement, collision, buffers, determinism
@@ -78,6 +84,7 @@ tests/defense.test.js  shield, shield hits and breaks, roll, air dodge, intangib
 tests/moves.test.js    move slots, tap-jump, charge, several hitboxes/groups, motion, landing lag, helpless, onLand, armor, fast-fall, weight
 tests/projectile.test.js  spawning, bounces, fizzles, hits, shields, clanks, blast zone
 tests/tuning.test.js   jump heights/airtimes, KO percents and combo advantage stay in their design ranges
+tests/roster.test.js   every move of every character vs every character, deriveBoxes, sizes on the stage, seed shot, leaf-a-rang, pair fights
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number
 ```
@@ -97,8 +104,9 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 - **Players.** `new Game({ players })`: 1 (default) is player + an `opponent` (`'dummy'` by default,
   `'cpu'` in the page, see "CPU opponent" below), 2 is ids `p1`/`p2`
   at `stage.duelSpawns` (x ∓160, facing each other), both `kind: 'player'`. `fighter.slot` is its
-  index in `game.fighters`; the renderer picks colours by it (P2 is light blue) and by kind (the CPU
-  is mint).
+  index in `game.fighters`. The body colours are the character's; the slot shows as a rim around
+  the silhouette, the name tag and the HUD card (`SLOT_COLORS` in render.js: P1 red, P2 blue, CPU
+  violet).
 - **One step:** each player's `InputState.sample()` → `game.step(frames)` → every `fighter.step(input, stage)` →
   blast-zone check (`ko` event, then respawn) → `resolveHits` (combat.js) → `game.events` →
   `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
@@ -144,7 +152,7 @@ rollback netcode possible later. Rendering reads simulation state and never writ
     Presses still fill the buffers, and the buffers don't run down while frozen. `frozen` records
     that the latest step was spent frozen. `resolveHits` checks it rather than `hitpause`, which
     is already 0 on the last frozen step.
-- **Collision:** one environment collision box (ECB, 30×80 wu, narrower than the ~40 wu drawn body)
+- **Collision:** one environment collision box (ECB; the brawler's is 30×80 wu, narrower than the ~40 wu drawn body)
   against axis-aligned solids (blocked from every side) and one-way platforms (landed on only when
   the feet cross the top while moving down). X is resolved before Y. A grounded fighter stays
   supported while its ECB overlaps the ground surface horizontally. Fighters pass through each
@@ -170,14 +178,41 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 
 - **Characters.** `CHARACTERS` in config.js holds one entry per character, and the entry is all
-  that makes it play differently: physics stats, `hurtbox`, `moveset` and `moves`. There is one so
-  far, `brawler` (`DEFAULT_CHARACTER`). `FIGHTER` and `MOVES` are aliases for its entry and its
-  moves. A new character is mostly new numbers: `makeCharacter(base, changes)` copies a character
-  and changes only the listed stats and move fields (`{ moves: { jab: { damage: 5 } } }`).
-  `new Game({ characters: ['brawler', heavy] })` picks each slot's character by name or object;
-  `new Fighter({ character })` does the same for one fighter. `fighter.p` is its character
-  (shared, read-only), `fighter.moves` its moves. There is no character select or per-character
-  look yet: the renderer still colours by slot and kind.
+  that makes it play and look different: physics stats, `body` (the rig, below), `hurtbox`,
+  `moveset`, `moves`, plus `stats` (1–5 select-screen bars: weight, speed, power) and `blurb`.
+  `ROSTER` is the select order. `FIGHTER` and `MOVES` are aliases for `brawler`
+  (`DEFAULT_CHARACTER`). `makeCharacter(base, changes)` copies a character and changes only the
+  listed stats and move fields (`{ moves: { jab: { damage: 5 } } }`). `new Game({ characters:
+  ['brawler', heavy] })` picks each slot's character by name or object; `new Fighter({ character })`
+  does the same for one fighter. `fighter.p` is its character (shared, read-only), `fighter.moves`
+  its moves. New characters start from the brawler's physics/defence stats (`BASE_STATS`) and
+  give their own look, boxes and full 13-slot moveset, so slots added to the brawler later don't
+  leak into them (a slot they lack falls back as under Moveset, or is empty).
+  - **Brawler** (weight 100): the all-rounder, documented throughout.
+  - **Kettle** (heavy): a copper pot with a lid, 1.37× the brawler's height and much wider
+    (hurtbox 63×107), weight 145, run 6.2, gravity 0.5 / fast-fall 14.5, full hop 165 wu. Slow,
+    huge hits; `armor` on the side/up strongs, steam burst and belly barge. Specials: `nspecial`
+    steam burst (a short-range palm blast, armored wind-up, no projectile), `sspecial` belly
+    barge (armored charge), `uspecial` kettle rocket (rise ~150 wu, helpless), `dspecial` belly
+    flop (hop, flop, big `dspecialLand` shockwave).
+  - **Pip** (small): a big-headed sprout, 0.74× height (hurtbox 27×58), weight 78, run 10,
+    2 air jumps, air speed 7. Weak, fast, combo-friendly hits. Specials: `nspecial` seed shot
+    (projectile `seed`: straight, no gravity, fizzles after ~260 wu), `sspecial` leaf-a-rang
+    (projectile `leafrang`: flies out, curves back and is caught; one out at a time),
+    `uspecial` sprout copter (rise ~160 wu, 3 hits, helpless), `dspecial` acorn drop (dive +
+    small shockwave).
+- **Body rig** (js/body.js; config `body`): `scale` (world units per body unit; brawler 1) and
+  proportions in body units: `torsoW/torsoH/torsoR`, `headR` (0 = bean body; > 0 a round head on
+  top), `legLen/legW`, `armLen/armW/fistR`, `shoulderX`; features `eye` ('visor' | 'dots' | 'big'),
+  `hat` (null | 'lid' | 'sprout'), `scarf`, `belt`, `belly`, `cheeks`, `feet`; `palette` { body,
+  shade, accent, outline, eye, legs?, fist? } and `altPalette` (the second of two identical
+  characters uses it). `bodyLayout(body)` gives every anchor (hips, shoulders, neck, face, head)
+  plus world `height`, `width`, `centreY`, `drawnHeight` (with the hat), cached per body.
+  `deriveBoxes(body)` gives `hurtbox` (the drawn body), `lyingHurtbox`, `ecbWidth`, `ecbHeight`;
+  for the brawler's body it is exactly its hand-tuned 40×78 / 80×36 / 30×80. `withBodyBoxes(c)`
+  fills whichever of those a character leaves out; explicit values win. Nothing in render.js,
+  figure.js or ragdoll.js assumes the brawler's size: shadows, shield and respawn bubbles, tags,
+  bounce puffs, trails, dizzy stars and the ragdoll (`ragdollRig(body)`) all scale with the rig.
 - **Moves**, one object per move in a character's `moves`:
   - `damage`: percent added to the victim.
   - `baseKnockback`, `knockbackGrowth`: launch speed in wu/frame.
@@ -203,9 +238,16 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     `armorMax` (hits launching at ≤ armorMax deal damage and hit-pause but don't launch; the `hit`
     event has `armored: true`).
   - `spawn: [{ frame, projectile, x, y, vx, vy }]`: fires a projectile (x, vx mirrored by facing).
-  - `pose`: how render.js draws it: `'punch'`, `'kick'`, `'uppercut'`, `'sweep'`, `'stomp'`,
-    `'spin'`, `'shoot'`, `'dash'`, `'rise'`, `'slam'`. Placeholder art: spin/rise spread the limbs,
-    the rest aim the reaching arm (`POSE_ARM`), backward if the first hitbox is behind.
+  - `pose`: how figure.js draws it, timed from the frame data (wind-up over the startup, full
+    reach on the active frames, easing back over the recovery) and aimed at the hitbox out now
+    (between two hitboxes it swings from one toward the next; hitless moves aim at the spawn
+    point): `'punch'` (fist cocks back, snaps out), `'kick'` (a leg snaps out; the back leg for a
+    kick behind), `'uppercut'` (arm swings from low behind up through the front), `'sweep'`
+    (crouched, a leg sweeping round along the floor), `'stomp'` (air: tuck then both feet driven
+    down; ground: squat with shock arcs), `'spin'` (limbs flung out, body spinning), `'shoot'`
+    (both palms thrust; steam puffs fill its hitboxes, or a muzzle flash), `'dash'` (shoulder
+    first, limbs trailing, speed lines), `'rise'` (corkscrew, arms overhead), `'slam'` (curl and
+    flip, then plunge). Unknown poses draw as `'punch'`.
   - **`normaliseMove(raw)`** (combat.js) turns either form into one shape: complete `hitboxes`
     entries (defaults filled in) plus derived `startup`, `active`, `recovery`, `frames`. Cached per
     raw object; config objects are never mutated. `new Fighter` normalises its moves table
@@ -271,7 +313,13 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   removes it silently. In `resolveHits` it hits like a hitbox: never its owner, skips intangible /
   invincible fighters, gone after one hit unless `pierce` (then each target once); the victim
   freezes but the owner doesn't. A shield blocks and destroys it. Two projectiles of different
-  owners that touch both vanish (`clank`). render.js draws them as balls with a trail and shadow.
+  owners that touch both vanish (`clank`). Extra kind fields: `solid: false` (flies through the
+  stage), `drag`, `limit` (per owner; a throw over it makes nothing), and the boomerang trio
+  `returnAfter`, `returnAccel`, `returnMaxSpeed`: from that age it accelerates toward its owner's
+  hurtbox centre (sqrt-only maths, deterministic), and touching the owner's hurtbox while
+  returning catches it (`catch` event, gone); with no owner it fizzles. Game passes `fighters` to
+  `step` and calls `checkCatch` after hits. render.js draws by `look`: 'ball' (default, trail and
+  shadow), 'seed', 'leaf'.
 - **Angles.** With gravity 0.42 and air friction, upward launches carry much further than
   sideways ones, and launches under ~35° are flat skids.
 - **Determinism.** `angleVector` rounds cos and sin to 1e-6 so V8 and JavaScriptCore agree. Round
@@ -305,7 +353,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   - Its percent is in the HUD like everyone's.
 
 - **CPU opponent** (js/cpu.js). The page's default opponent: `new Game({ opponent: 'cpu' })`.
-  A normal `Fighter` with `kind: 'cpu'` (mint body, violet scarf, percent pill like the dummy's).
+  A normal `Fighter` with `kind: 'cpu'` (its character's colours with a violet rim and tag).
   - `CpuController.think(self, target, stage)` returns an ordinary InputFrame, so the fighter
     can't tell it from a person. `Game.step` asks it for any CPU fighter that wasn't given a frame,
     before anyone moves; passing a frame for that slot overrides it (handy in tests).
@@ -346,10 +394,23 @@ All numbers are per character (shield*, roll*, airDodge*, `lyingHurtbox` in `CHA
   launched fighter from launch speed 7 (sparks from 12), dust from running, bounces and rolls,
   confetti from a KO, shards from a shield break. They advance once per step in `addEvents` and
   use a seeded scatter. Puffs draw behind the fighters, the rest in front.
-- **Poses**: idle breathes and blinks, running leans in and kicks up dust, falling flails its
-  arms, attacking narrows the eye, hitstun shows X eyes (and the ragdoll), shield crouches behind
-  a bubble that shrinks with `shieldHp`, a roll is a cartwheel, a dodge is see-through with
-  afterimages.
+- **Poses** (js/figure.js, `poseFigure` → `drawFigure`): every pose is limb angles/lengths on
+  one rig, so every character gets all of them: idle breathes and blinks, running swings arms and
+  legs and leans in, rising tucks a knee, falling flails, landing squats, helpless wobbles with
+  spiral eyes, attacking narrows the eye, hitstun shows X eyes (and the ragdoll), shield crouches
+  behind a bubble sized to the body that shrinks with `shieldHp`, a roll is a cartwheel, a dodge
+  is see-through with afterimages, a charge trembles inside a glow ring.
+
+## Character select
+
+After VS CPU / 2 players / training on the title screen (`#select` in index.html, built and
+driven by main.js): one card per `ROSTER` character with a portrait canvas (the same
+`drawFigure`, one shared scale so sizes compare), the name, `stats` bars and the blurb (hidden
+on short screens). Each player moves with their own left/right, confirms with attack (Enter
+confirms for the next player), shield un-confirms or (P1) goes back; a click/tap on a card picks
+for the next unconfirmed player. When everyone is ready the match starts. VS CPU shows the CPU's
+pick, which rotates through the roster each select; training keeps the dummy. Picks stay for
+rematches and the 2-key switch.
 - **Sound** (js/sound.js): one synthesised sound per event type (`SOUNDS`): jump blips, landing
   thuds, whooshes, a bonk that deepens with hit strength plus a slide whistle on big launches,
   boings on bounces, a KO boom, shield tinks and a glassy shield break. No audio files. The
@@ -467,9 +528,14 @@ placeholder poses and projectile drawing; tests. Next stages: grabs/throws, more
 specials, new characters and a body-rig renderer, ledges, novel mechanics, overtime, CPU and
 touch updates.
 
+**Characters of different sizes (done, branch mech-b3):** data body rigs (`body`,
+`deriveBoxes`), a rig-driven renderer (figure.js) with real attack poses, scaled ragdolls and
+effects, slot rims, Kettle (heavy) and Pip (small) with full movesets, seed shot and
+leaf-a-rang projectiles, the character select, `?p1`/`?p2`; roster tests.
+
 **Not built yet (deliberately):**
 - Directional influence (DI); knockdowns and techs; grabs; CPU shielding and specials.
 - Ledges; a respawn platform.
 - Crouch; touch buttons for up/special.
 - A moving camera.
-- Music; character select; gamepad support.
+- Music; gamepad support; CPU use of specials (its pair fights only use its normal moves).

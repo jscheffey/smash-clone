@@ -76,7 +76,7 @@
     Debug <kbd>`</kbd>
   </p>
 
-  <!-- Title screen and winner screen. main.js shows one at a time; buttons say what they start. -->
+  <!-- Title screen, character select and winner screen. main.js shows one at a time; buttons say what they start. -->
   <div id="menu" class="screen" hidden>
     <div class="panel">
       <h1 class="logo"><span>PLATFORM</span><span>FIGHTER</span></h1>
@@ -87,6 +87,19 @@
         <button type="button" data-start="training"><b>TRAINING</b><small>endless, vs the dummy</small></button>
       </div>
       <p class="keys keyboard-only"><kbd>←</kbd><kbd>→</kbd> choose · <kbd>Enter</kbd> start</p>
+    </div>
+  </div>
+
+  <!-- Character select: main.js builds one card per character (portrait canvas, name, stat bars). -->
+  <div id="select" class="screen" hidden>
+    <div class="panel">
+      <h2 class="select-title">CHOOSE YOUR FIGHTER</h2>
+      <div class="roster"></div>
+      <p class="select-status"></p>
+      <div class="choices small">
+        <button type="button" data-start="back"><b>BACK</b></button>
+      </div>
+      <p class="keys keyboard-only"><span class="hint-1p"><kbd>←</kbd><kbd>→</kbd> choose · <kbd>J</kbd> / <kbd>Enter</kbd> confirm · <kbd>K</kbd> back</span><span class="hint-2p"><b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>F</kbd> ok <kbd>G</kbd> back · <b>P2</b> <kbd>←</kbd><kbd>→</kbd> <kbd>/</kbd> ok <kbd>,</kbd> back</span></p>
     </div>
   </div>
 

@@ -1,5 +1,5 @@
 import { resolveHits } from './combat.js';
-import { COMBAT, CPU } from './config.js';
+import { COMBAT, CPU, PROJECTILES } from './config.js';
 import { CpuController } from './cpu.js';
 import { Fighter } from './fighter.js';
 import { NO_INPUT } from './input.js';
@@ -125,11 +125,14 @@ export class Game {
     // Projectiles: the ones already out move, then this step's throws appear where they were fired.
     const { blastZone: bz, respawn } = this.stage;
     for (const pr of this.projectiles) {
-      pr.step(this.stage, this.events);
+      pr.step(this.stage, this.events, this.fighters);
       if (!pr.dead && (pr.x < bz.left || pr.x > bz.right || pr.y < bz.top || pr.y > bz.bottom)) pr.dead = true;
     }
     for (const f of live) {
       for (const s of f.spawns) {
+        // A kind with a `limit` (a boomerang) can't be thrown again while that many are out.
+        const limit = PROJECTILES[s.kind]?.limit;
+        if (limit && this.projectiles.filter((p) => !p.dead && p.owner === f.id && p.kind === s.kind).length >= limit) continue;
         const pr = new Projectile({ id: `proj${this.projectileCount++}`, owner: f.id, ...s });
         this.projectiles.push(pr);
         this.events.push({ type: 'projectile', id: pr.id, kind: pr.kind, owner: f.id, x: pr.x, y: pr.y });
@@ -167,6 +170,7 @@ export class Game {
       this.combat,
       this.projectiles,
     );
+    for (const pr of this.projectiles) pr.checkCatch(this.fighters, this.events);
     this.projectiles = this.projectiles.filter((pr) => !pr.dead);
     for (const f of live) for (const e of f.events) this.events.push(e);
   }
