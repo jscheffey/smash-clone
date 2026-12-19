@@ -165,8 +165,18 @@ test('in a real game, the CPU fights the player and its hits land', () => {
   const game = new Game({ opponent: 'cpu' });
   assert.equal(game.cpu.kind, 'cpu');
   assert.equal(game.dummy, null);
-  for (let i = 0; i < 600; i++) game.step(IDLE);
-  assert.ok(game.fighter.percent > 20, `player only took ${game.fighter.percent}%`);
+  let hits = 0;
+  let kos = 0;
+  for (let i = 0; i < 600; i++) {
+    game.step(IDLE);
+    for (const e of game.events) {
+      if (e.type === 'hit' && e.id === 'player' && e.by === 'cpu') hits++;
+      if (e.type === 'ko' && e.id === 'player') kos++;
+    }
+  }
+  // A player who stands still gets beaten up and launched off the stage.
+  assert.ok(hits >= 8, `only ${hits} hits landed in 10 s`);
+  assert.ok(kos >= 1, 'never KO\'d the player');
 });
 
 test('in a real game, the CPU is deterministic for a seed and differs across seeds', () => {
