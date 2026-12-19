@@ -129,6 +129,44 @@ export const COMBAT = {
 };
 
 /**
+ * Signature mechanics (see "Signature mechanics" in CLAUDE.md). Momentum hits, rally (combo heat),
+ * wall splats and flail. The fighter reads these as `fighter.mech`; combat.js uses the victim's and
+ * attacker's. All bonuses add launch speed only: hitstun always comes from the move's own launch.
+ */
+export const MECHANICS = {
+  // Momentum hits: the attacker's own velocity at the moment of the hit, projected on the launch
+  // direction, adds launch speed: + min(momentumMax, momentumGain × max(0, v·u)). Bonus only (moving
+  // away never weakens a hit). Not for projectiles. A move can scale it with `momentumMul` (0 = off).
+  momentumGain: 0.5,
+  momentumMax: 5, // wu/frame
+  momentumBig: 2, // renderer: speed lines and a bigger word from this bonus
+  // Rally: each distinct attack (a move use or a projectile) that hits a fighter before it regains
+  // control raises `rally` by one; launch × min(rallyMax, 1 + rallyStep × (rally − 1)). It resets
+  // once the fighter has spent rallyGraceFrames unfrozen steps out of hitstun, and on respawn.
+  rallyStep: 0.12,
+  rallyMax: 1.6,
+  rallyGraceFrames: 10,
+  // Wall splat: a fighter in hitstun hitting a wall (a solid's side) or a ceiling at least this fast
+  // (along the normal) sticks there for splatFrames (the hitstun clock waits), sliding down a wall
+  // at splatSlide, then peels off at splatPeelSpeed and tumbles for at least splatPeelStun frames
+  // of hitstun. It stays hittable, and a hit on a splatted fighter launches × splatHitMul. Only
+  // splatsPerRally splats per combo; later wall hits bounce (pinball). Slower hits bounce as before.
+  splatMinSpeed: 9,
+  splatFrames: 26,
+  splatSlide: 0.35,
+  splatPeelSpeed: 1.5,
+  splatPeelStun: 24,
+  splatHitMul: 1.3,
+  splatsPerRally: 1,
+  // Flail (replaces DI): in the air in hitstun, after the hit-pause, a held direction adds
+  // flailAccel per frame to the velocity, at most flailMax in total per axis per hit. Hitstun is
+  // unchanged, so it bends a launch a little but never escapes a combo.
+  flailAccel: 0.05,
+  flailMax: 1.2,
+  cpuFlailChance: 0.6, // the CPU flails toward the stage centre on this share of its decisions
+};
+
+/**
  * Characters. Everything that makes one fighter play differently from another lives in its entry:
  * physics stats, hurtbox, moveset and moves. A new character is mostly new numbers: start from an
  * existing one with `makeCharacter(base, changes)` (below) and change what differs.
@@ -181,6 +219,9 @@ export const COMBAT = {
  *              x and vx mirrored by facing.
  *   pose       how render.js draws it: 'punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin',
  *              'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel' or 'throw'.
+ *   slideFriction  ground friction during the move (default the character's groundFriction): low
+ *              keeps a run's speed, so the move slides in (and its momentum hit is stronger).
+ *   momentumMul  × the momentum-hit bonus (MECHANICS; default 1, 0 = none).
  *
  * GRABS (slots grab, pummel, fthrow, bthrow, uthrow, dthrow; a character without them can't grab):
  *   grab     { grabbox: { x, y, w, h, frames: [start, end) }, frames }: like a hitbox, but it
@@ -348,7 +389,9 @@ export const CHARACTERS = {
         ],
         frames: 42,
         charge: { at: 9, max: 60, mul: 1.4 },
-        motion: [{ frame: 12, vx: 5 }],
+        // The lunge adds to the run: a running side strong slides in and hits harder (momentum).
+        motion: [{ frame: 12, vx: 4, add: true }],
+        slideFriction: 0.25,
         pose: 'punch',
       },
       // Up strong: an uppercut. Chargeable; launches straight up.
@@ -491,6 +534,7 @@ export const CHARACTERS = {
         ],
         frames: 44,
         motion: [{ frame: 4, vx: 0, vy: -12 }],
+        momentumMul: 0, // the links carry the target at the rise speed; momentum would break them
         helpless: true,
         landingLag: 12,
         pose: 'rise',

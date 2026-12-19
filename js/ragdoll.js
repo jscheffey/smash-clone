@@ -23,6 +23,10 @@ export const RAGDOLL = {
   gravity: 0.8, // on the limbs, in wu/frame², like the fighters
   damping: 0.96, // limb velocity kept per frame
   iterations: 3,
+  flailKick: 1.1, // wu/frame pushed into the limbs toward a held flail direction...
+  flailWave: 1.6, // ...plus a wobble across it, so they visibly thrash that way
+  splatStiffness: 0.5, // splatted: how fast the torso turns upright against the wall
+  splatSpread: 1.4, // splatted: limbs pushed out into a spread-eagle
 };
 
 /**
@@ -76,6 +80,7 @@ export class Ragdoll {
     this.prevCx = 0;
     this.prevCy = 0;
     this.facing = 1;
+    this.age = 0; // steps since it started (drives the flail wobble)
   }
 
   /** Lay out limbs and scarf for a body (body.js). */
@@ -142,9 +147,14 @@ export class Ragdoll {
     this.cy = f.y + this.centreY;
     const SCARF = this.scarfRig;
 
+    this.age++;
     // Torso spin.
     const stunned = f.state === 'hitstun';
-    if (stunned && !f.grounded) {
+    if (f.splat > 0) {
+      // Splatted on a wall or ceiling: no spin, turned upright, flat against it.
+      this.omega = 0;
+      this.theta += (nearestTurn(0, this.theta) - this.theta) * c.splatStiffness;
+    } else if (stunned && !f.grounded) {
       this.omega *= c.airSpinDamping;
       this.theta += this.omega;
     } else {
@@ -169,6 +179,26 @@ export class Ragdoll {
       p.py = p.y;
       p.x += vx;
       p.y += vy + c.gravity;
+    }
+    // Flail (cosmetic echo of the simulation's flail): limbs thrash toward the held direction.
+    // Splatted: they spread out flat.
+    const fd = f.flailDir;
+    if (f.splat > 0) {
+      this.limbs.forEach((l, i) => {
+        const [ax, ay] = torsoToWorld(this.cx, this.cy, this.theta, this.facing, l.anchor);
+        const dx = l.x - ax || (i % 2 ? 1 : -1);
+        l.x += Math.sign(dx) * c.splatSpread;
+        l.y += (i < 2 ? -1 : 1) * c.splatSpread * 0.5;
+      });
+    } else if (stunned && fd && (fd.x || fd.y)) {
+      const len = Math.hypot(fd.x, fd.y);
+      const ux = fd.x / len;
+      const uy = fd.y / len;
+      this.limbs.forEach((l, i) => {
+        const wave = Math.sin(this.age * 0.9 + i * 1.7) * c.flailWave;
+        l.x += ux * c.flailKick - uy * wave;
+        l.y += uy * c.flailKick + ux * wave;
+      });
     }
     const floors = points.map((p) => floorAt(p.x, this.cy));
     for (let i = 0; i < c.iterations; i++) {

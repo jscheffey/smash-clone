@@ -2,7 +2,7 @@
 // primitives (no image assets). Positions are interpolated between the last two simulation
 // steps (alpha), so motion stays smooth whatever the display's refresh rate.
 import { bodyLayout } from './body.js';
-import { PROJECTILES } from './config.js';
+import { MECHANICS, PROJECTILES } from './config.js';
 import { drawFigure, drawRagdollFigure, layoutOf, poseFigure } from './figure.js';
 import { Ragdoll, torsoToWorld } from './ragdoll.js';
 
@@ -101,6 +101,10 @@ const EFFECTS = {
   pummel: { frames: 10, front: true },
   throw: { frames: 14, front: true },
   grabescape: { frames: 16 },
+  // Signature mechanics (see "Signature mechanics" below).
+  momentum: { frames: 22, front: true },
+  crack: { frames: 150 },
+  unsplat: { frames: 18 },
 };
 
 // Grabs: small comic words for a catch, each pummel, a throw and an escape.
@@ -196,6 +200,7 @@ export class Renderer {
     this.particles = [];
     this.seed = 12345; // particle scatter: seeded, so a replay looks the same
     this.shieldFlash = new Map(); // fighter id → frame its shield was last hit (it wobbles)
+    this.rallyPop = new Map(); // fighter id → frame its rally counter last went up (it pops)
     this.reduceMotion =
       typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
@@ -441,10 +446,16 @@ export class Renderer {
       if (EFFECTS[e.type]) this.effects.push({ ...e, frame, size: sizeOf(game, e.id) });
       if (e.type === 'hit') {
         this.addShake(e.strength * SHAKE.perHit, frame);
-        if (e.strength >= WORD_MIN_HIT) {
+        const big = (e.momentum ?? 0) >= MECHANICS.momentumBig;
+        if (big) {
+          this.effects.push({ ...e, type: 'momentum', frame });
+          const word = MOMENTUM_WORDS[Math.abs(Math.floor(frame + e.x)) % MOMENTUM_WORDS.length];
+          this.addWord({ word, id: e.id, x: e.x, y: e.y - 120, dir: e.dir, size: e.strength + e.momentum * 4, frame });
+        } else if (e.strength >= WORD_MIN_HIT) {
           const word = HIT_WORDS[Math.abs(Math.floor(frame + e.x)) % HIT_WORDS.length];
           this.addWord({ word, id: e.id, x: e.x, y: e.y - 110, dir: e.dir, size: e.strength, frame });
         }
+        if ((e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
       } else if (e.type === 'bounce') {
@@ -461,6 +472,10 @@ export class Renderer {
         this.addWord({ word: 'CRASH!', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 52, dir: e.facing || 1, size: 12, frame });
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, -victim.facing, 10);
+      } else if (e.type === 'splat') {
+        this.addShake(Math.min(SHAKE.max, 6 + e.strength * 0.5), frame);
+        this.effects.push({ ...splatContact(e, game), type: 'crack', frame });
+        this.addWord({ word: 'SPLAT!', id: e.id, x: e.x + e.nx * 90, y: e.y + (e.ny > 0 ? 40 : -110), dir: e.nx || 1, size: 14 + e.strength, frame });
       } else if (e.type === 'respawn') {
         const r = this.ragdolls.get(e.id);
         if (r) r.active = false;
@@ -468,6 +483,7 @@ export class Renderer {
         // Launched like a hit: shake, a word, and the thrown body ragdolls.
         this.addShake(e.strength * SHAKE.perHit, frame);
         this.addWord({ word: pick(THROW_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 80, dir: e.dir, size: Math.max(8, e.strength), frame });
+        if ((e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
       } else if (e.type === 'pummel') {
@@ -514,13 +530,18 @@ export class Renderer {
       if (f.out) continue;
       const ragdoll = this.ragdolls.get(f.id);
       const held = f.holding ? game.fighters.find((v) => v.id === f.holding) : null;
+      if (f.rally >= 2) drawRallyHeat(ctx, f, alpha, t);
+      ctx.save();
+      if (f.splat > 0) splatSquash(ctx, f, alpha);
       drawFighter(ctx, f, game, alpha, t, ragdoll?.active ? ragdoll.pose(alpha) : null, held);
+      ctx.restore();
       if (f.state === 'shield') drawGuardBubble(ctx, f, alpha, t, lookOf(f, game).pal, t - (this.shieldFlash.get(f.id) ?? -Infinity));
       if (f.invincible > 0) drawShield(ctx, f, alpha, t);
     }
     drawProjectiles(ctx, game, alpha);
     drawParticles(ctx, this.particles, alpha, (p) => p.kind !== 'puff');
     for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
+    for (const f of game.fighters) if (!f.out && f.rally >= 2) drawRallyCounter(ctx, f, alpha, t, t - (this.rallyPop.get(f.id) ?? -Infinity));
     if (this.showBoxes) drawBoxes(ctx, game.fighters, alpha, 1 / this.scale);
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1541,6 +1562,22 @@ function drawEffect(ctx, e, age, stage) {
       ctx.stroke();
       break;
     }
+    case 'momentum':
+      drawSpeedLines(ctx, e, k);
+      break;
+    case 'crack':
+      drawCrack(ctx, e, k);
+      break;
+    case 'unsplat': {
+      // A little puff where it peeled off.
+      ctx.fillStyle = `rgba(${COLORS.dust}, ${0.6 * (1 - k)})`;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(e.x - e.nx * (8 + age), e.y - 30 - i * 18 + age * 0.4, 6 + k * 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
     case 'grab':
     case 'grabescape': {
       // A quick ring where the hands closed (or the grip broke).
@@ -1618,5 +1655,173 @@ function drawWord(ctx, e, age, frames, color) {
   ctx.strokeText(e.word, 0, 0);
   ctx.fillStyle = color;
   ctx.fillText(e.word, 0, 0);
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Signature mechanics (momentum hits, rally heat, wall splats): cosmetic only.
+
+const MOMENTUM_WORDS = ['WHAM!!', 'KA-POW!!', 'WALLOP!!', 'KABLAM!!'];
+// Rally counter colours by count: 2 yellow, 3 orange, 4 red, 5 hot pink, 6+ violet.
+const RALLY_COLORS = ['#ffd84a', '#ffd84a', '#ffd84a', '#ff9f2e', '#ff4d2e', '#ff3a8c', '#c45bff'];
+const rallyColor = (n) => RALLY_COLORS[Math.min(n, RALLY_COLORS.length - 1)];
+
+/** Where a splat event's fighter touches the surface, for the crack decal. */
+function splatContact(e, game) {
+  const f = game?.fighters.find((o) => o.id === e.id);
+  const hw = f ? f.p.ecbWidth / 2 : 15;
+  const { h, c } = sizeOf(game, e.id);
+  return e.nx !== 0 ? { ...e, cx: e.x - e.nx * hw, cy: e.y + c } : { ...e, cx: e.x, cy: e.y - h };
+}
+
+/** Speed lines streaming behind a momentum hit, along the launch. */
+function drawSpeedLines(ctx, e, k) {
+  const launch = (e.angle * Math.PI) / 180;
+  const lx = e.dir * Math.cos(launch);
+  const ly = -Math.sin(launch);
+  const a = 1 - k;
+  const n = 6 + Math.round(e.momentum * 2);
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    // Spread across the launch line, each a streak trailing back from the hit.
+    const off = (i / (n - 1) - 0.5) * 80;
+    const len = 40 + ((i * 37) % 40) + e.momentum * 10;
+    const sx = e.x - ly * off + lx * 20 * k;
+    const sy = e.y + lx * off + ly * 20 * k;
+    const back = 30 + k * 80;
+    ctx.strokeStyle = i % 3 ? `rgba(255, 255, 255, ${0.85 * a})` : `rgba(255, 216, 74, ${0.9 * a})`;
+    ctx.lineWidth = (i % 2 ? 3 : 5) * a + 1;
+    ctx.beginPath();
+    ctx.moveTo(sx - lx * back, sy - ly * back);
+    ctx.lineTo(sx - lx * (back + len), sy - ly * (back + len));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** A crack in the wall or ceiling where a fighter splatted, fading out slowly. */
+function drawCrack(ctx, e, k) {
+  const a = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+  const r = 26 + Math.min(30, e.strength * 1.5);
+  // Lines run into the surface: along it and back into its body.
+  const inX = e.nx !== 0 ? -e.nx : 0;
+  const inY = e.ny !== 0 ? -e.ny : 0;
+  ctx.save();
+  ctx.strokeStyle = `rgba(29, 26, 51, ${0.85 * a})`;
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < 7; i++) {
+    const ang = (i / 7) * Math.PI * 2 + 0.4;
+    let dx = Math.cos(ang);
+    let dy = Math.sin(ang);
+    // Keep the crack on the surface's side (into the solid), not out in the air.
+    if (dx * inX + dy * inY < 0) {
+      dx -= 2 * inX * (dx * inX);
+      dy -= 2 * inY * (dy * inY);
+    }
+    ctx.beginPath();
+    ctx.moveTo(e.cx, e.cy);
+    const len = r * (0.6 + ((i * 53) % 40) / 100);
+    const mx = e.cx + dx * len * 0.5 + dy * 6 * (i % 2 ? 1 : -1);
+    const my = e.cy + dy * len * 0.5 - dx * 6 * (i % 2 ? 1 : -1);
+    ctx.lineTo(mx, my);
+    ctx.lineTo(e.cx + dx * len, e.cy + dy * len);
+    ctx.stroke();
+  }
+  ctx.fillStyle = `rgba(29, 26, 51, ${0.5 * a})`;
+  ctx.beginPath();
+  ctx.arc(e.cx, e.cy, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Squash a splatted fighter flat against its surface (applied around the contact point). */
+function splatSquash(ctx, f, alpha) {
+  const x = lerp(f.prevX, f.x, alpha);
+  const y = lerp(f.prevY, f.y, alpha);
+  const left = f.splat / MECHANICS.splatFrames; // 1 at impact → 0 as it peels
+  const flat = 0.35 + 0.35 * (1 - left) ** 2; // flattest at impact, rounding out before it peels
+  if (f.splatNx !== 0) {
+    const wx = x - f.splatNx * (f.p.ecbWidth / 2);
+    const cy = y + (f.kind === 'dummy' ? -40 : layoutOf(f).centreY);
+    ctx.translate(wx, cy);
+    ctx.scale(flat, 1 + (1 - flat) * 0.4);
+    ctx.translate(-wx, -cy);
+  } else {
+    const cy = y - f.p.ecbHeight;
+    ctx.translate(x, cy);
+    ctx.scale(1 + (1 - flat) * 0.4, flat);
+    ctx.translate(-x, -cy);
+  }
+}
+
+/** Heat behind a fighter in a rally: flames that grow and redden with each hit of the combo. */
+function drawRallyHeat(ctx, f, alpha, t) {
+  const x = lerp(f.prevX, f.x, alpha);
+  const L = f.kind === 'dummy' ? null : layoutOf(f);
+  const y = lerp(f.prevY, f.y, alpha) + (L ? L.centreY : -40);
+  const sz = L ? Math.max(0.7, L.height / 78) : 1; // the brawler's size is 1
+  const n = Math.min(f.rally, 7);
+  const heat = (n - 1) / 6; // 0 at x2 → 1 at x7
+  const color = rallyColor(n);
+  ctx.save();
+  // A glow...
+  const r = (48 + heat * 40) * sz;
+  const glow = ctx.createRadialGradient(x, y, 8, x, y, r);
+  glow.addColorStop(0, `rgba(255, 216, 74, ${0.35 + 0.25 * heat})`);
+  glow.addColorStop(1, 'rgba(255, 80, 40, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  // ...and flame tongues licking upward around the body.
+  const tongues = 5 + n;
+  ctx.fillStyle = color;
+  ctx.globalAlpha *= 0.75;
+  for (let i = 0; i < tongues; i++) {
+    const ang = (i / tongues) * Math.PI * 2;
+    const flick = Math.sin(t * 0.5 + i * 2.1) * 0.5 + 0.5;
+    const bx = x + Math.cos(ang) * 22 * sz;
+    const by = y + Math.sin(ang) * 30 * sz;
+    const h = (18 + heat * 34 + flick * 14) * sz;
+    ctx.beginPath();
+    ctx.moveTo(bx - 7, by);
+    ctx.quadraticCurveTo(bx - 4 + flick * 6, by - h * 0.6, bx + Math.sin(t * 0.3 + i) * 4, by - h);
+    ctx.quadraticCurveTo(bx + 6 - flick * 4, by - h * 0.5, bx + 7, by);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** "x3 RALLY!" beside a fighter in a combo: pops on each new hit, hotter colours as it climbs. */
+function drawRallyCounter(ctx, f, alpha, t, since) {
+  const x = lerp(f.prevX, f.x, alpha);
+  const y = lerp(f.prevY, f.y, alpha);
+  const pop = since < 6 ? 1.6 - since * 0.1 : 1 + 0.05 * Math.sin(t * 0.4);
+  const px = Math.round((22 + Math.min(f.rally, 7) * 3) * pop);
+  // Ahead of it (the attacker is usually behind), else toward the stage centre.
+  const side = Math.sign(f.vx) || (x > 0 ? -1 : 1);
+  ctx.save();
+  const L = f.kind === 'dummy' ? null : layoutOf(f);
+  ctx.translate(x + side * (40 + (L ? L.width : 40) * 0.75), y - (L ? L.height * 0.77 : 60));
+  ctx.rotate(-0.12 * side);
+  ctx.font = `900 ${px}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(5, px * 0.22);
+  ctx.strokeStyle = COLORS.ink;
+  const text = `x${f.rally}`;
+  ctx.strokeText(text, 0, 0);
+  ctx.fillStyle = rallyColor(f.rally);
+  ctx.fillText(text, 0, 0);
+  const small = Math.round(px * 0.45);
+  ctx.font = `900 ${small}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  ctx.lineWidth = Math.max(3, small * 0.25);
+  ctx.strokeText('RALLY!', 0, px * 0.62);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('RALLY!', 0, px * 0.62);
   ctx.restore();
 }

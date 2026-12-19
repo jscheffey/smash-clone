@@ -38,3 +38,29 @@ for (const slot of ['fthrow', 'bthrow', 'uthrow', 'dthrow']) {
   const adv = [0, 30, 60].map((p) => `${p}%: ${throwResult(slot, p).advantage}`).join('  ');
   console.log(`${slot.padEnd(7)} KO ${throwKoPercent(slot) ?? '>300'}% (edge ${edge ?? '>300'}%)  ${adv}`);
 }
+
+console.log('\nSignature mechanics (MECHANICS in config.js), KO percent from mid-stage:');
+for (const [label, move, opts] of [
+  ['side, standing', 'side', {}],
+  ['side, running (vx 8)', 'side', { vx: 8 }],
+  ['side, rally x3 finisher', 'side', { rally: 2 }],
+  ['side, running + x3', 'side', { vx: 8, rally: 2 }],
+  ['bair, rally x3 finisher', 'bair', { rally: 2 }],
+  ['fair, on a splat', 'fair', { splat: true }],
+  ['side, on a splat', 'side', { splat: true }],
+  ['side, splat + x3', 'side', { splat: true, rally: 2 }],
+]) {
+  console.log(`${label.padEnd(26)} ${koPercent(move, opts) ?? '>300'}%`);
+}
+{
+  const { momentumBonus } = await import('../js/combat.js');
+  const { Fighter } = await import('../js/fighter.js');
+  const f = new Fighter();
+  const dair = f.moves.dair.hitboxes[0];
+  const bonus = (vx, vy) => {
+    f.vx = vx;
+    f.vy = vy;
+    return momentumBonus(f, dair, 1).toFixed(2);
+  };
+  console.log(`dair spike momentum bonus: falling (vy 8) +${bonus(0, 8)}, fast-falling (vy 13) +${bonus(0, 13)} wu/frame`);
+}

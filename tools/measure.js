@@ -46,21 +46,41 @@ export function jumpStats(kind = 'full', character = DEFAULT_CHARACTER) {
  * `percent`, KO it? KO = the victim leaves the blast zone before its hitstun ends (it never got
  * control back). `charge` is frames the attack button is held through the move's charge.
  */
-export function kos(moveId, percent, { charge = 0, victimX = 0, gap = null, character = DEFAULT_CHARACTER, victim = DEFAULT_CHARACTER } = {}) {
+export function kos(
+  moveId,
+  percent,
+  { charge = 0, victimX = 0, gap = null, character = DEFAULT_CHARACTER, victim = DEFAULT_CHARACTER, vx = 0, rally = 0, splat = false } = {},
+) {
   const game = new Game({ characters: [character, victim] });
   const [a, d] = game.fighters;
   const main = game.stage.byId.main;
   const move = a.moves[a.moveIdFor(moveId)] ?? a.moves[moveId];
   // Face right and stand so the move's first hitbox is centred on the victim (behind it for a
   // back move); `gap` overrides the distance.
-  const hx = gap ?? move.hitboxes[0]?.x ?? 30;
+  // Signature-mechanics options: `vx` starts the attacker moving (a running attack; the gap grows by
+  // how far it slides before the hit), `rally` is the victim's rally before this hit (kept alive),
+  // `splat` hangs the victim splatted in the air at hit height (the hit gets the splat bonus).
+  const hx = (gap ?? move.hitboxes[0]?.x ?? 30) + (vx ? slideBeforeHit(moveId, vx, character) : 0);
   d.placeOnGround(victimX, main);
   a.placeOnGround(victimX - hx, main);
   a.facing = 1;
   d.facing = hx >= 0 ? -1 : 1;
   d.percent = percent;
+  if (splat) {
+    d.respawn(victimX, -40);
+    d.percent = percent;
+    d.applyHit({ vx: 0, vy: 0, hitstun: 1000, facing: -1 });
+    d.splat = 1000;
+    d.splatNx = 1;
+  }
+  if (rally > 0) {
+    d.rally = rally;
+    d.rallyLast = 'earlier';
+    d.rallyFree = -1e9; // as if it never got control back
+  }
   a.startMove(moveId);
   a.attackButton = 'attack';
+  a.vx = vx;
   let hit = false;
   for (let i = 0; i < 400; i++) {
     const held = i < charge;
@@ -71,6 +91,19 @@ export function kos(moveId, percent, { charge = 0, victimX = 0, gap = null, char
     if (!hit && a.state !== 'attack') return null; // whiffed
   }
   return false;
+}
+
+/** How far a fighter starting `moveId` at speed `vx` slides before its first hitbox comes out. */
+function slideBeforeHit(moveId, vx, character) {
+  const game = new Game({ characters: [character], opponent: null });
+  const a = game.fighter;
+  a.facing = 1;
+  a.startMove(moveId);
+  a.vx = vx;
+  const x0 = a.x;
+  const first = a.move.hitboxes[0].frames[0];
+  while (a.stateFrame < first) game.step(NO_INPUT);
+  return a.x - x0;
 }
 
 /** Lowest percent (step 1) at which the move KOs, or null if not by 300%. */

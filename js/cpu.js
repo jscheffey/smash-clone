@@ -3,7 +3,7 @@
 //   { dirX, dirY, up, down, jump, attack, special, shield, upPressed, downPressed, jumpPressed, ... }
 // Pure: no DOM, timers or Math.random. Its few coin flips come from a seeded generator, so the
 // same game state and seed always give the same frames.
-import { CPU } from './config.js';
+import { CPU, MECHANICS } from './config.js';
 import { attackSlot } from './fighter.js';
 
 /**
@@ -11,8 +11,9 @@ import { attackSlot } from './fighter.js';
  * `self.step()`, and pass the returned frame to it. `target` may be null (nothing to fight).
  */
 export class CpuController {
-  constructor({ params = CPU, seed = 1 } = {}) {
+  constructor({ params = CPU, seed = 1, mechanics = MECHANICS } = {}) {
     this.p = params;
+    this.mech = mechanics;
     this.seed = seed;
     this.reset();
   }
@@ -30,6 +31,7 @@ export class CpuController {
     this.hopIn = false; // committed to a short hop toward the target
     this.ledgeWait = -1; // steps left before acting while hanging on a ledge (-1: not chosen yet)
     this.ledgeOption = null; // what it will do from the ledge: 'climb', 'jump' or 'attack'
+    this.flailing = false; // in hitstun: flailing toward the stage centre (decided by coin flips)
   }
 
   think(self, target, stage) {
@@ -78,9 +80,15 @@ export class CpuController {
     if (self.state === 'grabbed') return this.mash(want);
     if (self.state === 'grabbing') return this.chooseThrow(self, target, want);
 
-    // Launched or attacking: no control anyway. Hold nothing so the next press is a fresh one.
+    // Launched or attacking: no control anyway. Hold no buttons so the next press is a fresh one.
+    // Launched, it may flail toward the stage centre (and up, when below the stage top).
     if (self.state === 'hitstun') {
       this.hopIn = false;
+      if (this.tick % p.thinkEvery === 0) this.flailing = this.random() < this.mech.cpuFlailChance;
+      if (this.flailing && !self.grounded) {
+        want.dirX = Math.sign(-self.x);
+        if (self.y > main.top) want.dirY = -1;
+      }
       return want;
     }
     if (self.state === 'attack' || self.state === 'landing') {
