@@ -57,7 +57,7 @@ js/input.js    InputState (pure), NO_INPUT, keyboard listeners
 js/touch.js    on-screen buttons and tap toggles
 js/stage.js    stage geometry, spawn points, respawn, blast zone, camera box (pure)
 js/fighter.js  Fighter: state machine, move selection (attackSlot/specialSlot), movement, stage collision, hurtbox/hitboxes, hit reactions (pure)
-js/combat.js   normaliseMove, hit resolution: hitboxes and projectiles vs hurtboxes, damage, launch, weight, armor, hitstun, hit-pause, clanks (pure)
+js/combat.js   normaliseMove, hit resolution: hitboxes and projectiles vs hurtboxes, damage, launch, weight, armor, hitstun, hit-pause, clanks; grabs, pummels, throws, thrown-body hits (pure)
 js/projectile.js  Projectile: flight, gravity, bounces off the stage, lifetime, hit data (pure)
 js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
 js/game.js     Game: stage + fighters (player + CPU or dummy, or 2 players), step, stocks/KO/respawn, countdown, winner, hits, events (pure)
@@ -77,8 +77,9 @@ tests/match.test.js    stocks, four-sided blast zone, respawn invincibility, cou
 tests/defense.test.js  shield, shield hits and breaks, roll, air dodge, intangibility, lying-flat hurtbox
 tests/moves.test.js    move slots, tap-jump, charge, several hitboxes/groups, motion, landing lag, helpless, onLand, armor, fast-fall, weight
 tests/projectile.test.js  spawning, bounces, fizzles, hits, shields, clanks, blast zone
+tests/grab.test.js     grabs (vs shields, attacks, intangible), hold time and mashing, pummel, throws, body hits, releases, CPU grabs
 tests/tuning.test.js   jump heights/airtimes, KO percents and combo advantage stay in their design ranges
-tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage); not loaded by the page
+tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number
 ```
 
@@ -103,10 +104,11 @@ rollback netcode possible later. Rendering reads simulation state and never writ
   blast-zone check (`ko` event, then respawn) → `resolveHits` (combat.js) → `game.events` →
   `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
   Within `game.step`: fighters step → existing projectiles step → new projectiles from
-  `fighter.spawns` → blast zone → `resolveHits(fighters, events, combat, projectiles)` → dead
-  projectiles removed.
+  `fighter.spawns` → `resolveGrabs` (escapes, pummels, held fighters placed, throws released) →
+  blast zone → `resolveHits(fighters, events, combat, projectiles)` (then grab catches and
+  `syncGrabs`) → dead projectiles removed.
 - **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `landing`, `helpless`,
-  `hitstun`, `shield`, `roll`, `airdodge`. `stateFrame` counts frames in the current state. A timed
+  `hitstun`, `shield`, `roll`, `airdodge`, `grabbing`, `grabbed` (see "Grabs and throws"). `stateFrame` counts frames in the current state. A timed
   state (`attack`, `landing`, `hitstun`, `roll`, `airdodge`) that ends hands over *before* that
   frame's state logic runs, so there are no dead frames. Physics constants and frame data are per
   character, in `CHARACTERS` in `config.js` (see "Characters" under Combat).
@@ -204,7 +206,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     event has `armored: true`).
   - `spawn: [{ frame, projectile, x, y, vx, vy }]`: fires a projectile (x, vx mirrored by facing).
   - `pose`: how render.js draws it: `'punch'`, `'kick'`, `'uppercut'`, `'sweep'`, `'stomp'`,
-    `'spin'`, `'shoot'`, `'dash'`, `'rise'`, `'slam'`. Placeholder art: spin/rise spread the limbs,
+    `'spin'`, `'shoot'`, `'dash'`, `'rise'`, `'slam'`, `'grab'`, `'pummel'`, `'throw'`. Placeholder art: spin/rise spread the limbs,
     the rest aim the reaching arm (`POSE_ARM`), backward if the first hitbox is behind.
   - **`normaliseMove(raw)`** (combat.js) turns either form into one shape: complete `hitboxes`
     entries (defaults filled in) plus derived `startup`, `active`, `recovery`, `frames`. Cached per
@@ -272,6 +274,46 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   invincible fighters, gone after one hit unless `pierce` (then each target once); the victim
   freezes but the owner doesn't. A shield blocks and destroys it. Two projectiles of different
   owners that touch both vanish (`clank`). render.js draws them as balls with a trail and shadow.
+- **Grabs and throws** (rules in combat.js: `resolveGrabs`, `startGrabHold`, `applyThrow`,
+  `syncGrabs`, `grabHoldOffset`; numbers in `COMBAT.grab*`/`pummelHitpause`/`bodyHit*` and the
+  moves). Moveset slots `grab`, `pummel`, `fthrow`, `bthrow`, `uthrow`, `dthrow` (bthrow/uthrow/
+  dthrow fall back to fthrow; no `grab` → shield + attack just shields).
+  - **Input:** shield + attack on the ground (attack pressed while shield is held, or both on one
+    step; from idle, run, shield) → the `grab` move. A running grab slides in on its momentum. In
+    the air shield + attack is just the aerial.
+  - **Grab move:** `grabbox: { x, y, w, h, frames }` instead of hitboxes (purple in the boxes
+    view). After this frame's hits are applied, an active grab box overlapping a hurtbox catches:
+    not intangible, invincible, in hitstun or already held; shields don't stop it. An attack that
+    lands on the same frame wins (the grabber, or a victim launched by someone else, is in
+    hitstun). A frozen grabber can't catch. Mutual grabs, or two grabbers equally close to one
+    target, both whiff. A whiff plays out the move's `frames`.
+  - **Holding:** grabber `grabbing` (`holding` = victim id), victim `grabbed` (`grabbedBy`),
+    held at `grabHoldOffset` (front of the grabber's hurtbox + half the victim's hurtbox −
+    `grabHoldOverlap`, lifted `grabHoldLift`; `character.grabHold: { x, lift }` overrides), never
+    below the grabber's feet. A held fighter skips stage collision. Hold time `grabTimer` =
+    `grabHoldBase + percent × grabHoldPerPercent` (60 + 0.6×%), counted on unfrozen steps; every
+    mash (a fresh attack/jump/special/shield press or a new direction) takes `grabMashFrames` (5)
+    off. At 0 it escapes (not mid-throw): `grabescape`, the victim hops away, the grabber is in
+    `landing` for `grabEscapeLag`.
+  - **While holding:** attack → `pummel` (`pummelAt` frame: `damage`, `pummelHitpause`, no launch,
+    event `pummel`; back to `grabbing` after). A *new* direction throws (▲ `uthrow`, ▼ `dthrow`,
+    toward facing `fthrow`, away `bthrow`); a direction already held when the grab caught counts
+    only once re-pressed. Throws: `release` frame, `swing: [[frame, xMul, dy]]` keyframes for the
+    victim before it, `turn` (bthrow turns first), `floorBounce` (dthrow: a `bounce` event, `angle`
+    is the rebound). Release = `applyThrow`: damage, `launchSpeed` with weight, angle, hitstun,
+    hit-pause for both, event `throw` (shaped like `hit`, plus `move`).
+  - **Thrown bodies:** a thrown fighter gets `bodyHit = { owner, frames, hitIds }` for
+    `bodyHitFrames` (30) while flying ≥ `bodyHitMinSpeed` (7): its hurtbox hits other fighters
+    (never itself or its thrower) once, damage `round(speed × 0.6)`, launch the way it flies,
+    credited `by` the thrower (`hit` event has `body`). Then it bonks (keeps `bodyHitRecoil` of
+    its vx) and stops being one. Shields block it. Generic: any code may set `fighter.bodyHit`.
+  - **Releases:** any hit on either fighter, a KO, respawn, `out`, or the grabber leaving the
+    ground drops the link; `syncGrabs` frees the other (victim → `air`, grabber → `idle`/`air`).
+    Links are ids, so `JSON.stringify(game)` works.
+  - **Brawler numbers** (`node tools/numbers.js`): grab box 6–8, 32 frames. Pummel 2%. fthrow 8%,
+    KOs 283% (209% near the edge). bthrow 11%, the KO throw: 169% mid-stage, 128% near the edge.
+    uthrow 6%, straight up, +10 frames at 0% (uair juggles). dthrow 7%, floor bounce up and forward,
+    +13 at 0%, +16 at 30% (combo starter). Neither up nor down throw KOs.
 - **Angles.** With gravity 0.42 and air friction, upward launches carry much further than
   sideways ones, and launches under ~35° are flat skids.
 - **Determinism.** `angleVector` rounds cos and sin to 1e-6 so V8 and JavaScriptCore agree. Round
@@ -318,6 +360,11 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   - It sees the target `CPU.reactionFrames` (12) steps late. Every `thinkEvery` steps a seeded
     coin flip may make it hold back for a moment or short hop in with the aerial. The seed is
     `new Game({ cpuSeed })`; no `Math.random`, so it stays deterministic.
+  - Grabs: grabs a shielding target in grab reach, and a standing one with `grabChance` per
+    decision; when holding, pummels `grabPummels` times, then bthrow toward the nearer edge from
+    `bthrowPercent` (fthrow if that edge is in front), uthrow under `uthrowPercent`, else fthrow;
+    when held, mashes with `mashChance` per step. Its grab/mash coin flips use their own seeded
+    stream, so they don't shift the other decisions.
   - All its tunables are `CPU` in config.js. For an easier CPU raise `reactionFrames` and
     `attackCooldown`.
 
@@ -346,6 +393,11 @@ All numbers are per character (shield*, roll*, airDodge*, `lyingHurtbox` in `CHA
   launched fighter from launch speed 7 (sparks from 12), dust from running, bounces and rolls,
   confetti from a KO, shards from a shield break. They advance once per step in `addEvents` and
   use a seeded scatter. Puffs draw behind the fighters, the rest in front.
+- **Grab feel**: the grab reaches with both arms; the grabber's arms follow the held fighter
+  through a throw's swing; the held fighter dangles, wobbles and flails with wide eyes; small
+  words for a catch (`GRAB_WORDS`), each pummel, a throw (`THROW_WORDS`, plus shake, debris and
+  ragdoll like a hit) and an escape; hot sparks stream off a thrown body while it can still hit.
+  Sounds `grab`, `pummel`, `throw`, `grabescape`.
 - **Poses**: idle breathes and blinks, running leans in and kicks up dust, falling flails its
   arms, attacking narrows the eye, hitstun shows X eyes (and the ragdoll), shield crouches behind
   a bubble that shrinks with `shieldHp`, a roll is a cartwheel, a dodge is see-through with
@@ -375,7 +427,8 @@ All numbers are per character (shield*, roll*, airDodge*, `lyingHurtbox` in `CHA
 - The keyboard binds by `KeyboardEvent.code` (physical keys), ignores keys
   pressed with Ctrl/Cmd/Alt, and releases everything on blur or when the tab is hidden.
 - Attack (J or X, the ATTACK button) and special (L or C) are one action each. The fighter picks
-  the move from its state and the held direction.
+  the move from its state and the held direction. Shield + attack on the ground grabs (touch:
+  hold SHIELD and tap ATTACK); while holding, attack pummels and a direction throws.
 - View toggles and the mode switch are not actions. `UI_KEYS` (backquote for debug, H for boxes,
   2 for players, M for sound) are handled by
   main.js's own keydown listener, so they never reach `InputState` or the simulation.
@@ -463,12 +516,13 @@ hurtbox, synthesised sound effects, idle/run/fall/attack/hurt poses; tests.
 tap-jump, 13-slot movesets with fallbacks, multi-hitbox moves (sweet spots, hit groups), charge,
 motion, landing lag, helpless, armor, onLand, weight, fast-fall, projectiles (bouncing ball),
 the full brawler moveset, floaty physics and KO retune with measured numbers, CPU move choice,
-placeholder poses and projectile drawing; tests. Next stages: grabs/throws, more projectile
+placeholder poses and projectile drawing; tests. Grabs, pummels, four throws, thrown-body hits and
+CPU grabs (B2). Next stages: more projectile
 specials, new characters and a body-rig renderer, ledges, novel mechanics, overtime, CPU and
 touch updates.
 
 **Not built yet (deliberately):**
-- Directional influence (DI); knockdowns and techs; grabs; CPU shielding and specials.
+- Directional influence (DI); knockdowns and techs; air grabs, ledge grabs; CPU shielding and specials.
 - Ledges; a respawn platform.
 - Crouch; touch buttons for up/special.
 - A moving camera.

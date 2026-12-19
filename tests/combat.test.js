@@ -42,13 +42,19 @@ function besideDummy({ gap = 50, ...options } = {}) {
 }
 
 test('every character is well-formed: its moves are complete and its moveset names them', () => {
-  const POSES = ['punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam'];
+  const POSES = ['punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel', 'throw'];
   const numbers = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'hitstunMul'];
   for (const [name, ch] of Object.entries(CHARACTERS)) {
     for (const [id, raw] of Object.entries(ch.moves)) {
       const m = normaliseMove(raw);
       assert.ok(m.startup >= 0 && m.active >= 0 && m.recovery >= 0 && m.frames > 0, `${name}.${id} frame data`);
-      assert.ok(m.hitboxes.length > 0 || m.spawn?.length > 0, `${name}.${id} hits or throws something`);
+      const grabby = m.grabbox || m.pummelAt !== undefined || m.release !== undefined;
+      assert.ok(m.hitboxes.length > 0 || m.spawn?.length > 0 || grabby, `${name}.${id} hits, grabs or throws something`);
+      if (m.grabbox) assert.ok(m.grabbox.frames[1] <= m.frames, `${name}.${id} grab frames`);
+      if (m.release !== undefined) {
+        assert.ok(m.release < m.frames, `${name}.${id} releases before it ends`);
+        for (const key of ['damage', 'baseKnockback', 'knockbackGrowth', 'angle']) assert.equal(typeof m[key], 'number', `${name}.${id}.${key}`);
+      }
       for (const hb of m.hitboxes) {
         for (const key of numbers) assert.equal(typeof hb[key], 'number', `${name}.${id}.${key}`);
         assert.ok(['facing', 'away', 'back'].includes(hb.launchDir), `${name}.${id}.launchDir`);

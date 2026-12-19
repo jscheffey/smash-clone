@@ -92,6 +92,36 @@ export const COMBAT = {
   shieldPushBase: 3,
   shieldPushPerDamage: 0.5,
   shieldPausePerDamage: 0.5,
+
+  // Grabs and throws (see the grab/pummel/throw moves and CLAUDE.md "Grabs and throws").
+  // A caught fighter is held for grabHoldBase + percent × grabHoldPerPercent frames; every mash
+  // (a fresh button press or a new direction) takes grabMashFrames off. When it runs out it
+  // escapes: it hops away at grabEscapePush (up grabEscapeHop) and the grabber is stuck in
+  // `landing` for grabEscapeLag frames.
+  grabHoldBase: 60,
+  grabHoldPerPercent: 0.6,
+  grabMashFrames: 5,
+  grabEscapePush: 5,
+  grabEscapeHop: 4,
+  grabEscapeLag: 16,
+  // Where the victim hangs: in front of the grabber's hurtbox, overlapping it by grabHoldOverlap,
+  // feet grabHoldLift off the ground (a character may set its own `grabHold: { x, lift }`).
+  grabHoldOverlap: 8,
+  grabHoldLift: 10,
+  pummelHitpause: 5, // both freeze this long on a pummel (a move may set its own `hitpause`)
+  // A thrown fighter is a live body-projectile for bodyHitFrames (a throw may set its own) while
+  // it flies faster than bodyHitMinSpeed: it hits other fighters (never its thrower) once, for
+  // round(speed × bodyHitDamagePerSpeed) damage, launching at bodyHitBaseKnockback +
+  // speed × bodyHitKnockbackPerSpeed (+ percent × bodyHitGrowth) at bodyHitAngle, the way it
+  // flies. Then it keeps bodyHitRecoil of its sideways speed and stops being a projectile.
+  bodyHitFrames: 30,
+  bodyHitMinSpeed: 7,
+  bodyHitDamagePerSpeed: 0.6,
+  bodyHitBaseKnockback: 3,
+  bodyHitKnockbackPerSpeed: 0.35,
+  bodyHitGrowth: 0.05,
+  bodyHitAngle: 40,
+  bodyHitRecoil: 0.4,
 };
 
 /**
@@ -146,7 +176,21 @@ export const COMBAT = {
  *              `projectile` (a key of PROJECTILES) at (x, y) from the feet with speed (vx, vy);
  *              x and vx mirrored by facing.
  *   pose       how render.js draws it: 'punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin',
- *              'shoot', 'dash', 'rise' or 'slam'.
+ *              'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel' or 'throw'.
+ *
+ * GRABS (slots grab, pummel, fthrow, bthrow, uthrow, dthrow; a character without them can't grab):
+ *   grab     { grabbox: { x, y, w, h, frames: [start, end) }, frames }: like a hitbox, but it
+ *            catches (beats shields; not intangible, invincible or launched targets). A whiff plays
+ *            out the rest of `frames`.
+ *   pummel   { damage, pummelAt, frames, hitpause? }: on stateFrame pummelAt the held fighter takes
+ *            `damage`; no launch.
+ *   throws   { damage, baseKnockback, knockbackGrowth, angle, launchDir, hitstunMul?, release,
+ *            frames, swing?, turn?, floorBounce?, bodyHitFrames? }: the held fighter is launched on stateFrame
+ *            `release` like a hit. `swing: [[frame, xMul, dy], ...]` moves it before that
+ *            (x in hold distances, mirrored by facing; dy in wu, never below the grabber's feet).
+ *            `turn`: the thrower turns around first (a back throw), and launchDir 'facing' then
+ *            means the new facing. `floorBounce`: slammed into the floor first (a 'bounce' event);
+ *            `angle` is the rebound.
  */
 export const CHARACTERS = {
   // The all-rounder every fighter has been so far.
@@ -209,6 +253,12 @@ export const CHARACTERS = {
       sspecial: 'sspecial',
       uspecial: 'uspecial',
       dspecial: 'dspecial',
+      grab: 'grab',
+      pummel: 'pummel',
+      fthrow: 'fthrow',
+      bthrow: 'bthrow',
+      uthrow: 'uthrow',
+      dthrow: 'dthrow',
     },
 
     // Shield (hold shield on the ground): blocks every hit, but each blocked hit and every frame
@@ -430,6 +480,72 @@ export const CHARACTERS = {
         landingLag: 18,
         pose: 'slam',
       },
+      // Grab (shield + attack on the ground, or attack out of shield): a two-handed lunge that
+      // catches instead of hitting. Beats shields; slow to recover on a whiff.
+      grab: {
+        grabbox: { x: 36, y: -44, w: 44, h: 44, frames: [6, 9] },
+        frames: 32,
+        pose: 'grab',
+      },
+      // Pummel (attack while holding): a quick headbutt. Small damage, no launch.
+      pummel: {
+        damage: 2,
+        pummelAt: 4,
+        frames: 14,
+        pose: 'pummel',
+      },
+      // Forward throw: a two-handed shove. Sends the victim away at a medium angle.
+      fthrow: {
+        damage: 8,
+        baseKnockback: 7.5,
+        knockbackGrowth: 0.055,
+        angle: 40,
+        launchDir: 'facing',
+        release: 9,
+        frames: 26,
+        swing: [[0, 1, 0], [5, 0.7, -6], [9, 1.4, -14]],
+        pose: 'throw',
+      },
+      // Back throw: turns and hurls the victim over its head behind. The KO throw at high percent.
+      bthrow: {
+        damage: 11,
+        baseKnockback: 6,
+        knockbackGrowth: 0.1,
+        angle: 42,
+        launchDir: 'facing',
+        turn: true,
+        release: 12,
+        frames: 32,
+        swing: [[0, -1, 0], [6, -0.2, -60], [12, 1.3, -24]],
+        pose: 'throw',
+      },
+      // Up throw: tosses the victim straight up. At low percent it is a juggle into up aerials.
+      uthrow: {
+        damage: 6,
+        baseKnockback: 7,
+        knockbackGrowth: 0.04,
+        angle: 88,
+        launchDir: 'facing',
+        hitstunMul: 1.1,
+        release: 8,
+        frames: 20,
+        swing: [[0, 1, 0], [4, 0.9, 4], [8, 0.4, -50]],
+        pose: 'throw',
+      },
+      // Down throw: slams the victim into the floor so it bounces back up in front: a combo starter.
+      dthrow: {
+        damage: 7,
+        baseKnockback: 7,
+        knockbackGrowth: 0.035,
+        angle: 68,
+        floorBounce: true,
+        launchDir: 'facing',
+        hitstunMul: 1.2,
+        release: 10,
+        frames: 21,
+        swing: [[0, 1, 0], [5, 0.9, -40], [10, 1.1, 10]],
+        pose: 'throw',
+      },
       // The ground pound's landing shockwave. Not on the moveset: dspecial's onLand starts it.
       dspecialLand: {
         damage: 10,
@@ -547,4 +663,13 @@ export const CPU = {
   dropHeight: 60,
   // Never walk closer than this to an edge of the main platform.
   edgeMargin: 24,
+  // Grabs: always grab a shielding target in reach; a standing one with this chance per decision.
+  grabChance: 0.2,
+  grabPummels: 1, // pummels before throwing
+  // Throw choice: from this percent the back throw if the nearer edge is behind (else the forward
+  // throw toward it); under uthrowPercent the up throw (juggle); otherwise the forward throw.
+  bthrowPercent: 110,
+  uthrowPercent: 50,
+  // Held: chance per step of mashing (a fresh button press and a new direction).
+  mashChance: 0.5,
 };

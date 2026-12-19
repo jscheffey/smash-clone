@@ -189,4 +189,20 @@ const SOUNDS = {
   projbounce: (s) => s.tone({ type: 'sine', f0: 240, f1: 420, dur: 0.1, gain: 0.06 }),
   clank: (s) => s.tone({ type: 'triangle', f0: 2200, f1: 1900, dur: 0.12, gain: 0.08 }),
   fizzle: (s) => s.noise({ filter: 'highpass', f0: 3000, f1: 1500, dur: 0.12, gain: 0.04 }),
+  // Grabs: a grabby clap, a dull bop per pummel, a heave-ho whoosh, and a squeaky wriggle free.
+  grab: (s) => {
+    s.noise({ filter: 'bandpass', f0: 1800, f1: 900, q: 3, dur: 0.06, gain: 0.14 });
+    s.tone({ type: 'square', f0: 220, f1: 330, dur: 0.08, gain: 0.05 });
+  },
+  pummel: (s) => {
+    s.tone({ type: 'sine', f0: 320, f1: 120, dur: 0.08, gain: 0.22 });
+    s.noise({ filter: 'lowpass', f0: 900, f1: 300, dur: 0.05, gain: 0.08 });
+  },
+  throw: (s, e) => {
+    const k = clamp(e.strength / 16, 0.3, 1);
+    s.noise({ filter: 'bandpass', f0: 600, f1: 2400, q: 1.5, dur: 0.22, gain: 0.14 });
+    s.tone({ type: 'sine', f0: 200 - 60 * k, f1: 50, dur: 0.18, gain: 0.25 + 0.2 * k });
+    if (e.strength >= 12) s.tone({ type: 'sine', f0: 500, f1: 1900, dur: 0.5, gain: 0.08, delay: 0.06, vibrato: 18, vibratoRate: 9 });
+  },
+  grabescape: (s) => s.tone({ type: 'triangle', f0: 900, f1: 1400, dur: 0.12, gain: 0.06, vibrato: 50, vibratoRate: 25 }),
 };

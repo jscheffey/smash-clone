@@ -30,6 +30,9 @@ const COLORS = {
   hurtLine: 'rgba(130, 195, 255, 0.95)',
   hitFill: 'rgba(255, 46, 46, 0.42)',
   hitLine: 'rgba(255, 140, 140, 1)',
+  grabFill: 'rgba(170, 70, 255, 0.4)',
+  grabLine: 'rgba(210, 160, 255, 1)',
+  bodyHit: '#ff9b3d', // sparks off a thrown fighter that is still a live body-projectile
 };
 
 // Fighter colours, and white-hot versions for a hit victim frozen in hit-pause.
@@ -68,7 +71,7 @@ const paletteOf = (f) =>
 // punch straight). A move whose first hitbox is behind the fighter reaches backward. Placeholder
 // art: a later pass can draw each pose properly.
 const isSpin = (move) => move?.pose === 'spin' || move?.pose === 'rise';
-const POSE_ARM = { punch: 0, kick: 0.5, uppercut: -1.25, sweep: 1.05, stomp: 1.35, shoot: -0.25, dash: 0.15, slam: 1.45 };
+const POSE_ARM = { punch: 0, kick: 0.5, uppercut: -1.25, sweep: 1.05, stomp: 1.35, shoot: -0.25, dash: 0.15, slam: 1.45, grab: -0.1, pummel: 0.2, throw: -0.9 };
 const reachesBack = (move) => (move?.hitboxes?.[0]?.x ?? 0) < 0;
 
 // How long each event's effect lasts, in frames, and whether it draws in front of the fighters.
@@ -85,7 +88,18 @@ const EFFECTS = {
   word: { frames: 36, front: true },
   shieldhit: { frames: 10, front: true },
   shieldbreak: { frames: 30, front: true },
+  grab: { frames: 14, front: true },
+  pummel: { frames: 10, front: true },
+  throw: { frames: 14, front: true },
+  grabescape: { frames: 16 },
 };
+
+// Grabs: small comic words for a catch, each pummel, a throw and an escape.
+const GRAB_WORDS = ['GOTCHA!', 'YOINK!', 'GRAB!'];
+const PUMMEL_WORDS = ['bop!', 'donk!', 'thud!', 'bonk!'];
+const THROW_WORDS = ['HEAVE!', 'YEET!', 'HUP!', 'FLING!'];
+const ESCAPE_WORDS = ['WRIGGLE!', 'SQUIRM!'];
+const pick = (words, frame, x) => words[Math.abs(Math.floor(frame + x)) % words.length];
 
 // Comic words for big hits and bounces. Picked by frame, so a replay shows the same ones.
 const HIT_WORDS = ['BONK!', 'WHAP!', 'POW!', 'THWACK!', 'BAM!', 'SMACK!'];
@@ -262,6 +276,27 @@ export class Renderer {
           gravity: 0.4,
           spin: (R() - 0.5) * 0.7,
         }));
+      } else if (e.type === 'throw') {
+        // Debris along the throw, like a hit.
+        const launch = Math.atan2(-Math.sin((e.angle * Math.PI) / 180), e.dir * Math.cos((e.angle * Math.PI) / 180));
+        this.burst(Math.min(18, 6 + Math.floor(e.strength)), e.x, e.y, launch, 0.7, 2, 4 + e.strength * 0.6, (i) => ({
+          kind: i % 3 === 0 ? 'star' : 'chunk',
+          life: 16 + Math.floor(R() * 14),
+          size: 3 + R() * 3,
+          color: i % 2 ? COLORS.bodyHit : '#fffbe6',
+          gravity: PARTICLES.gravity,
+          spin: (R() - 0.5) * 0.6,
+        }));
+      } else if (e.type === 'pummel') {
+        this.burst(5, e.x, e.y, -Math.PI / 2, 1.2, 1.5, 3.5, () => ({ kind: 'star', life: 14, size: 3 + R() * 2, color: '#ffe98a', gravity: 0.15 }));
+      } else if (e.type === 'grab' || e.type === 'grabescape') {
+        this.burst(6, e.x, e.y, e.type === 'grab' ? -Math.PI / 2 : Math.PI / 2, Math.PI, 1, 3, () => ({
+          kind: 'puff',
+          life: 16,
+          size: 5 + R() * 4,
+          color: COLORS.dust,
+          drag: 0.88,
+        }));
       } else if (e.type === 'roll' || e.type === 'airdodge') {
         this.burst(6, e.x, e.y - (e.type === 'roll' ? 4 : 40), e.facing > 0 ? Math.PI : 0, 0.6, 1, 3, () => ({
           kind: 'puff',
@@ -278,6 +313,19 @@ export class Renderer {
       const speed = Math.hypot(f.vx, f.vy);
       const cx = f.x;
       const cy = f.y - 42;
+      if (f.bodyHit) {
+        // A thrown body that can still hit someone: hot sparks streaming off it.
+        this.addParticle({
+          kind: 'spark',
+          x: cx + (R() - 0.5) * 36,
+          y: cy + (R() - 0.5) * 50,
+          vx: -f.vx * 0.25 + (R() - 0.5) * 2,
+          vy: -f.vy * 0.25 + (R() - 0.5) * 2,
+          life: 12,
+          size: 3,
+          color: COLORS.bodyHit,
+        });
+      }
       if (f.state === 'hitstun' && !f.grounded && speed >= PARTICLES.trailSpeed) {
         // A smoke trail behind a launched fighter, and sparks off a really big launch.
         this.addParticle({
@@ -395,6 +443,19 @@ export class Renderer {
       } else if (e.type === 'respawn') {
         const r = this.ragdolls.get(e.id);
         if (r) r.active = false;
+      } else if (e.type === 'throw') {
+        // Launched like a hit: shake, a word, and the thrown body ragdolls.
+        this.addShake(e.strength * SHAKE.perHit, frame);
+        this.addWord({ word: pick(THROW_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 80, dir: e.dir, size: Math.max(8, e.strength), frame });
+        const victim = game?.fighters.find((f) => f.id === e.id);
+        if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
+      } else if (e.type === 'pummel') {
+        this.addShake(2, frame);
+        this.addWord({ word: pick(PUMMEL_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 30, dir: e.facing || 1, size: 2, frame });
+      } else if (e.type === 'grab') {
+        this.addWord({ word: pick(GRAB_WORDS, frame, e.x), id: e.by, x: e.x, y: e.y - 70, dir: e.facing || 1, size: 4, frame });
+      } else if (e.type === 'grabescape') {
+        this.addWord({ word: pick(ESCAPE_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 70, dir: e.facing || 1, size: 3, frame });
       }
     }
     this.stepParticles();
@@ -430,7 +491,8 @@ export class Renderer {
       const f = game.fighters[i];
       if (f.out) continue;
       const ragdoll = this.ragdolls.get(f.id);
-      drawFighter(ctx, f, game.stage, alpha, t, ragdoll?.active ? ragdoll.pose(alpha) : null);
+      const held = f.holding ? game.fighters.find((v) => v.id === f.holding) : null;
+      drawFighter(ctx, f, game.stage, alpha, t, ragdoll?.active ? ragdoll.pose(alpha) : null, held);
       if (f.state === 'shield') drawGuardBubble(ctx, f, alpha, t, paletteOf(f), t - (this.shieldFlash.get(f.id) ?? -Infinity));
       if (f.invincible > 0) drawShield(ctx, f, alpha, t);
     }
@@ -777,6 +839,8 @@ function drawBoxes(ctx, fighters, alpha, px) {
   for (const f of fighters) box(f, f.hurtboxRect(), COLORS.hurtFill, COLORS.hurtLine);
   for (const f of fighters) {
     for (const { rect } of f.activeHitboxes()) box(f, rect, COLORS.hitFill, COLORS.hitLine);
+    const grab = f.grabboxRect?.();
+    if (grab) box(f, grab, COLORS.grabFill, COLORS.grabLine); // grab boxes in purple
   }
   ctx.restore();
 }
@@ -854,9 +918,14 @@ function hitstunLean(f, alpha, amount, rock) {
   return -amount * left * (rock ? Math.cos(fr * 0.5) : 1);
 }
 
-function drawFighter(ctx, f, stage, alpha, t, pose) {
+function drawFighter(ctx, f, stage, alpha, t, pose, held = null) {
   const x = lerp(f.prevX, f.x, alpha);
   const y = lerp(f.prevY, f.y, alpha);
+  // Holding someone: where their middle is, relative to these feet and facing right (for the arms).
+  const grip = held && {
+    x: (lerp(held.prevX, held.x, alpha) - x) * f.facing,
+    y: lerp(held.prevY, held.y, alpha) - y - 42,
+  };
 
   // Shadow on whatever is underneath, fading with height.
   const ground = surfaceBelow(stage, x, y);
@@ -886,7 +955,7 @@ function drawFighter(ctx, f, stage, alpha, t, pose) {
       ctx.translate(0, 36);
     }
     if (f.kind === 'dummy') drawDummy(ctx, f, alpha, frozen ? DUMMY_FLASH : DUMMY, pose);
-    else drawPlayer(ctx, f, alpha, t, frozen ? palFlash : pal);
+    else drawPlayer(ctx, f, alpha, t, frozen ? palFlash : pal, grip);
   };
   if (pose && f.kind !== 'dummy') {
     ctx.translate(shakeX, 0);
@@ -1142,7 +1211,7 @@ function drawDizzyStars(ctx, x, y, t) {
 }
 
 /** The player, drawn at its feet (the context is already translated there). */
-function drawPlayer(ctx, f, alpha, t, pal) {
+function drawPlayer(ctx, f, alpha, t, pal, grip = null) {
   const p = f.p;
   const move = f.move;
   const spin = isSpin(move);
@@ -1178,6 +1247,8 @@ function drawPlayer(ctx, f, alpha, t, pal) {
   const running = f.grounded && f.state === 'run';
   // Arms up, flailing on the way down (helpless after a recovery move too).
   const falling = (f.state === 'air' || f.state === 'helpless') && f.vy > 3;
+  // Held by a grab: legs dangling, arms flailing, wriggling in the grip.
+  const grabbed = f.state === 'grabbed';
 
   ctx.scale(sx, sy);
   if (f.doubleJumpTimer > 0) {
@@ -1189,6 +1260,17 @@ function drawPlayer(ctx, f, alpha, t, pal) {
   }
   ctx.scale(f.facing, 1); // everything below is drawn facing right
   if (running) ctx.rotate(0.12 * clamp01(Math.abs(f.vx) / p.runSpeed)); // lean into the run
+  if (grabbed) {
+    ctx.translate(0, -42);
+    ctx.rotate(-0.15 + Math.sin(t * 0.9 + f.slot) * 0.12);
+    ctx.translate(0, 42);
+  } else if (move?.pose === 'pummel') {
+    // A headbutt: lean in on the hit frame.
+    const k = clamp01(1 - Math.abs(f.stateFrame + alpha - move.startup) / 4);
+    ctx.translate(0, -10);
+    ctx.rotate(0.3 * k);
+    ctx.translate(0, 10);
+  }
   if (stunned) {
     // Knocked back: tip away from the hit, straightening up as the hitstun runs out.
     ctx.translate(0, -42);
@@ -1237,10 +1319,21 @@ function drawPlayer(ctx, f, alpha, t, pal) {
     ctx.fill();
   }
 
-  // Back arm: hanging; stretched out behind in a spin; flung up when hit.
+  // Back arm: hanging; stretched out behind in a spin; flung up when hit; reaching to clutch
+  // in a grab (and gripping whoever is held).
   ctx.fillStyle = pal.shade;
-  if (spin) roundRect(ctx, -46, -53, 28, 10, 5);
-  else if (stunned || falling) roundRect(ctx, -27, -78 + (falling ? Math.sin(t * 0.7) * 4 : 0), 10, 22, 5);
+  const grabbing = move?.pose === 'grab' || !!grip;
+  if (grabbing) {
+    const gx = grip ? grip.x : 10 + 34 * punchReach(f);
+    const gy = grip ? grip.y : -48;
+    ctx.save();
+    ctx.translate(-4, -50);
+    ctx.rotate(Math.atan2(gy + 50, gx + 4));
+    roundRect(ctx, -5, -5, Math.max(14, Math.min(44, Math.hypot(gx + 4, gy + 50) - 6)), 10, 5);
+    ctx.fill();
+    ctx.restore();
+  } else if (spin) roundRect(ctx, -46, -53, 28, 10, 5);
+  else if (stunned || falling || grabbed) roundRect(ctx, -27, -78 + (falling || grabbed ? Math.sin(t * 0.7) * 4 : 0), 10, 22, 5);
   else roundRect(ctx, -23, -50, 10, 22, 5);
   ctx.fill();
 
@@ -1272,7 +1365,7 @@ function drawPlayer(ctx, f, alpha, t, pal) {
   } else {
     // A glint for an eye: narrowed while attacking, wide while falling, blinks now and then.
     const blink = (t + f.slot * 70) % 190 < 5;
-    const h = blink ? 1.2 : move ? 2.5 : falling ? 6 : 4;
+    const h = blink ? 1.2 : move ? 2.5 : falling || grabbed ? 6 : 4;
     ctx.fillStyle = pal.glint;
     roundRect(ctx, 11, -63 - h / 2, 6, h, Math.min(2, h / 2));
     ctx.fill();
@@ -1293,10 +1386,14 @@ function drawPlayer(ctx, f, alpha, t, pal) {
   if (spin) {
     armAngle = 0;
     armLength = 30;
+  } else if (grip) {
+    // Holding someone: the front hand on them too (swinging with a throw).
+    armAngle = Math.atan2(grip.y + 47, grip.x - 6);
+    armLength = Math.max(14, Math.min(46, Math.hypot(grip.x - 6, grip.y + 47) - 4));
   } else if (stunned) {
     armAngle = -1.9;
     armLength = 17;
-  } else if (falling) {
+  } else if (falling || grabbed) {
     armAngle = -1.7 + Math.sin(t * 0.6) * 0.45;
     armLength = 18;
   } else if (f.state === 'shield') {
@@ -1351,6 +1448,8 @@ function drawPlayer(ctx, f, alpha, t, pal) {
  * The training dummy: a steel-blue post on a weighted base, a target on its chest, a sensor band
  * for eyes and a short antenna. Drawn at its feet (the context is already translated there).
  */
+const t0 = (f, alpha) => f.stateFrame + alpha;
+
 function drawDummy(ctx, f, alpha, pal, pose) {
   ctx.scale(f.facing, 1); // drawn facing right
   if (pose) {
@@ -1358,6 +1457,10 @@ function drawDummy(ctx, f, alpha, pal, pose) {
     ctx.translate(0, -42);
     ctx.rotate(pose.theta * f.facing);
     ctx.translate(0, 42);
+  } else if (f.state === 'grabbed') {
+    ctx.translate(0, -40);
+    ctx.rotate(-0.2 + Math.sin(t0(f, alpha) * 0.9) * 0.1); // held up, wobbling
+    ctx.translate(0, 40);
   } else if (f.state === 'hitstun') {
     // Rocks back and forth from a hit, settling as the hitstun runs out: around its base on the
     // ground, around its middle in the air. Longer hitstun (a harder hit) rocks harder.
@@ -1520,6 +1623,24 @@ function drawEffect(ctx, e, age, stage) {
       ctx.stroke();
       break;
     }
+    case 'grab':
+    case 'grabescape': {
+      // A quick ring where the hands closed (or the grip broke).
+      ctx.strokeStyle = e.type === 'grab' ? `rgba(210, 160, 255, ${1 - k})` : `rgba(${COLORS.dust}, ${1 - k})`;
+      ctx.lineWidth = 4 * (1 - k) + 1;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 8 + k * 30, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case 'pummel': {
+      ctx.fillStyle = `rgba(255, 251, 230, ${0.9 * (1 - k)})`;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 6 + 12 * k, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'throw':
     case 'hit': {
       // A flash, spikes flying out, and a streak along the launch direction. Bigger for
       // stronger hits.

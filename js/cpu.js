@@ -19,10 +19,12 @@ export class CpuController {
 
   /** Forget everything (e.g. when the match restarts). */
   reset() {
-    this.held = { jump: false, down: false, up: false, attack: false }; // buttons held on the previous step
+    this.held = { jump: false, down: false, up: false, attack: false, shield: false }; // buttons held on the previous step
+    this.pummels = 0; // pummels done in the current grab
     this.cooldown = 0; // steps until the next attack press is allowed
     this.seen = []; // recent target snapshots, oldest first, for the reaction delay
     this.rngState = this.seed >>> 0 || 1;
+    this.grabRngState = (Math.imul(this.seed, 0x9e3779b1) ^ 0x85ebca6b) >>> 0 || 1; // grab/mash flips
     this.tick = 0;
     this.hesitate = 0; // steps left of holding back
     this.hopIn = false; // committed to a short hop toward the target
@@ -35,8 +37,8 @@ export class CpuController {
   }
 
   /** Deterministic coin flip in [0, 1) (mulberry32). */
-  random() {
-    let t = (this.rngState = (this.rngState + 0x6d2b79f5) >>> 0);
+  random(stream = 'rngState') {
+    let t = (this[stream] = (this[stream] + 0x6d2b79f5) >>> 0);
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -54,6 +56,8 @@ export class CpuController {
       grounded: target.grounded,
       groundId: target.groundId,
       hurtbox: target.hurtboxRect(),
+      state: target.state,
+      percent: target.percent,
     });
     if (this.seen.length > this.p.reactionFrames + 1) this.seen.shift();
     return this.seen[0];
@@ -66,6 +70,11 @@ export class CpuController {
     const want = { dirX: 0, dirY: 0, jump: false, holdJump: false, down: false, attack: false };
     if (this.cooldown > 0) this.cooldown--;
     if (this.hesitate > 0) this.hesitate--;
+
+    // Grabs: mash out when held; pummel, then throw, when holding.
+    if (!self.holding) this.pummels = 0;
+    if (self.state === 'grabbed') return this.mash(want);
+    if (self.state === 'grabbing') return this.chooseThrow(self, target, want);
 
     // Launched or attacking: no control anyway. Hold nothing so the next press is a fresh one.
     if (self.state === 'hitstun') {
@@ -95,6 +104,13 @@ export class CpuController {
     // Helpless after a recovery move: just drift back.
     if (self.state === 'helpless') {
       want.dirX = Math.sign(-self.x);
+      return want;
+    }
+
+    // A shielding target in grab reach gets grabbed; a standing one sometimes.
+    if (this.wantsGrab(self, target, dir)) {
+      want.shield = true;
+      want.attack = true;
       return want;
     }
 
@@ -203,6 +219,45 @@ export class CpuController {
     });
   }
 
+  /** Grab now? Standing on the ground facing a target the grab box would reach. */
+  wantsGrab(self, target, dir) {
+    if (this.cooldown > 0 || !self.grounded || (self.state !== 'idle' && self.state !== 'run')) return false;
+    if (dir !== self.facing || !target.grounded) return false;
+    const id = self.moveIdFor('grab');
+    const gb = id && self.moves[id].grabbox;
+    if (!gb || !this.inReach(self, { hitboxes: [gb] }, self.facing, target)) return false;
+    if (target.state === 'shield') return true;
+    return this.tick % this.p.thinkEvery === 0 && this.random('grabRngState') < this.p.grabChance;
+  }
+
+  /** Held by a grab: mash (a fresh attack press and a new direction) on a seeded coin flip. */
+  mash(want) {
+    if (this.random('grabRngState') < this.p.mashChance) {
+      want.attack = true;
+      want.dirX = this.tick % 4 < 2 ? 1 : -1;
+    }
+    return want;
+  }
+
+  /**
+   * Holding the target: pummel `grabPummels` times, then throw. High percent: the back throw if
+   * the nearer edge is behind, else the forward throw toward it. Low percent: the up throw to
+   * juggle. Otherwise the forward throw.
+   */
+  chooseThrow(self, target, want) {
+    if (this.pummels < this.p.grabPummels) {
+      this.pummels++;
+      want.attack = true;
+      return want;
+    }
+    const percent = target?.percent ?? 0;
+    const edge = Math.sign(self.x) || self.facing; // the nearer edge's side
+    if (percent >= this.p.bthrowPercent) want.dirX = edge;
+    else if (percent < this.p.uthrowPercent) want.dirY = -1;
+    else want.dirX = self.facing;
+    return want;
+  }
+
   /** Head back toward the main platform; use the double jump once falling below its top. */
   recover(self, main, want) {
     want.dirX = self.x < main.left ? 1 : self.x > main.right ? -1 : Math.sign(-self.x);
@@ -225,7 +280,7 @@ export class CpuController {
       jump: want.jump && (!h.jump || want.holdJump),
       attack: want.attack && !h.attack,
       special: false,
-      shield: false,
+      shield: !!want.shield,
       upPressed: false,
       downPressed: false,
       jumpPressed: false,
@@ -237,6 +292,8 @@ export class CpuController {
     frame.upPressed = frame.up && !h.up;
     frame.jumpPressed = frame.jump && !h.jump;
     frame.attackPressed = frame.attack;
+    frame.shieldPressed = frame.shield && !h.shield;
+    h.shield = frame.shield;
     h.jump = frame.jump;
     h.down = frame.down;
     h.up = frame.up;

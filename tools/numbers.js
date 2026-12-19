@@ -1,5 +1,5 @@
 // Prints the physics and KO numbers: `node tools/numbers.js`. See tools/measure.js.
-import { frameAdvantage, jumpStats, koPercent } from './measure.js';
+import { frameAdvantage, jumpStats, koPercent, throwKoPercent, throwResult } from './measure.js';
 
 for (const kind of ['full', 'short', 'double', 'fastfall']) {
   const { height, airtime } = jumpStats(kind);
@@ -31,4 +31,10 @@ for (const [move, opts] of [['side', { charge: 80 }], ['side', {}], ['fair', {}]
 console.log('\nAir frame advantage on hit (hitstun − attacker frames left):');
 for (const move of ['uair', 'nair', 'fair', 'bair', 'dair']) {
   console.log(`${move.padEnd(6)} 0%: ${frameAdvantage(move, 0)}  30%: ${frameAdvantage(move, 30)}  60%: ${frameAdvantage(move, 60)}`);
+}
+console.log('\nThrows (grabber mid-stage; edge = 60 wu from the edge it throws toward). Advantage: frames the thrower acts first:');
+for (const slot of ['fthrow', 'bthrow', 'uthrow', 'dthrow']) {
+  const edge = throwKoPercent(slot, { grabberX: slot === 'bthrow' ? -300 : 300 });
+  const adv = [0, 30, 60].map((p) => `${p}%: ${throwResult(slot, p).advantage}`).join('  ');
+  console.log(`${slot.padEnd(7)} KO ${throwKoPercent(slot) ?? '>300'}% (edge ${edge ?? '>300'}%)  ${adv}`);
 }
