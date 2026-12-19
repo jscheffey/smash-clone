@@ -30,8 +30,9 @@ competitive-fighter systems (DI, techs, frame-perfect options are low priority).
   (blue). It's a view setting, `renderer.showBoxes`, set with `__game.setBoxes(on)`. It isn't
   simulation state.
 - `?touch=1` shows the on-screen controls on desktop (the mouse can press them); `?touch=0` hides them.
-- `?players=2` or the 2 key switches to two players on one keyboard; 2 again goes back to training
-  (player + dummy). Switching restarts the match. `__game.setPlayers(n)` does the same.
+- `?cpu=0` replaces the CPU opponent with the training dummy.
+- `?players=2` or the 2 key switches to two players on one keyboard; 2 again goes back to one player
+  (against the CPU, or the dummy with `?cpu=0`). Switching restarts the match. `__game.setPlayers(n)` does the same.
 - `window.__game` is `{ game, input, inputs, renderer, loop, debug, setBoxes, setPlayers }` (`input`
   is player 1's `InputState`, `inputs` has one per player). `__game.loop.stop()` freezes
   the loop so you can call `game.step(frame)` by hand and then `renderer.draw(game, 1)`, which is
@@ -53,13 +54,15 @@ js/touch.js    on-screen buttons and tap toggles
 js/stage.js    stage geometry, spawn points, respawn, blast zone, camera box (pure)
 js/fighter.js  Fighter: state machine, movement, stage collision, hurtbox/hitbox, hit reactions (pure)
 js/combat.js   hit resolution: hitboxes vs hurtboxes, damage, launch, hitstun, hit-pause (pure)
-js/game.js     Game: stage + fighters (player + dummy, or 2 players), step, KO/respawn, hits, events (pure)
+js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
+js/game.js     Game: stage + fighters (player + CPU or dummy, or 2 players), step, KO/respawn, hits, events (pure)
 js/render.js   Renderer: camera fit, screen shake, background, stage, fighters (upright or ragdoll),
                effects (sparks, comic words, bounce puffs, KO flare), box view, percent label,
                off-screen marker
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters
 js/debug.js    DebugOverlay
 tests/sim.test.js      movement, collision, buffers, determinism
+tests/cpu.test.js      CPU movement, attacks, recovery, determinism
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
@@ -77,9 +80,11 @@ rollback netcode possible later. Rendering reads simulation state and never writ
   `prevX/prevY` to `x/y` by `alpha`. Gameplay never uses elapsed real time.
 - **Units:** distance in world units (wu), time in frames, speed in wu/frame. +y is down. The
   origin is the centre of the main platform's top. A fighter's `(x, y)` is its feet.
-- **Players.** `new Game({ players })`: 1 (default) is player + training dummy, 2 is ids `p1`/`p2`
+- **Players.** `new Game({ players })`: 1 (default) is player + an `opponent` (`'dummy'` by default,
+  `'cpu'` in the page, see "CPU opponent" below), 2 is ids `p1`/`p2`
   at `stage.duelSpawns` (x ∓160, facing each other), both `kind: 'player'`. `fighter.slot` is its
-  index in `game.fighters`; the renderer picks colours by it (P2 is light blue).
+  index in `game.fighters`; the renderer picks colours by it (P2 is light blue) and by kind (the CPU
+  is mint).
 - **One step:** each player's `InputState.sample()` → `game.step(frames)` → every `fighter.step(input, stage)` →
   blast-zone check (`ko` event, then respawn) → `resolveHits` (combat.js) → `game.events` →
   `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
@@ -183,10 +188,26 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     spawn.
   - For every fighter, leaving the blast zone is a KO: the fighter respawns at `stage.respawn`, above
     the centre, with 0%.
-  - `new Game({ dummy: false })` leaves it out.
+  - `new Game({ opponent: 'dummy' })` (the Game default; `?cpu=0` in the page) picks it;
+    `new Game({ dummy: false })` or `opponent: null` leaves the opponent out.
   - The renderer shows its percent in a pill above its head. The pill is drawn last, in screen
     space, so it stays readable. On phones it overlaps the right platform's underside, which the
     dummy stands under.
+
+- **CPU opponent** (js/cpu.js). The page's default opponent: `new Game({ opponent: 'cpu' })`.
+  A normal `Fighter` with `kind: 'cpu'` (mint body, violet scarf, percent pill like the dummy's).
+  - `CpuController.think(self, target, stage)` returns an ordinary InputFrame, so the fighter
+    can't tell it from a person. `Game.step` asks it for any CPU fighter that wasn't given a frame,
+    before anyone moves; passing a frame for that slot overrides it (handy in tests).
+  - Rules, in order: no input during hitstun or an attack; off stage, drift back and double jump;
+    attack when the move it would get (ground or air slot) reaches the target's hurtbox; otherwise
+    walk toward the target without walking off the main platform, full hop onto a platform the
+    target stands on, drop through a platform to reach a target below.
+  - It sees the target `CPU.reactionFrames` (12) steps late. Every `thinkEvery` steps a seeded
+    coin flip may make it hold back for a moment or short hop in with the aerial. The seed is
+    `new Game({ cpuSeed })`; no `Math.random`, so it stays deterministic.
+  - All its tunables are `CPU` in config.js. For an easier CPU raise `reactionFrames` and
+    `attackCooldown`.
 
 ## Input
 
@@ -270,10 +291,12 @@ flare and `ko` event; tests.
 **Local two players (done):** P1 and P2 on one keyboard (2 key or `?players=2`), per-player
 input frames, spawns and colours, P1/P2 percent tags.
 
+**CPU opponent (done):** a rule-based CPU, the default one-player opponent (`?cpu=0` brings back the dummy).
+
 **Not built yet (deliberately):**
 - Landing lag; directional influence (DI); shields; knockdowns and techs; grabs.
 - Ledges; respawn invulnerability.
-- AI; a damage HUD for the player in training mode.
+- A damage HUD for player 1 in one-player mode.
 - Fast-fall; crouch.
 - A moving camera.
 - Sound; menus; gamepad support.

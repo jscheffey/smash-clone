@@ -35,6 +35,8 @@ const COLORS = {
 const PLAYER = { body: '#ffb347', shade: '#e58a2e', ink: '#1d1a33', glint: '#7fe7ff', scarf: '#ff5e7a' };
 // Player 2 in two-player mode (there is no dummy then, so its blue can't be confused with it).
 const PLAYER2 = { body: '#8fd3ff', shade: '#4f9be0', ink: '#1d1a33', glint: '#ffe45e', scarf: '#ffe45e' };
+// The CPU opponent: the same body as the player in mint with a violet scarf.
+const CPU_LOOK = { body: '#62d6b4', shade: '#3fae8e', ink: '#1d1a33', glint: '#fff3a8', scarf: '#a77bff' };
 const DUMMY = {
   body: '#8fa6d6',
   shade: '#7189bd',
@@ -55,8 +57,10 @@ const flashOf = (pal) => ({
 });
 const PLAYER_FLASH = flashOf(PLAYER);
 const PLAYER2_FLASH = flashOf(PLAYER2);
-const paletteOf = (f) => (f.kind === 'dummy' ? DUMMY : f.slot === 1 ? PLAYER2 : PLAYER);
 const DUMMY_FLASH = flashOf(DUMMY);
+const CPU_FLASH = flashOf(CPU_LOOK);
+const paletteOf = (f) =>
+  f.kind === 'dummy' ? DUMMY : f.kind === 'cpu' ? CPU_LOOK : f.slot === 1 ? PLAYER2 : PLAYER;
 
 // Moves drawn as a spin with the limbs spread. Every other move is drawn as a punch.
 const SPIN_MOVES = new Set(['nair']);
@@ -247,10 +251,10 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     for (const f of game.fighters) {
       const offscreen = this.drawOffscreenMarker(f, alpha);
-      // Two players: both show percent, tagged P1/P2. Training: only the dummy does.
+      // Two players: both show percent, tagged P1/P2. Solo: only the opponent does.
       if (offscreen) continue;
       if (game.players === 2) this.drawPercentLabel(f, alpha, t, `P${f.slot + 1}`);
-      else if (f.kind === 'dummy') this.drawPercentLabel(f, alpha, t);
+      else if (f.kind !== 'player') this.drawPercentLabel(f, alpha, t);
     }
   }
 
@@ -523,8 +527,8 @@ function drawFighter(ctx, f, stage, alpha, t, pose) {
   ctx.save();
   if (f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0) ctx.globalAlpha = 0.4;
   const shakeX = frozen ? (Math.floor(t) % 2 ? 4 : -4) : 0;
-  const pal = f.slot === 1 ? PLAYER2 : PLAYER;
-  const palFlash = f.slot === 1 ? PLAYER2_FLASH : PLAYER_FLASH;
+  const pal = paletteOf(f);
+  const palFlash = f.kind === 'cpu' ? CPU_FLASH : f.slot === 1 ? PLAYER2_FLASH : PLAYER_FLASH;
   if (pose && f.kind !== 'dummy') {
     ctx.translate(shakeX, 0);
     drawRagdollPlayer(ctx, f, pose, t, frozen ? palFlash : pal);

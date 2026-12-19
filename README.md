@@ -12,6 +12,10 @@ Run, short and full hop, double jump, drop through platforms and a placeholder j
 - A training dummy that shows its percent and respawns at the centre when knocked off the stage.
 - A view of the hitboxes and hurtboxes.
 
+**CPU opponent:** a rule-based CPU fighter that chases you, climbs and drops through platforms,
+jabs and hops in with aerials, and recovers when knocked off. Add `?cpu=0` to the URL for the
+training dummy instead.
+
 Play: https://jscheffey.github.io/smash-clone/ (GitHub Pages, deployed from `main`).
 
 ## Controls

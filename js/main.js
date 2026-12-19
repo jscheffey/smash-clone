@@ -8,7 +8,8 @@ import { Renderer } from './render.js';
 import { attachTouchControls } from './touch.js';
 
 // URL flags: ?debug opens the debug overlay; ?boxes shows hitboxes and hurtboxes;
-// ?touch=1 / ?touch=0 forces the touch controls; ?players=2 starts in two-player mode.
+// ?touch=1 / ?touch=0 forces the touch controls; ?players=2 starts in two-player mode;
+// ?cpu=0 swaps the CPU opponent for the training dummy.
 const params = new URLSearchParams(location.search);
 const flag = (name) => (params.has(name) ? params.get(name) !== '0' : null);
 
@@ -30,9 +31,10 @@ setBoxes(flag('boxes') === true);
 
 const keyboards = inputs.map((s) => attachKeyboard(s, {}));
 
-/** Start a fresh match: 1 = player + training dummy, 2 = two players on one keyboard. */
+/** Start a fresh match: 1 = player vs the CPU (or the training dummy with ?cpu=0), 2 = two players on one keyboard. */
+const soloOpponent = flag('cpu') === false ? 'dummy' : 'cpu';
 function setPlayers(n) {
-  game = new Game({ players: n });
+  game = new Game(n === 2 ? { players: 2 } : { players: 1, opponent: soloOpponent });
   if (window.__game) window.__game.game = game;
   for (const s of inputs) s.sample(); // drop presses latched before the switch
   renderer.effects.length = 0; // their frame numbers belong to the old match
@@ -69,7 +71,8 @@ resize();
 
 const loop = startLoop({
   step() {
-    // Exactly one InputFrame per player per step. With one player the training dummy gets none.
+    // Exactly one InputFrame per player per step. With one player the CPU
+    // makes its own and the training dummy gets none.
     const frames = inputs.slice(0, game.players).map((s) => s.sample());
     game.step(frames);
     renderer.addEvents(game.events, game.frame, game); // effects, and a step of the ragdolls
