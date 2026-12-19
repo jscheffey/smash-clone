@@ -1,6 +1,7 @@
 // Canvas 2D drawing. Reads simulation state, never changes it. Everything is drawn from
 // primitives (no image assets). Positions are interpolated between the last two simulation
 // steps (alpha), so motion stays smooth whatever the display's refresh rate.
+import { PROJECTILES } from './config.js';
 import { Ragdoll, torsoToWorld } from './ragdoll.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -62,8 +63,13 @@ const CPU_FLASH = flashOf(CPU_LOOK);
 const paletteOf = (f) =>
   f.kind === 'dummy' ? DUMMY : f.kind === 'cpu' ? CPU_LOOK : f.slot === 1 ? PLAYER2 : PLAYER;
 
-// A move's `pose` (config.js) picks its drawing: 'spin' spreads the limbs, anything else punches.
-const isSpin = (move) => move?.pose === 'spin';
+// A move's `pose` (config.js) picks its drawing: 'spin' and 'rise' spread the limbs; anything
+// else reaches out with the front arm, aimed by POSE_ARM (radians below horizontal; unknown poses
+// punch straight). A move whose first hitbox is behind the fighter reaches backward. Placeholder
+// art: a later pass can draw each pose properly.
+const isSpin = (move) => move?.pose === 'spin' || move?.pose === 'rise';
+const POSE_ARM = { punch: 0, kick: 0.5, uppercut: -1.25, sweep: 1.05, stomp: 1.35, shoot: -0.25, dash: 0.15, slam: 1.45 };
+const reachesBack = (move) => (move?.hitboxes?.[0]?.x ?? 0) < 0;
 
 // How long each event's effect lasts, in frames, and whether it draws in front of the fighters.
 // Events not listed draw nothing.
@@ -428,6 +434,7 @@ export class Renderer {
       if (f.state === 'shield') drawGuardBubble(ctx, f, alpha, t, paletteOf(f), t - (this.shieldFlash.get(f.id) ?? -Infinity));
       if (f.invincible > 0) drawShield(ctx, f, alpha, t);
     }
+    drawProjectiles(ctx, game, alpha);
     drawParticles(ctx, this.particles, alpha, (p) => p.kind !== 'puff');
     for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
     if (this.showBoxes) drawBoxes(ctx, game.fighters, alpha, 1 / this.scale);
@@ -769,10 +776,60 @@ function drawBoxes(ctx, fighters, alpha, px) {
   ctx.lineWidth = 1.5 * px;
   for (const f of fighters) box(f, f.hurtboxRect(), COLORS.hurtFill, COLORS.hurtLine);
   for (const f of fighters) {
-    const hit = f.hitboxRect();
-    if (hit) box(f, hit, COLORS.hitFill, COLORS.hitLine);
+    for (const { rect } of f.activeHitboxes()) box(f, rect, COLORS.hitFill, COLORS.hitLine);
   }
   ctx.restore();
+}
+
+/**
+ * Projectiles (game.projectiles): a ball with a shadow on the ground below and a short trail,
+ * interpolated from the previous step's position. Colour and size come from PROJECTILES.
+ */
+function drawProjectiles(ctx, game, alpha) {
+  for (const pr of game.projectiles ?? []) {
+    const def = PROJECTILES[pr.kind] ?? {};
+    const r = def.radius ?? pr.w / 2;
+    const x = lerp(pr.prevX, pr.x, alpha);
+    const y = lerp(pr.prevY, pr.y, alpha);
+    const ground = surfaceBelow(game.stage, x, y + r);
+    if (ground !== null) {
+      const k = clamp01(1 - (ground - y) / 300);
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.25 * k})`;
+      ctx.beginPath();
+      ctx.ellipse(x, ground + 1, r * (0.5 + 0.5 * k), 3 * (0.5 + 0.5 * k), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const color = def.color ?? '#ffcc33';
+    for (let i = 3; i >= 1; i--) {
+      ctx.globalAlpha = 0.12 * (4 - i);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x - pr.vx * i * 1.2, y - pr.vy * i * 1.2, r * (1 - i * 0.15), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#2a1a10';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // A stripe that spins with the travel, and a highlight.
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate((pr.age + alpha) * pr.vx * 0.04);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.6, -0.8, 0.8);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 /** 0..1 arm extension over a punch move's startup, active and recovery frames. */
@@ -1119,7 +1176,8 @@ function drawPlayer(ctx, f, alpha, t, pal) {
     sy *= 0.9;
   }
   const running = f.grounded && f.state === 'run';
-  const falling = f.state === 'air' && f.vy > 3; // arms up, flailing on the way down
+  // Arms up, flailing on the way down (helpless after a recovery move too).
+  const falling = (f.state === 'air' || f.state === 'helpless') && f.vy > 3;
 
   ctx.scale(sx, sy);
   if (f.doubleJumpTimer > 0) {
@@ -1227,6 +1285,10 @@ function drawPlayer(ctx, f, alpha, t, pal) {
   if (!f.grounded) armAngle = 0.55;
   else if (Math.abs(f.vx) > 0.5) armAngle = 1.0 + Math.sin(f.runPhase * 0.09) * 0.45;
   armAngle *= 1 - reach;
+  if (move && !spin) {
+    const aim = reachesBack(move) ? Math.PI - 0.35 : POSE_ARM[move.pose] ?? 0;
+    armAngle += aim * reach;
+  }
   let armLength = 15 + reach * 26;
   if (spin) {
     armAngle = 0;
@@ -1267,8 +1329,19 @@ function drawPlayer(ctx, f, alpha, t, pal) {
         const start = -Math.PI / 2 + k * Math.PI * 2.2;
         ctx.arc(0, -42, 50, start, start + Math.PI * 1.3);
       } else {
-        ctx.arc(14, -44, 40, -0.7, 0.7);
+        // An arc around the shoulder, centred on the way the arm points.
+        const aim = reachesBack(move) ? Math.PI - 0.35 : POSE_ARM[move.pose] ?? 0;
+        ctx.arc(6, -47, 40, aim - 0.7, aim + 0.7);
       }
+      ctx.stroke();
+    }
+    if (f.charging) {
+      // Charging a strong: a pulsing glow at the fist.
+      const pulse = 0.5 + 0.5 * Math.sin(t * 0.6);
+      ctx.strokeStyle = `rgba(255, 214, 90, ${0.5 + 0.4 * pulse})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -42, 46 + 6 * pulse + Math.min(10, f.charge / 6), 0, Math.PI * 2);
       ctx.stroke();
     }
   }

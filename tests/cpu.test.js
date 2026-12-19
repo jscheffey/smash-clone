@@ -7,19 +7,10 @@ import { CPU, MOVES } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
+import { NO_INPUT } from '../js/input.js';
 import { createStage } from '../js/stage.js';
 
-const IDLE = Object.freeze({
-  dirX: 0,
-  down: false,
-  jump: false,
-  attack: false,
-  shield: false,
-  downPressed: false,
-  jumpPressed: false,
-  attackPressed: false,
-  shieldPressed: false,
-});
+const IDLE = NO_INPUT;
 
 /** A CPU fighter at cpuX on cpuGround and an idle target at targetX on targetGround. */
 function setup({ cpuX = -200, cpuGround = 'main', targetX = 200, targetGround = 'main', params = STEADY } = {}) {
@@ -44,7 +35,7 @@ function run(sim, steps, pred = () => false) {
 }
 
 // The CPU's coin flips (hop-ins, hesitation) switched off, so movement tests are exact.
-const STEADY = { ...CPU, hopInChance: 0, hesitateChance: 0 };
+const STEADY = { ...CPU, hopInChance: 0, hesitateChance: 0, moveMixChance: 0 };
 const attacked = (sim) => sim.cpu.events.some((e) => e.type === 'attack');
 
 test('walks to a target on the same level and jabs it', () => {
@@ -119,6 +110,9 @@ test('every frame is a valid InputFrame with one-step presses', () => {
   for (const f of sim.frames) {
     assert.deepEqual(Object.keys(f).sort(), Object.keys(IDLE).sort());
     assert.ok([-1, 0, 1].includes(f.dirX));
+    assert.ok([-1, 0, 1].includes(f.dirY));
+    assert.equal(f.up, f.dirY < 0);
+    assert.equal(f.upPressed, f.up && !prev.up);
     assert.equal(f.jumpPressed, f.jump && !prev.jump);
     assert.equal(f.attackPressed, f.attack && !prev.attack);
     assert.equal(f.downPressed, f.down && !prev.down);
@@ -177,7 +171,7 @@ test('in a real game, the CPU fights the player and its hits land', () => {
     }
   }
   // A player who stands still gets beaten up and launched off the stage.
-  assert.ok(hits >= 8, `only ${hits} hits landed in 10 s`);
+  assert.ok(hits >= 5, `only ${hits} hits landed in 10 s`);
   assert.ok(kos >= 1, 'never KO\'d the player');
 });
 

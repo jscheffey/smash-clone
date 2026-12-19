@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { resolveHits } from '../js/combat.js';
+import { normaliseMoves, resolveHits } from '../js/combat.js';
 import { CHARACTERS, FIGHTER, makeCharacter, MOVES } from '../js/config.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
@@ -48,7 +48,7 @@ test('a game can give each slot its own character, by name or as an object', () 
   const [p, d] = game.fighters;
   assert.equal(p.p, CHARACTERS.brawler);
   assert.equal(d.p, HEAVY);
-  assert.equal(d.moves, HEAVY.moves);
+  assert.equal(d.moves, normaliseMoves(HEAVY.moves), 'its own moves, normalised');
   assert.throws(() => new Fighter({ character: 'nobody' }), RangeError);
 
   // The heavy runs slower and falls faster.

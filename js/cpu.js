@@ -1,9 +1,10 @@
 // Rule-based CPU opponent. It drives a fighter through the same InputFrame that the keyboard
 // and touch controls produce, so the fighter can't tell a CPU from a person:
-//   { dirX, down, jump, attack, shield, downPressed, jumpPressed, attackPressed, shieldPressed }
+//   { dirX, dirY, up, down, jump, attack, special, shield, upPressed, downPressed, jumpPressed, ... }
 // Pure: no DOM, timers or Math.random. Its few coin flips come from a seeded generator, so the
 // same game state and seed always give the same frames.
 import { CPU } from './config.js';
+import { attackSlot } from './fighter.js';
 
 /**
  * One CPU brain per fighter. Call `think(self, target, stage)` once per simulation step, before
@@ -18,7 +19,7 @@ export class CpuController {
 
   /** Forget everything (e.g. when the match restarts). */
   reset() {
-    this.held = { jump: false, down: false, attack: false }; // buttons held on the previous step
+    this.held = { jump: false, down: false, up: false, attack: false }; // buttons held on the previous step
     this.cooldown = 0; // steps until the next attack press is allowed
     this.seen = []; // recent target snapshots, oldest first, for the reaction delay
     this.rngState = this.seed >>> 0 || 1;
@@ -58,11 +59,11 @@ export class CpuController {
     return this.seen[0];
   }
 
-  /** Pick which buttons to hold this step. Returns { dirX, jump, holdJump, down, attack }. */
+  /** Pick which buttons to hold this step. Returns { dirX, dirY, jump, holdJump, down, attack }. */
   decide(self, target, stage) {
     const p = this.p;
     const main = mainGround(stage);
-    const want = { dirX: 0, jump: false, holdJump: false, down: false, attack: false };
+    const want = { dirX: 0, dirY: 0, jump: false, holdJump: false, down: false, attack: false };
     if (this.cooldown > 0) this.cooldown--;
     if (this.hesitate > 0) this.hesitate--;
 
@@ -71,7 +72,7 @@ export class CpuController {
       this.hopIn = false;
       return want;
     }
-    if (self.state === 'attack') {
+    if (self.state === 'attack' || self.state === 'landing') {
       this.cooldown = p.attackCooldown;
       return want;
     }
@@ -91,10 +92,18 @@ export class CpuController {
     const dy = target.y - self.y; // negative: the target is higher up
     const dir = Math.sign(dx);
 
-    // In reach: attack toward the target.
-    if (this.cooldown === 0 && this.inReach(self, target, dir)) {
+    // Helpless after a recovery move: just drift back.
+    if (self.state === 'helpless') {
+      want.dirX = Math.sign(-self.x);
+      return want;
+    }
+
+    // In reach: attack toward the target with a move that reaches it.
+    const pick = this.cooldown === 0 ? this.chooseAttack(self, target, dir) : null;
+    if (pick) {
       want.attack = true;
-      if (self.grounded) want.dirX = dir; // a grounded attack turns to face the held direction
+      want.dirX = pick.dirX;
+      want.dirY = pick.dirY;
       return want;
     }
 
@@ -142,21 +151,56 @@ export class CpuController {
     return want;
   }
 
-  /** Would the attack for our current situation reach the target if pressed now? */
-  inReach(self, target, dir) {
-    const move = self.moves[self.p.moveset[self.grounded ? 'ground' : 'air']];
-    const facing = self.grounded && dir !== 0 ? dir : self.facing;
-    const hb = move.hitbox;
-    const cx = self.x + facing * hb.x;
-    const cy = self.y + hb.y;
+  /**
+   * An attack (direction to hold with the attack press) whose move would reach the target if
+   * pressed now, or null. On the ground: jab (if already facing it), side, up or down strong; in
+   * the air: the aerial for each direction. Several in reach: the first, or with chance
+   * `moveMixChance` another one.
+   */
+  chooseAttack(self, target, dir) {
+    const options = self.grounded
+      ? [
+          ...(dir === 0 || dir === self.facing ? [{ dirX: 0, dirY: 0 }] : []),
+          { dirX: dir || self.facing, dirY: 0 },
+          { dirX: 0, dirY: -1 },
+          { dirX: 0, dirY: 1 },
+        ]
+      : [
+          { dirX: 0, dirY: 0 },
+          { dirX: dir, dirY: 0 },
+          { dirX: 0, dirY: -1 },
+          { dirX: 0, dirY: 1 },
+        ];
+    const reach = options.filter((o) => {
+      const slot = attackSlot(self.grounded, self.facing, o.dirX, o.dirY);
+      const id = self.moveIdFor(slot);
+      const facing = self.grounded && o.dirX !== 0 && o.dirY === 0 ? o.dirX : self.facing;
+      return id && this.inReach(self, self.moves[id], facing, target);
+    });
+    if (!reach.length) return null;
+    // On the ground, wait until the quick first option (the jab, or the side move that turns
+    // around) reaches, so it doesn't swing slow strongs from their longer range.
+    if (self.grounded && reach[0] !== options[0]) return null;
+    // Usually the first (the jab, or the side move that turns to face the target); sometimes
+    // another move that reaches.
+    if (reach.length > 1 && this.random() < this.p.moveMixChance) return reach[1 + Math.floor(this.random() * (reach.length - 1))];
+    return reach[0];
+  }
+
+  /** Would any of `move`'s hitboxes, placed where it is now, reach the target's hurtbox? */
+  inReach(self, move, facing, target) {
     const t = target.hurtbox;
     const s = this.p.attackSlack;
-    return (
-      cx - hb.w / 2 < t.right + s &&
-      cx + hb.w / 2 > t.left - s &&
-      cy - hb.h / 2 < t.bottom + s &&
-      cy + hb.h / 2 > t.top - s
-    );
+    return move.hitboxes.some((hb) => {
+      const cx = self.x + facing * hb.x;
+      const cy = self.y + hb.y;
+      return (
+        cx - hb.w / 2 < t.right + s &&
+        cx + hb.w / 2 > t.left - s &&
+        cy - hb.h / 2 < t.bottom + s &&
+        cy + hb.h / 2 > t.top - s
+      );
+    });
   }
 
   /** Head back toward the main platform; use the double jump once falling below its top. */
@@ -171,22 +215,31 @@ export class CpuController {
     const h = this.held;
     // A press needs a release first. If the button is still held from last step, let go for one
     // step so the next request becomes a fresh press (jump stays held through jumpsquat).
+    const dirY = want.dirY ?? 0;
+    const down = dirY > 0 || (want.down && !h.down);
     const frame = {
       dirX: want.dirX,
-      down: want.down && !h.down,
+      dirY: dirY !== 0 ? dirY : down ? 1 : 0,
+      up: dirY < 0,
+      down,
       jump: want.jump && (!h.jump || want.holdJump),
       attack: want.attack && !h.attack,
+      special: false,
       shield: false,
+      upPressed: false,
       downPressed: false,
       jumpPressed: false,
       attackPressed: false,
+      specialPressed: false,
       shieldPressed: false,
     };
-    frame.downPressed = frame.down;
+    frame.downPressed = frame.down && !h.down;
+    frame.upPressed = frame.up && !h.up;
     frame.jumpPressed = frame.jump && !h.jump;
     frame.attackPressed = frame.attack;
     h.jump = frame.jump;
     h.down = frame.down;
+    h.up = frame.up;
     h.attack = frame.attack;
     return frame;
   }

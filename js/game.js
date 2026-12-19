@@ -3,6 +3,7 @@ import { COMBAT, CPU } from './config.js';
 import { CpuController } from './cpu.js';
 import { Fighter } from './fighter.js';
 import { NO_INPUT } from './input.js';
+import { Projectile } from './projectile.js';
 import { createStage } from './stage.js';
 
 /**
@@ -21,6 +22,10 @@ import { createStage } from './stage.js';
  *   invincibleFrames  respawn invincibility (fighter.invincible).
  *   countdownFrames   `phase` is 'countdown' for this many steps first, and every fighter gets
  *                     NO_INPUT (CPUs included), so nobody moves before "GO!".
+ *
+ * Projectiles: a move's `spawn` makes its fighter request one (fighter.spawns); Game creates it in
+ * `projectiles`, steps it after the fighters, lets combat.resolveHits hit with it, and removes it
+ * once it is `dead` (hit, blocked, clanked, fizzled or out of the blast zone).
  *
  * `characters` picks each slot's character (a key of CHARACTERS or a character object, see
  * config.js); a slot left out uses `fighterParams`, or the default character. `moves` overrides
@@ -58,6 +63,8 @@ export class Game {
     this.frame = 0; // simulation steps taken
     this.events = []; // effects-worthy events from the latest step, for the renderer
     this.fighters = [];
+    this.projectiles = []; // live Projectiles (projectile.js), oldest first
+    this.projectileCount = 0; // ids are 'proj0', 'proj1', ... in spawn order
     this.cpus = new Map(); // CPU fighter → its CpuController
     const add = (id, kind, spawn) => {
       const slot = this.fighters.length;
@@ -115,7 +122,20 @@ export class Game {
     const live = this.fighters.filter((f) => !f.out);
     for (const f of live) f.step(frames[f.slot], this.stage);
 
+    // Projectiles: the ones already out move, then this step's throws appear where they were fired.
     const { blastZone: bz, respawn } = this.stage;
+    for (const pr of this.projectiles) {
+      pr.step(this.stage, this.events);
+      if (!pr.dead && (pr.x < bz.left || pr.x > bz.right || pr.y < bz.top || pr.y > bz.bottom)) pr.dead = true;
+    }
+    for (const f of live) {
+      for (const s of f.spawns) {
+        const pr = new Projectile({ id: `proj${this.projectileCount++}`, owner: f.id, ...s });
+        this.projectiles.push(pr);
+        this.events.push({ type: 'projectile', id: pr.id, kind: pr.kind, owner: f.id, x: pr.x, y: pr.y });
+      }
+    }
+
     for (const f of live) {
       if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) {
         if (f.stocks !== null) f.stocks--;
@@ -145,7 +165,9 @@ export class Game {
       this.fighters.filter((f) => !f.out),
       this.events,
       this.combat,
+      this.projectiles,
     );
+    this.projectiles = this.projectiles.filter((pr) => !pr.dead);
     for (const f of live) for (const e of f.events) this.events.push(e);
   }
 }

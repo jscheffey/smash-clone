@@ -56,8 +56,9 @@ js/config.js   every tunable: physics, moves, combat rules, key bindings, loop a
 js/input.js    InputState (pure), NO_INPUT, keyboard listeners
 js/touch.js    on-screen buttons and tap toggles
 js/stage.js    stage geometry, spawn points, respawn, blast zone, camera box (pure)
-js/fighter.js  Fighter: state machine, movement, stage collision, hurtbox/hitbox, hit reactions (pure)
-js/combat.js   hit resolution: hitboxes vs hurtboxes, damage, launch, hitstun, hit-pause (pure)
+js/fighter.js  Fighter: state machine, move selection (attackSlot/specialSlot), movement, stage collision, hurtbox/hitboxes, hit reactions (pure)
+js/combat.js   normaliseMove, hit resolution: hitboxes and projectiles vs hurtboxes, damage, launch, weight, armor, hitstun, hit-pause, clanks (pure)
+js/projectile.js  Projectile: flight, gravity, bounces off the stage, lifetime, hit data (pure)
 js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
 js/game.js     Game: stage + fighters (player + CPU or dummy, or 2 players), step, stocks/KO/respawn, countdown, winner, hits, events (pure)
 js/render.js   Renderer: camera fit, screen shake, background, stage, fighters (upright or ragdoll),
@@ -74,9 +75,14 @@ tests/players.test.js  two-player mode: spawns, per-player input, hits between p
 tests/characters.test.js  data-driven characters, self-hits, same-frame hits on one victim
 tests/match.test.js    stocks, four-sided blast zone, respawn invincibility, countdown, winner, draw
 tests/defense.test.js  shield, shield hits and breaks, roll, air dodge, intangibility, lying-flat hurtbox
+tests/moves.test.js    move slots, tap-jump, charge, several hitboxes/groups, motion, landing lag, helpless, onLand, armor, fast-fall, weight
+tests/projectile.test.js  spawning, bounces, fizzles, hits, shields, clanks, blast zone
+tests/tuning.test.js   jump heights/airtimes, KO percents and combo advantage stay in their design ranges
+tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage); not loaded by the page
+tools/numbers.js       `node tools/numbers.js` prints every physics/KO number
 ```
 
-**Pure modules** (stage, fighter, combat, game, input's `InputState`, loop's `FixedStepper`, config)
+**Pure modules** (stage, fighter, combat, projectile, game, input's `InputState`, loop's `FixedStepper`, config)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.
@@ -96,19 +102,35 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 - **One step:** each player's `InputState.sample()` → `game.step(frames)` → every `fighter.step(input, stage)` →
   blast-zone check (`ko` event, then respawn) → `resolveHits` (combat.js) → `game.events` →
   `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
-- **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `hitstun`, `shield`, `roll`,
-  `airdodge`. `stateFrame` counts frames in the current state. A timed state (`attack`, `hitstun`,
-  `roll`, `airdodge`) that ends hands over *before* that frame's state logic runs, so there are no
-  dead frames. Physics constants and frame data are per character, in `CHARACTERS` in `config.js`
-  (see "Characters" under Combat).
-  - Jumpsquat is 4 frames. If jump is still held when it ends, the fighter does a full hop
-    (~168 wu); otherwise a short hop (~74 wu). Side platforms are 140 wu up.
+  Within `game.step`: fighters step → existing projectiles step → new projectiles from
+  `fighter.spawns` → blast zone → `resolveHits(fighters, events, combat, projectiles)` → dead
+  projectiles removed.
+- **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `landing`, `helpless`,
+  `hitstun`, `shield`, `roll`, `airdodge`. `stateFrame` counts frames in the current state. A timed
+  state (`attack`, `landing`, `hitstun`, `roll`, `airdodge`) that ends hands over *before* that
+  frame's state logic runs, so there are no dead frames. Physics constants and frame data are per
+  character, in `CHARACTERS` in `config.js` (see "Characters" under Combat).
+  - **Floaty physics** (brawler: gravity 0.42, maxFallSpeed 8, fastFallSpeed 13, airSpeed 6).
+    Measured by `node tools/numbers.js`: full hop 208 wu, 66 frames airborne (1.1 s); short hop
+    88 wu, 41 frames; double jump 177 wu; a full hop fast-fallen at the peak lands after 47 frames.
+    Side platforms are 140 wu up: a full hop reaches them, a short hop doesn't.
+  - Jumpsquat is 4 frames. If jump is still held when it ends, the fighter does a full hop,
+    otherwise a short hop.
   - One air jump (the double jump), restored on landing. Walking off an edge keeps it.
-  - Jump and attack presses are buffered for 5 frames.
+  - Jump, attack, special and shield presses are buffered for 5 frames. Buffers don't run down
+    during hit-pause or `landing`, so a press made during landing lag comes out on the first free frame.
   - A *fresh* down press while standing on a pass-through platform drops through it. Holding down
-    does not.
-  - Attack does the moveset's ground move (the jab) on the ground and its air move (the neutral
-    aerial) in the air. Landing cancels an aerial; there is no landing lag yet.
+    does not. A buffered attack beats the drop (down + attack is the down strong).
+  - **Fast-fall:** in `air`, an aerial `attack` or `helpless`, a fresh down press while `vy >= 0`
+    sets `fastFalling`: vy becomes `fastFallSpeed`, which is also the fall cap. Cleared by landing,
+    a double jump or a hit. Event `fastfall`.
+  - **Landing lag:** touching down from `air`/`airdodge` → `landing` for `landFrames` (2); during
+    an aerial or air special → the move's `landingLag` (or `onLand` starts another move); from
+    `helpless` → `helplessLandFrames` (12). `landing` takes no actions; `fighter.landingFrames` is
+    its length.
+  - **Helpless:** a move with `helpless: true` that ends in the air leaves the fighter `helpless`:
+    drift and fast-fall only (no jump, attack, special or dodge) until it lands.
+  - Attack and special pick a move by direction: see "Moveset" under Combat.
   - **Hitstun** ignores all input. The fighter falls under normal gravity and air friction, or
     slides to a stop under ground friction. Landing and skidding off an edge keep it in hitstun.
   - **Bounces.** A fighter in hitstun that hits a floor, platform top, wall or ceiling at
@@ -160,48 +182,105 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   - `damage`: percent added to the victim.
   - `baseKnockback`, `knockbackGrowth`: launch speed in wu/frame.
   - `angle`: degrees above horizontal; 90 is straight up, negative is down.
-  - `launchDir`: `'facing'` sends the victim the way the attacker faces. `'away'` sends it away
-    from the attacker, for hitboxes that cover both sides.
-  - `startup`, `active`, `recovery`: frames.
-  - `hitbox`: `{ x, y, w, h }`, its centre relative to the feet (x mirrored by facing) and its size.
-  - `pose`: how render.js draws it, `'punch'` (an arm reaching out, timed from the frame data) or
-    `'spin'` (limbs spread).
-- **`FIGHTER.moveset`** maps the attack button to moves: `{ ground: 'jab', air: 'nair' }`.
-  **`FIGHTER.hurtbox`** is one box matching the drawn body (40×78), so it's a little wider than
+  - `launchDir`: `'facing'` sends the victim the way the attacker faces, `'back'` the other way
+    (back aerials). `'away'` sends it away from the attacker, for hitboxes that cover both sides.
+    Projectiles: `'velocity'`, the way they travel.
+  - `hitstunMul`: × the hitstun (default 1).
+  - `hitboxes`: `[{ x, y, w, h, frames: [start, end), group?, ...any of the hit fields above }]`:
+    centre relative to the feet (x mirrored by facing), size, and the stateFrames it's out. Entries
+    override the move-level hit fields. Earlier entries win when several overlap one victim on the
+    same frame (list sweet spots first). Each `group` (default 0) hits a target once per use, so a
+    multi-hit move gives each hit its own group.
+  - `frames`: total length (default: last hitbox end + `recovery`).
+  - Old form, still accepted: `startup`, `active`, `recovery` and one `hitbox`.
+  - `charge: { at, max, mul }`: on stateFrame `at` the move pauses while the button that started
+    it (attack, or special) is held, up to `max` frames (`fighter.charge`, `fighter.charging`,
+    event `chargestart`). Damage and launch × `1 + (mul − 1) × charge / max` (`fighter.chargeMul`).
+  - `motion: [{ frame, vx?, vy?, add? }]`: sets (or adds to) the speed on that stateFrame, vx
+    mirrored by facing; a negative vy lifts a grounded fighter off (the move becomes aerial).
+    `noDrift` (no air control, air friction only), `noGravity: [start, end)`.
+  - `landingLag`, `onLand` (a move key started on touchdown), `helpless`, `armor: [start, end)` +
+    `armorMax` (hits launching at ≤ armorMax deal damage and hit-pause but don't launch; the `hit`
+    event has `armored: true`).
+  - `spawn: [{ frame, projectile, x, y, vx, vy }]`: fires a projectile (x, vx mirrored by facing).
+  - `pose`: how render.js draws it: `'punch'`, `'kick'`, `'uppercut'`, `'sweep'`, `'stomp'`,
+    `'spin'`, `'shoot'`, `'dash'`, `'rise'`, `'slam'`. Placeholder art: spin/rise spread the limbs,
+    the rest aim the reaching arm (`POSE_ARM`), backward if the first hitbox is behind.
+  - **`normaliseMove(raw)`** (combat.js) turns either form into one shape: complete `hitboxes`
+    entries (defaults filled in) plus derived `startup`, `active`, `recovery`, `frames`. Cached per
+    raw object; config objects are never mutated. `new Fighter` normalises its moves table
+    (`normaliseMoves`), so `fighter.moves` / `fighter.move` are always normalised while
+    `CHARACTERS[...].moves` stay raw (tests can spread and tweak them).
+- **Moveset** (`character.moveset`, slot → move key). Selection is in fighter.js
+  (`attackSlot`, `specialSlot`; `fighter.moveIdFor(slot)` applies fallbacks):
+  - Ground attack: ▲ → `up`, ▼ → `down`, ◀/▶ → `side` (turns to face it), else `jab`.
+  - Air attack: ▲ `uair`, ▼ `dair`, toward facing `fair`, away `bair` (doesn't turn), else `nair`.
+  - Special: ▲ `uspecial`, ▼ `dspecial`, ◀/▶ `sspecial` (turns), else `nspecial`; in the air
+    `nspecialAir` etc. if given. Up/down beat left/right.
+  - Fallbacks: side/up/down → jab, every aerial → nair, jab/nair → legacy `ground`/`air` keys, a
+    missing special does nothing (the press is eaten).
+  - **Tap-jump:** the up key is also jump. Up + attack/special on the ground (same frame, or during
+    jumpsquat while up is held) starts the up move instead of jumping; in the air it's the uair /
+    uspecial instead of the double jump.
+  - `fighter.startMove(id)` starts any move by key regardless of input (onLand, tests, tools).
+- **Brawler moves:** jab; `side` (lunging haymaker, chargeable), `up` (uppercut, chargeable),
+  `down` (sweep front then back, chargeable); `nair` (spin), `fair` (kick, sweet foot / sour knee),
+  `bair` (strong back kick), `uair` (fast juggler), `dair` (stomp: spike −70° at the feet, weak
+  legs); `nspecial` (lobbed bouncing ball), `sspecial` (shoulder dash), `uspecial` (rising
+  corkscrew, ~180 wu, 4 hits whose link hits carry the target up, then helpless), `dspecial`
+  (ground pound; `onLand` → `dspecialLand` shockwave).
+- **Weight:** character `weight` (brawler 100). Launch speed × `2·weightRef / (weightRef + weight)`
+  (`COMBAT.weightRef` 100): 150 → ×0.8, 70 → ×1.18. `weightFactor` in combat.js.
+- **`FIGHTER.hurtbox`** is one box matching the drawn body (40×78), so it's a little wider than
   the ECB.
-- **Hits.** A hitbox exists only on its move's active frames. One use of a move hits a given target
-  at most once: `hitIds` holds victim ids (not references, so `JSON.stringify(game)` works) and
-  is cleared when a move starts. `resolveHits` finds every overlap first and then applies them,
+- **Hits.** A hitbox exists only on its frames (and not while charging). Each hitbox group of one
+  use of a move hits a given target at most once: `hitIds` holds `hitKey(victimId, group)` strings
+  (the bare id for group 0; not references, so `JSON.stringify(game)` works) and is cleared when a
+  move starts. `fighter.activeHitboxes()` returns `[{ rect, data }]`; `hitboxRect()` is the first
+  one's rect. `resolveHits` finds every overlap first and then applies them,
   so two fighters that hit each other on the same frame both get hit (a trade). A fighter never
   hits itself, although its hitbox usually overlaps its own hurtbox. A fighter frozen in hit-pause
   hits nothing. A victim hit by several attackers on one frame takes all the damage first, then the
   strongest launch (at the percent after all of it) wins, so slot order doesn't change the result.
 - **On hit:**
-  1. `percent += damage`.
-  2. `speed = baseKnockback + percent × knockbackGrowth`, using the percent after this hit.
+  1. `percent += damage × chargeMul`.
+  2. `speed = (baseKnockback + percent × knockbackGrowth) × chargeMul × weightFactor`, using the
+     percent after this hit (`launchSpeed(hit, percent, { weight, mul })`).
   3. The victim's velocity becomes `(dir × speed × cos angle, −speed × sin angle)`. From there its
      normal gravity and air friction take over. An upward launch lifts a grounded victim off the
      ground; a flat or downward one makes it skid.
-  4. Hitstun is `floor(speed × hitstunPerSpeed)` frames.
+  4. Hitstun is `floor(speed × hitstunPerSpeed × hitstunMul)` frames (hitstunPerSpeed 2.8).
   5. Both fighters freeze for `min(hitpauseMax, floor(hitpauseBase + speed × hitpausePerSpeed))`
      frames.
-  6. A `hit` event goes out at the centre of the overlap, with `strength` = speed.
+  6. A `hit` event goes out at the centre of the overlap, with `strength` = speed, `by` (attacker
+     or projectile owner id) and `projectile` (its id, for projectile hits).
 
   The knobs in steps 4 and 5 are in `COMBAT`.
-- **What the defaults give** (tuned for arcade pace: KOs come early):
-  - A jab on 0% launches at 4.2 wu/frame, with 10 frames of hitstun and 3 of hit-pause.
-  - A neutral aerial on 100% launches at 17.4, with 43 frames of hitstun and 8 of hit-pause.
-  - From the dummy's spawn, a neutral aerial KOs from about 78% and a jab from about 144%.
-- **Angles.** With gravity 0.8, a launch arc's height is about tan(angle)/4 of its length
-  (ignoring air friction). Launches under ~40° are therefore flat skids, which is why the jab uses
-  30° and the neutral aerial 60°.
+- **What the defaults give** (`node tools/numbers.js`; victim at mid-stage, no DI, KO = leaves the
+  blast zone while still in hitstun; `tests/tuning.test.js` keeps these in range):
+  - Side strong KOs at 122% uncharged, 64% fully charged (43% near the edge). Up strong 136% /
+    74%, down strong 123% / 67%. Bair 106% (79% near the edge), fair 143%, nair 271%, sspecial
+    180%. Jab and uair never (jab chains don't KO before 150%).
+  - Combos: uair is +6 frames on hit at 0%, +11 at 30%; fair/bair/nair turn plus from ~30%.
+- **Projectiles** (js/projectile.js, kinds in `PROJECTILES` in config.js, data only: `w, h, gravity,
+  maxFall, lifetime, bounces, restitution, bounceKeep, pierce`, hit data, `radius`, `color`).
+  `game.projectiles` holds live ones; ids are `proj0, proj1…` from `game.projectileCount`. A move's
+  `spawn` pushes a request to `fighter.spawns`; Game creates it (event `projectile`), steps it
+  after the fighters, and removes it when `dead`. It bounces off solid tops/sides and platform tops
+  (`projbounce`), and fizzles (`fizzle`) when out of bounces or lifetime; leaving the blast zone
+  removes it silently. In `resolveHits` it hits like a hitbox: never its owner, skips intangible /
+  invincible fighters, gone after one hit unless `pierce` (then each target once); the victim
+  freezes but the owner doesn't. A shield blocks and destroys it. Two projectiles of different
+  owners that touch both vanish (`clank`). render.js draws them as balls with a trail and shadow.
+- **Angles.** With gravity 0.42 and air friction, upward launches carry much further than
+  sideways ones, and launches under ~35° are flat skids.
 - **Determinism.** `angleVector` rounds cos and sin to 1e-6 so V8 and JavaScriptCore agree. Round
   any new trig in the simulation the same way.
 - **Adding a move:**
-  1. Add an entry to the character's `moves`, with a `pose`.
-  2. Point a slot of the character's `moveset` at it. There are only two slots so far, `ground` and `air`; a
-     new slot, such as a direction plus attack, also needs a `startAttack(slot)` call in fighter.js.
-  3. Add tests.
+  1. Add an entry to the character's `moves` (the `hitboxes` form), with a `pose`.
+  2. Point a slot of the character's `moveset` at it (slots listed under Moveset). A brand-new
+     slot also needs selection logic in fighter.js (`attackSlot`/`specialSlot`, `SLOT_FALLBACK`).
+  3. Add tests; run `node tools/numbers.js` if it's meant to KO.
 - **Slapstick presentation** (render.js and ragdoll.js; cosmetic, the simulation never reads it):
   - **Ragdoll.** A hit starts a `Ragdoll` for the victim. Its torso follows the fighter's position
     exactly and spins (kicked by the hit's strength and direction, reversed and kicked again by each
@@ -230,8 +309,10 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   - `CpuController.think(self, target, stage)` returns an ordinary InputFrame, so the fighter
     can't tell it from a person. `Game.step` asks it for any CPU fighter that wasn't given a frame,
     before anyone moves; passing a frame for that slot overrides it (handy in tests).
-  - Rules, in order: no input during hitstun or an attack; off stage, drift back and double jump;
-    attack when the move it would get (ground or air slot) reaches the target's hurtbox; otherwise
+  - Rules, in order: no input during hitstun, an attack or landing lag; off stage, drift back and
+    double jump; attack when a move reaches the target's hurtbox (`chooseAttack`: on the ground
+    the jab, or the side strong to turn around, and with chance `moveMixChance` an up/down/side
+    strong that also reaches; in the air any aerial by direction); otherwise
     walk toward the target without walking off the main platform, full hop onto a platform the
     target stands on, drop through a platform to reach a target below.
   - It sees the target `CPU.reactionFrames` (12) steps late. Every `thinkEvery` steps a seeded
@@ -277,18 +358,24 @@ All numbers are per character (shield*, roll*, airDodge*, `lyingHurtbox` in `CHA
 
 ## Input
 
-- Devices only report held actions: `input.set(source, action, held)`. `InputState.sample()` is
-  called once per step and returns
-  `{ dirX, down, jump, attack, shield, downPressed, jumpPressed, attackPressed, shieldPressed }`. Each `*Pressed` is true
-  for exactly one step per press, even when the press was shorter than a step. When left and right
-  are both held, the one pressed last wins.
-- One player uses `KEY_BINDINGS` (arrows or WASD, J/X attack, K/Z shield). Two players use
-  `KEY_BINDINGS_2P`, one map each: P1 WASD/Space + F/C attack + G/V shield, P2 arrows + `/` `.`
-  Numpad0 attack + `,` Right Shift Numpad1 shield; no key is in both. `attachKeyboard`
-  returns `setBindings(map)` for the switch. Touch always drives P1, so on a phone P2 stands still.
+- Devices only report held actions: `input.set(source, action, held)`. Actions: `left, right, up,
+  down, jump, attack, special, shield`. `InputState.sample()` is called once per step and returns
+  `{ dirX, dirY, up, down, jump, attack, special, shield, upPressed, downPressed, jumpPressed,
+  attackPressed, specialPressed, shieldPressed }` (also `NO_INPUT`). Each `*Pressed` is true
+  for exactly one step per press, even when the press was shorter than a step. `dirX`/`dirY` are
+  -1/0/1; when both of a pair are held, the one pressed last wins. The fighter reads `dirY` (frames
+  without it fall back to `up`/`down`).
+- One player uses `KEY_BINDINGS` (arrows or WASD, J/X attack, L/C special, K/Z shield; ArrowUp/W
+  are both `up` and `jump` = tap-jump, Space only jumps). Two players use `KEY_BINDINGS_2P`, one
+  map each: P1 WASD/Space + F/C attack + E/B special + G/V shield, P2 arrows + `/` `.` Numpad0
+  attack + `;` `'` Numpad2 special + `,` Right Shift Numpad1 shield; no key is in both maps or in
+  `UI_KEYS`. One key may drive several actions (`attachKeyboard` maps code → actions) and
+  returns `setBindings(map)` for the switch. Touch always drives P1, so on a phone P2 stands
+  still; touch has no up/special buttons yet.
 - The keyboard binds by `KeyboardEvent.code` (physical keys), ignores keys
   pressed with Ctrl/Cmd/Alt, and releases everything on blur or when the tab is hidden.
-- Attack (J or X, the ATTACK button) is one action. The fighter picks the move: ground or air.
+- Attack (J or X, the ATTACK button) and special (L or C) are one action each. The fighter picks
+  the move from its state and the held direction.
 - View toggles and the mode switch are not actions. `UI_KEYS` (backquote for debug, H for boxes,
   2 for players, M for sound) are handled by
   main.js's own keydown listener, so they never reach `InputState` or the simulation.
@@ -372,9 +459,17 @@ rematch.
 **Feel and polish (done):** launch particles, shield (with breaks), roll, air dodge, a lying-flat
 hurtbox, synthesised sound effects, idle/run/fall/attack/hurt poses; tests.
 
+**Mechanics v2 foundation (in progress on integration branch):** up/special inputs with
+tap-jump, 13-slot movesets with fallbacks, multi-hitbox moves (sweet spots, hit groups), charge,
+motion, landing lag, helpless, armor, onLand, weight, fast-fall, projectiles (bouncing ball),
+the full brawler moveset, floaty physics and KO retune with measured numbers, CPU move choice,
+placeholder poses and projectile drawing; tests. Next stages: grabs/throws, more projectile
+specials, new characters and a body-rig renderer, ledges, novel mechanics, overtime, CPU and
+touch updates.
+
 **Not built yet (deliberately):**
-- Landing lag; directional influence (DI); knockdowns and techs; grabs; CPU shielding.
+- Directional influence (DI); knockdowns and techs; grabs; CPU shielding and specials.
 - Ledges; a respawn platform.
-- Fast-fall; crouch.
+- Crouch; touch buttons for up/special.
 - A moving camera.
 - Music; character select; gamepad support.

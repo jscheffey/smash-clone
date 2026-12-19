@@ -182,4 +182,11 @@ const SOUNDS = {
   },
   roll: (s) => s.noise({ filter: 'bandpass', f0: 500, f1: 1600, q: 1.5, dur: 0.2, gain: 0.08 }),
   airdodge: (s) => s.noise({ filter: 'bandpass', f0: 2200, f1: 800, q: 1.5, dur: 0.18, gain: 0.08 }),
+  // Placeholders for the mechanics v2 events; later passes can make them richer.
+  fastfall: (s) => s.tone({ type: 'triangle', f0: 700, f1: 260, dur: 0.08, gain: 0.04 }),
+  chargestart: (s) => s.tone({ type: 'sawtooth', f0: 180, f1: 420, dur: 0.5, gain: 0.04, vibrato: 12, vibratoRate: 18 }),
+  projectile: (s) => s.tone({ type: 'square', f0: 420, f1: 260, dur: 0.09, gain: 0.05 }),
+  projbounce: (s) => s.tone({ type: 'sine', f0: 240, f1: 420, dur: 0.1, gain: 0.06 }),
+  clank: (s) => s.tone({ type: 'triangle', f0: 2200, f1: 1900, dur: 0.12, gain: 0.08 }),
+  fizzle: (s) => s.noise({ filter: 'highpass', f0: 3000, f1: 1500, dur: 0.12, gain: 0.04 }),
 };

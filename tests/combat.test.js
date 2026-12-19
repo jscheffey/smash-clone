@@ -8,8 +8,9 @@ import {
   hitstunFrames,
   launchSpeed,
   moveFrames,
+  normaliseMove,
 } from '../js/combat.js';
-import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, FIGHTER, MOVES } from '../js/config.js';
+import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, FIGHTER, MOVES, PROJECTILES } from '../js/config.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
@@ -41,16 +42,28 @@ function besideDummy({ gap = 50, ...options } = {}) {
 }
 
 test('every character is well-formed: its moves are complete and its moveset names them', () => {
-  const numbers = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'startup', 'active', 'recovery'];
+  const POSES = ['punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam'];
+  const numbers = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'hitstunMul'];
   for (const [name, ch] of Object.entries(CHARACTERS)) {
-    for (const [id, m] of Object.entries(ch.moves)) {
-      for (const key of numbers) assert.equal(typeof m[key], 'number', `${name}.${id}.${key}`);
-      assert.ok(m.startup >= 0 && m.active > 0 && m.recovery >= 0, `${name}.${id} frame data`);
-      assert.ok(['facing', 'away'].includes(m.launchDir), `${name}.${id}.launchDir`);
-      assert.ok(m.hitbox.w > 0 && m.hitbox.h > 0, `${name}.${id}.hitbox size`);
-      assert.ok(['punch', 'spin'].includes(m.pose), `${name}.${id}.pose`);
+    for (const [id, raw] of Object.entries(ch.moves)) {
+      const m = normaliseMove(raw);
+      assert.ok(m.startup >= 0 && m.active >= 0 && m.recovery >= 0 && m.frames > 0, `${name}.${id} frame data`);
+      assert.ok(m.hitboxes.length > 0 || m.spawn?.length > 0, `${name}.${id} hits or throws something`);
+      for (const hb of m.hitboxes) {
+        for (const key of numbers) assert.equal(typeof hb[key], 'number', `${name}.${id}.${key}`);
+        assert.ok(['facing', 'away', 'back'].includes(hb.launchDir), `${name}.${id}.launchDir`);
+        assert.ok(hb.w > 0 && hb.h > 0, `${name}.${id} hitbox size`);
+        assert.ok(hb.frames[0] < hb.frames[1] && hb.frames[1] <= m.frames, `${name}.${id} hitbox frames`);
+      }
+      for (const s of m.spawn ?? []) assert.ok(PROJECTILES[s.projectile], `${name}.${id} spawns a known projectile`);
+      if (m.charge) assert.ok(m.charge.at < m.startup, `${name}.${id} charges before it hits`);
+      if (m.onLand) assert.ok(ch.moves[m.onLand], `${name}.${id}.onLand names a move`);
+      assert.ok(POSES.includes(m.pose), `${name}.${id}.pose`);
     }
-    for (const slot of ['ground', 'air']) assert.ok(ch.moves[ch.moveset[slot]], `${name}.moveset.${slot}`);
+    for (const id of Object.values(ch.moveset)) assert.ok(ch.moves[id], `${name}.moveset names ${id}`);
+    for (const slot of ['jab', 'side', 'up', 'down', 'nair', 'fair', 'bair', 'uair', 'dair']) {
+      assert.ok(ch.moves[ch.moveset[slot]], `${name}.moveset.${slot}`);
+    }
     assert.ok(ch.hurtbox.w > 0 && ch.hurtbox.h > 0, `${name}.hurtbox`);
     for (const [key, v] of Object.entries(FIGHTER)) {
       if (typeof v === 'number') assert.equal(typeof ch[key], 'number', `${name}.${key}`);
@@ -368,8 +381,9 @@ test('only launched fighters bounce, and only off hard impacts', () => {
   const d = game.dummy;
   d.respawn(0, -400);
   stepUntil(game, () => d.grounded);
-  assert.equal(d.state, 'idle');
+  assert.equal(d.state, 'landing', 'a short landing, no bounce');
   assert.equal(d.vy, 0);
+  stepUntil(game, () => d.state === 'idle');
 });
 
 test('a launched fighter bounces off the side and underside of the main platform', () => {
