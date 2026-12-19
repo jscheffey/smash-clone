@@ -26,6 +26,12 @@ export const KEY_BINDINGS = {
   attack: ['KeyJ', 'KeyX'],
 };
 
+/** View toggles. Not gameplay actions, so they don't go through InputState. */
+export const UI_KEYS = {
+  debug: ['Backquote'], // debug overlay
+  boxes: ['KeyH'], // hitboxes (red) and hurtboxes (blue)
+};
+
 export const FIGHTER = {
   // Environment collision box, anchored at the feet. Narrower than the drawn body (about 40 wu)
   // so a fighter walking off an edge drops cleanly instead of being shoved sideways.
@@ -59,17 +65,63 @@ export const FIGHTER = {
   dropNudge: 2, // how far below a pass-through platform a drop starts
   inputBufferFrames: 5, // a jump/attack press waits this long for a state that can use it
 
-  // Placeholder attack for Milestone 1: animation and frame data only, it hits nothing.
-  jab: {
-    startup: 3,
-    active: 3,
-    recovery: 12,
-    // Hitbox centre relative to the feet (x mirrored by facing) and size. Shown in debug view.
-    hitbox: { x: 34, y: -50, w: 36, h: 24 },
-  },
+  // Where attacks can land: centre relative to the feet and size, like a move's hitbox. Matches
+  // the drawn body (about 40 × 78), so it is a little wider than the collision box.
+  hurtbox: { x: 0, y: -39, w: 40, h: 78 },
+  // Which move (a key of MOVES) the attack button does on the ground and in the air.
+  moveset: { ground: 'jab', air: 'nair' },
 
   // Cosmetic timers, read only by the renderer
   landSquashFrames: 6,
   doubleJumpSpinFrames: 18,
   respawnBlinkFrames: 60,
+};
+
+/**
+ * Rules shared by every move. A hit's strength is its launch speed (wu/frame), which grows with
+ * the move's knockback and the victim's percent; hitstun and hit-pause both scale with it.
+ */
+export const COMBAT = {
+  hitstunPerSpeed: 2.5, // frames the victim can't act, per wu/frame of launch speed
+  hitpauseBase: 2, // frames both fighters freeze on every hit...
+  hitpausePerSpeed: 0.4, // ...plus this many per wu/frame of launch speed...
+  hitpauseMax: 16, // ...up to this
+};
+
+/**
+ * Moves, one object per move. Tuning a move is editing these numbers.
+ *   damage           percent added to the victim
+ *   baseKnockback    launch speed in wu/frame at 0%...
+ *   knockbackGrowth  ...plus this per 1% the victim has after the damage is added
+ *   angle            launch direction in degrees above horizontal (90 = straight up, < 0 = down)
+ *   launchDir        'facing': toward the attacker's facing. 'away': away from the attacker's
+ *                    centre, for hitboxes that cover both sides.
+ *   startup, active, recovery   frames; the hitbox exists only on the active frames
+ *   hitbox           centre relative to the attacker's feet (x mirrored by facing) and size, wu
+ * Each use hits a given target at most once.
+ */
+export const MOVES = {
+  jab: {
+    damage: 3,
+    baseKnockback: 4,
+    knockbackGrowth: 0.04,
+    angle: 30,
+    launchDir: 'facing',
+    startup: 3,
+    active: 3,
+    recovery: 12,
+    hitbox: { x: 34, y: -50, w: 36, h: 24 },
+  },
+  // Neutral aerial: a spin with one hitbox around the whole body.
+  nair: {
+    damage: 9,
+    baseKnockback: 6,
+    knockbackGrowth: 0.075,
+    angle: 60,
+    launchDir: 'away',
+    startup: 4,
+    active: 8,
+    recovery: 14,
+    hitbox: { x: 0, y: -40, w: 92, h: 80 },
+  },
 };

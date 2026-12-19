@@ -5,6 +5,17 @@
 
 export const ACTIONS = ['left', 'right', 'down', 'jump', 'attack'];
 
+/** An InputFrame with nothing held or pressed: what the training dummy gets every step. */
+export const NO_INPUT = Object.freeze({
+  dirX: 0,
+  down: false,
+  jump: false,
+  attack: false,
+  downPressed: false,
+  jumpPressed: false,
+  attackPressed: false,
+});
+
 export class InputState {
   constructor() {
     this.sources = new Map(); // source name → { action: held }

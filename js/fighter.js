@@ -1,20 +1,22 @@
-import { FIGHTER } from './config.js';
+import { boxRect, moveFrames } from './combat.js';
+import { FIGHTER, MOVES } from './config.js';
 
 const approach = (value, target, delta) =>
   value < target ? Math.min(value + delta, target) : Math.max(value - delta, target);
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 
-/** Length of the placeholder jab in frames. */
-export const jabFrames = (p) => p.jab.startup + p.jab.active + p.jab.recovery;
-
 /**
- * One fighter: a state machine (idle, run, jumpsquat, air, attack) plus movement and stage
- * collision. Pure simulation: no DOM, no wall-clock time, no randomness, so the same inputs
- * always produce the same result. (x, y) is the bottom-centre of the collision box (the feet).
+ * One fighter: a state machine (idle, run, jumpsquat, air, attack, hitstun) plus movement, stage
+ * collision and combat state (damage percent, hit-pause, hitstun). Pure simulation: no DOM, no
+ * wall-clock time, no randomness, so the same inputs always produce the same result. (x, y) is the
+ * bottom-centre of the collision box (the feet). Hits are found and applied by combat.js.
  */
 export class Fighter {
-  constructor(params = FIGHTER) {
+  constructor({ id = 'player', kind = 'player', params = FIGHTER, moves = MOVES } = {}) {
+    this.id = id; // unique in a game; hit bookkeeping stores ids, not references
+    this.kind = kind; // which look the renderer draws: 'player' or 'dummy'
     this.p = params;
+    this.moves = moves;
     this.x = 0;
     this.y = 0;
     this.prevX = 0; // position after the previous step, for render interpolation
@@ -28,7 +30,13 @@ export class Fighter {
     this.airJumpsLeft = params.airJumps;
     this.jumpBuffer = 0; // frames a jump press stays usable
     this.attackBuffer = 0;
-    this.attackAerial = false; // current jab started (or continued) in the air: landing cancels it
+    this.moveId = null; // key of `moves` for the current (or last) attack
+    this.attackAerial = false; // current attack started (or continued) in the air: landing cancels it
+    this.hitIds = []; // ids of fighters the current attack has hit: each at most once per use
+    this.percent = 0; // damage taken; more percent, faster launches
+    this.hitpause = 0; // frames left frozen by a hit (attacker and victim alike)
+    this.frozen = false; // the latest step was spent frozen in hit-pause
+    this.hitstunFrames = 0; // length of the current hitstun
     // Cosmetic only: read by the renderer, never by gameplay.
     this.runPhase = 0;
     this.landTimer = 0;
@@ -39,6 +47,11 @@ export class Fighter {
 
   get grounded() {
     return this.groundId !== null;
+  }
+
+  /** The move being performed, or null outside the attack state. */
+  get move() {
+    return this.state === 'attack' ? this.moves[this.moveId] : null;
   }
 
   setState(state) {
@@ -53,9 +66,12 @@ export class Fighter {
     this.groundId = surface.id;
     this.airJumpsLeft = this.p.airJumps;
     this.doubleJumpTimer = 0;
+    this.hitpause = 0;
+    this.frozen = false;
     this.setState('idle');
   }
 
+  /** Back in after a KO (or a test teleport): airborne at (x, y), 0%, no combat state left. */
   respawn(x, y) {
     this.x = this.prevX = x;
     this.y = this.prevY = y; // prev = current, so the renderer doesn't streak across the screen
@@ -64,6 +80,10 @@ export class Fighter {
     this.airJumpsLeft = this.p.airJumps;
     this.jumpBuffer = this.attackBuffer = 0;
     this.doubleJumpTimer = 0;
+    this.percent = 0;
+    this.hitpause = 0;
+    this.frozen = false;
+    this.hitIds.length = 0;
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
     this.emit('respawn');
@@ -75,12 +95,23 @@ export class Fighter {
     this.events.length = 0;
     this.prevX = this.x;
     this.prevY = this.y;
-    this.stateFrame++;
     if (input.jumpPressed) this.jumpBuffer = p.inputBufferFrames;
     if (input.attackPressed) this.attackBuffer = p.inputBufferFrames;
 
-    // A finished jab hands over before the state logic runs, so there is no dead frame.
-    if (this.state === 'attack' && this.stateFrame >= jabFrames(p)) {
+    // Hit-pause: frozen where the hit happened. Presses still buffer (above), and the buffers
+    // don't run down, so a press during the freeze is kept for when it ends.
+    this.frozen = this.hitpause > 0;
+    if (this.frozen) {
+      this.hitpause--;
+      return;
+    }
+
+    this.stateFrame++;
+    // Timed states that are over hand over before the state logic runs, so there is no dead frame.
+    if (
+      (this.state === 'attack' && this.stateFrame >= moveFrames(this.move)) ||
+      (this.state === 'hitstun' && this.stateFrame >= this.hitstunFrames)
+    ) {
       this.setState(this.grounded ? 'idle' : 'air');
     }
 
@@ -97,6 +128,9 @@ export class Fighter {
         break;
       case 'attack':
         this.updateAttack(input);
+        break;
+      case 'hitstun':
+        this.updateHitstun();
         break;
     }
 
@@ -120,7 +154,7 @@ export class Fighter {
     }
     if (this.attackBuffer > 0) {
       if (dir !== 0) this.facing = dir;
-      this.startJab();
+      this.startAttack('ground');
       this.vx = approach(this.vx, 0, p.groundFriction);
       return;
     }
@@ -167,7 +201,7 @@ export class Fighter {
       this.doubleJumpTimer = p.doubleJumpSpinFrames;
       this.emit('doublejump');
     } else if (this.attackBuffer > 0) {
-      this.startJab();
+      this.startAttack('air');
     }
   }
 
@@ -180,11 +214,46 @@ export class Fighter {
     }
   }
 
-  startJab() {
+  /** Launched by a hit: no control at all. Skids to a stop on the ground, arcs in the air. */
+  updateHitstun() {
+    if (this.grounded) {
+      this.vx = approach(this.vx, 0, this.p.groundFriction);
+    } else {
+      this.applyGravity();
+      this.drift(0);
+    }
+  }
+
+  /** Start the move the moveset puts in `slot` ('ground' or 'air'). */
+  startAttack(slot) {
     this.attackBuffer = 0;
+    this.moveId = this.p.moveset[slot];
+    this.hitIds.length = 0; // a new use can hit everyone again
     this.attackAerial = !this.grounded;
     this.setState('attack');
-    this.emit('jab');
+    this.emit('attack', { move: this.moveId });
+  }
+
+  /**
+   * Hit by an attack (combat.js has already added the damage). Launch at (vx, vy) and lose control
+   * for `hitstun` frames, which start counting once the hit-pause ends.
+   */
+  applyHit({ vx, vy, hitstun, facing }) {
+    this.vx = vx;
+    this.vy = vy;
+    this.facing = facing;
+    this.hitstunFrames = hitstun;
+    this.jumpBuffer = this.attackBuffer = 0;
+    this.doubleJumpTimer = 0;
+    // An upward launch leaves the ground. A flat or downward one on the ground skids along it.
+    if (vy < 0) this.groundId = null;
+    else if (this.grounded) this.vy = 0;
+    this.setState('hitstun');
+  }
+
+  /** Hit-pause: stay frozen for `frames` steps (the longer one wins if already frozen). */
+  freeze(frames) {
+    this.hitpause = Math.max(this.hitpause, frames);
   }
 
   dropThrough() {
@@ -279,11 +348,11 @@ export class Fighter {
   leaveGround() {
     this.groundId = null;
     if (this.state === 'attack') this.attackAerial = true; // a jab slid off an edge keeps going
-    else this.setState('air');
+    else if (this.state !== 'hitstun') this.setState('air'); // a skid off an edge stays launched
   }
 
-  emit(type) {
-    this.events.push({ type, x: this.x, y: this.y, facing: this.facing });
+  emit(type, extra) {
+    this.events.push({ type, id: this.id, x: this.x, y: this.y, facing: this.facing, ...extra });
   }
 
   /** Collision box in world coordinates. */
@@ -292,18 +361,17 @@ export class Fighter {
     return { left: this.x - hw, right: this.x + hw, top: this.y - this.p.ecbHeight, bottom: this.y };
   }
 
-  /** Jab hitbox in world coordinates during its active frames, otherwise null. */
-  jabHitbox() {
-    if (this.state !== 'attack') return null;
-    const { startup, active, hitbox } = this.p.jab;
-    if (this.stateFrame < startup || this.stateFrame >= startup + active) return null;
-    const cx = this.x + this.facing * hitbox.x;
-    const cy = this.y + hitbox.y;
-    return {
-      left: cx - hitbox.w / 2,
-      right: cx + hitbox.w / 2,
-      top: cy - hitbox.h / 2,
-      bottom: cy + hitbox.h / 2,
-    };
+  /** Hurtbox in world coordinates: where attacks can land. */
+  hurtboxRect() {
+    return boxRect(this.x, this.y, this.facing, this.p.hurtbox);
+  }
+
+  /** The current move's hitbox in world coordinates on its active frames, otherwise null. */
+  hitboxRect() {
+    const move = this.move;
+    if (!move || this.stateFrame < move.startup || this.stateFrame >= move.startup + move.active) {
+      return null;
+    }
+    return boxRect(this.x, this.y, this.facing, move.hitbox);
   }
 }

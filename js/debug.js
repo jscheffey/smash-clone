@@ -1,6 +1,7 @@
 // Debug overlay: toggle with the ` key, or open the page with ?debug.
-// Text readout (render fps, simulation steps per second, fighter state) in a DOM element, plus
-// collision boxes, surfaces, the camera box and the jab hitbox drawn over the game.
+// Text readout (render fps, simulation steps per second, each fighter's state, percent and
+// timers) in a DOM element, plus collision boxes, surfaces and the camera box drawn over the game.
+// Hitboxes and hurtboxes are a separate view (H key, touch toggle, ?boxes): see Renderer.showBoxes.
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const num = (v, digits = 1) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(digits).padStart(7);
@@ -16,9 +17,6 @@ export class DebugOverlay {
     this.lastText = 0;
     this.lastInput = null;
     this.setEnabled(enabled);
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'Backquote' && !e.repeat) this.setEnabled(!this.enabled);
-    });
   }
 
   setEnabled(on) {
@@ -52,18 +50,26 @@ export class DebugOverlay {
   }
 
   describe(game) {
-    const f = game.fighter;
+    const p = game.fighter;
     const i = this.lastInput ?? {};
     const held =
       [i.dirX < 0 && '◀', i.dirX > 0 && '▶', i.down && '▼', i.jump && 'jump', i.attack && 'attack']
         .filter(Boolean)
         .join(' ') || '-';
-    return [
-      `fps ${this.fps.toFixed(1)}   sim ${this.sps.toFixed(1)} steps/s   frame ${game.frame}`,
-      `state ${f.state} (${f.stateFrame})   on ${f.groundId ?? 'air'}   air jumps ${f.airJumpsLeft}`,
-      `pos ${num(f.x)} ${num(f.y)}   vel ${num(f.vx, 2)} ${num(f.vy, 2)}   facing ${f.facing > 0 ? 'R' : 'L'}`,
-      `buffer jump ${f.jumpBuffer} attack ${f.attackBuffer}   held ${held}`,
-    ].join('\n');
+    const lines = [`fps ${this.fps.toFixed(1)}   sim ${this.sps.toFixed(1)} steps/s   frame ${game.frame}`];
+    for (const f of game.fighters) {
+      let state = f.state;
+      if (f.state === 'attack') state = `attack ${f.moveId}`;
+      else if (f.state === 'hitstun') state = `hitstun /${f.hitstunFrames}`;
+      lines.push(
+        `${f.id.padEnd(6)} ${state} (${f.stateFrame})   ${Math.round(f.percent * 10) / 10}%   ` +
+          `pause ${f.hitpause}   on ${f.groundId ?? 'air'}   air jumps ${f.airJumpsLeft}`,
+        `       pos ${num(f.x)} ${num(f.y)}   vel ${num(f.vx, 2)} ${num(f.vy, 2)}   ` +
+          `facing ${f.facing > 0 ? 'R' : 'L'}`,
+      );
+    }
+    lines.push(`buffer jump ${p.jumpBuffer} attack ${p.attackBuffer}   held ${held}`);
+    return lines.join('\n');
   }
 
   drawWorld(renderer, game, alpha) {
@@ -89,18 +95,13 @@ export class DebugOverlay {
       ctx.stroke();
     }
 
+    // Collision boxes, drawn where the fighter is drawn (interpolated), not where the sim has it.
+    ctx.strokeStyle = '#6bff7a';
     for (const f of game.fighters) {
-      // Boxes are drawn where the fighter is drawn (interpolated), not where the sim has it.
       const dx = lerp(f.prevX, f.x, alpha) - f.x;
       const dy = lerp(f.prevY, f.y, alpha) - f.y;
       const ecb = f.ecbRect();
-      ctx.strokeStyle = '#6bff7a';
       ctx.strokeRect(ecb.left + dx, ecb.top + dy, ecb.right - ecb.left, ecb.bottom - ecb.top);
-      const hit = f.jabHitbox();
-      if (hit) {
-        ctx.fillStyle = 'rgba(255, 60, 60, 0.45)';
-        ctx.fillRect(hit.left + dx, hit.top + dy, hit.right - hit.left, hit.bottom - hit.top);
-      }
     }
     ctx.restore();
   }

@@ -4,6 +4,7 @@
   --btn: clamp(46px, 15vmin, 78px);
   --btn-small: calc(var(--btn) * 0.82);
   --btn-big: clamp(54px, 19vmin, 96px);
+  --btn-toggle: clamp(34px, 10vmin, 46px);
   --gap: clamp(6px, 2vmin, 14px);
   --edge: clamp(10px, 3vmin, 24px);
   /* Notch / Dynamic Island and home indicator (needs viewport-fit=cover). */
@@ -119,6 +120,48 @@ body {
   background: rgba(255, 255, 255, 0.42);
   border-color: rgba(255, 255, 255, 0.85);
   transform: scale(0.94);
+}
+
+/* Hitbox view toggle: a small tap button in the top-right corner. */
+.btn.toggle {
+  position: absolute;
+  top: calc(var(--edge) + var(--safe-top));
+  right: calc(var(--edge) + var(--safe-right));
+  width: var(--btn-toggle);
+  height: var(--btn-toggle);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.btn.toggle svg {
+  width: 62%;
+  height: 62%;
+}
+
+.btn.toggle rect {
+  fill: none;
+  stroke-width: 2.2;
+}
+
+.btn.toggle .hurt {
+  stroke: #7cb8ff;
+}
+
+.btn.toggle .hit {
+  stroke: #ff7272;
+}
+
+.btn.toggle.on {
+  background: rgba(255, 255, 255, 0.3);
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
+.btn.toggle.on .hurt {
+  fill: rgba(124, 184, 255, 0.45);
+}
+
+.btn.toggle.on .hit {
+  fill: rgba(255, 114, 114, 0.55);
 }
 
 /* ---- Keyboard hint, debug readout, rotate prompt ------------------------ */

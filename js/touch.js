@@ -8,25 +8,33 @@
 // Touch uses Touch Events, the most dependable option on iOS Safari; cancelling them stops
 // scrolling, zooming and the long-press magnifier. Mouse and pen use Pointer Events, so the
 // controls can be tried on a desktop with ?touch=1.
+//
+// [data-toggle] elements are tap buttons for view settings (the hitbox view), not held actions:
+// a contact that starts on one calls onToggle(name) once, and that contact never presses
+// anything else, even if it slides onto an action button.
 
 const HIT_PAD = 12; // CSS px of slack around each button
 
-export function attachTouchControls(root, input, { force = null } = {}) {
+export function attachTouchControls(root, input, { force = null, onToggle = null } = {}) {
+  const rect = { cx: 0, cy: 0, hw: 0, hh: 0 };
   const buttons = [...root.querySelectorAll('[data-action]')].map((el) => ({
     el,
     action: el.dataset.action,
     on: false,
-    cx: 0,
-    cy: 0,
-    hw: 0,
-    hh: 0,
+    ...rect,
+  }));
+  const toggles = [...root.querySelectorAll('[data-toggle]')].map((el) => ({
+    el,
+    name: el.dataset.toggle,
+    ...rect,
   }));
   const byAction = Object.fromEntries(buttons.map((b) => [b.action, b]));
-  const contacts = new Map(); // 't<id>' for touches, 'p<id>' for mouse/pen → { x, y, allowDown }
+  // 't<id>' for touches, 'p<id>' for mouse/pen → { x, y, allowDown, toggle }
+  const contacts = new Map();
   let measured = false;
 
   const measure = () => {
-    for (const b of buttons) {
+    for (const b of [...buttons, ...toggles]) {
       const r = b.el.getBoundingClientRect();
       // The centre is unaffected by the pressed-state scale(); the size comes from layout.
       b.cx = r.left + r.width / 2;
@@ -37,10 +45,11 @@ export function attachTouchControls(root, input, { force = null } = {}) {
     measured = true;
   };
 
-  const hitTest = (x, y) => {
+  /** Nearest centre among `list` whose padded rect contains (x, y), or null. */
+  const hitTest = (list, x, y) => {
     let best = null;
     let bestDist = Infinity;
-    for (const b of buttons) {
+    for (const b of list) {
       const dx = x - b.cx;
       const dy = y - b.cy;
       if (Math.abs(dx) > b.hw || Math.abs(dy) > b.hh) continue;
@@ -53,10 +62,19 @@ export function attachTouchControls(root, input, { force = null } = {}) {
     return best;
   };
 
+  /** A new contact: a tap on a toggle fires it, otherwise the contact may press buttons. */
+  const begin = (id, x, y) => {
+    if (!measured) measure();
+    const toggle = hitTest(toggles, x, y);
+    contacts.set(id, { x, y, allowDown: !toggle, toggle: !!toggle });
+    if (toggle) onToggle?.(toggle.name);
+  };
+
   // ▼ only counts for a finger that came down on it. A thumb sliding across it between ◀ and ▶
   // keeps steering (left of its centre = ◀, right = ▶) instead of dropping through a platform.
   const resolve = (contact) => {
-    const b = hitTest(contact.x, contact.y);
+    if (contact.toggle) return null;
+    const b = hitTest(buttons, contact.x, contact.y);
     if (b?.action !== 'down') {
       contact.allowDown = false;
       return b;
@@ -89,7 +107,7 @@ export function attachTouchControls(root, input, { force = null } = {}) {
     for (const t of e.changedTouches) {
       const id = `t${t.identifier}`;
       if (e.type === 'touchstart') {
-        contacts.set(id, { x: t.clientX, y: t.clientY, allowDown: true });
+        begin(id, t.clientX, t.clientY);
       } else if (e.type === 'touchmove') {
         const c = contacts.get(id);
         if (c) {
@@ -115,7 +133,7 @@ export function attachTouchControls(root, input, { force = null } = {}) {
     if (e.pointerType === 'touch') return; // handled by the touch listeners
     const id = `p${e.pointerId}`;
     if (e.type === 'pointerdown') {
-      contacts.set(id, { x: e.clientX, y: e.clientY, allowDown: true });
+      begin(id, e.clientX, e.clientY);
       root.setPointerCapture(e.pointerId);
     } else if (e.type === 'pointermove') {
       const c = contacts.get(id);

@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FIGHTER, LOOP, STEP_MS } from '../js/config.js';
-import { jabFrames } from '../js/fighter.js';
+import { moveFrames } from '../js/combat.js';
+import { FIGHTER, LOOP, MOVES, STEP_MS } from '../js/config.js';
 import { Game } from '../js/game.js';
 import { InputState } from '../js/input.js';
 import { FixedStepper } from '../js/loop.js';
@@ -56,14 +56,18 @@ function jumpHeight(firstInput, thenInput) {
   return startY - minY;
 }
 
-test('starts idle on the main platform and stays put with no input', () => {
+test('starts idle on the main platform and stays put with no input; so does the dummy', () => {
   const game = new Game();
   const f = game.fighter;
+  const d = game.dummy;
   assert.equal(f.state, 'idle');
   assert.equal(f.groundId, 'main');
+  assert.equal(d.groundId, 'main');
   run(game, 120);
   assert.equal(f.state, 'idle');
   assert.deepEqual([f.x, f.y, f.vx, f.vy], [0, 0, 0, 0]);
+  assert.equal(d.state, 'idle');
+  assert.deepEqual([d.x, d.y, d.facing, d.percent], [game.stage.dummySpawn.x, 0, -1, 0]);
 });
 
 test('running accelerates to run speed, turns around, and stops under friction', () => {
@@ -197,36 +201,42 @@ test('walking off the edge keeps the air jump; falling out of the blast zone res
   assert.equal(f.groundId, 'main');
 });
 
-test('jab: 3 startup, 3 active, 12 recovery frames, hitbox in front, no running during it', () => {
+test('jab: hitbox in front on exactly its active frames, no running during it', () => {
   const game = new Game();
   const f = game.fighter;
+  const { startup, active } = MOVES.jab;
   const activeFrames = [];
   game.step(input({ attack: true, attackPressed: true, dirX: 1 }));
-  for (let i = 0; i < jabFrames(FIGHTER); i++) {
+  assert.equal(f.moveId, FIGHTER.moveset.ground);
+  for (let i = 0; i < moveFrames(MOVES.jab); i++) {
     if (i > 0) game.step(input({ dirX: 1 }));
     assert.equal(f.state, 'attack', `attack frame ${i}`);
-    const box = f.jabHitbox();
+    const box = f.hitboxRect();
     if (box) {
       activeFrames.push(i);
       assert.ok(box.left > f.x, 'hitbox is in front of a right-facing fighter');
     }
   }
-  assert.deepEqual(activeFrames, [3, 4, 5]);
+  assert.deepEqual(
+    activeFrames,
+    Array.from({ length: active }, (_, i) => startup + i),
+  );
   assert.equal(f.x, 0);
   game.step(input({ dirX: 1 }));
   assert.equal(f.state, 'run');
 });
 
-test('an aerial jab keeps falling and landing cancels it', () => {
+test('attack in the air is the neutral aerial; it keeps falling and landing cancels it', () => {
   const game = new Game();
   const f = game.fighter;
   game.step(PRESS_JUMP);
   runUntil(game, (fi) => fi.state === 'air' && fi.vy > 0); // short hop, now descending
   game.step(input({ attack: true, attackPressed: true }));
   assert.equal(f.state, 'attack');
+  assert.equal(f.moveId, FIGHTER.moveset.air);
   assert.ok(f.attackAerial);
   const steps = runUntil(game, (fi) => fi.grounded);
-  assert.ok(steps < jabFrames(FIGHTER) - 1, 'landed before the jab would have ended');
+  assert.ok(steps < moveFrames(MOVES.nair) - 1, 'landed before the aerial would have ended');
   assert.equal(f.state, 'idle');
 });
 
@@ -306,7 +316,9 @@ test('random play is deterministic and never ends up inside the solid platform',
         jumpPressed: rand() < 0.08,
         attackPressed: rand() < 0.04,
       });
-      assert.ok(!game.fighter.overlaps(main), `inside the main platform at step ${i}`);
+      for (const f of game.fighters) {
+        assert.ok(!f.overlaps(main), `${f.id} inside the main platform at step ${i}`);
+      }
     }
     return JSON.stringify(game);
   };

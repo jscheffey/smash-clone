@@ -34,6 +34,14 @@
       <div class="btn attack" data-action="attack" aria-label="Attack">ATTACK</div>
       <div class="btn big" data-action="jump" aria-label="Jump">JUMP</div>
     </div>
+    <!-- Tap button (a view setting, not a held action): show hitboxes and hurtboxes. -->
+    <div class="btn toggle" data-toggle="boxes" role="button" aria-pressed="false"
+         aria-label="Show hitboxes and hurtboxes">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect class="hurt" x="3" y="7.5" width="11" height="13" rx="1.5"/>
+        <rect class="hit" x="10" y="3.5" width="11" height="9" rx="1.5"/>
+      </svg>
+    </div>
   </div>
 
   <p id="hint">
@@ -41,6 +49,7 @@
     Jump <kbd>W</kbd> <kbd>↑</kbd> <kbd>Space</kbd> (tap for a short hop) ·
     Drop <kbd>S</kbd> <kbd>↓</kbd> ·
     Attack <kbd>J</kbd> <kbd>X</kbd> ·
+    Hitboxes <kbd>H</kbd> ·
     Debug <kbd>`</kbd>
   </p>
 
