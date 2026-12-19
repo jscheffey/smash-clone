@@ -24,6 +24,7 @@ export const KEY_BINDINGS = {
   down: ['ArrowDown', 'KeyS'],
   jump: ['ArrowUp', 'KeyW', 'Space'],
   attack: ['KeyJ', 'KeyX'],
+  shield: ['KeyK', 'KeyZ'],
 };
 
 /**
@@ -37,6 +38,7 @@ export const KEY_BINDINGS_2P = [
     down: ['KeyS'],
     jump: ['KeyW', 'Space'],
     attack: ['KeyF', 'KeyC'],
+    shield: ['KeyG', 'KeyV'],
   },
   {
     left: ['ArrowLeft'],
@@ -44,6 +46,7 @@ export const KEY_BINDINGS_2P = [
     down: ['ArrowDown'],
     jump: ['ArrowUp'],
     attack: ['Slash', 'Period', 'Numpad0'],
+    shield: ['Comma', 'ShiftRight', 'Numpad1'],
   },
 ];
 
@@ -53,6 +56,7 @@ export const UI_KEYS = {
   boxes: ['KeyH'], // hitboxes (red) and hurtboxes (blue)
   players: ['Digit2'], // on the title screen: start 2 players. In a match: switch 1 ↔ 2 players and restart
   menu: ['Escape'], // back to the title screen
+  mute: ['KeyM'], // sound on/off
 };
 
 /**
@@ -69,6 +73,13 @@ export const COMBAT = {
   bounceMinSpeed: 6,
   bounceRestitution: 0.6, // share of the normal speed kept, reversed
   bounceKeep: 0.85, // share of the speed along the surface kept
+  // A hit on a shield: no damage or launch. The shield loses damage × shieldDamage, the defender
+  // slides back by shieldPushBase + damage × shieldPushPerDamage (wu/frame), and both freeze for
+  // hitpauseBase + damage × shieldPausePerDamage frames.
+  shieldDamage: 1.4,
+  shieldPushBase: 3,
+  shieldPushPerDamage: 0.5,
+  shieldPausePerDamage: 0.5,
 };
 
 /**
@@ -127,8 +138,30 @@ export const CHARACTERS = {
     // Where attacks can land: centre relative to the feet and size, like a move's hitbox. Matches
     // the drawn body (about 40 × 78), so it is a little wider than the collision box.
     hurtbox: { x: 0, y: -39, w: 40, h: 78 },
+    // While skidding on the ground in hitstun the fighter is drawn lying flat, so it's hit there.
+    lyingHurtbox: { x: 0, y: -18, w: 80, h: 36 },
     // Which move (a key of `moves`) the attack button does on the ground and in the air.
     moveset: { ground: 'jab', air: 'nair' },
+
+    // Shield (hold shield on the ground): blocks every hit, but each blocked hit and every frame
+    // held wears it down, and it grows back while it's down. Worn out, it breaks: the fighter pops
+    // up into the air, dizzy (a long hitstun).
+    shieldMax: 50,
+    shieldDecay: 0.12, // per frame held
+    shieldRegen: 0.1, // per frame not shielding
+    shieldBreakLaunch: 15, // upward speed when it breaks, wu/frame
+    shieldBreakStun: 110, // frames of hitstun after a break
+
+    // Roll (shield + a direction on the ground): a quick tumble that hits can't touch for a while.
+    rollFrames: 24,
+    rollIntangible: [2, 16], // [first, last) frames of the roll that can't be hit
+    rollSpeed: 8.5, // while intangible; then it skids to a stop
+
+    // Air dodge (shield in the air): a short burst in the held direction that can't be hit. One
+    // per airtime, restored on landing or when hit.
+    airDodgeFrames: 26,
+    airDodgeIntangible: [2, 18],
+    airDodgeSpeed: 7,
 
     // Cosmetic timers, read only by the renderer
     landSquashFrames: 6,

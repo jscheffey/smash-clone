@@ -6,7 +6,8 @@ const approach = (value, target, delta) =>
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 
 /**
- * One fighter: a state machine (idle, run, jumpsquat, air, attack, hitstun) plus movement, stage
+ * One fighter: a state machine (idle, run, jumpsquat, air, attack, hitstun, shield, roll,
+ * airdodge) plus movement, stage
  * collision and combat state (damage percent, hit-pause, hitstun). Pure simulation: no DOM, no
  * wall-clock time, no randomness, so the same inputs always produce the same result. (x, y) is the
  * bottom-centre of the collision box (the feet). Hits are found and applied by combat.js.
@@ -46,6 +47,10 @@ export class Fighter {
     this.airJumpsLeft = params.airJumps;
     this.jumpBuffer = 0; // frames a jump press stays usable
     this.attackBuffer = 0;
+    this.shieldBuffer = 0; // an air dodge press waits like a jump or attack press
+    this.shieldHp = params.shieldMax; // shield strength left; 0 breaks it
+    this.airDodgeUsed = false; // one air dodge per airtime
+    this.dodgeDir = 0; // direction of the current roll or air dodge (-1, 0, 1)
     this.moveId = null; // key of `moves` for the current (or last) attack
     this.attackAerial = false; // current attack started (or continued) in the air: landing cancels it
     this.hitIds = []; // ids of fighters the current attack has hit: each at most once per use
@@ -87,6 +92,7 @@ export class Fighter {
     this.doubleJumpTimer = 0;
     this.hitpause = 0;
     this.frozen = false;
+    this.airDodgeUsed = false;
     this.setState('idle');
   }
 
@@ -97,8 +103,10 @@ export class Fighter {
     this.vx = this.vy = 0;
     this.groundId = null;
     this.airJumpsLeft = this.p.airJumps;
-    this.jumpBuffer = this.attackBuffer = 0;
+    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = 0;
     this.doubleJumpTimer = 0;
+    this.airDodgeUsed = false;
+    this.shieldHp = this.p.shieldMax;
     this.percent = 0;
     this.hitpause = 0;
     this.frozen = false;
@@ -117,6 +125,7 @@ export class Fighter {
     this.prevY = this.y;
     if (input.jumpPressed) this.jumpBuffer = p.inputBufferFrames;
     if (input.attackPressed) this.attackBuffer = p.inputBufferFrames;
+    if (input.shieldPressed) this.shieldBuffer = p.inputBufferFrames;
 
     // Hit-pause: frozen where the hit happened. Presses still buffer (above), and the buffers
     // don't run down, so a press during the freeze is kept for when it ends.
@@ -131,10 +140,14 @@ export class Fighter {
     // Timed states that are over hand over before the state logic runs, so there is no dead frame.
     if (
       (this.state === 'attack' && this.stateFrame >= moveFrames(this.move)) ||
-      (this.state === 'hitstun' && this.stateFrame >= this.hitstunFrames)
+      (this.state === 'hitstun' && this.stateFrame >= this.hitstunFrames) ||
+      (this.state === 'roll' && this.stateFrame >= p.rollFrames) ||
+      (this.state === 'airdodge' && this.stateFrame >= p.airDodgeFrames)
     ) {
+      if (this.state === 'roll') this.facing = -this.dodgeDir; // rolled past: face back the other way
       this.setState(this.grounded ? 'idle' : 'air');
     }
+    if (this.state !== 'shield') this.shieldHp = Math.min(p.shieldMax, this.shieldHp + p.shieldRegen);
 
     switch (this.state) {
       case 'idle':
@@ -153,12 +166,22 @@ export class Fighter {
       case 'hitstun':
         this.updateHitstun();
         break;
+      case 'shield':
+        this.updateShield(input);
+        break;
+      case 'roll':
+        this.updateRoll();
+        break;
+      case 'airdodge':
+        this.updateAirDodge();
+        break;
     }
 
     this.moveAndCollide(stage);
 
     if (this.jumpBuffer > 0) this.jumpBuffer--;
     if (this.attackBuffer > 0) this.attackBuffer--;
+    if (this.shieldBuffer > 0) this.shieldBuffer--;
     if (this.landTimer > 0) this.landTimer--;
     if (this.doubleJumpTimer > 0) this.doubleJumpTimer--;
     if (this.respawnTimer > 0) this.respawnTimer--;
@@ -171,6 +194,14 @@ export class Fighter {
     if (this.jumpBuffer > 0) {
       this.jumpBuffer = 0;
       this.setState('jumpsquat');
+      return;
+    }
+    if (input.shield) {
+      // Shield held: a direction rolls that way, otherwise put the shield up.
+      this.shieldBuffer = 0;
+      if (dir !== 0) this.startRoll(dir);
+      else this.setState('shield');
+      this.vx = approach(this.vx, 0, p.groundFriction);
       return;
     }
     if (this.attackBuffer > 0) {
@@ -223,7 +254,96 @@ export class Fighter {
       this.emit('doublejump');
     } else if (this.attackBuffer > 0) {
       this.startAttack('air');
+    } else if (this.shieldBuffer > 0 && !this.airDodgeUsed) {
+      this.startAirDodge(input.dirX);
     }
+  }
+
+  /** Shield up: slides to a stop, wears down, and lets go into a jump, a roll or standing. */
+  updateShield(input) {
+    const p = this.p;
+    this.shieldBuffer = 0;
+    if (this.jumpBuffer > 0) {
+      this.jumpBuffer = 0;
+      this.setState('jumpsquat');
+      return;
+    }
+    if (!input.shield) {
+      this.setState('idle');
+      return;
+    }
+    if (input.dirX !== 0) {
+      this.startRoll(input.dirX);
+      return;
+    }
+    this.vx = approach(this.vx, 0, p.groundFriction);
+    this.shieldHp -= p.shieldDecay;
+    if (this.shieldHp <= 0) this.breakShield();
+  }
+
+  startRoll(dir) {
+    this.dodgeDir = dir;
+    this.facing = dir;
+    this.setState('roll');
+    this.emit('roll');
+  }
+
+  /** Rolling: fast while it can't be hit, then skids to a stop. Rolling off an edge falls. */
+  updateRoll() {
+    const p = this.p;
+    if (this.stateFrame < p.rollIntangible[1]) this.vx = this.dodgeDir * p.rollSpeed;
+    else this.vx = approach(this.vx, 0, p.groundFriction);
+    if (!this.grounded) this.applyGravity();
+  }
+
+  startAirDodge(dir) {
+    this.shieldBuffer = 0;
+    this.airDodgeUsed = true;
+    this.dodgeDir = dir;
+    this.vx = dir * this.p.airDodgeSpeed;
+    this.vy = Math.min(this.vy, 0) * 0.3; // stalls a fall, keeps a little of a rise
+    this.setState('airdodge');
+    this.emit('airdodge');
+  }
+
+  updateAirDodge() {
+    this.applyGravity();
+    // Coasts in the dodge's direction, then air friction takes it back to normal drift speed.
+    if (this.stateFrame >= this.p.airDodgeIntangible[1]) this.drift(0);
+  }
+
+  /** Can't be hit: the intangible part of a roll or an air dodge. */
+  get intangible() {
+    const window =
+      this.state === 'roll' ? this.p.rollIntangible : this.state === 'airdodge' ? this.p.airDodgeIntangible : null;
+    return window !== null && this.stateFrame >= window[0] && this.stateFrame < window[1];
+  }
+
+  get shielding() {
+    return this.state === 'shield';
+  }
+
+  /**
+   * A hit on the shield (combat.js decides it): no damage, no launch. The shield wears down by
+   * `damage` and the fighter slides back at `push` (signed, wu/frame). Breaks at 0.
+   */
+  applyShieldHit({ damage, push }) {
+    this.shieldHp -= damage;
+    this.vx = push;
+    if (this.shieldHp <= 0) this.breakShield();
+  }
+
+  /** Shield worn out: popped up into the air, dizzy, with a fresh shield for later. */
+  breakShield() {
+    const p = this.p;
+    this.shieldHp = p.shieldMax;
+    this.vx = 0;
+    this.vy = -p.shieldBreakLaunch;
+    this.groundId = null;
+    this.hitstunFrames = p.shieldBreakStun;
+    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = 0;
+    this.setState('hitstun');
+    this.emit('shieldbreak');
   }
 
   updateAttack(input) {
@@ -265,8 +385,9 @@ export class Fighter {
     this.vy = vy;
     this.facing = facing;
     this.hitstunFrames = hitstun;
-    this.jumpBuffer = this.attackBuffer = 0;
+    this.jumpBuffer = this.attackBuffer = this.shieldBuffer = 0;
     this.doubleJumpTimer = 0;
+    this.airDodgeUsed = false; // launched: gets its air dodge back to recover with
     // An upward launch leaves the ground. A flat or downward one on the ground skids along it.
     if (vy < 0) this.groundId = null;
     else if (this.grounded) this.vy = 0;
@@ -392,7 +513,10 @@ export class Fighter {
     this.vy = 0;
     this.groundId = surface.id;
     this.airJumpsLeft = this.p.airJumps;
-    if (this.state === 'air' || (this.state === 'attack' && this.attackAerial)) this.setState('idle');
+    this.airDodgeUsed = false;
+    if (this.state === 'air' || this.state === 'airdodge' || (this.state === 'attack' && this.attackAerial)) {
+      this.setState('idle');
+    }
     this.landTimer = this.p.landSquashFrames;
     this.doubleJumpTimer = 0; // landing ends the double-jump flip
     this.emit('land');
@@ -401,6 +525,7 @@ export class Fighter {
   leaveGround() {
     this.groundId = null;
     if (this.state === 'attack') this.attackAerial = true; // a jab slid off an edge keeps going
+    else if (this.state === 'roll') return; // a roll off an edge finishes in the air
     else if (this.state !== 'hitstun') this.setState('air'); // a skid off an edge stays launched
   }
 
@@ -414,9 +539,14 @@ export class Fighter {
     return { left: this.x - hw, right: this.x + hw, top: this.y - this.p.ecbHeight, bottom: this.y };
   }
 
-  /** Hurtbox in world coordinates: where attacks can land. */
+  /** Lying flat: skidding along the ground in hitstun (the ragdoll is drawn on its back). */
+  get lying() {
+    return this.state === 'hitstun' && this.grounded;
+  }
+
+  /** Hurtbox in world coordinates: where attacks can land. Low and wide while lying flat. */
   hurtboxRect() {
-    return boxRect(this.x, this.y, this.facing, this.p.hurtbox);
+    return boxRect(this.x, this.y, this.facing, this.lying ? this.p.lyingHurtbox : this.p.hurtbox);
   }
 
   /** The current move's hitbox in world coordinates on its active frames, otherwise null. */

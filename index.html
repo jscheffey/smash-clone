@@ -31,6 +31,7 @@
       </div>
     </div>
     <div class="cluster right">
+      <div class="btn shield" data-action="shield" aria-label="Shield (with a direction: roll; in the air: dodge)">SHIELD</div>
       <div class="btn attack" data-action="attack" aria-label="Attack">ATTACK</div>
       <div class="btn big" data-action="jump" aria-label="Jump">JUMP</div>
     </div>
@@ -46,6 +47,14 @@
         <rect class="hit" x="10" y="3.5" width="11" height="9" rx="1.5"/>
       </svg>
     </div>
+    <!-- Tap button: sound on/off. -->
+    <div class="btn toggle mute" data-toggle="mute" role="button" aria-pressed="false" aria-label="Mute sound">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="speaker" d="M4 9h4l5-4v14l-5-4H4z"/>
+        <path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>
+        <path class="cross" d="M16 9l6 6M22 9l-6 6"/>
+      </svg>
+    </div>
   </div>
 
   <p id="hint">
@@ -54,13 +63,15 @@
       Jump <kbd>W</kbd> <kbd>↑</kbd> <kbd>Space</kbd> (tap for a short hop) ·
       Drop <kbd>S</kbd> <kbd>↓</kbd> ·
       Attack <kbd>J</kbd> <kbd>X</kbd> ·
+      Shield <kbd>K</kbd> <kbd>Z</kbd> (+ direction: roll, in the air: dodge) ·
     </span>
     <span class="hint-2p">
-      <b>P1</b> <kbd>A</kbd><kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop, <kbd>F</kbd> attack ·
-      <b>P2</b> <kbd>←</kbd><kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop, <kbd>/</kbd> attack ·
+      <b>P1</b> <kbd>A</kbd><kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop, <kbd>F</kbd> attack, <kbd>G</kbd> shield ·
+      <b>P2</b> <kbd>←</kbd><kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop, <kbd>/</kbd> attack, <kbd>,</kbd> shield ·
     </span>
     Menu <kbd>Esc</kbd> ·
     Hitboxes <kbd>H</kbd> ·
+    Sound <kbd>M</kbd> ·
     Debug <kbd>`</kbd>
   </p>
 

@@ -111,9 +111,17 @@ body {
   font-size: calc(var(--btn-big) * 0.2);
 }
 
-/* Attack sits up and to the left of Jump, along the right thumb's arc. */
+/* Attack sits up and to the left of Jump, along the right thumb's arc; Shield further along it. */
 .btn.attack {
   margin-bottom: calc(var(--btn) * 0.55);
+}
+
+.btn.shield {
+  width: var(--btn-small);
+  height: var(--btn-small);
+  font-size: calc(var(--btn-small) * 0.19);
+  margin-bottom: calc(var(--btn) * 0.1);
+  border-color: rgba(127, 231, 255, 0.55);
 }
 
 .btn.pressed {
@@ -162,6 +170,32 @@ body {
 
 .btn.toggle.on .hit {
   fill: rgba(255, 114, 114, 0.55);
+}
+
+/* Mute toggle: left of the hitbox toggle. */
+.btn.toggle.mute {
+  right: calc(var(--edge) + var(--safe-right) + var(--btn-toggle) + var(--gap));
+}
+
+.btn.toggle.mute path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.btn.toggle.mute .speaker {
+  fill: currentColor;
+}
+
+.btn.toggle.mute .cross,
+.btn.toggle.mute.on .waves {
+  display: none;
+}
+
+.btn.toggle.mute.on .cross {
+  display: inline;
 }
 
 /* The menu button sits top-left, mirroring the hitbox toggle. */

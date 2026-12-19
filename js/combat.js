@@ -46,16 +46,18 @@ export const overlaps = (a, b) =>
  * - A move hits each target at most once per use (attacker.hitIds).
  * - A victim hit by several attackers on the same frame takes all the damage, and the strongest
  *   launch (at its percent after all of it) wins, so the result doesn't depend on slot order.
- * Pushes one 'hit' event per hit into `events`.
+ * - A dodging (intangible) target can't be hit at all, and isn't marked as hit.
+ * - A shielding target blocks: see applyShieldHit.
+ * Pushes one 'hit' or 'shieldhit' event per hit into `events`.
  */
 export function resolveHits(fighters, events, c = COMBAT) {
-  const hits = [];
+  let hits = [];
   for (const attacker of fighters) {
     if (attacker.frozen) continue;
     const hitbox = attacker.hitboxRect();
     if (!hitbox) continue;
     for (const victim of fighters) {
-      if (victim === attacker || victim.invincible > 0 || attacker.hitIds.includes(victim.id)) continue;
+      if (victim === attacker || victim.invincible > 0 || victim.intangible || attacker.hitIds.includes(victim.id)) continue;
       const hurtbox = victim.hurtboxRect();
       if (overlaps(hitbox, hurtbox)) {
         hits.push({ attacker, victim, move: attacker.move, hitbox, hurtbox });
@@ -63,6 +65,14 @@ export function resolveHits(fighters, events, c = COMBAT) {
     }
   }
   if (!hits.length) return;
+
+  // Blocked hits first (every shield decides from the state found above), then the real ones.
+  const blocked = hits.filter((h) => h.victim.shielding);
+  for (const h of blocked) {
+    h.attacker.hitIds.push(h.victim.id);
+    applyShieldHit(h, events, c);
+  }
+  if (blocked.length) hits = hits.filter((h) => !blocked.includes(h));
 
   // All the damage first: every launch uses the victim's percent including this frame's hits.
   for (const { attacker, victim, move } of hits) {
@@ -95,12 +105,35 @@ export function resolveHits(fighters, events, c = COMBAT) {
       type: 'hit',
       id: victim.id,
       by: attacker.id,
-      // Centre of the overlap: where the spark goes.
-      x: (Math.max(hitbox.left, hurtbox.left) + Math.min(hitbox.right, hurtbox.right)) / 2,
-      y: (Math.max(hitbox.top, hurtbox.top) + Math.min(hitbox.bottom, hurtbox.bottom)) / 2,
+      ...overlapCentre(hitbox, hurtbox),
       strength: speed,
       dir,
       angle: move.angle,
     });
   }
+}
+
+/** Centre of two overlapping rectangles' overlap: where the spark goes. */
+function overlapCentre(a, b) {
+  return {
+    x: (Math.max(a.left, b.left) + Math.min(a.right, b.right)) / 2,
+    y: (Math.max(a.top, b.top) + Math.min(a.bottom, b.bottom)) / 2,
+  };
+}
+
+/**
+ * A hit on a shield: no damage, no launch. The shield wears down, the defender slides back away
+ * from the attacker, and both freeze briefly. A worn-out shield breaks (the fighter emits
+ * 'shieldbreak').
+ */
+function applyShieldHit({ attacker, victim, move, hitbox, hurtbox }, events, c) {
+  const dir = Math.sign(victim.x - attacker.x) || attacker.facing;
+  victim.applyShieldHit({
+    damage: move.damage * c.shieldDamage,
+    push: dir * (c.shieldPushBase + move.damage * c.shieldPushPerDamage),
+  });
+  const pause = Math.min(c.hitpauseMax, Math.floor(c.hitpauseBase + move.damage * c.shieldPausePerDamage));
+  attacker.freeze(pause);
+  victim.freeze(pause);
+  events.push({ type: 'shieldhit', id: victim.id, by: attacker.id, ...overlapCentre(hitbox, hurtbox), strength: move.damage, dir });
 }

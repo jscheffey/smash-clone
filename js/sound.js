@@ -1,0 +1,185 @@
+// Sound effects, synthesised with Web Audio from oscillators and noise: no audio files. Reads the
+// simulation's events after each step, like the renderer's effects, and never changes the game.
+//
+// Browsers only start audio after a user gesture, so `attach()` resumes the AudioContext on the
+// first key, click or touch. On iPhone the ring/silent switch also silences Web Audio.
+
+const MASTER = 0.5;
+const STORAGE_KEY = 'platform-fighter-muted';
+
+export class Sound {
+  constructor() {
+    this.ctx = null;
+    this.out = null;
+    this.noiseBuffer = null;
+    this.muted = false;
+    try {
+      this.muted = localStorage.getItem(STORAGE_KEY) === '1';
+    } catch {
+      // Storage blocked (private mode): just don't remember the setting.
+    }
+    this.playedThisFrame = 0;
+    this.lastFrame = -1;
+  }
+
+  /** Resume (or create) the audio context on the first user gesture. */
+  attach(target = window) {
+    const unlock = () => {
+      this.ensure();
+      if (this.ctx?.state === 'suspended') this.ctx.resume();
+    };
+    for (const type of ['keydown', 'pointerdown', 'touchstart', 'touchend']) {
+      target.addEventListener(type, unlock, { capture: true, passive: true });
+    }
+  }
+
+  ensure() {
+    if (this.ctx) return this.ctx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    this.ctx = new AC();
+    // A compressor keeps a pile-up of hits from clipping.
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 6;
+    this.out = this.ctx.createGain();
+    this.out.gain.value = this.muted ? 0 : MASTER;
+    this.out.connect(comp).connect(this.ctx.destination);
+    const len = this.ctx.sampleRate;
+    this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = this.noiseBuffer.getChannelData(0);
+    let seed = 1;
+    for (let i = 0; i < len; i++) {
+      seed = (seed * 16807) % 2147483647;
+      data[i] = (seed / 2147483647) * 2 - 1;
+    }
+    return this.ctx;
+  }
+
+  setMuted(muted) {
+    this.muted = muted;
+    try {
+      localStorage.setItem(STORAGE_KEY, muted ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    if (this.out) this.out.gain.setTargetAtTime(muted ? 0 : MASTER, this.ctx.currentTime, 0.02);
+  }
+
+  get ready() {
+    return !this.muted && this.ctx?.state === 'running' && !document.hidden;
+  }
+
+  /** Play the sounds for one simulation step's events. */
+  playEvents(events, frame) {
+    if (!this.ready || events.length === 0) return;
+    if (frame !== this.lastFrame) {
+      this.lastFrame = frame;
+      this.playedThisFrame = 0;
+    }
+    for (const e of events) {
+      if (this.playedThisFrame >= 4) return; // a pile-up in one step: the first few are enough
+      const fn = SOUNDS[e.type];
+      if (!fn) continue;
+      fn(this, e);
+      this.playedThisFrame++;
+    }
+  }
+
+  /** An oscillator sweeping f0 → f1 over `dur` seconds, with a quick attack and decay. */
+  tone({ type = 'sine', f0, f1 = f0, dur, gain = 0.2, delay = 0, vibrato = 0, vibratoRate = 30 }) {
+    const c = this.ctx;
+    const t0 = c.currentTime + delay;
+    const osc = c.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, t0);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dur);
+    if (vibrato) {
+      const lfo = c.createOscillator();
+      const depth = c.createGain();
+      lfo.frequency.value = vibratoRate;
+      depth.gain.value = vibrato;
+      lfo.connect(depth).connect(osc.frequency);
+      lfo.start(t0);
+      lfo.stop(t0 + dur);
+    }
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(this.out);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
+  /** Filtered noise: thuds (lowpass), whooshes (bandpass sweeping), cracks (highpass). */
+  noise({ filter = 'lowpass', f0, f1 = f0, q = 1, dur, gain = 0.2, delay = 0 }) {
+    const c = this.ctx;
+    const t0 = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bq = c.createBiquadFilter();
+    bq.type = filter;
+    bq.Q.value = q;
+    bq.frequency.setValueAtTime(f0, t0);
+    bq.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(bq).connect(g).connect(this.out);
+    src.start(t0, Math.random() * 0.5); // where in the noise doesn't matter: cosmetic only
+    src.stop(t0 + dur + 0.02);
+  }
+}
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** One function per simulation event type. Cartoon sounds: boings, bonks, whistles. */
+const SOUNDS = {
+  jump: (s) => s.tone({ type: 'square', f0: 260, f1: 620, dur: 0.1, gain: 0.05 }),
+  shorthop: (s) => s.tone({ type: 'square', f0: 300, f1: 540, dur: 0.07, gain: 0.04 }),
+  doublejump: (s) => s.tone({ type: 'triangle', f0: 480, f1: 1100, dur: 0.13, gain: 0.08 }),
+  land: (s) => s.noise({ filter: 'lowpass', f0: 500, f1: 120, dur: 0.07, gain: 0.12 }),
+  drop: (s) => s.tone({ type: 'triangle', f0: 500, f1: 220, dur: 0.1, gain: 0.05 }),
+  attack: (s, e) =>
+    e.move === 'nair'
+      ? s.noise({ filter: 'bandpass', f0: 700, f1: 2600, q: 2, dur: 0.18, gain: 0.12 })
+      : s.noise({ filter: 'bandpass', f0: 1400, f1: 3200, q: 2, dur: 0.08, gain: 0.09 }),
+  hit: (s, e) => {
+    const k = clamp(e.strength / 18, 0.15, 1);
+    // A bonk: a pitched thump with a crack on top, deeper and louder for bigger hits.
+    s.tone({ type: 'sine', f0: 260 - 120 * k, f1: 45, dur: 0.12 + 0.15 * k, gain: 0.3 + 0.35 * k });
+    s.noise({ filter: 'highpass', f0: 1800, f1: 900, dur: 0.05 + 0.05 * k, gain: 0.12 + 0.2 * k });
+    // A big launch gets a slide whistle on the way out.
+    if (e.strength >= 12) s.tone({ type: 'sine', f0: 500, f1: 1900, dur: 0.55, gain: 0.09, delay: 0.08, vibrato: 18, vibratoRate: 9 });
+  },
+  bounce: (s, e) => {
+    // A spring: a wobbling sweep upward.
+    const k = clamp(e.strength / 16, 0.3, 1);
+    s.tone({ type: 'sine', f0: 110, f1: 380 + 140 * k, dur: 0.28, gain: 0.18 * k + 0.06, vibrato: 40, vibratoRate: 22 });
+    s.noise({ filter: 'lowpass', f0: 400, f1: 100, dur: 0.06, gain: 0.1 });
+  },
+  ko: (s) => {
+    s.noise({ filter: 'lowpass', f0: 1200, f1: 60, dur: 0.7, gain: 0.45 });
+    s.tone({ type: 'square', f0: 880, f1: 90, dur: 0.6, gain: 0.07 });
+    s.tone({ type: 'triangle', f0: 1320, f1: 1320, dur: 0.12, gain: 0.08, delay: 0.25 });
+    s.tone({ type: 'triangle', f0: 1760, f1: 1760, dur: 0.2, gain: 0.08, delay: 0.36 });
+  },
+  respawn: (s) => {
+    [523, 659, 784, 1047].forEach((f, i) => s.tone({ type: 'triangle', f0: f, dur: 0.12, gain: 0.06, delay: i * 0.06 }));
+  },
+  shieldhit: (s, e) => {
+    const k = clamp(e.strength / 10, 0.3, 1);
+    s.tone({ type: 'triangle', f0: 1500, f1: 1100, dur: 0.09, gain: 0.08 + 0.08 * k });
+    s.noise({ filter: 'bandpass', f0: 3000, q: 4, dur: 0.05, gain: 0.06 });
+  },
+  shieldbreak: (s) => {
+    s.noise({ filter: 'highpass', f0: 2500, f1: 5000, dur: 0.35, gain: 0.25 });
+    s.tone({ type: 'triangle', f0: 1800, f1: 220, dur: 0.5, gain: 0.12 });
+    // Dizzy: a wobbling whistle.
+    s.tone({ type: 'sine', f0: 900, f1: 700, dur: 0.9, gain: 0.05, delay: 0.3, vibrato: 60, vibratoRate: 6 });
+  },
+  roll: (s) => s.noise({ filter: 'bandpass', f0: 500, f1: 1600, q: 1.5, dur: 0.2, gain: 0.08 }),
+  airdodge: (s) => s.noise({ filter: 'bandpass', f0: 2200, f1: 800, q: 1.5, dur: 0.18, gain: 0.08 }),
+};

@@ -51,7 +51,7 @@ export class DebugOverlay {
 
   describe(game) {
     const heldText = (i = {}) =>
-      [i.dirX < 0 && '◀', i.dirX > 0 && '▶', i.down && '▼', i.jump && 'jump', i.attack && 'attack']
+      [i.dirX < 0 && '◀', i.dirX > 0 && '▶', i.down && '▼', i.jump && 'jump', i.attack && 'attack', i.shield && 'shield']
         .filter(Boolean)
         .join(' ') || '-';
     const lines = [`fps ${this.fps.toFixed(1)}   sim ${this.sps.toFixed(1)} steps/s   frame ${game.frame}`];
@@ -59,9 +59,11 @@ export class DebugOverlay {
       let state = f.state;
       if (f.state === 'attack') state = `attack ${f.moveId}`;
       else if (f.state === 'hitstun') state = `hitstun /${f.hitstunFrames}`;
+      if (f.intangible) state += ' intangible';
       lines.push(
         `${f.id.padEnd(6)} ${state} (${f.stateFrame})   ${Math.round(f.percent * 10) / 10}%   ` +
-          `pause ${f.hitpause}   on ${f.groundId ?? 'air'}   air jumps ${f.airJumpsLeft}`,
+          `pause ${f.hitpause}   on ${f.groundId ?? 'air'}   air jumps ${f.airJumpsLeft}   ` +
+          `shield ${Math.round(f.shieldHp)}`,
         `       pos ${num(f.x)} ${num(f.y)}   vel ${num(f.vx, 2)} ${num(f.vy, 2)}   ` +
           `facing ${f.facing > 0 ? 'R' : 'L'}`,
       );
