@@ -83,7 +83,8 @@ export function lookOf(f, game, flash = false) {
     if (!w) flashCache.set(pal, (w = flashOf(pal)));
     pal = w;
   }
-  return { pal, rim: slotColor(f) };
+  // alt and flash for bobble.js, which keeps its own palettes.
+  return { pal, rim: slotColor(f), alt: !!(mirror && body.altPalette), flash };
 }
 
 // How long each event's effect lasts, in frames, and whether it draws in front of the fighters.
@@ -1312,7 +1313,7 @@ function drawFighter(ctx, f, game, alpha, t, ragdollPose, held = null) {
   };
   if (ragdollPose && !dummy) {
     ctx.translate(shakeX, 0);
-    drawRagdollFigure(ctx, f, L, ragdollPose, look);
+    drawRagdollFigure(ctx, f, L, ragdollPose, look, t);
     if (f.state === 'hitstun') {
       const head = [0, (L.top * L.scale - L.centreY) - 6];
       drawDizzyStars(ctx, ...torsoToWorld(ragdollPose.cx, ragdollPose.cy, ragdollPose.theta, ragdollPose.facing, head), t, L.width / 40);
