@@ -220,4 +220,26 @@ const SOUNDS = {
     s.tone({ type: 'square', f0: 620, f1: 180, dur: 0.18, gain: 0.04, delay: 0.03, vibrato: 30, vibratoRate: 25 });
   },
   unsplat: (s) => s.noise({ filter: 'bandpass', f0: 600, f1: 2200, q: 3, dur: 0.14, gain: 0.08 }),
+  // Wriggle free: a rubbery twang and a pop.
+  wriggle: (s) => {
+    s.tone({ type: 'sawtooth', f0: 160, f1: 900, dur: 0.22, gain: 0.07, vibrato: 60, vibratoRate: 30 });
+    s.noise({ filter: 'bandpass', f0: 2500, f1: 500, q: 1.5, dur: 0.2, gain: 0.14, delay: 0.05 });
+  },
+  // Items.
+  itemdrop: (s) => s.tone({ type: 'sine', f0: 1400, f1: 700, dur: 0.25, gain: 0.04 }),
+  itemwarn: (s) => [0, 0.16, 0.32].forEach((d) => s.tone({ type: 'square', f0: 990, dur: 0.07, gain: 0.04, delay: d })),
+  itemwhack: (s) => s.tone({ type: 'square', f0: 300, f1: 900, dur: 0.08, gain: 0.07 }),
+  boom: (s) => {
+    s.noise({ filter: 'lowpass', f0: 1800, f1: 40, dur: 0.8, gain: 0.55 });
+    s.tone({ type: 'sine', f0: 120, f1: 30, dur: 0.5, gain: 0.35 });
+  },
+  slip: (s) => s.tone({ type: 'sine', f0: 300, f1: 1500, dur: 0.35, gain: 0.08, vibrato: 25, vibratoRate: 14 }),
+  spring: (s) => s.tone({ type: 'sine', f0: 140, f1: 900, dur: 0.4, gain: 0.16, vibrato: 50, vibratoRate: 26 }),
+  anvildrop: (s) => s.tone({ type: 'sine', f0: 1800, f1: 300, dur: 0.45, gain: 0.06 }),
+  clang: (s) => {
+    s.tone({ type: 'triangle', f0: 1240, dur: 0.6, gain: 0.12 });
+    s.tone({ type: 'triangle', f0: 1810, dur: 0.4, gain: 0.07 });
+    s.noise({ filter: 'lowpass', f0: 600, f1: 80, dur: 0.2, gain: 0.25 });
+  },
+  powerup: (s) => [523, 784, 1047, 1568].forEach((f, i) => s.tone({ type: 'square', f0: f, dur: 0.08, gain: 0.05, delay: i * 0.05 })),
 };

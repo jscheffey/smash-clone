@@ -161,9 +161,23 @@ export const MECHANICS = {
   // Flail (replaces DI): in the air in hitstun, after the hit-pause, a held direction adds
   // flailAccel per frame to the velocity, at most flailMax in total per axis per hit. Hitstun is
   // unchanged, so it bends a launch a little but never escapes a combo.
-  flailAccel: 0.05,
-  flailMax: 1.2,
+  flailAccel: 0.15,
+  flailMax: 3.6,
   cpuFlailChance: 0.6, // the CPU flails toward the stage centre on this share of its decisions
+  // Wriggle free (the victim's shared escape): in hitstun in the middle of a combo (rally at least
+  // escapeMinRally), a shield press breaks out, escapesPerStock times per stock (back on respawn).
+  // The launch keeps only escapeKeep of its speed, the fighter hops up at escapeHop, gets its
+  // double jump and air dodge back, is intangible for escapeIntangible frames and the rally ends.
+  // Anyone within escapePushRadius of it is shoved away at escapePush (a light hit: no damage,
+  // escapePushStun frames of hitstun).
+  escapesPerStock: 1,
+  escapeMinRally: 2,
+  escapeKeep: 0.15,
+  escapeHop: 7,
+  escapeIntangible: 24,
+  escapePushRadius: 130,
+  escapePush: 9,
+  escapePushStun: 16,
 };
 
 /**
@@ -1456,14 +1470,14 @@ export const MATCH = {
   respawnInvincibleFrames: 150,
   // Overtime squeeze: after squeezeStart frames of play (40 s) the blast zone closes in linearly
   // over squeezeFrames (12 s) to squeezeMin (game.blastZone; stage.blastZone stays the original),
-  // and knockback growth rises with it to × squeezeLaunch, so any solid hit KOs and long matches
-  // end. Stock matches only. Tuned with `node tools/matchlength.js` (CPU vs CPU over every pair of
+  // and knockback growth rises with it to × squeezeLaunch (a backstop, shown on the clock: the
+  // closing zone is the visible pressure, and the fight still decides who goes). Stock matches only. Tuned with `node tools/matchlength.js` (CPU vs CPU over every pair of
   // characters: mean ~54 s, max ~82 s (Pip mirror); people deal damage faster and mostly finish
   // before overtime).
   squeezeStart: 2400,
   squeezeFrames: 720,
   squeezeMin: { left: -470, right: 470, top: -380, bottom: 280 },
-  squeezeLaunch: 5,
+  squeezeLaunch: 1.75,
   // "3, 2, 1, GO!" before a match: fighters can't act for this long.
   countdownFrames: 150,
   // After the last KO: the game runs at half speed for this many real steps' worth of frames,
@@ -1543,4 +1557,146 @@ export const CPU = {
   // and, rarely, the down special at a target this close.
   slamChance: 0.05,
   slamRange: 70,
+  // Shielding (on the ground, from idle or run). When it sees the target's attack coming (a
+  // hitbox not yet over that would reach it, grown by shieldSlack) it puts the shield up with
+  // shieldChance per attack, and against an incoming projectile within projectileShieldRange with
+  // the same chance. It holds it at least shieldMin and at most shieldMax steps (never below
+  // shieldLowHp of its shield), then lets go, grabbing out of shield if the target is in reach.
+  shieldChance: 0.3,
+  shieldSlack: 24,
+  shieldMin: 8,
+  shieldMax: 40,
+  shieldLowHp: 0.35,
+  projectileShieldRange: 150,
+  // Spacing: with spacingChance per decision it stops trying to touch the target and hangs about
+  // spaceDistance away (± spaceBand) for spaceFrames steps, waiting for a whiff to punish (a target
+  // attack seen in its recovery within punishRange): then it runs in.
+  spacingChance: 0.06,
+  spaceDistance: 120,
+  spaceBand: 18,
+  spaceFrames: 60,
+  punishRange: 200,
+  // Finishing: at a target this damaged it swings a strong (side/up/down) that reaches over the jab.
+  finisherPercent: 110,
+  // Mistakes: with whiffChance per decision it swings at a target that is near but out of reach.
+  whiffChance: 0.08,
+  whiffRange: 110,
+  // Launched mid-combo it wriggles free (MECHANICS.escape*) with this chance per decision, when
+  // the rally is 3+ or it is within escapeEdge of a blast zone.
+  escapeChance: 0.35,
+  escapeEdge: 320,
+  flailChance: 0.6, // flails toward the stage centre on this share of its decisions in hitstun
+  // Free-for-all: each other CPU already after a fighter makes it count as this much further away.
+  gangPenalty: 160,
+};
+
+/**
+ * CPU difficulty: each level's changes to CPU (above). The page's menu picks one; `new Game({
+ * cpuLevel })` or a lineup entry's `level` does in code. 'normal' is CPU as it is.
+ */
+export const CPU_LEVELS = {
+  easy: {
+    reactionFrames: 22,
+    attackCooldown: 34,
+    hesitateChance: 0.3,
+    hopInChance: 0.2,
+    moveMixChance: 0.2,
+    grabChance: 0.08,
+    mashChance: 0.15,
+    projectileChance: 0.2,
+    shieldChance: 0,
+    spacingChance: 0,
+    finisherPercent: 999,
+    whiffChance: 0.3,
+    escapeChance: 0,
+    flailChance: 0.2,
+    dashChance: 0.05,
+  },
+  normal: {},
+  hard: {
+    reactionFrames: 6,
+    attackCooldown: 4,
+    hesitateChance: 0.06,
+    hopInChance: 0.45,
+    moveMixChance: 0.5,
+    grabChance: 0.3,
+    mashChance: 0.9,
+    projectileChance: 0.5,
+    shieldChance: 0.6,
+    spacingChance: 0.3,
+    finisherPercent: 80,
+    whiffChance: 0,
+    escapeChance: 0.8,
+    flailChance: 0.95,
+    armorChance: 0.8,
+  },
+};
+export const CPU_LEVEL_NAMES = ['easy', 'normal', 'hard'];
+
+/** CPU params for a difficulty level (a key of CPU_LEVELS; anything else is 'normal'). */
+export const cpuParams = (level = 'normal') => ({ ...CPU, ...(CPU_LEVELS[level] ?? {}) });
+
+/**
+ * Items (js/items.js): silly things that drop into a match when it has `items` on. Each kind is
+ * data; items.js holds the rules. Sizes in wu, times in frames. They fall onto the main platform
+ * and the pass-through platforms and are gone after `lifetime` (or once used).
+ *   bomb    sits with its fuse burning; any attack whacks it flying (its fuse shortens), and it
+ *           blows up when the fuse runs out or when, flying, it touches someone: a blast that
+ *           launches everyone within `radius` away from it, whoever whacked it too.
+ *   soap    a bar of soap on the floor: run over it and your feet fly out (a short tumble, no
+ *           damage) while it squirts away. Attacks knock it sliding.
+ *   spring  a springboard: land on it and you are flung high (`launch`); a launched fighter
+ *           bounces off even higher.
+ *   anvil   a shadow marks the spot for `warn` frames, then it drops from the sky and flattens
+ *           anyone under it. Shields hold it off (and take a beating).
+ *   glove   a giant boxing glove: touch it and your hits launch × `mul` for `frames`.
+ */
+export const ITEM_KINDS = {
+  bomb: {
+    w: 34, h: 34, gravity: 0.45, maxFall: 11, lifetime: 900, fuse: 300, whackedFuse: 110, whackSpeed: 13,
+    damage: 16, baseKnockback: 9, knockbackGrowth: 0.12, angle: 55, radius: 100, weight: 3,
+  },
+  soap: { w: 40, h: 15, gravity: 0.6, maxFall: 12, lifetime: 900, friction: 0.08, slipSpeed: 1.5, slipVx: 5, slipVy: 7, slipStun: 34, squirt: 7, weight: 3 },
+  spring: { w: 52, h: 20, gravity: 0.6, maxFall: 12, lifetime: 900, launch: 18, stunLaunch: 22, weight: 2 },
+  anvil: {
+    w: 44, h: 34, warn: 70, fallSpeed: 16, restFrames: 45,
+    damage: 18, baseKnockback: 8, knockbackGrowth: 0.1, angle: 70, shieldDamage: 30, weight: 2,
+  },
+  glove: { w: 42, h: 38, gravity: 0.5, maxFall: 10, lifetime: 600, frames: 480, mul: 1.35, weight: 2 },
+};
+
+/** How often items appear: one every `every` frames of play while fewer than `max` are out. */
+export const ITEM_RATES = {
+  off: null,
+  some: { every: 420, max: 2, first: 240 },
+  lots: { every: 200, max: 4, first: 120 },
+};
+
+/**
+ * Mutators: one silly rule for a whole match (`new Game({ mutator })`; js/mutators.js applies them).
+ * `stats` scales character numbers, `combat` scales COMBAT numbers (both multiply), `mechanics`
+ * sets MECHANICS values. 'random' in the menu picks one per match.
+ */
+export const MUTATORS = {
+  moon: {
+    name: 'MOON',
+    blurb: 'Low gravity: huge jumps, slow falls, long launches',
+    stats: { gravity: 0.5, maxFallSpeed: 0.7, fastFallSpeed: 0.75 },
+  },
+  bouncy: {
+    name: 'BOUNCY CASTLE',
+    blurb: 'Everything bounces, harder and higher',
+    combat: { bounceMinSpeed: 0.5, bounceRestitution: 1.45, bounceKeep: 1.1 },
+    mechanics: { splatsPerRally: 0 },
+  },
+  bighits: {
+    name: 'BIG HITS',
+    blurb: 'Every hit launches much further',
+    combat: { growthScale: 1.4 },
+  },
+  ice: {
+    name: 'ICE RINK',
+    blurb: 'The floor is slippery: no stopping on a dime',
+    stats: { groundFriction: 0.12, runAccel: 0.5, turnAccel: 0.35 },
+  },
 };

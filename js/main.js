@@ -1,25 +1,30 @@
 // Entry point: wires the simulation, input devices, renderer and fixed-step loop together.
-import { CHARACTERS, DEFAULT_CHARACTER, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, RENDER, ROSTER, UI_KEYS } from './config.js';
+import { CHARACTERS, CPU_LEVEL_NAMES, DEFAULT_CHARACTER, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, MUTATORS, RENDER, ROSTER, UI_KEYS } from './config.js';
 import { DebugOverlay } from './debug.js';
 import { drawFigure, layoutOf, poseFigure } from './figure.js';
 import { Fighter } from './fighter.js';
 import { Game } from './game.js';
+import { Gamepads } from './gamepad.js';
 import { InputState, attachKeyboard } from './input.js';
 import { startLoop } from './loop.js';
-import { Renderer, SLOT_COLORS, lookOf } from './render.js';
+import { pickMutator } from './mutators.js';
+import { Renderer, SLOT_COLORS, lookOf, nameOf, slotColor } from './render.js';
 import { Sound } from './sound.js';
 import { attachTouchControls } from './touch.js';
+import { Lesson } from './tutorial.js';
 
 // URL flags: ?debug opens the debug overlay; ?boxes shows hitboxes and hurtboxes;
 // ?touch=1 / ?touch=0 forces the touch controls; ?mute starts with sound off. These skip the
 // title screen: ?players=2 starts a two-player match, ?cpu=0 starts training against the dummy,
-// ?menu=0 starts a match vs the CPU. ?p1=<character>&p2=<character> pick the characters (keys of
+// ?menu=0 starts a match vs the CPU, ?ffa=3 / ?ffa=4 a party free-for-all against CPUs,
+// ?tutorial starts the lesson. ?p1=<character>&p2=…&p3=…&p4=… pick the characters (keys of
 // CHARACTERS, e.g. brawler, kettle, pip) and skip the character select; in VS CPU p2 is the CPU's.
+// ?level=easy|normal|hard, ?items=off|some|lots and ?mutator=<name>|random|none set the rules.
 const params = new URLSearchParams(location.search);
 const flag = (name) => (params.has(name) ? params.get(name) !== '0' : null);
 
 const canvas = document.getElementById('game');
-const inputs = [new InputState(), new InputState()]; // one per player
+const inputs = [new InputState(), new InputState(), new InputState(), new InputState()]; // one per slot
 const input = inputs[0]; // player 1: keyboard and touch
 let game;
 const renderer = new Renderer(canvas);
@@ -45,74 +50,141 @@ function setMuted(on) {
 }
 setMuted(flag('mute') ?? sound.muted);
 
-const keyboards = inputs.map((s) => attachKeyboard(s, {}));
+const keyboards = inputs.slice(0, 2).map((s) => attachKeyboard(s, {}));
+// Gamepad n drives slot n's InputState (pad 1 → P1 ...), next to the keyboard and touch.
+const gamepads = new Gamepads(inputs);
+
+// ---- Settings ---------------------------------------------------------------
+// Match rules picked on the select screen, remembered between visits: CPU difficulty, items and
+// a mutator. URL flags override them: ?level=easy|normal|hard, ?items=off|some|lots,
+// ?mutator=<key of MUTATORS>|random|none.
+const SETTINGS_KEY = 'platform-fighter-settings';
+const ITEM_CHOICES = ['off', 'some', 'lots'];
+const MUTATOR_CHOICES = ['none', ...Object.keys(MUTATORS), 'random'];
+const settings = { cpuLevel: 'normal', items: 'off', mutator: 'none' };
+try {
+  Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'));
+} catch {
+  // Storage blocked or garbled: defaults.
+}
+if (CPU_LEVEL_NAMES.includes(params.get('level'))) settings.cpuLevel = params.get('level');
+if (ITEM_CHOICES.includes(params.get('items'))) settings.items = params.get('items');
+if (MUTATOR_CHOICES.includes(params.get('mutator'))) settings.mutator = params.get('mutator');
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Not remembered; fine.
+  }
+}
+const TUTORIAL_KEY = 'platform-fighter-tutorial-done';
+const tutorialDone = () => {
+  try {
+    return localStorage.getItem(TUTORIAL_KEY) === '1';
+  } catch {
+    return true;
+  }
+};
 
 // ---- Screens and matches ----------------------------------------------------
-// The page is on one screen at a time: 'menu' (title), 'match' (playing, including the countdown
-// and the slow-motion finish) or 'results' (winner, over the still-running game).
-// Character picks: kept for rematches. The CPU's rotates through the roster each time the select
-// screen is confirmed, unless ?p2 names it.
+// The page is on one screen at a time: 'menu' (title), 'select' (characters and rules), 'match'
+// (playing, including the countdown and the slow-motion finish) or 'results' (winner, over the
+// still-running game). Picks are per slot and kept for rematches. A VS CPU opponent's pick rotates
+// through the roster each time the select screen opens, unless ?p2 names it.
 const pickParam = (name) => (CHARACTERS[params.get(name)] ? params.get(name) : null);
-const urlPicks = { p1: pickParam('p1'), p2: pickParam('p2') };
-const skipSelect = params.has('p1') || params.has('p2');
-const picks = { p1: urlPicks.p1 ?? DEFAULT_CHARACTER, p2: urlPicks.p2 ?? DEFAULT_CHARACTER, cpu: urlPicks.p2 ?? DEFAULT_CHARACTER };
+const urlPicks = [pickParam('p1'), pickParam('p2'), pickParam('p3'), pickParam('p4')];
+const skipSelect = urlPicks.some(Boolean);
+const picks = urlPicks.map((p, i) => p ?? (i === 0 ? DEFAULT_CHARACTER : ROSTER[i % ROSTER.length]));
 let selects = 0;
 
+// Each mode's slots: 'player' (a person: keyboard/touch for P1, gamepads for every slot), 'cpu',
+// or 'dummy'. Party mode lets each of P2–P4 be a person, a CPU or empty (empties come last).
 const MODES = {
-  cpu: { players: 1, opponent: 'cpu', match: true },
-  '2p': { players: 2, opponent: null, match: true },
-  training: { players: 1, opponent: 'dummy', match: false },
+  cpu: { match: true, slots: () => ['player', 'cpu'] },
+  party: { match: true, slots: () => ['player', ...[1, 2, 3].map((i) => (gamepads.connected > i ? 'player' : 'cpu'))] },
+  '2p': { match: true, slots: () => ['player', 'player'] },
+  training: { match: false, slots: () => ['player', 'dummy'] },
+  tutorial: { match: false, slots: () => ['player', 'dummy'] },
 };
+let slots = MODES.cpu.slots(); // the current lineup's kinds, by slot
 const menuEl = document.getElementById('menu');
 const selectEl = document.getElementById('select');
 const resultsEl = document.getElementById('results');
+const lessonEl = document.getElementById('lesson');
 const winnerEl = resultsEl.querySelector('.winner');
 let screen = 'menu';
 let mode = 'cpu';
 let matches = 0; // a new CPU seed each match, so rematches play out differently
 let slowTick = 0;
+let lesson = null; // the tutorial's Lesson while in tutorial mode
+let device = null; // what the player last used: 'keys', 'touch' or 'pad' (for the lesson's text)
+const deviceNow = () => device ?? (document.body.classList.contains('touch-ui') ? 'touch' : gamepads.connected ? 'pad' : 'keys');
 
 function show(name) {
   screen = name;
   menuEl.hidden = name !== 'menu';
   selectEl.hidden = name !== 'select';
   resultsEl.hidden = name !== 'results';
+  lessonEl.hidden = !(name === 'match' && mode === 'tutorial');
   renderer.hud = name !== 'menu' && name !== 'select';
   document.body.classList.toggle('on-screen', name !== 'match');
   const el = name === 'menu' ? menuEl : name === 'results' ? resultsEl : null;
   // Focus the first button for the keyboard, but not on touch screens (no focus ring to show).
   if (el && !document.body.classList.contains('touch-ui')) el.querySelector('button:not([hidden])')?.focus();
   else document.activeElement?.blur?.();
+  if (name === 'menu') menuEl.querySelector('[data-start="tutorial"]').classList.toggle('new', !tutorialDone());
 }
 
-/** Start a fresh match in `m`: 'cpu', '2p' or 'training'. */
+/** The live slots: P2–P4 can be empty in a party; anything after an empty slot is empty too. */
+const activeSlots = () => {
+  const out = [];
+  for (const k of slots) {
+    if (k === 'off') break;
+    out.push(k);
+  }
+  return out;
+};
+
+/** Start a fresh match in `m`: 'cpu', 'party', '2p', 'training' or 'tutorial'. */
 function startMatch(m = mode) {
+  if (m !== mode || !slots.length || (m !== 'party' && slots.length !== MODES[m].slots().length)) slots = MODES[m].slots();
   mode = m;
-  const { players, opponent, match } = MODES[m];
+  const { match } = MODES[m];
   matches++;
-  const characters = players === 2 ? [picks.p1, picks.p2] : opponent === 'cpu' ? [picks.p1, picks.cpu] : [picks.p1];
-  game = new Game({
-    players,
-    opponent,
-    characters,
-    cpuSeed: matches,
-    ...(match && {
-      stocks: MATCH.stocks,
-      invincibleFrames: MATCH.respawnInvincibleFrames,
-      countdownFrames: MATCH.countdownFrames,
-      squeezeStart: MATCH.squeezeStart,
-      squeezeFrames: MATCH.squeezeFrames,
-      squeezeMin: MATCH.squeezeMin,
-      squeezeLaunch: MATCH.squeezeLaunch,
-    }),
-  });
+  const lineup = activeSlots();
+  const characters = lineup.map((_, i) => (m === 'tutorial' ? DEFAULT_CHARACTER : picks[i]));
+  const rules = match
+    ? {
+        stocks: MATCH.stocks,
+        invincibleFrames: MATCH.respawnInvincibleFrames,
+        countdownFrames: MATCH.countdownFrames,
+        squeezeStart: MATCH.squeezeStart,
+        squeezeFrames: MATCH.squeezeFrames,
+        squeezeMin: MATCH.squeezeMin,
+        squeezeLaunch: MATCH.squeezeLaunch,
+        items: settings.items !== 'off' ? { rate: settings.items } : null,
+        mutator: pickMutator(settings.mutator, matches),
+      }
+    : {};
+  const base = { cpuSeed: matches, itemSeed: matches, cpuLevel: settings.cpuLevel, ...rules };
+  if (m === 'party') {
+    game = new Game({ ...base, lineup: lineup.map((kind, i) => ({ kind, character: characters[i] })) });
+  } else if (m === '2p') {
+    game = new Game({ ...base, players: 2, characters });
+  } else {
+    game = new Game({ ...base, players: 1, opponent: m === 'cpu' ? 'cpu' : 'dummy', characters: characters.slice(0, m === 'cpu' ? 2 : 1) });
+  }
   if (window.__game) window.__game.game = game;
   for (const s of inputs) s.sample(); // drop presses latched before the switch
   renderer.reset(); // effects, ragdolls, particles, rally pops: they belong to the old match
-  const maps = players === 2 ? KEY_BINDINGS_2P : [KEY_BINDINGS, {}];
+  // The keyboard: split in two when slots 1 and 2 are both people, else the full one-player keys.
+  const split = lineup[0] === 'player' && lineup[1] === 'player';
+  const maps = split ? KEY_BINDINGS_2P : [KEY_BINDINGS, {}];
   keyboards.forEach((k, i) => k.setBindings(maps[i]));
-  document.body.classList.toggle('two-player', players === 2);
+  document.body.classList.toggle('two-player', split);
   slowTick = 0;
+  lesson = m === 'tutorial' ? new Lesson() : null;
+  if (lesson) updateLesson(true);
   show('match');
 }
 
@@ -124,6 +196,7 @@ function showMenu() {
   // A quiet scene behind the title: a fresh game that never steps.
   game = new Game({ players: 1, opponent: 'cpu' });
   if (window.__game) window.__game.game = game;
+  lesson = null;
   renderer.reset();
   show('menu');
 }
@@ -133,24 +206,59 @@ function showResults() {
   let text = 'DRAW!';
   let color = '#ffffff';
   if (winner) {
-    const names = { cpu: 'CPU WINS!', player: game.players === 2 ? `P${winner.slot + 1} WINS!` : 'YOU WIN!' };
-    text = names[winner.kind];
-    color = { cpu: SLOT_COLORS.cpu, player: winner.slot === 1 ? SLOT_COLORS.p2 : SLOT_COLORS.p1 }[winner.kind];
+    text = winner.kind === 'player' && game.players === 1 ? 'YOU WIN!' : `${nameOf(winner)} WINS!`;
+    color = slotColor(winner);
   }
   winnerEl.textContent = text;
   winnerEl.style.setProperty('--winner', color);
   show('results');
 }
 
+// ---- Tutorial -----------------------------------------------------------------
+const lessonText = lessonEl.querySelector('.lesson-text');
+const lessonSub = lessonEl.querySelector('.lesson-sub');
+const lessonStep = lessonEl.querySelector('.lesson-step');
+const lessonEnd = lessonEl.querySelector('.lesson-end');
+let lessonShown = '';
+function updateLesson(force = false) {
+  if (!lesson) return;
+  const dev = deviceNow();
+  const pr = lesson.prompt(dev);
+  const key = `${pr.n}|${pr.ok}|${dev}|${pr.text}`;
+  if (key === lessonShown && !force) return;
+  lessonShown = key;
+  lessonText.textContent = pr.text;
+  lessonSub.textContent = pr.sub ?? '';
+  lessonSub.hidden = !pr.sub;
+  lessonStep.textContent = lesson.finished ? 'DONE!' : `${pr.n} / ${pr.of}${pr.ok ? ' ✓' : ''}`;
+  lessonEl.classList.toggle('ok', pr.ok);
+  lessonEnd.hidden = !lesson.finished;
+  if (lesson.finished) {
+    try {
+      localStorage.setItem(TUTORIAL_KEY, '1');
+    } catch {
+      // Not remembered; fine.
+    }
+  }
+}
+
 // ---- Character select ------------------------------------------------------
-// After the title screen: each player moves a cursor over the roster (their left/right), confirms
-// with attack (or Enter, or a click/tap on a card) and backs out with shield. VS CPU: the CPU's
-// pick is shown and rotates each time. Training: the dummy stays the dummy.
+// After the title screen: each person moves a cursor over the roster (their left/right), confirms
+// with attack (or Enter, or a click/tap on a card) and backs out with shield. CPU slots show their
+// pick; a click on a slot's arrows changes it. Party mode: a click on a slot's kind (or attack on
+// that slot's gamepad) switches it between person, CPU and empty. The rules row sets the CPU
+// level, items and a mutator for every match until changed.
 const rosterEl = selectEl.querySelector('.roster');
+const slotsEl = selectEl.querySelector('.slots');
+const rulesEl = selectEl.querySelector('.rules');
 const statusEl = selectEl.querySelector('.select-status');
 const portraits = new Map(); // character key → { canvas, fighter }
-const sel = { mode: 'cpu', players: 1, cursor: [0, 0], ready: [false, false], timer: 0 };
+const sel = { mode: 'cpu', cursor: [0, 0, 0, 0], ready: [false, false, false, false], timer: 0 };
 const STAT_NAMES = { weight: 'WEIGHT', speed: 'SPEED', power: 'POWER' };
+const SLOT_HEX = [SLOT_COLORS.p1, SLOT_COLORS.p2, SLOT_COLORS.p3, SLOT_COLORS.p4];
+const slotLabel = (i) => (slots[i] === 'cpu' ? (sel.mode === 'cpu' ? 'CPU' : `CPU ${i + 1}`) : slots[i] === 'off' ? `P${i + 1}` : `P${i + 1}`);
+const slotHex = (i) => (slots[i] === 'cpu' && sel.mode === 'cpu' ? SLOT_COLORS.cpu : SLOT_HEX[i]);
+const humans = () => activeSlots().map((k, i) => (k === 'player' ? i : -1)).filter((i) => i >= 0);
 
 for (const key of ROSTER) {
   const c = CHARACTERS[key];
@@ -164,9 +272,9 @@ for (const key of ROSTER) {
     .join('');
   card.innerHTML = `<div class="badges"></div><canvas class="portrait"></canvas><b class="name">${c.name}</b><div class="stats">${bars}</div><small class="blurb">${c.blurb ?? ''}</small>`;
   card.addEventListener('click', () => {
-    // A click or tap picks for the first player who hasn't confirmed yet.
-    const p = !sel.ready[0] ? 0 : sel.players === 2 && !sel.ready[1] ? 1 : -1;
-    if (p < 0) return;
+    // A click or tap picks for the first person who hasn't confirmed yet.
+    const p = humans().find((i) => !sel.ready[i]);
+    if (p === undefined) return;
     sel.cursor[p] = ROSTER.indexOf(key);
     confirmPick(p);
   });
@@ -177,63 +285,142 @@ for (const key of ROSTER) {
 }
 
 function showSelect(m) {
+  if (m === 'tutorial') return startMatch('tutorial');
+  if (m !== mode || m !== sel.mode || slots.length !== MODES[m].slots().length) slots = MODES[m].slots();
   mode = m;
   if (skipSelect) return startMatch(m);
   sel.mode = m;
-  sel.players = MODES[m].players;
-  sel.cursor = [ROSTER.indexOf(picks.p1), ROSTER.indexOf(picks.p2)].map((i) => Math.max(0, i));
-  sel.ready = [false, sel.players === 1];
+  sel.cursor = picks.map((k) => Math.max(0, ROSTER.indexOf(k)));
+  sel.ready = slots.map((k) => k !== 'player');
   clearTimeout(sel.timer);
-  if (m === 'cpu') picks.cpu = urlPicks.p2 ?? ROSTER[(selects + 1) % ROSTER.length];
+  if (m === 'cpu') picks[1] = urlPicks[1] ?? ROSTER[(selects + 1) % ROSTER.length];
   selects++;
-  document.body.classList.toggle('two-player', sel.players === 2);
+  document.body.classList.toggle('two-player', slots[0] === 'player' && slots[1] === 'player');
   show('select');
   updateSelect();
 }
 
 function updateSelect() {
-  const who = [
-    { label: 'P1', color: SLOT_COLORS.p1 },
-    { label: 'P2', color: SLOT_COLORS.p2 },
-  ];
+  const live = activeSlots();
   for (const card of rosterEl.children) {
     const i = ROSTER.indexOf(card.dataset.char);
     const badges = [];
-    for (let p = 0; p < sel.players; p++) {
-      if (sel.cursor[p] === i) badges.push(`<span class="badge${sel.ready[p] ? ' ready' : ''}" style="--slot:${who[p].color}">${who[p].label}${sel.ready[p] ? ' ✓' : ''}</span>`);
-    }
-    if (sel.mode === 'cpu' && picks.cpu === card.dataset.char) badges.push(`<span class="badge ready" style="--slot:${SLOT_COLORS.cpu}">CPU</span>`);
+    let mine = -1;
+    live.forEach((kind, p) => {
+      const at = kind === 'player' ? sel.cursor[p] : ROSTER.indexOf(picks[p]);
+      if (at !== i || kind === 'dummy') return;
+      const ready = kind !== 'player' || sel.ready[p];
+      badges.push(`<span class="badge${ready ? ' ready' : ''}" style="--slot:${slotHex(p)}">${slotLabel(p)}${kind === 'player' && ready ? ' ✓' : ''}</span>`);
+      if (kind === 'player') mine = p;
+    });
     card.querySelector('.badges').innerHTML = badges.join('');
-    const mine = [0, 1].filter((p) => p < sel.players && sel.cursor[p] === i);
-    card.classList.toggle('cursor', mine.length > 0);
-    card.style.setProperty('--slot', mine.length ? who[mine[mine.length - 1]].color : 'transparent');
+    card.classList.toggle('cursor', mine >= 0);
+    card.style.setProperty('--slot', mine >= 0 ? slotHex(mine) : 'transparent');
   }
-  const waiting = [0, 1].filter((p) => p < sel.players && !sel.ready[p]);
-  statusEl.textContent = waiting.length ? `${waiting.map((p) => who[p].label).join(' & ')}: choose your fighter` : 'FIGHT!';
-  statusEl.classList.toggle('go', !waiting.length);
+  // Slot panels: who is in each slot and with what. Party mode can change kinds; CPUs' characters
+  // change with the arrows.
+  const panels = [];
+  const showPanels = sel.mode === 'party' || sel.mode === 'cpu';
+  slotsEl.hidden = !showPanels;
+  selectEl.classList.toggle('has-slots', showPanels && slots.length > 2);
+  if (showPanels) {
+    slots.forEach((kind, i) => {
+      if (kind === 'dummy') return;
+      const name = kind === 'off' ? '—' : CHARACTERS[kind === 'player' ? ROSTER[sel.cursor[i]] : picks[i]].name;
+      const kindBtn =
+        sel.mode === 'party' && i > 0
+          ? `<button type="button" class="kind" data-slot="${i}" data-act="kind">${kind === 'player' ? 'PLAYER' : kind === 'cpu' ? 'CPU' : 'EMPTY'}</button>`
+          : `<span class="kind">${kind === 'player' ? 'PLAYER' : 'CPU'}</span>`;
+      const arrows =
+        kind === 'cpu'
+          ? `<button type="button" data-slot="${i}" data-act="prev" aria-label="Previous character">◀</button><b>${name}</b><button type="button" data-slot="${i}" data-act="next" aria-label="Next character">▶</button>`
+          : `<b>${name}</b>`;
+      panels.push(`<div class="slot ${kind}" style="--slot:${slotHex(i)}"><span class="who">${slotLabel(i)}</span>${kindBtn}<span class="pick">${arrows}</span></div>`);
+    });
+  }
+  slotsEl.innerHTML = panels.join('');
+  // Rules: only for matches.
+  rulesEl.hidden = !MODES[sel.mode].match;
+  const hasCpu = live.includes('cpu');
+  const mut = settings.mutator === 'none' ? 'NONE' : settings.mutator === 'random' ? 'RANDOM' : MUTATORS[settings.mutator].name;
+  rulesEl.innerHTML = [
+    hasCpu ? `<button type="button" data-rule="cpuLevel">CPU <b>${settings.cpuLevel.toUpperCase()}</b></button>` : '',
+    `<button type="button" data-rule="items">ITEMS <b>${settings.items.toUpperCase()}</b></button>`,
+    `<button type="button" data-rule="mutator" title="${MUTATORS[settings.mutator]?.blurb ?? ''}">MUTATOR <b>${mut}</b></button>`,
+  ].join('');
+
+  const waiting = humans().filter((p) => !sel.ready[p]);
+  const enough = live.filter((k) => k !== 'off').length >= 2 || sel.mode === 'training';
+  statusEl.textContent = !enough
+    ? 'Add a player or a CPU'
+    : waiting.length
+      ? `${waiting.map((p) => slotLabel(p)).join(' & ')}: choose your fighter`
+      : 'FIGHT!';
+  statusEl.classList.toggle('go', !waiting.length && enough);
+  maybeStart();
+}
+
+function maybeStart() {
+  const live = activeSlots();
+  const enough = live.length >= 2;
+  clearTimeout(sel.timer);
+  if (enough && humans().every((p) => sel.ready[p])) {
+    sel.timer = setTimeout(() => {
+      if (screen === 'select' && humans().every((p) => sel.ready[p])) startMatch(sel.mode);
+    }, 350);
+  }
+}
+
+slotsEl.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-slot]');
+  if (!b) return;
+  const i = Number(b.dataset.slot);
+  if (b.dataset.act === 'kind') cycleKind(i);
+  else if (b.dataset.act === 'prev' || b.dataset.act === 'next') {
+    const d = b.dataset.act === 'prev' ? -1 : 1;
+    picks[i] = ROSTER[(ROSTER.indexOf(picks[i]) + d + ROSTER.length) % ROSTER.length];
+  }
+  updateSelect();
+});
+
+rulesEl.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-rule]');
+  if (!b) return;
+  const cycle = (list, v) => list[(list.indexOf(v) + 1) % list.length];
+  const r = b.dataset.rule;
+  if (r === 'cpuLevel') settings.cpuLevel = cycle(CPU_LEVEL_NAMES, settings.cpuLevel);
+  else if (r === 'items') settings.items = cycle(ITEM_CHOICES, settings.items);
+  else settings.mutator = cycle(MUTATOR_CHOICES, settings.mutator);
+  saveSettings();
+  updateSelect();
+});
+
+/** Party: slot i goes CPU → person → empty → CPU. Empty slots gather at the end. */
+function cycleKind(i, to = null) {
+  if (sel.mode !== 'party' || i === 0) return;
+  const next = to ?? { cpu: 'player', player: 'off', off: 'cpu' }[slots[i]];
+  slots[i] = next;
+  if (next === 'off') for (let j = i + 1; j < slots.length; j++) slots[j] = 'off';
+  else for (let j = 1; j < i; j++) if (slots[j] === 'off') slots[j] = 'cpu';
+  sel.ready[i] = next !== 'player';
+  updateSelect();
 }
 
 function moveCursor(p, dir) {
-  if (sel.ready[p]) return;
+  if (sel.ready[p] || slots[p] !== 'player') return;
   sel.cursor[p] = (sel.cursor[p] + dir + ROSTER.length) % ROSTER.length;
   updateSelect();
 }
 
 function confirmPick(p) {
+  if (slots[p] !== 'player') return;
   sel.ready[p] = true;
-  if (p === 0) picks.p1 = ROSTER[sel.cursor[0]];
-  else picks.p2 = ROSTER[sel.cursor[1]];
+  picks[p] = ROSTER[sel.cursor[p]];
   updateSelect();
-  if (sel.ready.every(Boolean)) {
-    clearTimeout(sel.timer);
-    sel.timer = setTimeout(() => {
-      if (screen === 'select' && sel.ready.every(Boolean)) startMatch(sel.mode);
-    }, 350);
-  }
 }
 
 function cancelPick(p) {
-  if (sel.ready[p] && !(p === 1 && sel.players === 1)) {
+  if (slots[p] === 'player' && sel.ready[p]) {
     sel.ready[p] = false;
     clearTimeout(sel.timer);
     updateSelect();
@@ -242,12 +429,13 @@ function cancelPick(p) {
   }
 }
 
-/** Select-screen keys: each player's own left/right, attack (confirm) and shield (back). */
+/** Select-screen keys: each keyboard player's own left/right, attack (confirm) and shield (back). */
 function selectKey(code) {
-  const maps = sel.players === 2 ? KEY_BINDINGS_2P : [KEY_BINDINGS];
+  const split = slots[0] === 'player' && slots[1] === 'player';
+  const maps = split ? KEY_BINDINGS_2P : [KEY_BINDINGS];
   if (code === 'Enter') {
-    const p = sel.ready[0] ? 1 : 0;
-    if (!sel.ready[p]) confirmPick(p);
+    const p = humans().find((i) => !sel.ready[i]);
+    if (p !== undefined) confirmPick(p);
     return true;
   }
   for (let p = 0; p < maps.length; p++) {
@@ -259,7 +447,43 @@ function selectKey(code) {
     else continue;
     return true;
   }
+  // Party: the right-hand keyboard player (arrows + /) joins as P2 with its attack key.
+  if (sel.mode === 'party' && slots[1] !== 'player' && KEY_BINDINGS_2P[1].attack.includes(code)) {
+    cycleKind(1, 'player');
+    return true;
+  }
   return false;
+}
+
+// ---- Gamepads in menus ----------------------------------------------------------
+/** Pad edges (Gamepads.poll) outside a match: menus, select, results. */
+function padMenus(edges) {
+  for (const e of edges) {
+    device = 'pad';
+    if (screen === 'menu') {
+      const buttons = [...menuEl.querySelectorAll('button')].filter((b) => b.offsetParent);
+      const i = buttons.indexOf(document.activeElement);
+      if (e.left || e.up) buttons[(i - 1 + buttons.length) % buttons.length]?.focus();
+      else if (e.right || e.down) buttons[(i + 1) % buttons.length]?.focus();
+      else if (e.attack || e.start) (document.activeElement?.closest('#menu button') ?? buttons[0])?.click();
+    } else if (screen === 'select') {
+      const p = e.pad;
+      if (p >= slots.length) continue;
+      if (slots[p] !== 'player') {
+        if (sel.mode === 'party' && (e.attack || e.start)) cycleKind(p, 'player');
+        continue;
+      }
+      if (e.left) moveCursor(p, -1);
+      else if (e.right) moveCursor(p, 1);
+      else if (e.attack || e.start) !sel.ready[p] && confirmPick(p);
+      else if (e.special || e.back) cancelPick(p);
+    } else if (screen === 'results') {
+      if (e.attack || e.start) startMatch();
+      else if (e.back || e.special) showMenu();
+    } else if (screen === 'match' && e.back) {
+      showMenu();
+    }
+  }
 }
 
 /** Portraits: each character idling, drawn with the game's own figure code, a fresh frame each render. */
@@ -294,11 +518,18 @@ for (const button of document.querySelectorAll('[data-start]')) {
     if (what === 'menu') showMenu();
     else if (what === 'back') showMenu();
     else if (what === 'again') startMatch(mode);
+    else if (what === 'next') showSelect('cpu');
     else showSelect(what);
   });
 }
 
 if (params.get('players') === '2') startMatch('2p');
+else if (params.get('ffa') === '3' || params.get('ffa') === '4') {
+  // ?ffa=3 / ?ffa=4: a party match, P1 against CPUs (gamepads already plugged in join as people).
+  slots = MODES.party.slots().slice(0, Number(params.get('ffa')));
+  mode = 'party';
+  startMatch('party');
+} else if (flag('tutorial') === true) startMatch('tutorial');
 else if (flag('cpu') === false) startMatch('training');
 else if (flag('menu') === false) startMatch('cpu');
 else showMenu();
@@ -330,10 +561,13 @@ window.addEventListener('keydown', (e) => {
     buttons[(i + dir + buttons.length) % buttons.length]?.focus();
   } else if (screen === 'results' && e.code === 'Enter') startMatch();
   else if (screen !== 'menu' && UI_KEYS.menu.includes(e.code)) showMenu();
-  else if (screen === 'match' && UI_KEYS.players.includes(e.code)) startMatch(game.players === 2 ? soloMode : '2p');
+  else if (screen === 'match' && UI_KEYS.players.includes(e.code) && mode !== 'party' && mode !== 'tutorial') startMatch(game.players === 2 ? soloMode : '2p');
   else return;
   e.preventDefault();
 });
+// Which device the player is on, for the lesson's wording.
+window.addEventListener('keydown', () => (device = 'keys'), { capture: true });
+window.addEventListener('touchstart', () => (device = 'touch'), { capture: true, passive: true });
 
 function resize() {
   renderer.resize(canvas.clientWidth, canvas.clientHeight, Math.min(window.devicePixelRatio || 1, RENDER.maxDpr));
@@ -343,13 +577,19 @@ resize();
 
 const loop = startLoop({
   step() {
-    // Exactly one InputFrame per player per step. With one player the CPU
-    // makes its own and the training dummy gets none.
-    const frames = inputs.slice(0, game.players).map((s) => s.sample());
+    // Every InputState is sampled every step (so presses don't linger); each person's slot gets its
+    // own frame, CPUs make theirs and the training dummy gets none.
+    padMenus(gamepads.poll());
+    const sampled = inputs.map((s) => s.sample());
+    const frames = game.fighters.map((f, i) => (f.kind === 'player' ? sampled[i] : undefined));
     if (screen === 'menu' || screen === 'select') return; // the title's backdrop stands still
     // The final KO plays in slow motion: only every other step runs, for MATCH.slowMoFrames.
     if (game.phase === 'over' && game.frame - game.overFrame < MATCH.slowMoFrames && slowTick++ % 2) return;
     game.step(frames);
+    if (lesson) {
+      lesson.update(game, game.events);
+      updateLesson();
+    }
     if (screen === 'match' && game.phase === 'over' && game.frame - game.overFrame >= MATCH.resultsDelayFrames) {
       showResults();
     }
@@ -365,4 +605,30 @@ const loop = startLoop({
 });
 
 // Handle for the browser console and automated tests.
-window.__game = { game, input, inputs, renderer, sound, loop, debug, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks };
+window.__game = {
+  game,
+  input,
+  inputs,
+  renderer,
+  sound,
+  loop,
+  debug,
+  gamepads,
+  settings,
+  setBoxes,
+  setPlayers,
+  setMuted,
+  startMatch,
+  showMenu,
+  showSelect,
+  picks,
+  get lesson() {
+    return lesson;
+  },
+  get slots() {
+    return slots;
+  },
+  set slots(v) {
+    slots = v;
+  },
+};

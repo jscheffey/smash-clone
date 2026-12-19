@@ -74,12 +74,14 @@
       Special <kbd>L</kbd> <kbd>C</kbd> (+ direction) ·
       Shield <kbd>K</kbd> <kbd>Z</kbd> (+ direction: roll, in the air: dodge) ·
       Grab: shield + attack, then a direction throws ·
+      In a combo, shield wriggles free (once a life) ·
     </span>
     <span class="hint-2p">
       <b>P1</b> <kbd>A</kbd><kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop, <kbd>F</kbd> attack, <kbd>E</kbd> special, <kbd>G</kbd> shield ·
       <b>P2</b> <kbd>←</kbd><kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop, <kbd>/</kbd> attack, <kbd>;</kbd> special, <kbd>,</kbd> shield ·
       shield + attack grabs ·
     </span>
+    Gamepads: plug in and press <b>A</b> ·
     Menu <kbd>Esc</kbd> ·
     Hitboxes <kbd>H</kbd> ·
     Sound <kbd>M</kbd> ·
@@ -90,11 +92,13 @@
   <div id="menu" class="screen" hidden>
     <div class="panel">
       <h1 class="logo"><span>PLATFORM</span><span>FIGHTER</span></h1>
-      <p class="tagline">Three lives. Big launches. Last one standing wins.</p>
+      <p class="tagline">Two lives each. Big launches. Last one standing wins.</p>
       <div class="choices">
-        <button type="button" data-start="cpu"><b>VS CPU</b><small>2 stocks</small></button>
+        <button type="button" data-start="cpu"><b>VS CPU</b><small>easy · normal · hard</small></button>
+        <button type="button" data-start="party"><b>PARTY</b><small>up to 4, gamepads, items</small></button>
         <button type="button" data-start="2p" class="keyboard-only"><b>2 PLAYERS</b><small>one keyboard</small></button>
         <button type="button" data-start="training"><b>TRAINING</b><small>endless, vs the dummy</small></button>
+        <button type="button" data-start="tutorial"><b>TUTORIAL</b><small>learn it in a minute</small></button>
       </div>
       <p class="keys keyboard-only"><kbd>←</kbd><kbd>→</kbd> choose · <kbd>Enter</kbd> start</p>
     </div>
@@ -105,11 +109,24 @@
     <div class="panel">
       <h2 class="select-title">CHOOSE YOUR FIGHTER</h2>
       <div class="roster"></div>
+      <div class="slots" hidden></div>
       <p class="select-status"></p>
+      <div class="rules" hidden></div>
       <div class="choices small">
         <button type="button" data-start="back"><b>BACK</b></button>
       </div>
-      <p class="keys keyboard-only"><span class="hint-1p"><kbd>←</kbd><kbd>→</kbd> choose · <kbd>J</kbd> / <kbd>Enter</kbd> confirm · <kbd>K</kbd> back</span><span class="hint-2p"><b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>F</kbd> ok <kbd>G</kbd> back · <b>P2</b> <kbd>←</kbd><kbd>→</kbd> <kbd>/</kbd> ok <kbd>,</kbd> back</span></p>
+      <p class="keys keyboard-only"><span class="hint-1p"><kbd>←</kbd><kbd>→</kbd> choose · <kbd>J</kbd> / <kbd>Enter</kbd> confirm · <kbd>K</kbd> back · gamepads: press <b>A</b> to join</span><span class="hint-2p"><b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>F</kbd> ok <kbd>G</kbd> back · <b>P2</b> <kbd>←</kbd><kbd>→</kbd> <kbd>/</kbd> ok <kbd>,</kbd> back</span></p>
+    </div>
+  </div>
+
+  <!-- The tutorial's prompt: one step at a time (main.js fills it from js/tutorial.js). -->
+  <div id="lesson" hidden>
+    <span class="lesson-step"></span>
+    <p class="lesson-text"></p>
+    <p class="lesson-sub" hidden></p>
+    <div class="lesson-end choices small" hidden>
+      <button type="button" data-start="next"><b>VS CPU</b></button>
+      <button type="button" data-start="menu"><b>MENU</b></button>
     </div>
   </div>
 

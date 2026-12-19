@@ -1,10 +1,12 @@
 import { resolveGrabs, resolveHits } from './combat.js';
-import { COMBAT, CPU, PROJECTILES } from './config.js';
+import { COMBAT, MECHANICS, PROJECTILES, cpuParams } from './config.js';
 import { CpuController } from './cpu.js';
 import { Fighter } from './fighter.js';
+import { ItemManager } from './items.js';
+import { mutateCharacter, mutateCombat, mutateMechanics } from './mutators.js';
 import { NO_INPUT } from './input.js';
 import { Projectile } from './projectile.js';
-import { createStage } from './stage.js';
+import { createStage, spawnsFor } from './stage.js';
 
 /**
  * The whole simulation: stage + fighters, advanced one fixed step at a time.
@@ -28,6 +30,11 @@ import { createStage } from './stage.js';
  * `projectiles`, steps it after the fighters, lets combat.resolveHits hit with it, and removes it
  * once it is `dead` (hit, blocked, clanked, fizzled or out of the blast zone).
  *
+ * Free-for-all: `lineup` (1–4 entries, overrides players/opponent) lists every slot: { kind:
+ * 'player' | 'cpu' | 'dummy', character?, level? (CPU difficulty, a key of CPU_LEVELS) }.
+ * Players are 'p1'…'p4' and CPUs 'cpu1'…'cpu4' by slot number; they start at spawnsFor(n).
+ * `players` is then the number of human slots. Each CPU fights the closest other fighter.
+ *
  * `characters` picks each slot's character (a key of CHARACTERS or a character object, see
  * config.js); a slot left out uses `fighterParams`, or the default character. `moves` overrides
  * every fighter's moves (handy in tests).
@@ -36,14 +43,16 @@ import { createStage } from './stage.js';
 export class Game {
   constructor({
     stage = createStage(),
-    characters = [],
+    characters: characterList = [],
     fighterParams,
     moves,
     combat = COMBAT,
     players = 1,
     dummy = players === 1,
     opponent = dummy ? 'dummy' : null,
-    cpu = CPU,
+    cpuLevel = 'normal',
+    cpu = cpuParams(cpuLevel),
+    cpuLevels = null,
     cpuSeed = 1,
     stocks = null,
     invincibleFrames = 0,
@@ -52,10 +61,25 @@ export class Game {
     squeezeFrames = 0,
     squeezeMin = null,
     squeezeLaunch = 1,
+    lineup = null,
+    items = null,
+    itemSeed = cpuSeed,
+    mutator = null,
   } = {}) {
-    if (players !== 0 && players !== 1 && players !== 2) throw new RangeError(`players must be 0, 1 or 2, got ${players}`);
-    if (players !== 1 && opponent) throw new RangeError(`a ${players}-player game has no training dummy or opponent`);
-    if (characters.length > 2) throw new RangeError(`at most 2 characters, got ${characters.length}`);
+    if (lineup) {
+      if (!Array.isArray(lineup) || lineup.length < 1 || lineup.length > 4) throw new RangeError('lineup must list 1 to 4 slots');
+      players = lineup.filter((e) => e.kind === 'player').length;
+      opponent = null;
+    } else {
+      if (players !== 0 && players !== 1 && players !== 2) throw new RangeError(`players must be 0, 1 or 2, got ${players}`);
+      if (players !== 1 && opponent) throw new RangeError(`a ${players}-player game has no training dummy or opponent`);
+    }
+    if (characterList.length > 4) throw new RangeError(`at most 4 characters, got ${characterList.length}`);
+    const characters = [...characterList];
+    // A mutator (MUTATORS in config.js) changes every character's stats and the combat rules.
+    this.mutator = mutator;
+    if (mutator) combat = mutateCombat(combat, mutator);
+    const mechanics = mutator ? mutateMechanics(MECHANICS, mutator) : MECHANICS;
     this.stage = stage;
     this.combat = combat;
     this.players = players;
@@ -79,23 +103,40 @@ export class Game {
     this.projectiles = []; // live Projectiles (projectile.js), oldest first
     this.projectileCount = 0; // ids are 'proj0', 'proj1', ... in spawn order
     this.cpus = new Map(); // CPU fighter → its CpuController
+    // Items (items.js): `items` is { rate: 'some' | 'lots', kinds? } or null for none.
+    this.items = items ? new ItemManager({ ...items, seed: itemSeed }) : null;
     const add = (id, kind, spawn) => {
       const slot = this.fighters.length;
-      const character = characters[slot] ?? fighterParams;
-      const f = new Fighter({ id, kind, slot, ...(character && { character }), ...(moves && { moves }), combat });
+      let character = characters[slot] ?? fighterParams;
+      if (mutator && kind !== 'dummy') character = mutateCharacter(character, mutator);
+      const f = new Fighter({ id, kind, slot, ...(character && { character }), ...(moves && { moves }), combat, mechanics });
       f.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
       if (spawn.facing) f.facing = spawn.facing;
       f.stocks = stocks;
       this.fighters.push(f);
     };
-    if (players === 2) {
+    if (lineup) {
+      const spawns = spawnsFor(stage, lineup.length);
+      lineup.forEach((e, i) => {
+        if (e.character) characters[i] = e.character;
+        const kind = e.kind === 'cpu' || e.kind === 'dummy' ? e.kind : 'player';
+        const id = kind === 'dummy' ? 'dummy' : kind === 'cpu' ? `cpu${i + 1}` : `p${i + 1}`;
+        add(id, kind, spawns[i]);
+        if (kind === 'cpu') {
+          const params = e.level ? cpuParams(e.level) : cpu;
+          this.cpus.set(this.fighters[i], new CpuController({ params, seed: cpuSeed + i * 7919 }));
+        }
+      });
+    } else if (players === 2) {
       add('p1', 'player', stage.duelSpawns[0]);
       add('p2', 'player', stage.duelSpawns[1]);
     } else if (players === 0) {
       // CPU vs CPU (tools/matchlength.js, demos): two CPUs at the duel spawns, each with its own seed.
       add('cpu1', 'cpu', stage.duelSpawns[0]);
       add('cpu2', 'cpu', stage.duelSpawns[1]);
-      this.fighters.forEach((f, i) => this.cpus.set(f, new CpuController({ params: cpu, seed: cpuSeed + i * 7919 })));
+      this.fighters.forEach((f, i) =>
+        this.cpus.set(f, new CpuController({ params: cpuLevels ? cpuParams(cpuLevels[i]) : cpu, seed: cpuSeed + i * 7919 })),
+      );
     } else {
       add('player', 'player', stage.spawn);
       if (opponent) add(opponent, opponent, stage.dummySpawn);
@@ -127,11 +168,16 @@ export class Game {
     };
   }
 
-  /** The combat rules for this step's hits: in overtime, knockback growth × up to squeezeLaunch. */
-  hitCombat() {
+  /** Overtime's knockback-growth multiplier now: 1, rising linearly to squeezeLaunch. */
+  get launchBoost() {
     const t = this.squeezeT;
-    if (t === 0 || this.squeeze.launch === 1) return this.combat;
-    const mul = 1 + (this.squeeze.launch - 1) * t;
+    return t === 0 ? 1 : 1 + (this.squeeze.launch - 1) * t;
+  }
+
+  /** The combat rules for this step's hits: in overtime, knockback growth × launchBoost. */
+  hitCombat() {
+    const mul = this.launchBoost;
+    if (mul === 1) return this.combat;
     return { ...this.combat, growthScale: (this.combat.growthScale ?? 1) * mul };
   }
 
@@ -143,6 +189,24 @@ export class Game {
     if (this.clock === this.squeeze.start) this.events.push({ type: 'squeeze', frames: this.squeeze.frames });
     if (this.clock >= this.squeeze.start) {
       this.blastZone = Game.squeezedZone(this.stage.blastZone, this.squeeze.min, this.squeezeT);
+    }
+  }
+
+  /** A fighter that just wriggled free shoves the others within escapePushRadius away from it. */
+  wriggleShove(f, live) {
+    const m = f.mech;
+    const fc = f.hurtboxRect();
+    const cx = (fc.left + fc.right) / 2;
+    const cy = (fc.top + fc.bottom) / 2;
+    for (const o of live) {
+      if (o === f || o.intangible || o.invincible > 0 || o.state === 'grabbed') continue;
+      const r = o.hurtboxRect();
+      const dx = (r.left + r.right) / 2 - cx;
+      const dy = (r.top + r.bottom) / 2 - cy;
+      if (dx * dx + dy * dy > m.escapePushRadius * m.escapePushRadius) continue;
+      const dir = dx === 0 ? -f.facing : Math.sign(dx);
+      o.applyHit({ vx: dir * m.escapePush, vy: -m.escapePush * 0.45, hitstun: m.escapePushStun, facing: -dir });
+      o.events.push({ type: 'shoved', id: o.id, by: f.id, x: o.x, y: o.y, facing: -dir });
     }
   }
 
@@ -173,19 +237,26 @@ export class Game {
     }
     this.updateClock();
     const list = this.phase === 'countdown' ? [] : Array.isArray(inputs) ? inputs : [inputs];
-    // Every CPU decides from the same pre-step state, before anyone moves.
+    // Every CPU decides from the same pre-step state, before anyone moves. `hunted` counts the
+    // CPUs already after each fighter (their targets from the last step).
+    const hunted = new Map();
+    for (const brain of this.cpus.values()) if (brain.targetId) hunted.set(brain.targetId, (hunted.get(brain.targetId) ?? 0) + 1);
     const frames = this.fighters.map((f, i) => {
       const brain = this.cpus.get(f);
       if (list[i] || !brain || this.phase === 'countdown') return list[i] ?? NO_INPUT;
-      // Its target: the first other fighter still in (player 1 in a one-player game).
-      const target = this.fighters.find((o) => o !== f && !o.out) ?? null;
-      return brain.think(f, target, this.stage);
+      // Its target: the closest other fighter still in (player 1 in a one-player game).
+      if (brain.targetId) hunted.set(brain.targetId, hunted.get(brain.targetId) - 1); // not counting itself
+      const target = brain.pickTarget(f, this.fighters, hunted);
+      if (brain.targetId) hunted.set(brain.targetId, (hunted.get(brain.targetId) ?? 0) + 1);
+      return brain.think(f, target, this.stage, this);
     });
     const live = this.fighters.filter((f) => !f.out);
     // One fighter per ledge: a ledge someone hangs on can't be grabbed; on the same step the
     // lower slot grabs first.
     const ledgesTaken = new Set(live.filter((f) => f.state === 'ledge').map((f) => f.ledgeId));
     for (const f of live) f.step(frames[f.slot], this.stage, ledgesTaken);
+    // Wriggle free: whoever broke out shoves everyone close by away.
+    for (const f of live) if (f.events.some((e) => e.type === 'wriggle')) this.wriggleShove(f, live);
 
     // Projectiles: the ones already out move, then this step's throws appear where they were fired.
     const { respawn } = this.stage;
@@ -204,6 +275,9 @@ export class Game {
         this.events.push({ type: 'projectile', id: pr.id, kind: pr.kind, owner: f.id, x: pr.x, y: pr.y });
       }
     }
+
+    // Items drop, move, and do their thing to whoever touches (or whacks) them.
+    if (this.items) this.items.step(this, this.events);
 
     // Grabs: escapes, pummels, held fighters placed in front of their holders, throws released.
     resolveGrabs(live, this.events, this.combat);
