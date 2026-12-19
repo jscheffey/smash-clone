@@ -1,5 +1,5 @@
 import { resolveHits } from './combat.js';
-import { COMBAT, CPU, FIGHTER, MOVES } from './config.js';
+import { COMBAT, CPU } from './config.js';
 import { CpuController } from './cpu.js';
 import { Fighter } from './fighter.js';
 import { NO_INPUT } from './input.js';
@@ -13,13 +13,17 @@ import { createStage } from './stage.js';
  *           stands still and takes hits.
  *   'cpu'   a CPU fighter: an ordinary Fighter whose InputFrames come from a CpuController.
  *   null    no opponent (same as `dummy: false`).
+ * `characters` picks each slot's character (a key of CHARACTERS or a character object, see
+ * config.js); a slot left out uses `fighterParams`, or the default character. `moves` overrides
+ * every fighter's moves (handy in tests).
  * Pure (no DOM, no timers), so it runs the same in the browser and in Node tests.
  */
 export class Game {
   constructor({
     stage = createStage(),
-    fighterParams = FIGHTER,
-    moves = MOVES,
+    characters = [],
+    fighterParams,
+    moves,
     combat = COMBAT,
     players = 1,
     dummy = players === 1,
@@ -29,6 +33,7 @@ export class Game {
   } = {}) {
     if (players !== 1 && players !== 2) throw new RangeError(`players must be 1 or 2, got ${players}`);
     if (players === 2 && opponent) throw new RangeError('a two-player game has no training dummy or CPU');
+    if (characters.length > 2) throw new RangeError(`at most 2 characters, got ${characters.length}`);
     this.stage = stage;
     this.combat = combat;
     this.players = players;
@@ -37,7 +42,9 @@ export class Game {
     this.fighters = [];
     this.cpus = new Map(); // CPU fighter → its CpuController
     const add = (id, kind, spawn) => {
-      const f = new Fighter({ id, kind, slot: this.fighters.length, params: fighterParams, moves, combat });
+      const slot = this.fighters.length;
+      const character = characters[slot] ?? fighterParams;
+      const f = new Fighter({ id, kind, slot, ...(character && { character }), ...(moves && { moves }), combat });
       f.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
       if (spawn.facing) f.facing = spawn.facing;
       this.fighters.push(f);

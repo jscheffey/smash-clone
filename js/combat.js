@@ -39,10 +39,14 @@ export const overlaps = (a, b) =>
 
 /**
  * Check every active hitbox against every other fighter's hurtbox, then apply all the hits found.
- * Finding before applying means two fighters that hit each other on the same frame both get hit.
- * A fighter that spent this step frozen in hit-pause hits nothing (its move didn't advance), and a
- * move hits each target at most once per use (attacker.hitIds). Pushes one 'hit' event per hit
- * into `events`.
+ * - Finding before applying means two fighters that hit each other on the same frame both get hit
+ *   (a trade): each takes the other's damage and launch, and both freeze.
+ * - A fighter never hits itself, even though its hitbox usually overlaps its own hurtbox.
+ * - A fighter that spent this step frozen in hit-pause hits nothing (its move didn't advance).
+ * - A move hits each target at most once per use (attacker.hitIds).
+ * - A victim hit by several attackers on the same frame takes all the damage, and the strongest
+ *   launch (at its percent after all of it) wins, so the result doesn't depend on slot order.
+ * Pushes one 'hit' event per hit into `events`.
  */
 export function resolveHits(fighters, events, c = COMBAT) {
   const hits = [];
@@ -58,18 +62,32 @@ export function resolveHits(fighters, events, c = COMBAT) {
       }
     }
   }
+  if (!hits.length) return;
 
-  for (const { attacker, victim, move, hitbox, hurtbox } of hits) {
+  // All the damage first: every launch uses the victim's percent including this frame's hits.
+  for (const { attacker, victim, move } of hits) {
     attacker.hitIds.push(victim.id);
-    // Add the damage first: the launch uses the victim's percent including this hit.
     victim.percent += move.damage;
-    const speed = launchSpeed(move, victim.percent);
+  }
+
+  const strongest = new Map(); // victim → the hit that launches it
+  for (const hit of hits) {
+    const { attacker, victim, move } = hit;
+    hit.speed = launchSpeed(move, victim.percent);
     // Sideways direction: the attacker's facing, or away from its centre. A target dead centre
     // goes the way the attacker faces.
-    const dir =
+    hit.dir =
       move.launchDir === 'away' ? Math.sign(victim.x - attacker.x) || attacker.facing : attacker.facing;
+    const best = strongest.get(victim);
+    if (!best || hit.speed > best.speed) strongest.set(victim, hit);
+  }
+
+  for (const [victim, { move, speed, dir }] of strongest) {
     const [ux, uy] = angleVector(move.angle);
     victim.applyHit({ vx: dir * speed * ux, vy: -speed * uy, hitstun: hitstunFrames(speed, c), facing: -dir });
+  }
+
+  for (const { attacker, victim, move, hitbox, hurtbox, speed, dir } of hits) {
     const pause = hitpauseFrames(speed, c);
     attacker.freeze(pause);
     victim.freeze(pause);
