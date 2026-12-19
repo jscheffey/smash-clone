@@ -4,7 +4,7 @@
 // Pure: no DOM, timers or Math.random. Its few coin flips come from a seeded generator, so the
 // same game state and seed always give the same frames.
 import { CPU, MECHANICS } from './config.js';
-import { attackSlot } from './fighter.js';
+import { attackSlot, specialSlot } from './fighter.js';
 
 /**
  * One CPU brain per fighter. Call `think(self, target, stage)` once per simulation step, before
@@ -26,6 +26,8 @@ export class CpuController {
     this.seen = []; // recent target snapshots, oldest first, for the reaction delay
     this.rngState = this.seed >>> 0 || 1;
     this.grabRngState = (Math.imul(this.seed, 0x9e3779b1) ^ 0x85ebca6b) >>> 0 || 1; // grab/mash flips
+    this.specialRngState = (Math.imul(this.seed, 0x85ebca6b) ^ 0xc2b2ae35) >>> 0 || 1; // special flips
+    this.specialCooldown = 0; // steps until the next special may be chosen
     this.tick = 0;
     this.hesitate = 0; // steps left of holding back
     this.hopIn = false; // committed to a short hop toward the target
@@ -74,6 +76,7 @@ export class CpuController {
     const want = { dirX: 0, dirY: 0, jump: false, holdJump: false, down: false, attack: false, special: false };
     if (this.cooldown > 0) this.cooldown--;
     if (this.hesitate > 0) this.hesitate--;
+    if (this.specialCooldown > 0) this.specialCooldown--;
 
     // Grabs: mash out when held; pummel, then throw, when holding.
     if (!self.holding) this.pummels = 0;
@@ -137,6 +140,15 @@ export class CpuController {
       want.attack = true;
       want.dirX = pick.dirX;
       want.dirY = pick.dirY;
+      return want;
+    }
+
+    // Specials: projectiles from range, a dash to close in, an armored burst, a rare slam.
+    const sp = this.cooldown === 0 && !risky ? this.chooseSpecial(self, target, dir, main) : null;
+    if (sp) {
+      want.special = true;
+      want.dirX = sp.dirX;
+      want.dirY = sp.dirY;
       return want;
     }
 
@@ -208,13 +220,19 @@ export class CpuController {
           { dirX: 0, dirY: -1 },
           ...(overStage ? [{ dirX: 0, dirY: 1 }] : []),
         ];
+    const moveOf = (o) => self.moves[self.moveIdFor(attackSlot(self.grounded, self.facing, o.dirX, o.dirY))];
     const reach = options.filter((o) => {
-      const slot = attackSlot(self.grounded, self.facing, o.dirX, o.dirY);
-      const id = self.moveIdFor(slot);
+      const move = moveOf(o);
       const facing = self.grounded && o.dirX !== 0 && o.dirY === 0 ? o.dirX : self.facing;
-      return id && this.inReach(self, self.moves[id], facing, target);
+      return move && this.inReach(self, move, facing, target);
     });
     if (!reach.length) return null;
+    // A heavy with armored strongs swings them as soon as they reach (they plough through the
+    // target's light hits), on a coin flip of its own stream so other choices stay as they were.
+    const armored = self.grounded ? reach.filter((o) => moveOf(o).armor) : [];
+    if (armored.length && this.random('specialRngState') < this.p.armorChance) {
+      return armored[Math.floor(this.random('specialRngState') * armored.length)];
+    }
     // On the ground, wait until the quick first option (the jab, or the side move that turns
     // around) reaches, so it doesn't swing slow strongs from their longer range.
     if (self.grounded && reach[0] !== options[0]) return null;
@@ -222,6 +240,64 @@ export class CpuController {
     // another move that reaches.
     if (reach.length > 1 && this.random() < this.p.moveMixChance) return reach[1 + Math.floor(this.random() * (reach.length - 1))];
     return reach[0];
+  }
+
+  /**
+   * A special to use now (the direction to hold with the special press), or null. Decided only on
+   * think steps, from the special stream (seeded), after no attack reached:
+   * - a projectile special (nspecial or sspecial with `spawn`) at a target roughly level and
+   *   between projectileMin and projectileMax away, facing it (`projectileChance`), then not again
+   *   for projectileCooldown steps;
+   * - an armored special whose hitboxes reach (Kettle's steam burst; `armorChance`);
+   * - a dashing side special to close in from dashMin..dashMax on the ground, with room before the
+   *   edge (`dashChance`);
+   * - the down special, rarely, at a close target over the middle of the stage (`slamChance`).
+   */
+  chooseSpecial(self, target, dir, main) {
+    const p = this.p;
+    if (this.specialCooldown > 0 || this.tick % p.thinkEvery !== 0 || !dir) return null;
+    if (!self.grounded && main && isOffstage(self, main)) return null;
+    const dx = Math.abs(target.x - self.x);
+    const level = Math.abs(target.y - self.y) <= p.projectileHeight;
+    const r = () => this.random('specialRngState');
+    const moveFor = (slot) => {
+      const id = self.moveIdFor(specialSlot(self.grounded, slot === 'sspecial' ? dir : 0, slot === 'dspecial' ? 1 : 0));
+      return id ? self.moves[id] : null;
+    };
+    const ns = moveFor('nspecial');
+    const ss = moveFor('sspecial');
+    // Projectiles from range.
+    if (level && dx >= p.projectileMin && dx <= p.projectileMax) {
+      const shots = [];
+      if (ns?.spawn && self.facing === dir) shots.push({ dirX: 0, dirY: 0 });
+      if (ss?.spawn) shots.push({ dirX: dir, dirY: 0 });
+      if (shots.length && r() < p.projectileChance) {
+        this.specialCooldown = p.projectileCooldown;
+        return shots[Math.floor(r() * shots.length)];
+      }
+    }
+    if (!self.grounded) return null;
+    // An armored burst that reaches (it would otherwise only come out by chance).
+    if (ns?.armor && !ns.spawn && self.facing === dir && this.inReach(self, ns, dir, target) && r() < p.armorChance) {
+      this.specialCooldown = p.projectileCooldown;
+      return { dirX: 0, dirY: 0 };
+    }
+    // A dash to close the distance, if it won't carry it off the stage.
+    if (ss && !ss.spawn && ss.motion && level && target.grounded && dx >= p.dashMin && dx <= p.dashMax) {
+      const room = main ? (dir > 0 ? main.right - self.x : self.x - main.left) : Infinity;
+      if (room > p.dashMax + p.edgeMargin * 2 && r() < p.dashChance) {
+        this.specialCooldown = p.projectileCooldown;
+        return { dirX: dir, dirY: 0 };
+      }
+    }
+    // A rare slam on a close target, well inside the stage.
+    const ds = moveFor('dspecial');
+    const inside = !main || (self.x > main.left + p.edgeMargin * 4 && self.x < main.right - p.edgeMargin * 4);
+    if (ds && inside && level && dx <= p.slamRange && r() < p.slamChance) {
+      this.specialCooldown = p.projectileCooldown;
+      return { dirX: 0, dirY: 1 };
+    }
+    return null;
   }
 
   /** Would any of `move`'s hitboxes, placed where it is now, reach the target's hurtbox? */

@@ -64,3 +64,27 @@ for (const [label, move, opts] of [
   };
   console.log(`dair spike momentum bonus: falling (vy 8) +${bonus(0, 8)}, fast-falling (vy 13) +${bonus(0, 13)} wu/frame`);
 }
+
+console.log('\nEvery character (mid-stage KO percent; rows attacker → victim; full = fully charged side strong):');
+{
+  const { ROSTER } = await import('../js/config.js');
+  const cols = ['side', 'full', 'up', 'down', 'fair', 'bair', 'bthrow', 'x3 side'];
+  console.log(`${''.padEnd(20)}${cols.map((c) => c.padStart(8)).join('')}`);
+  for (const a of ROSTER) {
+    for (const v of ROSTER) {
+      const o = { character: a, victim: v };
+      const cell = (n) => String(n ?? '>300').padStart(8);
+      const row = [
+        koPercent('side', o),
+        koPercent('side', { ...o, charge: 80 }),
+        koPercent('up', o),
+        koPercent('down', o),
+        koPercent('fair', o),
+        koPercent('bair', o),
+        throwKoPercent('bthrow', o),
+        koPercent('side', { ...o, rally: 2 }),
+      ];
+      console.log(`${`${a} → ${v}`.padEnd(20)}${row.map(cell).join('')}`);
+    }
+  }
+}

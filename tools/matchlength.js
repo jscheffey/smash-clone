@@ -1,9 +1,10 @@
-// Match length, measured headless: `node tools/matchlength.js [matches] [firstSeed]`.
+// Match length, measured headless: `node tools/matchlength.js [matches] [firstSeed] [p1 p2 | roster]`.
 // Runs CPU-vs-CPU matches (new Game({ players: 0 })) under the page's MATCH rules, each with its
 // own seed, and prints how long they last and at what percent the KOs happen. The CPU is only a
 // proxy for people, but it shows whether the stock count, knockback and overtime squeeze give
-// short matches. Not loaded by the page.
-import { MATCH } from '../js/config.js';
+// short matches. Two character names pick the fighters (default brawler vs brawler); `roster`
+// runs every pairing of ROSTER and sums them up. Not loaded by the page.
+import { MATCH, ROSTER } from '../js/config.js';
 import { Game } from '../js/game.js';
 
 /** Options for a Game that plays by the page's match rules. */
@@ -61,12 +62,29 @@ export function measure(n = 40, first = 1, opts = {}) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === `file://${process.argv[1]}` && process.argv[4] === 'roster') {
+  const n = Number(process.argv[2] ?? 30);
+  const first = Number(process.argv[3] ?? 1);
+  const all = [];
+  console.log(`${n} CPU-vs-CPU matches per pairing, ${MATCH.stocks} stocks`);
+  for (let i = 0; i < ROSTER.length; i++) {
+    for (let j = i; j < ROSTER.length; j++) {
+      const m = measure(n, first, { characters: [ROSTER[i], ROSTER[j]] });
+      all.push(...m.results.map((r) => r.seconds));
+      const f = (v) => v.toFixed(1);
+      console.log(`${`${ROSTER[i]} v ${ROSTER[j]}`.padEnd(18)} mean ${f(m.mean)}  median ${f(m.median)}  max ${f(m.max)}  KO% median ${m.koPercent.median}  overtime KOs ${m.squeezedKos}/${m.kos}`);
+    }
+  }
+  all.sort((a, b) => a - b);
+  const mean = all.reduce((a, b) => a + b, 0) / all.length;
+  console.log(`all: mean ${mean.toFixed(1)}  p90 ${all[Math.floor(all.length * 0.9)].toFixed(1)}  max ${all[all.length - 1].toFixed(1)}`);
+} else if (import.meta.url === `file://${process.argv[1]}`) {
   const n = Number(process.argv[2] ?? 40);
   const first = Number(process.argv[3] ?? 1);
-  const m = measure(n, first);
+  const characters = process.argv[4] ? [process.argv[4], process.argv[5] ?? process.argv[4]] : undefined;
+  const m = measure(n, first, characters ? { characters } : {});
   const f = (v) => v.toFixed(1);
-  console.log(`${n} CPU-vs-CPU matches, ${MATCH.stocks} stocks, seeds ${first}..${first + n - 1}`);
+  console.log(`${n} CPU-vs-CPU matches${characters ? ` (${characters.join(' v ')})` : ''}, ${MATCH.stocks} stocks, seeds ${first}..${first + n - 1}`);
   console.log(`match length (s): mean ${f(m.mean)}  median ${f(m.median)}  p90 ${f(m.p90)}  max ${f(m.max)}  over 80 s: ${m.over80}  unfinished: ${m.unfinished}`);
   const k = m.koPercent;
   console.log(`KO percent (${m.kos} KOs): p10 ${f(k.p10)}  p25 ${f(k.p25)}  median ${f(k.median)}  p75 ${f(k.p75)}  p90 ${f(k.p90)}`);

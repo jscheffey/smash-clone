@@ -88,7 +88,7 @@ export const COMBAT = {
   bounceKeep: 0.85, // share of the speed along the surface kept
   // × every hit's knockbackGrowth (the part of the launch that grows with percent): one knob for
   // how early things KO, tuned with tools/matchlength.js for ~60 s matches.
-  growthScale: 1.4,
+  growthScale: 1.15,
   // A hit on a shield: no damage or launch. The shield loses damage × shieldDamage, the defender
   // slides back by shieldPushBase + damage × shieldPushPerDamage (wu/frame), and both freeze for
   // hitpauseBase + damage × shieldPausePerDamage frames.
@@ -388,7 +388,7 @@ export const CHARACTERS = {
           { x: 20, y: -48, w: 30, h: 30, frames: [13, 16], damage: 10, baseKnockback: 5, knockbackGrowth: 0.1 },
         ],
         frames: 42,
-        charge: { at: 9, max: 60, mul: 1.4 },
+        charge: { at: 9, max: 60, mul: 1.25 },
         // The lunge adds to the run: a running side strong slides in and hits harder (momentum).
         motion: [{ frame: 12, vx: 4, add: true }],
         slideFriction: 0.25,
@@ -406,7 +406,7 @@ export const CHARACTERS = {
           { x: 26, y: -52, w: 36, h: 44, frames: [11, 13], damage: 9, angle: 80 },
         ],
         frames: 40,
-        charge: { at: 7, max: 60, mul: 1.4 },
+        charge: { at: 7, max: 60, mul: 1.25 },
         pose: 'uppercut',
       },
       // Down strong: a sweep that kicks out front then behind. Chargeable; a low, flat launch.
@@ -421,7 +421,7 @@ export const CHARACTERS = {
           { x: -36, y: -12, w: 52, h: 24, frames: [15, 18], group: 1, damage: 9 },
         ],
         frames: 38,
-        charge: { at: 6, max: 60, mul: 1.4 },
+        charge: { at: 6, max: 60, mul: 1.25 },
         pose: 'sweep',
       },
       // Neutral aerial: a spin with one hitbox around the whole body.
@@ -590,7 +590,7 @@ export const CHARACTERS = {
       fthrow: {
         damage: 8,
         baseKnockback: 7.5,
-        knockbackGrowth: 0.04,
+        knockbackGrowth: 0.052,
         angle: 40,
         launchDir: 'facing',
         release: 9,
@@ -602,7 +602,7 @@ export const CHARACTERS = {
       bthrow: {
         damage: 11,
         baseKnockback: 6,
-        knockbackGrowth: 0.072,
+        knockbackGrowth: 0.094,
         angle: 42,
         launchDir: 'facing',
         turn: true,
@@ -615,7 +615,7 @@ export const CHARACTERS = {
       uthrow: {
         damage: 6,
         baseKnockback: 7,
-        knockbackGrowth: 0.03,
+        knockbackGrowth: 0.039,
         angle: 88,
         launchDir: 'facing',
         hitstunMul: 1.1,
@@ -628,7 +628,7 @@ export const CHARACTERS = {
       dthrow: {
         damage: 7,
         baseKnockback: 7,
-        knockbackGrowth: 0.025,
+        knockbackGrowth: 0.033,
         angle: 68,
         floorBounce: true,
         launchDir: 'facing',
@@ -761,7 +761,7 @@ CHARACTERS.kettle = withBodyBoxes({
         { x: 32, y: -62, w: 42, h: 42, frames: [20, 24], damage: 14, baseKnockback: 6, knockbackGrowth: 0.12 },
       ],
       frames: 56,
-      charge: { at: 12, max: 60, mul: 1.4 },
+      charge: { at: 12, max: 60, mul: 1.2 },
       armor: [8, 21],
       armorMax: 9,
       motion: [{ frame: 19, vx: 4 }],
@@ -779,7 +779,7 @@ CHARACTERS.kettle = withBodyBoxes({
         { x: 44, y: -74, w: 52, h: 52, frames: [14, 17], damage: 12, angle: 80 },
       ],
       frames: 52,
-      charge: { at: 10, max: 60, mul: 1.4 },
+      charge: { at: 10, max: 60, mul: 1.2 },
       armor: [6, 17],
       armorMax: 8,
       pose: 'uppercut',
@@ -796,7 +796,7 @@ CHARACTERS.kettle = withBodyBoxes({
         { x: -54, y: -14, w: 80, h: 28, frames: [20, 24], group: 1, damage: 12 },
       ],
       frames: 50,
-      charge: { at: 9, max: 60, mul: 1.4 },
+      charge: { at: 9, max: 60, mul: 1.2 },
       pose: 'sweep',
     },
     // A belly spin, big all round.
@@ -979,7 +979,7 @@ CHARACTERS.kettle = withBodyBoxes({
     fthrow: {
       damage: 11,
       baseKnockback: 8,
-      knockbackGrowth: 0.05,
+      knockbackGrowth: 0.065,
       angle: 38,
       launchDir: 'facing',
       release: 13,
@@ -991,7 +991,7 @@ CHARACTERS.kettle = withBodyBoxes({
     bthrow: {
       damage: 13,
       baseKnockback: 7,
-      knockbackGrowth: 0.085,
+      knockbackGrowth: 0.111,
       angle: 40,
       launchDir: 'facing',
       turn: true,
@@ -1004,7 +1004,7 @@ CHARACTERS.kettle = withBodyBoxes({
     uthrow: {
       damage: 10,
       baseKnockback: 8,
-      knockbackGrowth: 0.045,
+      knockbackGrowth: 0.058,
       angle: 86,
       launchDir: 'facing',
       release: 12,
@@ -1016,7 +1016,7 @@ CHARACTERS.kettle = withBodyBoxes({
     dthrow: {
       damage: 10,
       baseKnockback: 8,
-      knockbackGrowth: 0.03,
+      knockbackGrowth: 0.039,
       angle: 70,
       floorBounce: true,
       launchDir: 'facing',
@@ -1108,7 +1108,7 @@ CHARACTERS.pip = withBodyBoxes({
       launchDir: 'facing',
       hitboxes: [{ x: 34, y: -24, w: 34, h: 24, frames: [8, 11] }],
       frames: 28,
-      charge: { at: 5, max: 60, mul: 1.4 },
+      charge: { at: 5, max: 60, mul: 1.25 },
       pose: 'kick',
     },
     // A hopping head-pop straight up. Chargeable.
@@ -1120,7 +1120,7 @@ CHARACTERS.pip = withBodyBoxes({
       launchDir: 'facing',
       hitboxes: [{ x: 6, y: -66, w: 42, h: 36, frames: [6, 10] }],
       frames: 26,
-      charge: { at: 4, max: 60, mul: 1.4 },
+      charge: { at: 4, max: 60, mul: 1.25 },
       pose: 'uppercut',
     },
     // A spinning low sweep, front then back. Chargeable.
@@ -1135,7 +1135,7 @@ CHARACTERS.pip = withBodyBoxes({
         { x: -26, y: -8, w: 38, h: 16, frames: [9, 12], group: 1 },
       ],
       frames: 24,
-      charge: { at: 4, max: 60, mul: 1.4 },
+      charge: { at: 4, max: 60, mul: 1.25 },
       pose: 'sweep',
     },
     nair: {
@@ -1292,7 +1292,7 @@ CHARACTERS.pip = withBodyBoxes({
     fthrow: {
       damage: 5,
       baseKnockback: 6,
-      knockbackGrowth: 0.025,
+      knockbackGrowth: 0.033,
       angle: 35,
       launchDir: 'facing',
       hitstunMul: 1.25,
@@ -1304,7 +1304,7 @@ CHARACTERS.pip = withBodyBoxes({
     bthrow: {
       damage: 6,
       baseKnockback: 6,
-      knockbackGrowth: 0.035,
+      knockbackGrowth: 0.046,
       angle: 40,
       launchDir: 'facing',
       turn: true,
@@ -1317,7 +1317,7 @@ CHARACTERS.pip = withBodyBoxes({
     uthrow: {
       damage: 4,
       baseKnockback: 6.5,
-      knockbackGrowth: 0.015,
+      knockbackGrowth: 0.019,
       angle: 90,
       launchDir: 'facing',
       hitstunMul: 1.35,
@@ -1329,7 +1329,7 @@ CHARACTERS.pip = withBodyBoxes({
     dthrow: {
       damage: 4,
       baseKnockback: 6,
-      knockbackGrowth: 0.015,
+      knockbackGrowth: 0.019,
       angle: 75,
       floorBounce: true,
       launchDir: 'facing',
@@ -1455,14 +1455,15 @@ export const MATCH = {
   // until it attacks.
   respawnInvincibleFrames: 150,
   // Overtime squeeze: after squeezeStart frames of play (40 s) the blast zone closes in linearly
-  // over squeezeFrames (15 s) to squeezeMin (game.blastZone; stage.blastZone stays the original),
+  // over squeezeFrames (12 s) to squeezeMin (game.blastZone; stage.blastZone stays the original),
   // and knockback growth rises with it to × squeezeLaunch, so any solid hit KOs and long matches
-  // end. Stock matches only. Tuned with `node tools/matchlength.js` (CPU vs CPU: mean ~57 s,
-  // nothing past ~80 s; people deal damage faster and mostly finish before overtime).
+  // end. Stock matches only. Tuned with `node tools/matchlength.js` (CPU vs CPU over every pair of
+  // characters: mean ~54 s, max ~82 s (Pip mirror); people deal damage faster and mostly finish
+  // before overtime).
   squeezeStart: 2400,
-  squeezeFrames: 900,
+  squeezeFrames: 720,
   squeezeMin: { left: -470, right: 470, top: -380, bottom: 280 },
-  squeezeLaunch: 3,
+  squeezeLaunch: 5,
   // "3, 2, 1, GO!" before a match: fighters can't act for this long.
   countdownFrames: 150,
   // After the last KO: the game runs at half speed for this many real steps' worth of frames,
@@ -1524,4 +1525,22 @@ export const CPU = {
   uthrowPercent: 50,
   // Held: chance per step of mashing (a fresh button press and a new direction).
   mashChance: 0.5,
+  // Specials (decided on think steps from their own seeded stream, when no attack reaches):
+  // a projectile special (nspecial/sspecial that fires one) at a target within projectileHeight
+  // of its level and projectileMin..projectileMax away, with this chance, then not for
+  // projectileCooldown steps (any special starts it);
+  projectileChance: 0.45,
+  projectileMin: 140,
+  projectileMax: 520,
+  projectileHeight: 70,
+  projectileCooldown: 50,
+  // armored moves (Kettle's strongs and steam burst) as soon as they reach, with this chance;
+  armorChance: 0.6,
+  // a dashing side special to close in from dashMin..dashMax (with room before the edge);
+  dashChance: 0.15,
+  dashMin: 110,
+  dashMax: 240,
+  // and, rarely, the down special at a target this close.
+  slamChance: 0.05,
+  slamRange: 70,
 };

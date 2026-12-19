@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { frameAdvantage, jumpStats, koPercent } from '../tools/measure.js';
+import { frameAdvantage, jumpStats, koPercent, throwKoPercent } from '../tools/measure.js';
 
 const between = (v, lo, hi, what) => assert.ok(v >= lo && v <= hi, `${what}: ${v} not in [${lo}, ${hi}]`);
 
@@ -18,14 +18,34 @@ test('floaty jumps: full hop ~1.1 s and 200–220 wu, short hop under the side p
   assert.ok(jumpStats('fastfall').airtime < full.airtime - 10, 'fast-fall lands much sooner');
 });
 
-test('KO percents from mid-stage: charged side strong 35–50%, uncharged 75–95%, jabs never before 150%', () => {
-  between(koPercent('side', { charge: 80 }), 35, 50, 'fully charged side strong');
-  const side = koPercent('side');
-  between(side, 75, 95, 'uncharged side strong');
+// Tuned for people playing (brawler vs brawler, mid-stage, no rally): an uncharged side strong
+// ~95–110%, a full charge ~60–70%, the back aerial ~85–95%, the back throw ~150–170%.
+test('KO percents from mid-stage: side strong 95–110% (charged 60–70%), bair 85–95%, jabs never before 150%', () => {
+  between(koPercent('side', { charge: 80 }), 60, 70, 'fully charged side strong');
+  between(koPercent('side'), 95, 110, 'uncharged side strong');
   const jab = koPercent('jab');
   assert.ok(jab === null || jab >= 150, `jab KOs at ${jab}%`);
-  between(koPercent('up', { charge: 80 }), 40, 60, 'fully charged up strong');
-  between(koPercent('bair'), 60, 85, 'back aerial');
+  between(koPercent('up', { charge: 80 }), 70, 90, 'fully charged up strong');
+  between(koPercent('bair'), 85, 95, 'back aerial');
+  between(throwKoPercent('bthrow'), 150, 170, 'back throw');
+});
+
+test('a rally x3 finisher KOs ~15–20% earlier than the same hit alone', () => {
+  for (const move of ['side', 'bair']) {
+    const alone = koPercent(move);
+    const x3 = koPercent(move, { rally: 2 });
+    const earlier = (alone - x3) / alone;
+    between(earlier, 0.13, 0.22, `${move} rally x3 (${x3}% vs ${alone}%)`);
+  }
+});
+
+test('weight classes: the heavy dies later and the small one earlier than the brawler', () => {
+  for (const move of ['side', 'bair']) {
+    const brawler = koPercent(move);
+    const kettle = koPercent(move, { victim: 'kettle' });
+    const pip = koPercent(move, { victim: 'pip' });
+    assert.ok(kettle > brawler + 15 && pip < brawler - 8, `${move}: kettle ${kettle}%, brawler ${brawler}%, pip ${pip}%`);
+  }
 });
 
 test('combos: an up aerial at low percent leaves time to follow up', () => {
