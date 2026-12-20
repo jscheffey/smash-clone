@@ -9,6 +9,7 @@ import { InputState, attachKeyboard } from './input.js';
 import { startLoop } from './loop.js';
 import { pickMutator } from './mutators.js';
 import { Renderer, SLOT_COLORS, lookOf, nameOf, slotColor } from './render.js';
+import { MatchStats, formatStats } from './matchstats.js';
 import { STAGES, STAGE_KEYS } from './stage.js';
 import { Sound } from './sound.js';
 import { attachTouchControls } from './touch.js';
@@ -25,6 +26,27 @@ import { Lesson } from './tutorial.js';
 // ?camera=0 turns off the camera that frames the fighters.
 const params = new URLSearchParams(location.search);
 const flag = (name) => (params.has(name) ? params.get(name) !== '0' : null);
+
+// ?stats: playtest numbers. Each finished match's summary (matchstats.js) is kept in localStorage
+// and shown on the winner screen as text to copy into the project thread. ?stats=clear wipes them.
+const STATS_KEY = 'pf-playtest-stats';
+const statsOn = params.has('stats') && params.get('stats') !== '0';
+const loadStats = () => {
+  try {
+    return JSON.parse(localStorage.getItem(STATS_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+};
+const saveStats = (list) => {
+  try {
+    localStorage.setItem(STATS_KEY, JSON.stringify(list.slice(-50)));
+  } catch {
+    /* private mode or full: the text on the winner screen still has this session's */
+  }
+};
+if (params.get('stats') === 'clear') saveStats([]);
+let stats = null; // this match's MatchStats while ?stats is on
 // ?art=classic draws the fighters with the original rig art instead of the bobbleheads.
 if (params.get('art') === 'classic') setArt('classic');
 
@@ -125,6 +147,14 @@ const resultsEl = document.getElementById('results');
 const lessonEl = document.getElementById('lesson');
 const winnerEl = resultsEl.querySelector('.winner');
 const reviewEl = resultsEl.querySelector('.review');
+const statsEl = resultsEl.querySelector('.playtest-stats');
+statsEl.querySelector('button').addEventListener('click', (e) => {
+  const text = statsEl.querySelector('textarea').value;
+  navigator.clipboard?.writeText(text).then(
+    () => (e.target.textContent = 'COPIED'),
+    () => statsEl.querySelector('textarea').select(),
+  );
+});
 let screen = 'menu';
 let mode = 'cpu';
 let matches = 0; // a new CPU seed each match, so rematches play out differently
@@ -199,6 +229,9 @@ function startMatch(m = mode) {
   document.body.classList.toggle('two-player', split);
   slowTick = 0;
   replayed = false;
+  stats = statsOn && match
+    ? new MatchStats(game, { at: new Date().toISOString(), mode: m, stage, mutator: rules.mutator ?? null, cpuLevel: lineup.includes('cpu') ? settings.cpuLevel : null })
+    : null;
   lesson = m === 'tutorial' ? new Lesson() : null;
   if (lesson) updateLesson(true);
   show('match');
@@ -231,6 +264,8 @@ function showResults() {
   const asterisk = !!winner && winner.asteriskKOs > 0;
   if (asterisk) winnerEl.textContent += '*';
   reviewEl.hidden = !asterisk;
+  statsEl.hidden = !statsOn;
+  if (statsOn) statsEl.querySelector('textarea').value = formatStats(loadStats());
   show('results');
 }
 
@@ -628,6 +663,13 @@ const loop = startLoop({
     // The final KO plays in slow motion: only every other step runs, for MATCH.slowMoFrames.
     if (game.phase === 'over' && game.frame - game.overFrame < MATCH.slowMoFrames && slowTick++ % 2) return;
     game.step(frames);
+    if (stats) {
+      stats.step(game, game.events);
+      if (game.phase === 'over' && !stats.saved) {
+        stats.saved = true;
+        saveStats([...loadStats(), stats.summary(game)]);
+      }
+    }
     if (lesson) {
       lesson.update(game, game.events);
       updateLesson();

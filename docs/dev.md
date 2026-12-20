@@ -29,6 +29,10 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
   `__game.showSelect(mode)`, `__game.showMenu()`; `__game.setPlayers(n)` still works.
 - `?art=classic` draws the fighters with the original rig art instead of the bobbleheads (`setArt` in figure.js).
 - `?camera=0` keeps the whole camera box in view instead of framing the fighters.
+- `?stats` records playtest numbers (js/matchstats.js): each finished match's length, KO percents and times,
+  overtime KOs, damage per second per fighter, splats and rally hits, kept in localStorage (last 50)
+  and shown on the winner screen as text with a COPY STATS button. `?stats=clear` wipes them. The
+  totals line matches tools/matchlength.js's terms so a person's matches compare with the bots'.
 - `?mute` starts with sound off; M (or the speaker toggle on touch) mutes and unmutes, remembered in
   `localStorage`.
 - `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, gamepads, settings, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks, lesson, slots }` (`input`
@@ -70,6 +74,7 @@ tests/response.test.js press-to-response through InputState for every character,
 tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim prediction, no aerials that land before they hit
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
 tests/slugger.test.js  the Slugger: the Juice (timing, once per stock, buffs, crash, armor, hit out of), KO*, charged Fungo, snapshot fields, CPU Juice
+tests/matchstats.test.js  ?stats playtest recorder: every KO with percent and time, the copyable text
 tests/hazards.test.js  stage keys, the tilted seesaw plank, seesaw tip/slam/catapult, wrecking-ball timer/hit/shield, ballAhead, CPU dodging the ball
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
