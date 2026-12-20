@@ -113,7 +113,8 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 Built and merged to main: movement, combat, slapstick bounces and ragdolls, two players, the CPU
 (three levels), three characters (Brawler, Kettle the heavy, Pip the small), stocks and the match
 loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle,
-overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, and the
-bobblehead art. Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
+overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, the
+bobblehead art, and Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and
+CPU follow-ups/edge-guards with retuned pace. Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
 crouch, a moving camera, more stages, music, teams, holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).

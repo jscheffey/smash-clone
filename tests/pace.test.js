@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { COMBAT, MATCH } from '../js/config.js';
+import { COMBAT, MATCH, ROSTER } from '../js/config.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
-import { matchOptions, playMatch } from '../tools/matchlength.js';
+import { matchOptions, measure, playMatch } from '../tools/matchlength.js';
 
 const MIN = { left: -500, right: 500, top: -400, bottom: 300 };
 const squeezeGame = (extra = {}) =>
@@ -191,4 +191,29 @@ test('the CPU leaves a ledge by climbing, jumping or a getup attack, decided by 
     }
   }
   assert.deepEqual([...seen].sort(), ['attack', 'climb', 'jump']);
+});
+
+// Sprint 1 pace goals, on the normal CPU over every pairing (10 seeds each; the full measurement
+// is `node tools/matchlength.js 30 1 roster`): hits, not the overtime squeeze, decide matches.
+test('pace goals: most KOs before overtime, mean ≤ 55 s, p90 ≤ 75 s, Pip mirror ≤ 70 s', () => {
+  const secs = [];
+  let kos = 0;
+  let overtime = 0;
+  let pipMirror = 0;
+  for (let i = 0; i < ROSTER.length; i++) {
+    for (let j = i; j < ROSTER.length; j++) {
+      const m = measure(10, 1, { characters: [ROSTER[i], ROSTER[j]] });
+      secs.push(...m.results.map((r) => r.seconds));
+      kos += m.kos;
+      overtime += m.squeezedKos;
+      if (ROSTER[i] === 'pip' && ROSTER[j] === 'pip') pipMirror = m.mean;
+    }
+  }
+  secs.sort((a, b) => a - b);
+  const mean = secs.reduce((a, b) => a + b, 0) / secs.length;
+  const p90 = secs[Math.floor(secs.length * 0.9)];
+  assert.ok((kos - overtime) / kos >= 0.5, `${kos - overtime}/${kos} KOs before overtime`);
+  assert.ok(mean <= 55, `mean ${mean.toFixed(1)} s`);
+  assert.ok(p90 <= 75, `p90 ${p90.toFixed(1)} s`);
+  assert.ok(pipMirror <= 70, `Pip mirror ${pipMirror.toFixed(1)} s`);
 });

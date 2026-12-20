@@ -55,17 +55,19 @@ tests/tuning.test.js   jump heights/airtimes, KO percents (strongs, bair, bthrow
 tests/roster.test.js   every move of every character vs every character, deriveBoxes, sizes on the stage, seed shot, leaf-a-rang, pair fights,
                        grab/pummel/four throws for every pair, ledge grab + getup attack for every character
 tests/ledge.test.js    ledge grab/hang/climb/getup attack/ledge jump/let go, regrab rules, one per ledge, grab box scaling
-tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery
+tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery, the Sprint 1 pace goals
 tests/escape.test.js   wriggle free (escape), flail that never speeds a rise
 tests/cpulevels.test.js  CPU levels, shielding, spacing, finishers, CPU wriggling, free-for-all targeting
 tests/party.test.js    free-for-all lineups, items (each kind, drops, determinism), mutators
 tests/gamepad.test.js  standard mapping, pad → player, menu edges
 tests/tutorial.test.js the lesson played through step by step
 tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright and ragdoll) without touching the game
+tests/response.test.js press-to-response through InputState for every character, coyote time, jump + attack short-hop aerial, run-start burst
+tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim prediction, no aerials that land before they hit
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
-tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster]`: n CPU-vs-CPU matches under MATCH; length and KO-percent stats
+tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster]`: n CPU-vs-CPU matches under MATCH; length, KO-percent stats and the share of KOs before overtime
                        (tools/ is served by Pages too; harmless: the page never loads it)
 ```
 

@@ -29,7 +29,11 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     strong that also reaches; in the air any aerial by direction); otherwise
     walk toward the target without walking off the main platform, full hop onto a platform the
     target stands on, drop through a platform to reach a target below.
-  - It sees the target `CPU.reactionFrames` (12) steps late. Every `thinkEvery` steps a seeded
+  - It sees the target `CPU.reactionFrames` (8) steps late, and guesses where it has got to since:
+    the old position carried on along the old velocity for `predict` (1) of the delay (a grounded
+    target only sideways). A launched target (state `hitstun`) is seen only `comboReactionFrames`
+    (6) late. In the air it only picks an aerial whose first hitbox comes out before it would land
+    (`fallRoom`; a ▼ aerial counts the fast-fall), so it no longer wastes dairs on the floor. Every `thinkEvery` steps a seeded
     coin flip may make it hold back for a moment or short hop in with the aerial. The seed is
     `new Game({ cpuSeed })`; no `Math.random`, so it stays deterministic.
   - Grabs: grabs a shielding target in grab reach, and a standing one with `grabChance` per
@@ -46,21 +50,35 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     (`slamChance`). Armored ground moves (Kettle's strongs) are swung as soon as they reach on
     `armorChance`. Recovery works for every character (Pip uses both air jumps; Kettle's short
     rise is its weak spot: from deep below the stage with no jump left it doesn't make it).
+  - **Pressing an advantage** (`pressAdvantage`, before grabs and the normal approach; its coin
+    flips use a stream of their own, `pressRngState`):
+    - *Follow-ups*: each time it sees the target launched, with `followChance` (0.8) it chases
+      the launch: attack cooldown capped at `followCooldown`, aiming at where the target will be
+      in `followLead` steps (kept over the stage), swinging whatever reaches with a strong first
+      (`chooseAttack(..., eager)`), jumping after a target more than `followJumpAbove` above it
+      within `followJumpRange` (a short hop under `followFullHopAbove`), double jumping after one
+      still above it.
+    - *Edge-guards*: each time the target goes off the stage, with `edgeGuardChance` (0.8) it
+      runs to `edgeGuardSpot` in from that edge, turns to face out and swings what reaches as
+      the target comes back (down/side strong). A target coming back above the ledge within
+      `edgeHopRange` gets met off the stage with an aerial (`edgeHopChance` per decision, only
+      with the double jump left; it then recovers as usual).
   - **Defence and spacing**: it shields (from idle/run) an attack it sees coming (a target hitbox
     not yet over that would reach it, grown by `shieldSlack`; decided once per attack with
     `shieldChance`) and other fighters' projectiles flying at it, holds `shieldMin..shieldMax`
     steps (never below `shieldLowHp`), then lets go, grabbing out of shield if the target whiffed
     in reach. With `spacingChance` per decision it hangs `spaceDistance` away waiting for a whiff
     (`whiffed`), runs in on one (`punishRange`), and walks in anyway when the spacing ends.
-    Finisher: at `finisherPercent` it swings a strong that reaches over the jab. Mistakes:
+    Finisher: at `finisherPercent` (90) it swings a strong that reaches over the jab. Mistakes:
     `whiffChance` swings at a close target out of reach. Launched mid-combo it wriggles free with
     `escapeChance` (rally 3+ or within `escapeEdge` of a blast zone). These use their own seeded
     stream (`defRngState`), so older decisions for a seed are unchanged.
   - **Levels**: `CPU_LEVELS` (`easy`, `normal` = CPU as is, `hard`) are changes to `CPU`;
     `cpuParams(level)`, `new Game({ cpuLevel })`, a lineup entry's `level`, `cpuLevels: [a, b]`
-    for CPU vs CPU. Measured (30 CPU-vs-CPU matches each): hard beats easy 29–1 and normal 26–4,
-    normal beats easy 27–3. The research's "wait and side-strong" bot beat the old CPU 22/30; it
-    beats normal 14/30 and hard 2/30. Easy never shields or wriggles.
+    for CPU vs CPU. Measured after Sprint 1 (30 CPU-vs-CPU brawler matches each): hard beats easy
+    30–0 and normal 25–5, normal beats easy 28–2. (Before Sprint 1 the research's "wait and
+    side-strong" bot beat normal 14/30 and hard 2/30; not re-measured.) Easy never shields,
+    wriggles or edge-guards and rarely follows up; hard always follows up and edge-guards.
   - **Free-for-all**: `pickTarget(self, fighters, hunted)` fights the closest fighter still in
     (respawn-invincible and held ones count as further), sticks with it unless another is under
     70% of the distance, and counts `gangPenalty` per other CPU already after a fighter, so CPUs

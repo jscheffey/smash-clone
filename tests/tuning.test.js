@@ -19,15 +19,20 @@ test('floaty jumps: full hop ~1.1 s and 200–220 wu, short hop under the side p
 });
 
 // Tuned for people playing (brawler vs brawler, mid-stage, no rally): an uncharged side strong
-// ~95–110%, a full charge ~60–70%, the back aerial ~85–95%, the back throw ~150–170%.
-test('KO percents from mid-stage: side strong 95–110% (charged 60–70%), bair 85–95%, jabs never before 150%', () => {
-  between(koPercent('side', { charge: 80 }), 60, 70, 'fully charged side strong');
-  between(koPercent('side'), 95, 110, 'uncharged side strong');
+// ~72–85%, a full charge ~45–55%, the back aerial ~65–78%, the back throw ~120–135%. Sprint 1
+// raised growthScale 1.15 → 1.4 so hits, not the overtime squeeze, decide most matches.
+test('KO percents from mid-stage: side strong 72–85% (charged 45–55%), bair 65–78%, jabs never before 150%', () => {
+  between(koPercent('side', { charge: 80 }), 45, 55, 'fully charged side strong');
+  between(koPercent('side'), 72, 85, 'uncharged side strong');
   const jab = koPercent('jab');
   assert.ok(jab === null || jab >= 150, `jab KOs at ${jab}%`);
-  between(koPercent('up', { charge: 80 }), 70, 90, 'fully charged up strong');
-  between(koPercent('bair'), 85, 95, 'back aerial');
-  between(throwKoPercent('bthrow'), 150, 170, 'back throw');
+  between(koPercent('up', { charge: 80 }), 55, 70, 'fully charged up strong');
+  between(koPercent('bair'), 65, 78, 'back aerial');
+  between(throwKoPercent('bthrow'), 120, 135, 'back throw');
+});
+
+test('Pip’s finisher: the side strong’s toe KOs the brawler from mid-stage at about 110%', () => {
+  between(koPercent('side', { character: 'pip' }), 100, 120, 'Pip side strong (toe)');
 });
 
 test('a rally x3 finisher KOs ~15–20% earlier than the same hit alone', () => {

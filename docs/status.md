@@ -50,7 +50,7 @@ on `claude/project-thread-mo5s0m` and retuned together.
   Kettle's slow wide grab and heavy throws, Pip's quick grab and combo throws; ledge attacks for
   all.
 - Signature mechanics: momentum hits, rally (throws and thrown bodies count), wall splat, flail.
-- Balance for people (growthScale 1.15, charge × 1.25, overtime to × 5 in 12 s): see "What the
+- Balance for people (then growthScale 1.15, charge × 1.25, overtime to × 5 in 12 s): see "What the
   defaults give" in [combat.md](combat.md). CPU specials (projectiles from range, dashes, armored swings, rare slams).
 - Touch: a ◀ ▲ ▼ ▶ cross and SHIELD / ATTACK / SPECIAL / JUMP on the right; grab = SHIELD + ATTACK.
 - Needs a human playtest: feel of the floatiness, whether KOs at ~100% feel right, Kettle's and
@@ -64,6 +64,19 @@ on `claude/project-thread-mo5s0m` and retuned together.
   glove) and mutators (moon, bouncy castle, big hits, ice rink), rules on the select screen.
 - Needs a human playtest: whether KOs now come from fighting before overtime, the wriggle's
   strength, item frequency, 4-player readability on a phone.
+
+**Sprint 1, workstreams A + B (hits decide matches; tight controls):**
+- Controls: 4-frame coyote time, jump + attack on the same frame = short-hop aerial on the
+  takeoff frame, a run-start burst (0.6 × run speed on the first frame), and press-to-response
+  tests through `InputState` (see [simulation.md](simulation.md)).
+- CPU: follow-ups on launches, edge-guards (strongs at the ledge, sometimes an aerial off it),
+  aim that leads the target, a shorter reaction to launched targets, no aerials that land before
+  their hitbox, sharper normal (reaction 8, cooldown 10, finisher from 90%) (see [cpu.md](cpu.md)).
+- Pace: growthScale 1.15 → 1.4, overtime from 48 s over 9 s, Pip's side strong as a finisher
+  (~110% on the brawler) and ~20% more damage on Pip's normals. CPU vs CPU: mean 66 → 53 s, p90
+  99 → 63 s, KOs before overtime 13% → 57%, Pip mirror 95 → 63 s (see [combat.md](combat.md)).
+- Needs a human playtest: whether KOs at ~78% (side strong) feel too early with people, Kettle
+  vs Pip (side strong KOs at 44%), and whether coyote time / the hop aerial feel right.
 
 **Bobblehead art (merged to main as PR #11):** the fighters' new look, see "Bobblehead
 art" in [presentation.md](presentation.md). `?art=classic` keeps the old one for comparison.
