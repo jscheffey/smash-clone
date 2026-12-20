@@ -97,7 +97,7 @@ export const COMBAT = {
   shieldPushPerDamage: 0.5,
   shieldPausePerDamage: 0.5,
 
-  // Grabs and throws (see the grab/pummel/throw moves and CLAUDE.md "Grabs and throws").
+  // Grabs and throws (see the grab/pummel/throw moves and docs/grabs.md).
   // A caught fighter is held for grabHoldBase + percent × grabHoldPerPercent frames; every mash
   // (a fresh button press or a new direction) takes grabMashFrames off. When it runs out it
   // escapes: it hops away at grabEscapePush (up grabEscapeHop) and the grabber is stuck in
@@ -129,7 +129,7 @@ export const COMBAT = {
 };
 
 /**
- * Signature mechanics (see "Signature mechanics" in CLAUDE.md). Momentum hits, rally (combo heat),
+ * Signature mechanics (see "Signature mechanics" in docs/combat.md). Momentum hits, rally (combo heat),
  * wall splats and flail. The fighter reads these as `fighter.mech`; combat.js uses the victim's and
  * attacker's. All bonuses add launch speed only: hitstun always comes from the move's own launch.
  */

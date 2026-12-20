@@ -1,0 +1,83 @@
+# Running, debugging, testing
+
+URL flags, debug views, `window.__game`, the test files and tools, and how to verify visible or touch changes with Playwright. Read before driving the page, writing tests, or taking screenshots.
+
+## Run, test, debug
+
+- Serve: `python3 -m http.server 8000` and open http://localhost:8000. ES modules don't load from `file://`.
+- Test: `npm test` (runs `node --test`, Node 20+). Tests live in `tests/` and cover the pure modules.
+- `?debug` or the backquote key opens the debug overlay: render fps, sim steps/s (should read 60),
+  each fighter's state, percent, hit-pause, position and velocity, the player's buffers, and the
+  collision boxes, surfaces and camera box drawn over the game.
+- `?boxes` or the H key (on touch, the small top-right button) shows hitboxes (red) and hurtboxes
+  (blue). It's a view setting, `renderer.showBoxes`, set with `__game.setBoxes(on)`. It isn't
+  simulation state.
+- `?touch=1` shows the on-screen controls on desktop (the mouse can press them); `?touch=0` hides them.
+- The page opens on the title screen (VS CPU, PARTY, 2 PLAYERS, TRAINING, TUTORIAL); each mode
+  but the tutorial then goes through the character select. These flags skip both: `?menu=0`
+  starts a match vs the CPU, `?cpu=0` starts training against the dummy, `?players=2` starts a
+  two-player match, `?ffa=3` / `?ffa=4` a party free-for-all (P1 vs CPUs; plugged-in gamepads
+  join as people), `?tutorial` the lesson. `?p1=<key>&p2=…&p3=…&p4=…` (keys of `CHARACTERS`:
+  `brawler`, `kettle`, `pip`) pick the characters and skip the select; in VS CPU `p2` is the
+  CPU's. Rules (also set on the select screen, remembered in `localStorage`):
+  `?level=easy|normal|hard`, `?items=off|some|lots`, `?mutator=moon|bouncy|bighits|ice|random|none`.
+- In a match the 2 key switches between one and two players (restarting the match); on the title
+  screen it starts two players. Esc (on touch, the top-left ☰ button) goes back to the title.
+  `__game.startMatch('cpu' | 'party' | '2p' | 'training' | 'tutorial')` (with the current
+  `__game.picks`, `__game.slots` and `__game.settings`),
+  `__game.showSelect(mode)`, `__game.showMenu()`; `__game.setPlayers(n)` still works.
+- `?art=classic` draws the fighters with the original rig art instead of the bobbleheads (`setArt` in figure.js).
+- `?mute` starts with sound off; M (or the speaker toggle on touch) mutes and unmutes, remembered in
+  `localStorage`.
+- `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, gamepads, settings, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks, lesson, slots }` (`input`
+  is player 1's `InputState`, `inputs` has one per slot, 4). `__game.loop.stop()` freezes
+  the loop so you can call `game.step(frame)` by hand and then `renderer.draw(game, 1)`, which is
+  handy for frame-exact screenshots. `game.step(frame)` drives player 1 only. For scripted
+  fights, pass one InputFrame per fighter in slot order: `game.step([p1Frame, p2Frame])` (`NO_INPUT` from
+  input.js is "nothing pressed").
+
+
+## Tests and tools
+
+```
+tests/sim.test.js      movement, collision, buffers, determinism
+tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash, armored moves), Kettle/Pip recovery, determinism
+tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
+tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
+tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
+tests/characters.test.js  data-driven characters, self-hits, same-frame hits on one victim
+tests/match.test.js    stocks, four-sided blast zone, respawn invincibility, countdown, winner, draw
+tests/defense.test.js  shield, shield hits and breaks, roll, air dodge, intangibility, lying-flat hurtbox
+tests/moves.test.js    move slots, tap-jump, charge, several hitboxes/groups, motion, landing lag, helpless, onLand, armor, fast-fall, weight
+tests/projectile.test.js  spawning, bounces, fizzles, hits, shields, clanks, blast zone
+tests/mechanics.test.js  momentum hits, rally, wall/ceiling splat, flail, CPU flail, determinism
+tests/tuning.test.js   jump heights/airtimes, KO percents (strongs, bair, bthrow, rally x3, weight classes) and combo advantage stay in their design ranges
+tests/roster.test.js   every move of every character vs every character, deriveBoxes, sizes on the stage, seed shot, leaf-a-rang, pair fights,
+                       grab/pummel/four throws for every pair, ledge grab + getup attack for every character
+tests/ledge.test.js    ledge grab/hang/climb/getup attack/ledge jump/let go, regrab rules, one per ledge, grab box scaling
+tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery
+tests/escape.test.js   wriggle free (escape), flail that never speeds a rise
+tests/cpulevels.test.js  CPU levels, shielding, spacing, finishers, CPU wriggling, free-for-all targeting
+tests/party.test.js    free-for-all lineups, items (each kind, drops, determinism), mutators
+tests/gamepad.test.js  standard mapping, pad → player, menu edges
+tests/tutorial.test.js the lesson played through step by step
+tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright and ragdoll) without touching the game
+tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
+tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
+tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
+tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster]`: n CPU-vs-CPU matches under MATCH; length and KO-percent stats
+                       (tools/ is served by Pages too; harmless: the page never loads it)
+```
+
+## Verifying changes
+
+- `npm test` for simulation, combat, input and loop logic. Add or update a test for every gameplay
+  change.
+- For anything visible or touch-related, serve locally and drive the page with Playwright
+  (Chromium is enough). Use `devices['iPhone 14 Pro landscape']` and `devices['iPhone SE landscape']`
+  for phones. For multi-touch, use the CDP command `Input.dispatchTouchEvent`: `touchStart` with
+  every finger that is down, and `touchEnd` listing only the finger that lifts. Look at the screenshots.
+- `?boxes` makes hitboxes and hurtboxes visible in screenshots. To stage a hit, stop the loop, place
+  the fighters (`placeOnGround(x, stage.byId.main)`, `respawn(x, y)`) and step.
+- Safe-area insets and iOS system gestures only behave for real on an actual iPhone.
+

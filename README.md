@@ -44,4 +44,4 @@ URL flags:
 - `?debug` opens the debug overlay.
 
 Moves and combat rules are plain numbers in `js/config.js` (`MOVES`, `COMBAT`). See
-[CLAUDE.md](CLAUDE.md) for the architecture and conventions.
+[CLAUDE.md](CLAUDE.md) and [docs/](docs/) for the architecture and conventions.

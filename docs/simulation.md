@@ -1,0 +1,122 @@
+# Simulation model
+
+The fixed-step loop, units, players, one step's order, fighter states, movement, ledges, collision and match rules (stocks, clock, overtime). Read before touching fighter.js, game.js, stage.js or loop.js.
+
+
+- **Fixed 60 Hz.** `FixedStepper` converts rAF time into whole 1/60 s steps (gaps over 100 ms are
+  clamped, and a 1 ms slop absorbs vsync jitter). The renderer interpolates each fighter from
+  `prevX/prevY` to `x/y` by `alpha`. Gameplay never uses elapsed real time.
+- **Units:** distance in world units (wu), time in frames, speed in wu/frame. +y is down. The
+  origin is the centre of the main platform's top. A fighter's `(x, y)` is its feet.
+- **Players.** `new Game({ players })`: 1 (default) is player + an `opponent` (`'dummy'` by default,
+  `'cpu'` in the page, see [cpu.md](cpu.md)), 2 is ids `p1`/`p2`
+  at `stage.duelSpawns` (x ∓160, facing each other), both `kind: 'player'`. 0 is CPU vs CPU
+  (`cpu1`/`cpu2` at the duel spawns, seeds `cpuSeed` and `cpuSeed + 7919`; used by
+  tools/matchlength.js). A CPU targets the first other fighter still in. `fighter.slot` is its
+  index in `game.fighters`. The body colours are the character's; the slot shows as a rim around
+  the silhouette, the name tag and the HUD card (`SLOT_COLORS` in render.js: P1 red, P2 blue, CPU
+  violet).
+- **One step:** each player's `InputState.sample()` → `game.step(frames)` → every `fighter.step(input, stage)` →
+  blast-zone check (`ko` event, then respawn) → `resolveHits` (combat.js) → `game.events` →
+  `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
+  Within `game.step`: fighters step → existing projectiles step → new projectiles from
+  `fighter.spawns` → `resolveGrabs` (escapes, pummels, held fighters placed, throws released) →
+  blast zone → `resolveHits(fighters, events, combat, projectiles)` (then grab catches and
+  `syncGrabs`) → dead projectiles removed.
+- **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `landing`, `helpless`,
+  `hitstun`, `shield`, `roll`, `airdodge`, `ledge`, `ledgeclimb`, `grabbing`, `grabbed` (see [grabs.md](grabs.md)). `stateFrame` counts frames in the current state. A timed
+  state (`attack`, `landing`, `hitstun`, `roll`, `airdodge`) that ends hands over *before* that
+  frame's state logic runs, so there are no dead frames. Physics constants and frame data are per
+  character, in `CHARACTERS` in `config.js` (see [characters.md](characters.md)).
+  - **Floaty physics** (brawler: gravity 0.42, maxFallSpeed 8, fastFallSpeed 13, airSpeed 6).
+    Measured by `node tools/numbers.js`: full hop 208 wu, 66 frames airborne (1.1 s); short hop
+    88 wu, 41 frames; double jump 177 wu; a full hop fast-fallen at the peak lands after 47 frames.
+    Side platforms are 140 wu up: a full hop reaches them, a short hop doesn't.
+  - Jumpsquat is 4 frames. If jump is still held when it ends, the fighter does a full hop,
+    otherwise a short hop.
+  - One air jump (the double jump), restored on landing. Walking off an edge keeps it.
+  - Jump, attack, special and shield presses are buffered for 5 frames. Buffers don't run down
+    during hit-pause or `landing`, so a press made during landing lag comes out on the first free frame.
+  - A *fresh* down press while standing on a pass-through platform drops through it. Holding down
+    does not. A buffered attack beats the drop (down + attack is the down strong).
+  - **Fast-fall:** in `air`, an aerial `attack` or `helpless`, a fresh down press while `vy >= 0`
+    sets `fastFalling`: vy becomes `fastFallSpeed`, which is also the fall cap. Cleared by landing,
+    a double jump or a hit. Event `fastfall`.
+  - **Landing lag:** touching down from `air`/`airdodge` → `landing` for `landFrames` (2); during
+    an aerial or air special → the move's `landingLag` (or `onLand` starts another move); from
+    `helpless` → `helplessLandFrames` (12). `landing` takes no actions; `fighter.landingFrames` is
+    its length.
+  - **Helpless:** a move with `helpless: true` that ends in the air leaves the fighter `helpless`:
+    drift and fast-fall only (no jump, attack, special or dodge) until it lands.
+  - Attack and special pick a move by direction: see "Moveset" in [characters.md](characters.md).
+  - **Hitstun** ignores all input except a held direction in the air, which flails (see
+    "Signature mechanics" in [combat.md](combat.md)). The fighter falls under normal gravity and air friction, or
+    slides to a stop under ground friction. Landing and skidding off an edge keep it in hitstun.
+  - **Bounces.** A fighter in hitstun that hits a floor, platform top, wall or ceiling at
+    `COMBAT.bounceMinSpeed` or faster (along the surface's normal) bounces: that speed reverses
+    and is scaled by `bounceRestitution`, the speed along the surface by `bounceKeep`. It stays
+    airborne and in hitstun, and emits a `bounce` event (`nx`, `ny`: the surface normal;
+    `strength`). Slower impacts land (and skid) as normal. Each bounce is lower, so it settles.
+    It ends after `hitstunFrames`, counted once the hit-pause is over. A jump or attack pressed
+    near the end of hitstun is buffered as usual and acts on the first free frame.
+  - **Hit-pause** (`hitpause > 0`) freezes a fighter completely: position, `stateFrame` and timers.
+    Presses still fill the buffers, and the buffers don't run down while frozen. `frozen` records
+    that the latest step was spent frozen. `resolveHits` checks it rather than `hitpause`, which
+    is already 0 on the last frozen step.
+- **Ledges** (`stage.ledges`: `{ id, x, y, side, surfaceId }`, the main solid's top corners;
+  `side` points off stage). Numbers per character (`ledge*` in `CHARACTERS`, defaults in
+  `LEDGE_DEFAULTS` in fighter.js):
+  - **Auto grab** (`checkLedgeGrab`, after collision): in `air` or `helpless` (not hitstun,
+    attacks or dodges), falling (`vy >= 0`), outside the stage, facing the ledge (helpless: either
+    way), not in `ledgeRegrab`, and the ledge point inside the grab box. The grab box is in ECB units
+    (`ledgeGrabScale` × ecbWidth/ecbHeight; brawler: centre (12, −84), 54 × 48, so the feet are
+    60–108 below the edge) so other body sizes scale; an absolute `ledgeGrab` overrides it
+    (`fighter.ledgeGrabBox`, `ledgeGrabRect()`). It snaps to `ledge` hanging just outside the wall
+    with the feet `ledgeHang` × ecbHeight below the edge, facing in; restores the air jump and air
+    dodge and clears helpless/fast-fall. Event `ledgegrab` (`ledge`, `side`, `fresh`).
+  - **One fighter per ledge:** a ledge someone hangs on can't be grabbed; on the same step the
+    lower slot wins. Game passes a `ledgesTaken` Set to `fighter.step(input, stage, ledgesTaken)`;
+    a standalone Fighter ignores occupancy.
+  - **Anti-stall:** a grab is intangible for `ledgeIntangible` (40) frames only if `ledgeFresh`
+    (set by being grounded, being hit or respawning, cleared by a grab). Letting go, a ledge jump or
+    the auto drop after `ledgeHangMax` (150) start `ledgeRegrab` (30 frames) with no grab.
+  - **Options** after `ledgeActDelay` (6) frames (presses made earlier stay buffered): jump →
+    ledge jump (straight up, `ledgeJumpVelocity`; the up key is tap-jump, so it jumps), attack →
+    the `ledgeAttack` moveset slot from standing on the edge (brawler: a sweep, move-level
+    `intangible: [0, 14]`; without one, attack climbs), ▼ or away → let go (`ledgedrop`), ▲ held or
+    toward the stage → `ledgeclimb` (`ledgeClimbFrames` 20: up the wall, then in onto the edge,
+    intangible for `ledgeClimbIntangible` 14; ends idle). Event `ledgeclimb` (`attack: true` for
+    the getup attack). Special/shield presses are eaten. A hit knocks it off.
+  - A move may have `intangible: [start, end)` (fighter.intangible covers it).
+- **Collision:** one environment collision box (ECB; the brawler's is 30×80 wu, narrower than the ~40 wu drawn body)
+  against axis-aligned solids (blocked from every side) and one-way platforms (landed on only when
+  the feet cross the top while moving down). X is resolved before Y. A grounded fighter stays
+  supported while its ECB overlaps the ground surface horizontally. Fighters pass through each
+  other; attacks use the hurtbox, not the ECB.
+- **Match rules** (game.js options, all off in a bare `new Game()`, which is endless training; the
+  page passes `MATCH` from config.js for VS CPU and 2 players, not for training):
+  - `stocks`: lives each (`MATCH.stocks` 2). Leaving the blast zone on any side costs one (`ko` event carries
+    `stocks`). At 0 the fighter is `out`: no longer stepped, drawn or hittable. When one fighter or
+    none is left, `game.phase` becomes `'over'`, `game.winner` is its id (null = draw, both out on
+    one step), `game.overFrame` is set and a `gameover` event goes out. The winner keeps playing.
+  - `invincibleFrames`: respawn invincibility (`fighter.invincible`, 150 = 2.5 s). Hitboxes pass
+    through; it counts down only on unfrozen steps and ends early when the fighter attacks.
+  - `countdownFrames`: `phase` is `'countdown'` first and every fighter (CPUs too) gets `NO_INPUT`;
+    a `go` event marks the start.
+  - `game.clock`: frames of play since GO (not the countdown; stops when over). The HUD shows it
+    as m:ss under the cards, red with "OVERTIME" once the squeeze starts.
+  - **Overtime squeeze** (`squeezeStart`, `squeezeFrames`, `squeezeMin`, `squeezeLaunch`; stock
+    matches only, `game.squeeze` is null otherwise): from clock `squeezeStart` (2400 = 40 s) the
+    current blast zone `game.blastZone` moves linearly from `stage.blastZone` (unchanged) to
+    `squeezeMin` (±470, top −380, bottom 280) over `squeezeFrames` (720 = 12 s)
+    (`Game.squeezedZone(orig, min, t)`, `game.squeezeT`, `game.squeezing`), and knockback growth
+    rises to × `squeezeLaunch` (1.75; it was 5 and did nearly all the killing, see the CRO report)
+    via `game.hitCombat()` (`game.launchBoost` is the multiplier now; the clock shows it as
+    "LAUNCH ×1.4"). Event `squeeze` when it starts. The
+    renderer tints outside the zone red and runs crawling hazard stripes along its edges (a faint
+    band at the screen edge while an edge is still off screen), with an "OVERTIME!" banner.
+  - main.js plays the last `MATCH.slowMoFrames` after the final KO at half speed (it skips every
+    other step; the simulation itself is unchanged), then shows the winner screen after
+    `resultsDelayFrames`. Rematch builds a new Game with the next CPU seed.
+- `runPhase`, `landTimer`, `doubleJumpTimer` and `respawnTimer` on `Fighter` are cosmetic. Only
+  the renderer reads them; gameplay logic must not.

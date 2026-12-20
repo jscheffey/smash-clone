@@ -1,0 +1,76 @@
+# Status and history
+
+What each milestone built, what still needs a human playtest, and what is deliberately not built yet.
+
+**Milestone 1 (done):** one fighter; a stage with a solid main platform and two pass-through
+platforms; run, short and full hop, double jump, drop-through, placeholder jab; fixed 60 Hz
+simulation; keyboard and touch controls; debug overlay; tests.
+
+**Milestone 2 (done):** combat core.
+- Data-driven moves: a jab and a neutral aerial.
+- Hitboxes and hurtboxes; each use of a move hits a given target once.
+- Damage percent, knockback that grows with percent, hitstun, and hit-pause scaled to the hit.
+- A stationary training dummy with its percent above its head. It respawns at the centre after
+  a KO.
+- A hitbox/hurtbox view (H key, touch toggle, `?boxes`).
+- Tests.
+
+**Slapstick pass (done):** bouncing launches off floors, platforms, walls and ceilings; faster KO
+tuning; cosmetic ragdoll tumbling with floppy limbs; comic hit and bounce words; screen shake; KO
+flare and `ko` event; tests.
+
+**Local two players (done):** P1 and P2 on one keyboard (2 key or `?players=2`), per-player
+input frames, spawns and colours, P1/P2 percent tags.
+
+**CPU opponent (done):** a rule-based CPU, the default one-player opponent (`?cpu=0` brings back the dummy).
+
+**Data-driven characters (done):** stats and moves per character in `CHARACTERS`,
+`makeCharacter`, per-slot characters in `Game`; self-hit and same-frame hit rules tested.
+
+**Match loop (done):** 3 stocks (now 2), blast zones on all four sides, respawn invincibility (bubble),
+HUD cards with percent and stocks along the top centre, a name tag over each fighter, title screen
+(VS CPU, 2 players, training), 3-2-1-GO countdown, slow-motion GAME! finish, winner screen,
+rematch.
+
+**Feel and polish (done):** launch particles, shield (with breaks), roll, air dodge, a lying-flat
+hurtbox, synthesised sound effects, idle/run/fall/attack/hurt poses; tests.
+
+**Mechanics v2 (merged to main as PR #9):** everything below, built
+on `claude/project-thread-mo5s0m` and retuned together.
+- Foundation: up/special inputs with tap-jump, full movesets with fallbacks, multi-hitbox moves
+  (sweet spots, hit groups), charge, motion, landing lag, helpless, armor, onLand, weight,
+  fast-fall, projectiles, floaty physics (full hop ~1.1 s).
+- Characters of different sizes: body rigs (`body`, `deriveBoxes`), the rig-driven renderer
+  (figure.js), scaled ragdolls and effects, slot rims, Kettle (heavy) and Pip (small, seed shot and
+  leaf-a-rang), the character select, `?p1`/`?p2`.
+- Match pace and recovery: ledges (auto grab, hang, climb, getup attack, ledge jump, anti-stall),
+  2 stocks, match clock, overtime squeeze, CPU vs CPU games and tools/matchlength.js, CPU ledge
+  recovery.
+- Grabs and throws for every character: grab, pummel, four throws, thrown-body hits, CPU grabs;
+  Kettle's slow wide grab and heavy throws, Pip's quick grab and combo throws; ledge attacks for
+  all.
+- Signature mechanics: momentum hits, rally (throws and thrown bodies count), wall splat, flail.
+- Balance for people (growthScale 1.15, charge × 1.25, overtime to × 5 in 12 s): see "What the
+  defaults give" in [combat.md](combat.md). CPU specials (projectiles from range, dashes, armored swings, rare slams).
+- Touch: a ◀ ▲ ▼ ▶ cross and SHIELD / ATTACK / SPECIAL / JUMP on the right; grab = SHIELD + ATTACK.
+- Needs a human playtest: feel of the floatiness, whether KOs at ~100% feel right, Kettle's and
+  Pip's balance, overtime pressure, and the touch layout on a real iPhone.
+
+**Party brawler (merged to main as PR #10, from the CRO research):**
+- The four fixes: overtime launch growth capped at × 1.75 and shown on the clock; the victim's
+  wriggle-free escape and a 3× stronger, visible flail; CPU levels (easy/normal/hard) with
+  shielding, spacing, finishers and mistakes; the 60-second tutorial and the "Two lives" tagline.
+- Party: 3–4 fighter free-for-all (people and CPUs), gamepads, items (bomb, soap, spring, anvil,
+  glove) and mutators (moon, bouncy castle, big hits, ice rink), rules on the select screen.
+- Needs a human playtest: whether KOs now come from fighting before overtime, the wriggle's
+  strength, item frequency, 4-player readability on a phone.
+
+**Bobblehead art (merged to main as PR #11):** the fighters' new look, see "Bobblehead
+art" in [presentation.md](presentation.md). `?art=classic` keeps the old one for comparison.
+
+**Not built yet (deliberately):**
+- Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
+- Ledge trumping, ledge rolls; a respawn platform.
+- Crouch.
+- A moving camera; more stages.
+- Music; teams; holding and throwing items (items act on touch or when hit).
