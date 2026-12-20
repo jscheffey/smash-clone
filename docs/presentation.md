@@ -15,7 +15,36 @@ Everything cosmetic: the ragdoll and comic effects, the bobblehead art, particle
   8, picked by frame so a replay shows the same ones. One per fighter at a time.
 - **Screen shake** on hits, bounces and KOs (`SHAKE`), world only, skipped with
   `prefers-reduced-motion`.
-- **KO flare**: a beam and a "KO!" at the screen edge where the fighter left.
+- **KO flare**: a beam and a "KO!" at the screen edge where the fighter left (the edge of the
+  view as it was then).
+
+## Camera, KO punch-in and instant replay (render.js, main.js; cosmetic)
+
+- **Camera** (`CAMERA` in render.js): frames the fighters still in. It never shows more than
+  `stage.camera` fitted to the screen (`fullView`) and never leaves it: the box around the
+  fighters (padded by `padX`, `padTop`, `padBottom`) at least `minWidth` (760 wu) wide, centred
+  and clamped inside that view (`frameFighters`, `clampShot`). It moves a share of the way each
+  step (`follow`), zooms out faster than in (`zoomOut` / `zoomIn`) so a launch stays in shot, and
+  `draw` interpolates the last two steps' shots. A fighter flying off is followed to the view's
+  edge, then gets the off-screen arrow. `renderer.followCam = false` (`?camera=0`) keeps the
+  whole box in view as before. State: `renderer.cam` / `prevCam` ({ x, y, w }), reset per match.
+- **KO punch-in** (`PUNCH`): a hit or throw of launch speed ≥ 7 asks `koForecast(game, id)`,
+  which flies a shallow copy of the victim with nothing pressed for up to 180 steps: a KO if it
+  leaves `game.blastZone` before its hitstun ends (the tools/measure.js rule). It reads the
+  game and never writes it (tested). A forecast KO freezes the game for `hold` (18) steps:
+  main.js calls `renderer.holdStep(game)` instead of stepping and doesn't sample input (presses
+  land after). Meanwhile the camera snaps to `width` (440 wu) between the hit and the victim, a
+  white flash, comic action lines and a big word (`PUNCH_WORDS`, replacing the normal hit word)
+  pop in screen space; the word lingers `linger` steps as the camera eases back out. One at a
+  time. With `prefers-reduced-motion` it freezes and shows the word without the zoom. Flail or a
+  wriggle can still save a forecast KO; that's fine (it's a gag).
+- **Instant replay** (`REPLAY`): `addEvents` records each step (shallow copies of fighters,
+  projectiles and items, the events, the blast zone) in `renderer.history` (last 150 steps,
+  stopping 24 steps after the match ends). When the winner screen would show, main.js calls
+  `renderer.startReplay(game)`: from 60 steps before the last KO to 24 after, at half speed,
+  letterboxed with a REPLAY tag, punch-in and sounds included. Effects, ragdolls and particles
+  are rebuilt from the recorded events. Attack or jump skips it; then the results. The live game
+  is never touched (tested).
 
 ## Bobblehead art (js/bobble.js; cosmetic)
 

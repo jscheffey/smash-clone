@@ -44,7 +44,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Add or update a test for every gameplay change.
 - Numbers: `node tools/numbers.js` (jump and KO numbers), `node tools/matchlength.js [n] [seed] [p1 p2 | roster]`.
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
-  `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`), `?debug`, `?boxes`, `?touch=1`, `?mute`.
+  `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`), `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`.
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
 - For anything visible or touch-related, drive the page with Playwright (Chromium; iPhone SE and
@@ -68,7 +68,7 @@ js/projectile.js  Projectile: flight, gravity, bounces off the stage, lifetime, 
 js/body.js     body rigs: BASE_BODY, bodyLayout (where everything sits), deriveBoxes / withBodyBoxes (pure)
 js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
 js/game.js     Game: stage + fighters (player + CPU or dummy, or 2 players), step, stocks/KO/respawn, countdown, winner, hits, events (pure)
-js/render.js   Renderer: camera fit, screen shake, background, stage, fighters (upright or ragdoll),
+js/render.js   Renderer: camera that frames the fighters, KO punch-in (koForecast) and instant replay, screen shake, background, stage, fighters (upright or ragdoll),
                effects (sparks, comic words, bounce puffs, KO flare, rally flames, splats, speed
                lines), box view, name tags, HUD cards, match clock, overtime frame,
                countdown/GAME! banner, respawn bubble, off-screen marker; reset() per match
@@ -113,7 +113,7 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 Built and merged to main: movement, combat, slapstick bounces and ragdolls, two players, the CPU
 (three levels), three characters (Brawler, Kettle the heavy, Pip the small), stocks and the match
 loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle,
-overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, and the
-bobblehead art. Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
-crouch, a moving camera, more stages, music, teams, holding items. History and open playtest
+overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, the
+bobblehead art, and a camera that follows the fighters with a KO punch-in and instant replay. Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
+crouch, more stages, music, teams, holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).
