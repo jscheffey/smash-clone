@@ -84,6 +84,7 @@ js/bobble.js   bobblehead art: every roster character (and the planned Slugger) 
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
 js/debug.js    DebugOverlay
+js/matchstats.js  MatchStats / formatStats: the ?stats playtest recorder (KOs, damage per second, overtime share)
 js/items.js    ItemManager + Item: drops, physics and effects of the bomb, soap, spring, anvil and glove; itemHit (pure)
 js/mutators.js mutateCharacter / mutateCombat / mutateMechanics / pickMutator: one silly rule per match (pure)
 js/gamepad.js  Gamepads: Gamepad API polling, standard mapping (padActions), pad n → InputState n, menu edges

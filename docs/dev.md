@@ -33,6 +33,10 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
   (`&jitter=<ms>&loss=<0–1>` add jitter and loss): rollback netcode against a local copy, with a
   readout of rollbacks, stalls and desyncs at the top left. `__game.net` holds the peers. See
   [netplay.md](netplay.md).
+- `?stats` records playtest numbers (js/matchstats.js): each finished match's length, KO percents and times,
+  overtime KOs, damage per second per fighter, splats and rally hits, kept in localStorage (last 50)
+  and shown on the winner screen as text with a COPY STATS button. `?stats=clear` wipes them. The
+  totals line matches tools/matchlength.js's terms so a person's matches compare with the bots'.
 - `?mute` starts with sound off; M (or the speaker toggle on touch) mutes and unmutes, remembered in
   `localStorage`.
 - `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, gamepads, settings, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks, lesson, slots }` (`input`
@@ -73,6 +77,7 @@ tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright 
 tests/response.test.js press-to-response through InputState for every character, coyote time, jump + attack short-hop aerial, run-start burst
 tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim prediction, no aerials that land before they hit
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
+tests/matchstats.test.js  ?stats playtest recorder: every KO with percent and time, the copyable text
 tests/hazards.test.js  stage keys, the tilted seesaw plank, seesaw tip/slam/catapult, wrecking-ball timer/hit/shield, ballAhead, CPU dodging the ball
 tests/snapshot.test.js Game.snapshot/restore round trips: every character pair, both stages, items, mutators, free-for-all, KOs and match end; text form; checksums
 tests/determinism.test.js lint of the pure modules: no Math.hypot, **, unrounded trig/exp/log/pow, Math.random, time or DOM
