@@ -82,7 +82,7 @@ export class CpuController {
     const gang = (o) => (hunted?.get(o.id) ?? 0) * (this.p.gangPenalty ?? 0);
     const dist = (o) => vecLen(o.x - self.x, o.y - self.y) + (o.invincible > 0 ? 300 : 0) + (o.state === 'grabbed' ? 200 : 0) + gang(o);
     for (const o of fighters) {
-      if (o === self || o.out) continue;
+      if (o === self || o.out || (o.team != null && o.team === self.team)) continue;
       const d = dist(o);
       if (o.id === this.targetId) current = { o, d };
       if (d < bestD) {

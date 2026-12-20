@@ -1030,3 +1030,120 @@ kbd {
 #netinfo.slow {
   color: #ffd84a;
 }
+
+/* ---- Gauntlet: the title button, the card between fights, the in-fight line ---- */
+
+.choices button.gauntlet-btn {
+  background: #ff8f6b;
+}
+
+#gauntlet {
+  background: rgba(18, 20, 43, 0.82);
+  color: rgba(255, 255, 255, 0.9);
+  animation: fade-in 250ms ease-out;
+}
+
+#gauntlet .g-title {
+  margin: 0 0 4px;
+  font-size: clamp(30px, 9vmin, 68px);
+  font-weight: 900;
+  line-height: 1;
+  color: var(--g-color, #ffd84a);
+  text-shadow: 0 0.06em 0 #1d1a33, 0.05em 0.1em 0 rgba(0, 0, 0, 0.45);
+  transform: rotate(-3deg);
+}
+
+#gauntlet .g-sub {
+  margin: 8px 0 clamp(8px, 3vmin, 18px);
+  font-size: clamp(14px, 3.6vmin, 20px);
+  font-weight: 700;
+}
+
+#gauntlet .g-body {
+  margin: 0 auto clamp(10px, 3vmin, 20px);
+  max-width: min(560px, 92vw);
+  font-size: clamp(12px, 3vmin, 15px);
+}
+
+#gauntlet .g-points {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 18px;
+  margin: 0 auto 10px;
+  max-width: 300px;
+  text-align: left;
+}
+
+#gauntlet .g-points b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#gauntlet .g-points .total {
+  border-top: 1px solid rgba(255, 255, 255, 0.35);
+  padding-top: 3px;
+  color: #ffd84a;
+}
+
+#gauntlet .g-next {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+#gauntlet .g-next .boss {
+  color: #ff8f6b;
+}
+
+#gauntlet .g-ladder {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#gauntlet .g-ladder li {
+  width: 26px;
+  height: 26px;
+  border: 2px solid #1d1a33;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  font: 800 12px/22px inherit;
+}
+
+#gauntlet .g-ladder li.won {
+  background: #62d6b4;
+  color: #1d1a33;
+}
+
+#gauntlet .g-ladder li.now {
+  background: #ffd84a;
+  color: #1d1a33;
+}
+
+#gauntlet .g-new {
+  color: #b6ff6a;
+  font-weight: 900;
+}
+
+#gauntlet-hud {
+  position: fixed;
+  top: calc(8px + var(--safe-top));
+  left: calc(8px + var(--safe-left));
+  z-index: 4;
+  margin: 0;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font: 700 12px/1.4 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+#gauntlet-hud[hidden],
+body.on-screen #gauntlet-hud {
+  display: none;
+}

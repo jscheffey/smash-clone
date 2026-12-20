@@ -35,6 +35,8 @@ import { createStage, spawnsFor } from './stage.js';
  * Free-for-all: `lineup` (1–4 entries, overrides players/opponent) lists every slot: { kind:
  * 'player' | 'cpu' | 'dummy', character?, level? (CPU difficulty, a key of CPU_LEVELS) }.
  * Players are 'p1'…'p4' and CPUs 'cpu1'…'cpu4' by slot number; they start at spawnsFor(n).
+ * An entry's `team` (any string) makes allies: they don't hit, grab or target each other, and the
+ * match ends when only one team is left (the Gauntlet's 2-v-1).
  * `players` is then the number of human slots. Each CPU fights the closest other fighter.
  *
  * `characters` picks each slot's character (a key of CHARACTERS or a character object, see
@@ -111,11 +113,11 @@ export class Game {
     this.cpus = new Map(); // CPU fighter → its CpuController
     // Items (items.js): `items` is { rate: 'some' | 'lots', kinds? } or null for none.
     this.items = items ? new ItemManager({ ...items, seed: itemSeed }) : null;
-    const add = (id, kind, spawn) => {
+    const add = (id, kind, spawn, team = null) => {
       const slot = this.fighters.length;
       let character = characters[slot] ?? fighterParams;
       if (mutator && kind !== 'dummy') character = mutateCharacter(character, mutator);
-      const f = new Fighter({ id, kind, slot, ...(character && { character }), ...(moves && { moves }), combat, mechanics });
+      const f = new Fighter({ id, kind, slot, team, ...(character && { character }), ...(moves && { moves }), combat, mechanics });
       f.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
       if (spawn.facing) f.facing = spawn.facing;
       f.stocks = stocks;
@@ -127,7 +129,7 @@ export class Game {
         if (e.character) characters[i] = e.character;
         const kind = e.kind === 'cpu' || e.kind === 'dummy' ? e.kind : 'player';
         const id = kind === 'dummy' ? 'dummy' : kind === 'cpu' ? `cpu${i + 1}` : `p${i + 1}`;
-        add(id, kind, spawns[i]);
+        add(id, kind, spawns[i], e.team ?? null);
         if (kind === 'cpu') {
           const params = e.level ? cpuParams(e.level) : cpu;
           this.cpus.set(this.fighters[i], new CpuController({ params, seed: cpuSeed + i * 7919 }));
@@ -324,7 +326,8 @@ export class Game {
     }
     if (this.phase === 'play' && this.stocks !== null && this.fighters.length > 1) {
       const left = this.fighters.filter((f) => !f.out);
-      if (left.length <= 1) {
+      // Over when one fighter is left, or only teammates (lineup `team`): the first one left wins.
+      if (left.length <= 1 || left.every((f) => f.team != null && f.team === left[0].team)) {
         this.phase = 'over';
         this.overFrame = this.frame;
         this.winner = left[0]?.id ?? null;

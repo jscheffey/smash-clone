@@ -76,12 +76,14 @@ export class Fighter {
     moves = params?.moves,
     combat = COMBAT,
     mechanics = MECHANICS,
+    team = null,
   } = {}) {
     if (!params) throw new RangeError(`unknown character ${character}`);
     if (!moves) throw new RangeError(`character ${params.name ?? character} has no moves`);
     this.id = id; // unique in a game; hit bookkeeping stores ids, not references
     this.slot = slot; // index in game.fighters: player number - 1, picks the colours
     this.kind = kind; // which look the renderer draws: 'player', 'cpu' or 'dummy'
+    this.team = team; // fighters with the same non-null team don't hit or target each other (the Gauntlet's 2-v-1)
     this.p = params; // the character: stats, hurtbox, moveset (read-only, shared between fighters)
     this.moves = normaliseMoves(moves); // every move in one shape (combat.normaliseMove)
     this.combat = combat;

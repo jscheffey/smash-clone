@@ -8,7 +8,7 @@ import test from 'node:test';
 // Every module the simulation runs (CLAUDE.md "Pure modules", plus what they import).
 const PURE = [
   'body', 'combat', 'config', 'cpu', 'fakenet', 'fighter', 'game', 'hazards', 'input', 'items', 'loop',
-  'mutators', 'netplay', 'projectile', 'session', 'snapshot', 'stage', 'tutorial',
+  'gauntlet', 'mutators', 'netplay', 'projectile', 'session', 'snapshot', 'stage', 'tutorial',
 ];
 // Two modules also hold the page's side: input.js's attachKeyboard (key listeners) and loop.js's
 // startLoop (requestAnimationFrame). Their pure halves (InputState, FixedStepper) still can't use
