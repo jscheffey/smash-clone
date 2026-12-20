@@ -1892,6 +1892,40 @@ export function makeCharacter(base, { moves = {}, moveset, ...changes } = {}) {
   return { ...base, ...changes, moveset: { ...base.moveset, ...moveset }, moves: merged };
 }
 
+/**
+ * A character `k` times the size of `base`: the body (drawing and the derived hurtbox, lying
+ * hurtbox and ECB), every hitbox and grab box, projectile spawn points and throw swings grow by
+ * `k`; speeds and frame data stay as they were. `changes` then replaces stats like makeCharacter
+ * (moves merged one by one). The Gauntlet's boss is Kettle at k = 2.
+ */
+export function scaleCharacter(base, k, changes = {}) {
+  const box = (b) => b && { ...b, x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k };
+  const moves = {};
+  for (const [id, m] of Object.entries(base.moves)) {
+    const out = { ...m };
+    if (m.hitboxes) out.hitboxes = m.hitboxes.map(box);
+    if (m.hitbox) out.hitbox = box(m.hitbox);
+    if (m.grabbox) out.grabbox = box(m.grabbox);
+    if (m.spawn) out.spawn = m.spawn.map((sp) => ({ ...sp, x: sp.x * k, y: sp.y * k }));
+    if (m.swing) out.swing = m.swing.map(([f, xMul, dy]) => [f, xMul, dy * k]);
+    moves[id] = out;
+  }
+  const grown = { ...base, body: { ...base.body, scale: (base.body?.scale ?? 1) * k }, moves };
+  for (const key of ['hurtbox', 'lyingHurtbox', 'ecbWidth', 'ecbHeight']) delete grown[key];
+  return withBodyBoxes(makeCharacter(grown, changes));
+}
+
+/**
+ * The Gauntlet's boss (GAUNTLET below): Kettle at twice the size. Not on the select screen
+ * (ROSTER). Heavier and a little harder-hitting, so the size isn't just a bigger target.
+ */
+CHARACTERS.bigKettle = scaleCharacter(CHARACTERS.kettle, 2, {
+  name: 'Big Kettle',
+  weight: 200,
+  shieldMax: 90,
+  blurb: 'The Gauntlet boss.',
+});
+
 // The default character's stats and moves, under the names the code and tests have always used.
 export const FIGHTER = CHARACTERS[DEFAULT_CHARACTER];
 export const MOVES = FIGHTER.moves;
@@ -2179,6 +2213,44 @@ export const MUTATORS = {
     name: 'ICE RINK',
     blurb: 'The floor is slippery: no stopping on a dime',
     stats: { groundFriction: 0.12, runAccel: 0.5, turnAccel: 0.35 },
+  },
+};
+
+/**
+ * The Gauntlet (js/gauntlet.js, docs/gauntlet.md): a solo run of six fights in a row. Each is an
+ * ordinary 2-stock match (MATCH rules, overtime included). Losing one costs a continue and
+ * `losePenalty` of the score so far, and the fight is played again; losing with no continues left
+ * ends the run. `foes` lists the CPUs (level, and character: a key of CHARACTERS, or none for a
+ * seeded pick from ROSTER); several foes are one team (2-v-1). `mutator` 'random' picks one by the
+ * run's seed. Tuned with `node tools/gauntlet.js` (a hard CPU flies the run): clears in 20–50% of
+ * seeded runs, a run takes 6–10 minutes.
+ */
+export const GAUNTLET = {
+  continues: 3,
+  fights: [
+    { name: 'WARM-UP', foes: [{ level: 'easy' }], stage: 'arena' },
+    { name: 'CONTENDER', foes: [{ level: 'normal' }], stage: 'construction' },
+    { name: 'DOUBLE TROUBLE', foes: [{ level: 'easy' }, { level: 'easy' }], stage: 'arena' },
+    { name: 'WILD CARD', foes: [{ level: 'normal' }], stage: 'arena', mutator: 'random' },
+    { name: 'CHAMPION', foes: [{ level: 'hard' }], stage: 'construction' },
+    { name: 'BIG KETTLE', foes: [{ level: 'hard', character: 'bigKettle' }], stage: 'construction', boss: true },
+  ],
+  // Score for a won fight: `clear` × the fight's number (1–6; the boss doubles it), plus a time
+  // bonus (`timePar` seconds minus the match time, × `perSecond`, never below 0), plus `noDamage`
+  // minus `perDamage` for each percent taken (never below 0), plus style: splats, rally hits and
+  // KOs while juiced (the Slugger), plus `perfect` for losing no stock.
+  score: {
+    clear: 500,
+    bossMul: 2,
+    timePar: 75,
+    perSecond: 20,
+    noDamage: 1000,
+    perDamage: 4,
+    splat: 150,
+    rally: 40,
+    juiceKo: 300,
+    perfect: 750,
+    losePenalty: 0.25, // share of the score lost with a continue
   },
 };
 

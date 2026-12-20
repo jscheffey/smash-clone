@@ -7,6 +7,7 @@ import { drawFigure, layoutOf, poseFigure } from './figure.js';
 import { Fighter } from './fighter.js';
 import { SLOT_COLORS, lookOf, nameOf, slotColor } from './render.js';
 import { formatStats } from './matchstats.js';
+import { GauntletRun } from './gauntlet.js';
 import { STAGES, STAGE_KEYS } from './stage.js';
 
 // ---- Settings ---------------------------------------------------------------
@@ -57,6 +58,7 @@ export const tutorialDone = () => {
 export function makeModes(app) {
   return {
     cpu: { match: true, slots: () => ['player', 'cpu'] },
+    gauntlet: { match: true, slots: () => ['player', 'cpu'] }, // the foes come from the run (gauntlet.js)
     party: { match: true, slots: () => ['player', ...[1, 2, 3].map((i) => (app.gamepads.connected > i ? 'player' : 'cpu'))] },
     '2p': { match: true, slots: () => ['player', 'player'] },
     training: { match: false, slots: () => ['player', 'dummy'] },
@@ -77,6 +79,8 @@ export function createScreens(app) {
   const resultsEl = document.getElementById('results');
   const lessonEl = document.getElementById('lesson');
   const onlineEl = document.getElementById('online');
+  const gauntletEl = document.getElementById('gauntlet');
+  const gauntletHud = document.getElementById('gauntlet-hud');
   const winnerEl = resultsEl.querySelector('.winner');
   const reviewEl = resultsEl.querySelector('.review');
   const statsEl = resultsEl.querySelector('.playtest-stats');
@@ -96,11 +100,13 @@ export function createScreens(app) {
     selectEl.hidden = name !== 'select';
     resultsEl.hidden = name !== 'results';
     onlineEl.hidden = name !== 'online';
+    gauntletEl.hidden = name !== 'gauntlet';
+    gauntletHud.hidden = !(name === 'match' && app.mode === 'gauntlet');
     lessonEl.hidden = !(name === 'match' && app.mode === 'tutorial');
     app.renderer.hud = name !== 'menu' && name !== 'select' && name !== 'online';
     document.body.classList.toggle('on-screen', name !== 'match');
     document.body.classList.toggle('online', app.mode === 'online' && name !== 'menu');
-    const el = name === 'menu' ? menuEl : name === 'results' ? resultsEl : name === 'online' ? onlineEl : null;
+    const el = { menu: menuEl, results: resultsEl, online: onlineEl, gauntlet: gauntletEl }[name] ?? null;
     // Focus the first button for the keyboard, but not on touch screens (no focus ring to show).
     if (el && !touchUI()) el.querySelector('button:not([hidden]):not(:disabled)')?.focus();
     else document.activeElement?.blur?.();
@@ -268,7 +274,7 @@ export function createScreens(app) {
       let mine = -1;
       live.forEach((kind, p) => {
         const at = kind === 'player' ? sel.cursor[p] : ROSTER.indexOf(app.picks[p]);
-        if (at !== i || kind === 'dummy') return;
+        if (at !== i || kind === 'dummy' || (kind === 'cpu' && sel.mode === 'gauntlet')) return;
         if (kind === 'remote' && !online?.them.character) return;
         const ready = kind === 'cpu' || sel.ready[p];
         const tick = kind !== 'cpu' && ready ? ' ✓' : '';
@@ -282,7 +288,7 @@ export function createScreens(app) {
     // Slot panels: who is in each slot and with what. Party mode can change kinds; CPUs' characters
     // change with the arrows.
     const panels = [];
-    const showPanels = sel.mode === 'party' || sel.mode === 'cpu' || sel.mode === 'online';
+    const showPanels = sel.mode === 'party' || sel.mode === 'cpu' || sel.mode === 'online'; // not the Gauntlet: the run picks the foes
     slotsEl.hidden = !showPanels;
     selectEl.classList.toggle('has-slots', showPanels && app.slots.length > 2);
     if (showPanels) {
@@ -305,6 +311,17 @@ export function createScreens(app) {
     slotsEl.innerHTML = panels.join('');
     // Rules: CPU, items and mutator for matches; the stage for training too. Online the host's
     // rules count, and the guest sees them without being able to change them.
+    if (sel.mode === 'gauntlet') {
+      // The run sets every rule: show the local best instead.
+      const best = app.gauntletBest?.();
+      rulesEl.hidden = false;
+      rulesEl.innerHTML = `<span class="g-best">SIX FIGHTS · THREE CONTINUES${best ? ` · BEST <b>${best.score.toLocaleString('en-US')}</b>` : ''}</span>`;
+      const ready = sel.ready[0];
+      statusEl.textContent = ready ? 'FIGHT!' : 'Choose your fighter for the Gauntlet';
+      statusEl.classList.toggle('go', ready);
+      maybeStart();
+      return;
+    }
     const isMatch = MODES[sel.mode].match;
     const rules = online ? online.rules : app.settings;
     const locked = online && !online.host ? ' disabled' : '';
@@ -462,12 +479,12 @@ export function createScreens(app) {
     for (const e of edges) {
       app.device = 'pad';
       const screen = app.screen;
-      if (screen === 'menu' || screen === 'online') {
-        const el = screen === 'menu' ? menuEl : onlineEl;
+      if (screen === 'menu' || screen === 'online' || screen === 'gauntlet') {
+        const el = { menu: menuEl, online: onlineEl, gauntlet: gauntletEl }[screen];
         if (e.left || e.up) focusStep(el, -1);
         else if (e.right || e.down) focusStep(el, 1);
         else if (e.attack || e.start) (document.activeElement?.closest(`#${el.id} button`) ?? el.querySelector('button:not([hidden])'))?.click();
-        else if (screen === 'online' && (e.back || e.special)) app.showMenu();
+        else if (screen !== 'menu' && (e.back || e.special)) app.showMenu();
       } else if (screen === 'select') {
         // Online, pad 1 drives this person's slot.
         const p = sel.mode === 'online' ? (e.pad === 0 ? app.online.local : -1) : e.pad;
@@ -487,6 +504,91 @@ export function createScreens(app) {
         app.showMenu();
       }
     }
+  }
+
+  // ---- Gauntlet --------------------------------------------------------------------
+  // The card after each fight: how it went (points item by item, or what the continue cost) and
+  // what's next; after the last fight or the last continue, the run's end: score, best, best KO.
+  const gTitle = gauntletEl.querySelector('.g-title');
+  const gSub = gauntletEl.querySelector('.g-sub');
+  const gBody = gauntletEl.querySelector('.g-body');
+  const gGo = gauntletEl.querySelector('[data-gauntlet="go"]');
+  const fmt = (n) => Math.round(n).toLocaleString('en-US');
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const STAGE_NAME = (key) => STAGES[key]?.name ?? key;
+
+  /** Who the next fight is against, as a line. */
+  function nextLine(pv, again = false) {
+    const foes = pv.foes.map((f) => `${esc(f.name)} <small>(${f.level.toUpperCase()})</small>`).join(' &amp; ');
+    const extra = pv.mutatorName ? ` · mutator <b>${esc(pv.mutatorName)}</b>` : '';
+    return `<p class="g-next${pv.boss ? ' boss' : ''}">${again ? 'AGAIN' : 'NEXT'} · FIGHT ${pv.n}/${pv.of} <b>${esc(pv.name)}</b><br>vs ${foes} on ${esc(STAGE_NAME(pv.stage))}${extra}</p>`;
+  }
+
+  function ladder(run) {
+    const n = run.config.fights.length;
+    const items = [];
+    for (let i = 0; i < n; i++) {
+      const cls = i < run.index || run.state === 'cleared' ? 'won' : i === run.index && !run.done ? 'now' : '';
+      items.push(`<li class="${cls}">${i === n - 1 ? '★' : i + 1}</li>`);
+    }
+    return `<ul class="g-ladder">${items.join('')}</ul>`;
+  }
+
+  /** `result` from GauntletRun.finish; `best` is { score, newBest } when the run is done. */
+  function showGauntlet(run, result, best = null) {
+    const LABELS = { clear: 'Clear', time: 'Time bonus', damage: 'Damage bonus', style: 'Style', perfect: 'No stock lost' };
+    let title;
+    let color = '#ffd84a';
+    let sub = '';
+    let body = '';
+    if (run.state === 'cleared') {
+      title = 'GAUNTLET CLEARED!';
+      color = '#b6ff6a';
+    } else if (run.state === 'over') {
+      title = 'RUN OVER';
+      color = '#ff5e7a';
+      sub = `Out of continues at fight ${result.fight}: ${esc(result.name)}`;
+    } else if (result.won) {
+      title = `FIGHT ${result.fight} CLEARED`;
+      sub = `${esc(result.name)} in ${result.seconds} s`;
+    } else {
+      title = 'DEFEATED';
+      color = '#ff8f6b';
+      sub = `${run.continues} continue${run.continues === 1 ? '' : 's'} left`;
+    }
+    if (result.won) {
+      const rows = Object.entries(result.parts)
+        .filter(([, v]) => v > 0)
+        .map(([k, v]) => `<span>${LABELS[k]}</span><b>+${fmt(v)}</b>`);
+      rows.push(`<span class="total">Score</span><b class="total">${fmt(run.score)}</b>`);
+      body += `<div class="g-points">${rows.join('')}</div>`;
+    } else if (!run.done) {
+      body += `<div class="g-points"><span>Continue cost</span><b>−${fmt(result.lost)}</b><span class="total">Score</span><b class="total">${fmt(run.score)}</b></div>`;
+    }
+    if (run.done) {
+      if (run.state === 'over') body += `<div class="g-points"><span class="total">Final score</span><b class="total">${fmt(run.score)}</b></div>`;
+      if (best) body += best.newBest ? '<p class="g-new">NEW BEST!</p>' : `<p>Best: ${fmt(best.score)}</p>`;
+      const ko = run.bestKo;
+      body += `<p>Best KO: ${ko ? `<b>${esc(GauntletRun.describeKo(ko))}</b> (fight ${ko.fight})` : 'none this run'}</p>`;
+    } else {
+      body += nextLine(run.preview(), !result.won);
+    }
+    body += ladder(run);
+    gTitle.textContent = title;
+    gauntletEl.style.setProperty('--g-color', color);
+    gSub.innerHTML = sub;
+    gSub.hidden = !sub;
+    gBody.innerHTML = body;
+    gGo.innerHTML = run.done ? '<b>NEW RUN</b>' : result.won ? '<b>NEXT FIGHT</b>' : '<b>CONTINUE</b><small>try again</small>';
+    show('gauntlet');
+  }
+
+  /** The line at the top left during a fight. */
+  function updateGauntletHud(run) {
+    if (!run) return;
+    const pv = run.preview();
+    const dots = '●'.repeat(run.continues) + '○'.repeat(run.config.continues - run.continues);
+    gauntletHud.textContent = `GAUNTLET ${pv.n}/${pv.of} · ${pv.name}${pv.mutatorName ? ` (${pv.mutatorName})` : ''} · SCORE ${fmt(run.score)} · CONTINUES ${dots}`;
   }
 
   /** Portraits: each character idling, drawn with the game's own figure code, a fresh frame each render. */
@@ -528,6 +630,8 @@ export function createScreens(app) {
     focusStep,
     drawPortraits,
     deviceNow,
-    els: { menuEl, selectEl, resultsEl, lessonEl, onlineEl },
+    showGauntlet,
+    updateGauntletHud,
+    els: { menuEl, selectEl, resultsEl, lessonEl, onlineEl, gauntletEl },
   };
 }

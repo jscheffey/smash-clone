@@ -34,6 +34,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
 | [docs/cpu.md](docs/cpu.md) | the CPU (cpu.js, `CPU`, `CPU_LEVELS`) and the training dummy |
 | [docs/presentation.md](docs/presentation.md) | anything cosmetic: ragdoll, comic effects, bobblehead art, particles, poses, sound |
 | [docs/party.md](docs/party.md) | free-for-all lineups, items, mutators, the tutorial, the character select |
+| [docs/gauntlet.md](docs/gauntlet.md) | the Gauntlet solo run (gauntlet.js, `GAUNTLET`), lineup teams, the Big Kettle boss, tools/gauntlet.js |
 | [docs/stages.md](docs/stages.md) | stages, the stage pick, tilted platforms, the Construction Site's wrecking ball, seesaw and girders (stage.js, hazards.js, site.js, `HAZARDS`) |
 | [docs/input.md](docs/input.md) | actions, key bindings, gamepads, touch controls, iPhone |
 | [docs/netplay.md](docs/netplay.md) | snapshots (`game.snapshot/restore`), rollback netcode, checksums/resync, the fake network, `?netsim`, cross-browser determinism (snapshot.js, netplay.js, fakenet.js) |
@@ -46,10 +47,11 @@ before you change it, and keep it up to date in the same commit when behaviour o
 - Test: `npm test` (runs `node --test`, Node 20+). Tests live in `tests/` and cover the pure modules.
   Add or update a test for every gameplay change.
 - Numbers: `node tools/numbers.js` (jump and KO numbers), `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`.
+  Gauntlet: `node tools/gauntlet.js [runs] [seed] [pilot]` (clear rate and run length).
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
   `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`, `slugger`), `?stage=construction`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`,
-  `?netsim=120` (VS CPU as an online match over a fake 120 ms link), `?server=http://127.0.0.1:8787` (a local room server), `?room=CODE`, `?rtc=0`.
+  `?gauntlet` (`=6`: from the boss), `?netsim=120` (VS CPU as an online match over a fake 120 ms link), `?server=http://127.0.0.1:8787` (a local room server), `?room=CODE`, `?rtc=0`.
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
 - For anything visible or touch-related, drive the page with Playwright (Chromium; iPhone SE and
@@ -90,6 +92,7 @@ js/matchstats.js  MatchStats / formatStats: the ?stats playtest recorder (KOs, d
 js/items.js    ItemManager + Item: drops, physics and effects of the bomb, soap, spring, anvil and glove; itemHit (pure)
 js/mutators.js mutateCharacter / mutateCombat / mutateMechanics / pickMutator: one silly rule per match (pure)
 js/gamepad.js  Gamepads: Gamepad API polling, standard mapping (padActions), pad n → InputState n, menu edges
+js/gauntlet.js GauntletRun + FightTracker: the Gauntlet's six fights, continues, score, best KO (pure)
 js/tutorial.js Lesson + LESSON: the 60-second tutorial's steps and their completion checks (pure)
 js/snapshot.js snapshotGame/restoreGame (Game.snapshot/restore), cloneData, encode/decodeSnapshot, checksum (pure)
 js/netplay.js  NetPeer: rollback netcode (input delay, prediction, rollback, checksums, resync, frame advantage), input encoding, EventDedupe (pure)
@@ -98,7 +101,7 @@ js/session.js  OnlineSession: one side of an online 1v1 (hello/version, picks, h
 js/online.js   RoomLink: the room server's WebSocket, WebRTC data channels, relay fallback; createRoom, cleanCode
 server/        the room server (Cloudflare Worker + Durable Object; deployed by hand, not by Pages): worker.js, room.js, wrangler.toml
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
-tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), measure.js; never loaded by the page
+tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), measure.js; never loaded by the page
 ```
 
 ## Rules the code relies on
@@ -137,7 +140,7 @@ overtime squeeze, party free-for-all with items and mutators, gamepads, the tuto
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
 Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU follow-ups/edge-guards
 with retuned pace, and Sprint 2's rollback netcode core (snapshots, netplay.js, fake-network harness,
-`?netsim`), workstream C's online play from a room link (screens.js, session.js, online.js, server/; the room server is not deployed yet), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
+`?netsim`), workstream C's online play from a room link (screens.js, session.js, online.js, server/; the room server is not deployed yet), workstream D's Gauntlet (six-fight solo run with continues, score and a double-size Kettle boss), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
 (no comic words; KO flash/kick/boom; zoom and slow motion only on the match-winning hit). Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
-crouch, more than two stages, music, teams, holding items. History and open playtest
+crouch, more than two stages, music, teams (beyond the Gauntlet's 2-v-1), holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).

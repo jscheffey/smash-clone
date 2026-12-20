@@ -95,6 +95,7 @@
       <p class="tagline">Two lives each. Big launches. Last one standing wins.</p>
       <div class="choices">
         <button type="button" data-start="cpu"><b>VS CPU</b><small>easy · normal · hard</small></button>
+        <button type="button" data-start="gauntlet" class="gauntlet-btn"><b>GAUNTLET</b><small>six fights, one run</small></button>
         <button type="button" data-start="online"><b>ONLINE</b><small>send a friend a link</small></button>
         <button type="button" data-start="party"><b>PARTY</b><small>up to 4, gamepads, items</small></button>
         <button type="button" data-start="2p" class="keyboard-only"><b>2 PLAYERS</b><small>one keyboard</small></button>
@@ -178,6 +179,23 @@
       </div>
     </div>
   </div>
+
+  <!-- The Gauntlet's card between fights and at the end of a run (screens.js fills it). -->
+  <div id="gauntlet" class="screen" hidden>
+    <div class="panel">
+      <h2 class="g-title"></h2>
+      <p class="g-sub"></p>
+      <div class="g-body"></div>
+      <div class="choices">
+        <button type="button" data-gauntlet="go"><b>FIGHT</b></button>
+        <button type="button" data-gauntlet="menu"><b>MENU</b></button>
+      </div>
+      <p class="keys keyboard-only"><kbd>Enter</kbd> go on · <kbd>Esc</kbd> menu</p>
+    </div>
+  </div>
+
+  <!-- The Gauntlet during a fight: which fight, the score, continues left. -->
+  <p id="gauntlet-hud" hidden></p>
 
   <div id="results" class="screen" hidden>
     <div class="panel">

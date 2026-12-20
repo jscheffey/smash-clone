@@ -141,9 +141,18 @@ relayed, 0 desyncs).
 - Needs a real test: two homes (the sprint goal: 5 matches, no desyncs or disconnects), Safari
   on an iPhone against Chromium, a network that needs TURN.
 
+**The Gauntlet (Sprint 2 workstream D):** a solo run of six fights from the title (GAUNTLET →
+pick a fighter): easy, normal, 2-v-1 vs two easy CPUs, a mutator round, hard, and a boss: a
+double-size Kettle (`bigKettle`, `scaleCharacter`) at hard level on the Construction Site. Three
+continues (each costs 25% of the score), a score from time, damage taken and style, a local best,
+and a results card naming the run's best KO. Lineup `team`s make the 2-v-1 work. See
+[gauntlet.md](gauntlet.md). `node tools/gauntlet.js 60`: a hard CPU clears 35–42% of runs, a run
+takes ~8.8 min (p90 10.2).
+- Needs a human playtest: boss difficulty for a person, the continue cost, the score weights.
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.
 - Crouch.
 - More than two stages; moving platforms other than the seesaw.
-- Music; teams; holding and throwing items (items act on touch or when hit).
+- Music; teams outside the Gauntlet's 2-v-1; holding and throwing items (items act on touch or when hit).

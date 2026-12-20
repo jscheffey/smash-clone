@@ -1226,12 +1226,14 @@ export class Renderer {
       ctx.textAlign = 'left';
       ctx.fillStyle = pal.body;
       ctx.fillText(nameOf(f), cardH * 0.16, cardH * 0.17);
+      const tagW = ctx.measureText(nameOf(f)).width;
       if (f.kind !== 'dummy' && f.p.name) {
         // The character, in its own colour.
         ctx.textAlign = 'right';
         ctx.fillStyle = lookOf(f, game).pal.body;
         ctx.font = `800 ${(small * 0.85).toFixed(1)}px ${FONT}`;
-        ctx.fillText(f.p.name.toUpperCase(), cardW - cardH * 0.16, cardH * 0.17);
+        // Squeezed to fit beside the tag (a long name like the Gauntlet boss's).
+        ctx.fillText(f.p.name.toUpperCase(), cardW - cardH * 0.16, cardH * 0.17, Math.max(10, cardW - cardH * 0.4 - tagW));
       }
 
       // Percent, big.

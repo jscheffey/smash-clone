@@ -8,7 +8,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   that makes it play and look different: physics stats, `body` (the rig, below), `hurtbox`,
   `moveset`, `moves`, plus `stats` (1–5 select-screen bars: weight, speed, power) and `blurb`.
   `ROSTER` is the select order. `FIGHTER` and `MOVES` are aliases for `brawler`
-  (`DEFAULT_CHARACTER`). `makeCharacter(base, changes)` copies a character and changes only the
+  (`DEFAULT_CHARACTER`). `scaleCharacter(base, k, changes)` makes a `k`-times-bigger copy (body, derived boxes, hitboxes, grab boxes, spawns, throw swings; the Gauntlet's `bigKettle` is Kettle at 2). `makeCharacter(base, changes)` copies a character and changes only the
   listed stats and move fields (`{ moves: { jab: { damage: 5 } } }`). `new Game({ characters:
   ['brawler', heavy] })` picks each slot's character by name or object; `new Fighter({ character })`
   does the same for one fighter. `fighter.p` is its character (shared, read-only), `fighter.moves`

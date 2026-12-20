@@ -136,6 +136,9 @@ export const overlaps = (a, b) =>
 export const hitKey = (victimId, group = 0) => (group ? `${victimId}#${group}` : victimId);
 
 const hittable = (f) => f.invincible <= 0 && !f.intangible;
+/** Teammates (the same non-null `team`) don't hit or grab each other. */
+export const allies = (a, b) => !!a && !!b && a.team != null && a.team === b.team;
+const fighterById = (fighters, id) => fighters.find((f) => f.id === id);
 
 /**
  * Two projectiles of different owners that touch cancel each other out ('clank' event).
@@ -193,7 +196,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
     const boxes = attacker.activeHitboxes();
     if (!boxes.length) continue;
     for (const victim of fighters) {
-      if (victim === attacker || !hittable(victim)) continue;
+      if (victim === attacker || !hittable(victim) || allies(attacker, victim)) continue;
       const hurtbox = victim.hurtboxRect();
       for (const { rect, data } of boxes) {
         if (attacker.hitIds.includes(hitKey(victim.id, data.group))) continue;
@@ -210,6 +213,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
     const rect = proj.hitboxRect();
     for (const victim of fighters) {
       if (victim.id === proj.owner || !hittable(victim) || proj.hitIds.includes(victim.id)) continue;
+      if (victim.team != null && allies(fighterById(fighters, proj.owner), victim)) continue;
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
       const stale = proj.stale ?? 1;
@@ -428,6 +432,7 @@ function bodyHits(fighters, hits, c) {
     const rect = body.hurtboxRect();
     for (const victim of fighters) {
       if (victim === body || victim.id === bh.owner || !hittable(victim) || bh.hitIds.includes(victim.id)) continue;
+      if (victim.team != null && allies(fighterById(fighters, bh.owner), victim)) continue;
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
       bh.hitIds.push(victim.id);
@@ -521,7 +526,7 @@ function resolveGrabCatches(fighters, events, c) {
     if (!box) continue;
     let best = null;
     for (const v of fighters) {
-      if (v === g || !hittable(v) || v.state === 'hitstun' || v.state === 'grabbed') continue;
+      if (v === g || !hittable(v) || allies(g, v) || v.state === 'hitstun' || v.state === 'grabbed') continue;
       if (v.state === 'ledge' || v.state === 'ledgeclimb') continue; // hanging off the stage: out of reach
       if (!overlaps(box, v.hurtboxRect())) continue;
       const d = Math.abs(v.x - g.x);

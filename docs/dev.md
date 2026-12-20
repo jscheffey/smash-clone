@@ -17,7 +17,7 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
   but the tutorial then goes through the character select. These flags skip both: `?menu=0`
   starts a match vs the CPU, `?cpu=0` starts training against the dummy, `?players=2` starts a
   two-player match, `?ffa=3` / `?ffa=4` a party free-for-all (P1 vs CPUs; plugged-in gamepads
-  join as people), `?tutorial` the lesson. `?p1=<key>&p2=…&p3=…&p4=…` (keys of `CHARACTERS`:
+  join as people), `?tutorial` the lesson, `?gauntlet` the Gauntlet (`?gauntlet=6` from fight 6). `?p1=<key>&p2=…&p3=…&p4=…` (keys of `CHARACTERS`:
   `brawler`, `kettle`, `pip`) pick the characters and skip the select; in VS CPU `p2` is the
   CPU's. Rules (also set on the select screen, remembered in `localStorage`):
   `?level=easy|normal|hard`, `?items=off|some|lots`, `?mutator=moon|bouncy|bighits|ice|random|none`,
@@ -77,6 +77,7 @@ tests/escape.test.js   wriggle free (escape), flail that never speeds a rise
 tests/camera.test.js  camera framing, KO forecast (matches the real outcome, never changes the game), KO-hit effects, match-point hold/zoom/slow motion, instant replay, no comic words
 tests/spam.test.js     stale moves (multiplier, queue, multi-hit, projectiles), Pip's seed cooldown/limit, up-special ground cooldowns, snapshots, spam bots lose to the CPU
 tests/cpulevels.test.js  CPU levels, shielding, spacing, finishers, CPU wriggling, free-for-all targeting
+tests/gauntlet.test.js the Gauntlet: teams, the Big Kettle boss, continues and score, the tracker, the hard-CPU clear rate
 tests/party.test.js    free-for-all lineups, items (each kind, drops, determinism), mutators
 tests/gamepad.test.js  standard mapping, pad → player, menu edges
 tests/tutorial.test.js the lesson played through step by step
@@ -96,6 +97,7 @@ tools/netsim.js        `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]`: 
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/spambot.js       `node tools/spambot.js [n] [seed] [kind|all] [stage]`: a bot that spams one move vs the normal CPU (anti-spam proof)
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
+tools/gauntlet.js      `node tools/gauntlet.js [runs] [seed] [pilot] [character|roster]`: whole Gauntlet runs flown by a CPU; clear rate, losses per fight, run length
 tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`: n CPU-vs-CPU matches under MATCH; length, KO-percent stats and the share of KOs before overtime
                        (tools/ is served by Pages too; harmless: the page never loads it)
 ```

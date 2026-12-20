@@ -17,6 +17,7 @@ import { attachTouchControls } from './touch.js';
 import { linkPair } from './fakenet.js';
 import { NetPeer } from './netplay.js';
 import { Lesson } from './tutorial.js';
+import { BEST_KEY, FightTracker, GauntletRun, betterBest } from './gauntlet.js';
 import { createScreens, loadSettings, makeModes } from './screens.js';
 import { OnlineSession, matchRules } from './session.js';
 import { RoomLink, cleanCode, createRoom, serverUrl } from './online.js';
@@ -30,6 +31,7 @@ import { RoomLink, cleanCode, createRoom, serverUrl } from './online.js';
 // ?level=easy|normal|hard, ?items=off|some|lots and ?mutator=<name>|random|none set the rules;
 // ?stage=arena|construction|random picks the stage.
 // ?camera=0 turns off the camera that frames the fighters.
+// ?gauntlet starts a Gauntlet run (with ?p1, no select); ?gauntlet=6 starts it at fight 6 (testing).
 // ?netsim=<round trip ms> (with &jitter=<ms>&loss=<0–1>) plays VS CPU as an online match over a
 // fake link: the CPU runs on a second copy of the game, and rollback netcode keeps the two in step.
 // Online: ?room=CODE opens a friend's room link; ?server=<url> points at another room server (a
@@ -110,6 +112,8 @@ const app = {
   lesson: null, // the tutorial's Lesson while in tutorial mode
   device: null, // what the player last used: 'keys', 'touch' or 'pad' (for the lesson's text)
   online: null, // the OnlineSession while in an online room
+  gauntlet: null, // the GauntletRun while in a run (gauntlet.js)
+  gauntletBest: () => loadBest(),
   renderer,
   gamepads,
   statsOn,
@@ -166,6 +170,59 @@ function stepNetsim(frame) {
   return ticks[0].events;
 }
 
+// ---- Gauntlet -------------------------------------------------------------------
+// A run of six fights (gauntlet.js, GAUNTLET in config.js). Each fight is an ordinary match; its
+// FightTracker reads the events, and when the match is over (after the KO replay) the run scores
+// it and the card between fights (screens.showGauntlet) offers the next fight or a continue.
+let tracker = null; // this fight's FightTracker
+let scored = false; // the run has scored this fight
+const loadBest = () => {
+  try {
+    return JSON.parse(localStorage.getItem(BEST_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+const gauntletStart = params.has('gauntlet') ? Math.max(1, Number(params.get('gauntlet')) || 1) : 1;
+
+/** The Game for the run's current fight (a fresh run first if there is none or it ended). */
+function gauntletGame() {
+  if (!app.gauntlet || app.gauntlet.done) {
+    // The seed only picks foes and CPU seeds; any number does (main.js isn't simulation).
+    app.gauntlet = new GauntletRun({ character: app.picks[0], seed: 1 + Math.floor(Math.random() * 1e6) });
+    if (gauntletStart > 1) app.gauntlet.index = Math.min(gauntletStart, app.gauntlet.config.fights.length) - 1;
+  }
+  const game = new Game(app.gauntlet.gameOptions());
+  tracker = new FightTracker(game);
+  scored = false;
+  screens.updateGauntletHud(app.gauntlet);
+  return game;
+}
+
+/** The fight is over: score it, keep the best, and show the card. */
+function gauntletResults() {
+  const run = app.gauntlet;
+  if (!run || scored) return;
+  scored = true;
+  const result = run.finish(app.game, tracker);
+  let best = null;
+  if (run.done) {
+    const old = loadBest();
+    const mine = { score: run.score, character: run.character, cleared: run.state === 'cleared', fights: run.index + (run.state === 'cleared' ? 0 : 1), at: new Date().toISOString() };
+    const next = betterBest(old, mine);
+    const newBest = next === mine && run.score > 0;
+    if (newBest) {
+      try {
+        localStorage.setItem(BEST_KEY, JSON.stringify(mine));
+      } catch {
+        // Not remembered; fine.
+      }
+    }
+    best = { score: (newBest ? mine : old)?.score ?? 0, newBest };
+  }
+  screens.showGauntlet(run, result, best);
+}
+
 // ---- Matches --------------------------------------------------------------------
 let matches = 0; // a new CPU seed each match, so rematches play out differently
 let slowTick = 0;
@@ -204,6 +261,8 @@ function startMatch(m = app.mode) {
   if (m === 'cpu' && netsimRtt !== null) {
     game = startNetsim(base, characters);
     renderer.allowHold = false; // the other side can't freeze for our punch-in
+  } else if (m === 'gauntlet') {
+    game = gauntletGame();
   } else if (m === 'party') {
     game = new Game({ ...base, lineup: lineup.map((kind, i) => ({ kind, character: characters[i] })) });
   } else if (m === '2p') {
@@ -216,6 +275,7 @@ function startMatch(m = app.mode) {
     ? new MatchStats(game, { at: new Date().toISOString(), mode: m, stage, mutator: rules.mutator ?? null, cpuLevel: lineup.includes('cpu') ? app.settings.cpuLevel : null })
     : null;
   app.lesson = m === 'tutorial' ? new Lesson() : null;
+  if (m !== 'gauntlet') tracker = null;
   enterMatch(lineup[0] === 'player' && lineup[1] === 'player');
   if (app.lesson) screens.updateLesson(true);
 }
@@ -237,6 +297,8 @@ function backdrop() {
 
 function showMenu() {
   leaveOnline();
+  app.gauntlet = null; // leaving abandons a run
+  tracker = null;
   if (app.mode === 'online') app.mode = 'cpu';
   backdrop();
   screens.show('menu');
@@ -498,6 +560,13 @@ for (const button of document.querySelectorAll('[data-start]')) {
   });
 }
 
+screens.els.gauntletEl.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-gauntlet]');
+  if (!b) return;
+  if (b.dataset.gauntlet === 'go') startMatch('gauntlet'); // the next fight, a retry, or (run over) a new run
+  else showMenu();
+});
+
 const roomParam = params.has('room') ? cleanCode(params.get('room')) : null;
 if (params.has('room')) {
   backdrop();
@@ -510,6 +579,7 @@ else if (params.get('ffa') === '3' || params.get('ffa') === '4') {
   app.mode = 'party';
   startMatch('party');
 } else if (flag('tutorial') === true) startMatch('tutorial');
+else if (params.has('gauntlet')) screens.showSelect('gauntlet');
 else if (flag('cpu') === false) startMatch('training');
 else if (flag('menu') === false) startMatch('cpu');
 else showMenu();
@@ -536,12 +606,12 @@ window.addEventListener('keydown', (e) => {
   else if (screen === 'select' && screens.selectKey(e.code)) {
     // handled
   } else if (screen === 'menu' && UI_KEYS.players.includes(e.code)) screens.showSelect('2p');
-  else if ((screen === 'menu' || screen === 'online') && arrow) {
+  else if ((screen === 'menu' || screen === 'online' || screen === 'gauntlet') && arrow) {
     const dir = e.code === 'ArrowLeft' || e.code === 'ArrowUp' ? -1 : 1;
-    screens.focusStep(screen === 'menu' ? screens.els.menuEl : onlineEl, dir);
+    screens.focusStep({ menu: screens.els.menuEl, online: onlineEl, gauntlet: screens.els.gauntletEl }[screen], dir);
   } else if (screen === 'results' && e.code === 'Enter') rematch();
   else if (screen !== 'menu' && UI_KEYS.menu.includes(e.code)) showMenu();
-  else if (screen === 'match' && UI_KEYS.players.includes(e.code) && !['party', 'tutorial', 'online'].includes(app.mode)) startMatch(app.game.players === 2 ? soloMode : '2p');
+  else if (screen === 'match' && UI_KEYS.players.includes(e.code) && !['party', 'tutorial', 'online', 'gauntlet'].includes(app.mode)) startMatch(app.game.players === 2 ? soloMode : '2p');
   else return;
   e.preventDefault();
 });
@@ -612,6 +682,7 @@ const loop = startLoop({
         saveStats([...loadStats(), stats.summary(game)]);
       }
     }
+    if (tracker && app.mode === 'gauntlet') tracker.step(game, events);
     if (app.lesson) {
       app.lesson.update(game, events);
       screens.updateLesson();
@@ -634,6 +705,7 @@ const loop = startLoop({
 });
 
 function showResults() {
+  if (app.mode === 'gauntlet' && app.gauntlet) return gauntletResults();
   app.online?.showResults();
   screens.showResults();
 }
@@ -662,6 +734,10 @@ window.__game = {
   app,
   get lesson() {
     return app.lesson;
+  },
+  /** The Gauntlet: { run (GauntletRun), tracker (this fight's FightTracker) } while in a run. */
+  get gauntlet() {
+    return app.gauntlet ? { run: app.gauntlet, tracker } : null;
   },
   /** ?netsim: { peers, links, brain, now } (peers[0].stats: rollbacks, stalls, desyncs ...), or null. */
   get net() {
