@@ -1,8 +1,8 @@
 # Online play: snapshots and rollback netcode
 
 The simulation side of online 1v1 (Sprint 2 workstream A): saving and restoring a game, rollback
-netcode, checksums and resync, a fake network, and the `?netsim` flag. There is no server and no
-real network yet: the room link, signaling and the WebRTC data channel are workstream C. Read
+netcode, checksums and resync, a fake network, and the `?netsim` flag. The real network (room
+links, the room server, WebRTC, the online session) is in [online.md](online.md). Read
 before touching snapshot.js, netplay.js, fakenet.js or tools/netsim.js, or adding state to the
 simulation.
 
