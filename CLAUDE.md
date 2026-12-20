@@ -37,6 +37,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
 | [docs/stages.md](docs/stages.md) | stages, the stage pick, tilted platforms, the Construction Site's wrecking ball, seesaw and girders (stage.js, hazards.js, site.js, `HAZARDS`) |
 | [docs/input.md](docs/input.md) | actions, key bindings, gamepads, touch controls, iPhone |
 | [docs/netplay.md](docs/netplay.md) | snapshots (`game.snapshot/restore`), rollback netcode, checksums/resync, the fake network, `?netsim`, cross-browser determinism (snapshot.js, netplay.js, fakenet.js) |
+| [docs/online.md](docs/online.md) | online play: room links, the room server (server/), WebRTC and the relay, the online session, pick, rematch, ping, connection lost (session.js, online.js, server/) |
 | [docs/status.md](docs/status.md) | what each milestone built, what awaits a playtest, what is deliberately not built |
 
 ## Run and test
@@ -48,7 +49,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
   `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`, `slugger`), `?stage=construction`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`,
-  `?netsim=120` (VS CPU as an online match over a fake 120 ms link).
+  `?netsim=120` (VS CPU as an online match over a fake 120 ms link), `?server=http://127.0.0.1:8787` (a local room server), `?room=CODE`, `?rtc=0`.
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
 - For anything visible or touch-related, drive the page with Playwright (Chromium; iPhone SE and
@@ -57,10 +58,11 @@ before you change it, and keep it up to date in the same commit when behaviour o
 ## Layout
 
 ```
-index.html            canvas, touch-control DOM, title, character select and winner screens, keyboard hint, debug readout, rotate prompt
+index.html            canvas, touch-control DOM, title, character select, online room and winner screens, keyboard hint, debug readout, rotate prompt
 style.css             full-screen layout, touch buttons (sizes/positions), safe-area insets
 manifest.webmanifest  Add to Home Screen: fullscreen, landscape
-js/main.js     entry point: screens (title → character select → match → winner → rematch), resize/DPR, URL flags, view keys, window.__game
+js/main.js     entry point: starting matches, the step loop, online glue (room → session → link), resize/DPR, URL flags, view keys, window.__game
+js/screens.js  the screens' DOM: title, character select and rules, winner, tutorial prompt, the online room screen; settings; menu keys and gamepads
 js/loop.js     FixedStepper (pure accumulator) + startLoop (requestAnimationFrame driver)
 js/config.js   every tunable: physics, moves, combat rules, key bindings, loop and render settings
 js/input.js    InputState (pure), NO_INPUT, keyboard listeners
@@ -92,13 +94,16 @@ js/tutorial.js Lesson + LESSON: the 60-second tutorial's steps and their complet
 js/snapshot.js snapshotGame/restoreGame (Game.snapshot/restore), cloneData, encode/decodeSnapshot, checksum (pure)
 js/netplay.js  NetPeer: rollback netcode (input delay, prediction, rollback, checksums, resync, frame advantage), input encoding, EventDedupe (pure)
 js/fakenet.js  FakeLink / linkPair: seeded fake network (latency, jitter, loss) for tests, tools/netsim.js and ?netsim (pure)
+js/session.js  OnlineSession: one side of an online 1v1 (hello/version, picks, host rules, start, NetPeer, rematch, ping, lost) (pure)
+js/online.js   RoomLink: the room server's WebSocket, WebRTC data channels, relay fallback; createRoom, cleanCode
+server/        the room server (Cloudflare Worker + Durable Object; deployed by hand, not by Pages): worker.js, room.js, wrangler.toml
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
 tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), measure.js; never loaded by the page
 ```
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, input's `InputState`, loop's `FixedStepper`, config)
+**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.
@@ -132,7 +137,7 @@ overtime squeeze, party free-for-all with items and mutators, gamepads, the tuto
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
 Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU follow-ups/edge-guards
 with retuned pace, and Sprint 2's rollback netcode core (snapshots, netplay.js, fake-network harness,
-`?netsim`; no real network yet), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
+`?netsim`), workstream C's online play from a room link (screens.js, session.js, online.js, server/; the room server is not deployed yet), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
 (no comic words; KO flash/kick/boom; zoom and slow motion only on the match-winning hit). Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
 crouch, more than two stages, music, teams, holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).

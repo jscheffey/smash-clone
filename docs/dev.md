@@ -33,6 +33,12 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
   (`&jitter=<ms>&loss=<0–1>` add jitter and loss): rollback netcode against a local copy, with a
   readout of rollbacks, stalls and desyncs at the top left. `__game.net` holds the peers. See
   [netplay.md](netplay.md).
+- Online: `?room=CODE` opens a room link (the JOIN screen); `?server=<url>` uses another room
+  server (`http://127.0.0.1:8787` for `wrangler dev` in server/); `?rtc=0` skips WebRTC and relays
+  through the server. `__game.openOnline()` opens the room screen; `__game.online` is
+  `{ session, link, room }` while in a room. See [online.md](online.md).
+- The screens live in js/screens.js; `__game.app` is the state they share with main.js
+  (screen, mode, slots, picks, settings, game, online).
 - `?stats` records playtest numbers (js/matchstats.js): each finished match's length, KO percents and times,
   overtime KOs, damage per second per fighter, splats and rally hits, kept in localStorage (last 50)
   and shown on the winner screen as text with a COPY STATS button. `?stats=clear` wipes them. The
@@ -84,6 +90,8 @@ tests/hazards.test.js  stage keys, the tilted seesaw plank, seesaw tip/slam/cata
 tests/snapshot.test.js Game.snapshot/restore round trips: every character pair, both stages, items, mutators, free-for-all, KOs and match end; text form; checksums
 tests/determinism.test.js lint of the pure modules: no Math.hypot, **, unrounded trig/exp/log/pow, Math.random, time or DOM
 tests/netplay.test.js  input encoding, prediction, event dedupe, perfect link, seeded matches over a bad fake network, rollback depth at 100 ms, desync → resync, KOs shown once
+tests/session.test.js  online sessions over fake links: picks, host rules, a whole lossy match identical on both sides, rematch, back, stale messages, version mismatch, leaving, silence, bad data
+tests/server.test.js   the room server: codes, seats, key, expiry, what is relayed, routes, Origin check, rate limits, TURN credentials (fake bindings)
 tools/netsim.js        `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]`: n online CPU-vs-CPU matches over a fake network; identical end state, rollback/stall stats
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/spambot.js       `node tools/spambot.js [n] [seed] [kind|all] [stage]`: a bot that spams one move vs the normal CPU (anti-spam proof)

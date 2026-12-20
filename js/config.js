@@ -40,6 +40,24 @@ export const NETPLAY = {
   keepFrames: 120,
 };
 
+/**
+ * Online 1v1 from a room link (js/session.js, js/online.js, server/). Times in milliseconds of
+ * real time: these are the page's and the network's, not the simulation's.
+ */
+export const ONLINE = {
+  // Bump when the messages between two pages change: pages on different versions refuse to play.
+  protocol: 1,
+  // The room server (server/, a Cloudflare Worker). Empty: online play is off until it is
+  // deployed. ?server=<url> overrides it, for a local `wrangler dev`.
+  server: '',
+  roomCodeLength: 6, // the server's codes: 6 characters from ROOM_ALPHABET (no 0/O, 1/I/L)
+  pingEvery: 1000, // each side pings the other this often; the readout shows the round trip
+  lostAfter: 5000, // nothing heard from the other side for this long: the connection is lost
+  rtcTimeout: 8000, // the direct (WebRTC) channel didn't open in this long: relay through the server
+  relayBatch: 3, // through the server, game messages go out every this many steps (saves requests)
+};
+export const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
 export const RENDER = {
   maxDpr: 2, // cap the canvas backing store (iPhones report 3)
 };

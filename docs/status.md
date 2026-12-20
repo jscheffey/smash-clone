@@ -128,6 +128,19 @@ normal CPU (Kettle's rocket spam won 6–7 of 20 before).
   special too long, are KOs loud enough now that the words are gone, is the winning hit's slow
   motion too long.
 
+**Online play from a room link (Sprint 2 workstream C):** the screens moved out of main.js
+into js/screens.js; a room server in server/ (Cloudflare Worker + one Durable Object per room:
+6-character codes, a host key, two single-use seats, Origin check, per-IP rate limits, expiry);
+WebRTC data channels with STUN, optional TURN, and the server's WebSocket as the last-resort
+relay; js/session.js for picks, host rules, start, rematch, change fighter, ping, version check
+and lost connections; the ONLINE screen with the IP notice. See [online.md](online.md). Tested
+with the fake network in Node and with two Chromium pages against `wrangler dev` (direct and
+relayed, 0 desyncs).
+- Not deployed: the room server needs John's yes, then `ONLINE.server` set. Until then ONLINE
+  says it isn't set up.
+- Needs a real test: two homes (the sprint goal: 5 matches, no desyncs or disconnects), Safari
+  on an iPhone against Chromium, a network that needs TURN.
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.

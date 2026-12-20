@@ -890,3 +890,143 @@ kbd {
     display: grid;
   }
 }
+
+.choices button:nth-child(6) {
+  background: #ffd84a;
+}
+
+/* ---- Online: the room screen, the rematch nudge, the ping readout ----------- */
+
+#online {
+  background: radial-gradient(ellipse at 50% 40%, rgba(42, 37, 87, 0.8), rgba(18, 20, 43, 0.95));
+  text-align: center;
+}
+
+#online .panel {
+  max-width: min(640px, 94vw);
+}
+
+.online-title {
+  margin: 0 0 clamp(6px, 2vmin, 14px);
+  font-size: clamp(24px, 7vmin, 44px);
+  font-weight: 900;
+  color: #ffd84a;
+  text-shadow: 0 0.06em 0 #1d1a33;
+  transform: rotate(-2deg);
+}
+
+.online-lead,
+.online-wait,
+.error-text {
+  margin: 0 0 clamp(8px, 2.5vmin, 16px);
+  font-size: clamp(14px, 3.6vmin, 18px);
+  font-weight: 700;
+}
+
+.online-wait {
+  animation: nudge 1.4s ease-in-out infinite;
+}
+
+.error-text {
+  color: #ff8fa3;
+}
+
+.room-code {
+  margin: 0 0 8px;
+  font: 900 clamp(32px, 10vmin, 60px) / 1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.12em;
+  color: #fff;
+}
+
+.code-row,
+.link-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: clamp(8px, 2.5vmin, 16px) auto;
+}
+
+.code-input,
+.room-link {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 3px solid #1d1a33;
+  border-radius: 12px;
+  background: #fff;
+  color: #1d1a33;
+  font: 700 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* 16px: no iOS zoom */
+}
+
+.code-input {
+  width: 9.5em;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  text-align: center;
+}
+
+.code-input.bad {
+  border-color: #ff5e7a;
+  animation: nudge 300ms ease-in-out 2;
+}
+
+.room-link {
+  flex: 1;
+  min-width: 0;
+  max-width: 380px;
+}
+
+.code-row button,
+.link-row button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 3px solid #1d1a33;
+  border-radius: 12px;
+  background: #8fd3ff;
+  box-shadow: 0 4px 0 #1d1a33;
+  color: #1d1a33;
+  font: inherit;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.ip-notice {
+  max-width: 520px;
+  margin: clamp(10px, 3vmin, 18px) auto;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: clamp(11px, 2.9vmin, 13px);
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Online results: the other person already asked for a rematch. */
+.choices button.asked {
+  animation: nudge 1.4s ease-in-out infinite;
+}
+
+.choices button:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+/* Online: round trip and route, top left */
+#netinfo {
+  position: fixed;
+  top: calc(8px + var(--safe-top));
+  left: calc(8px + var(--safe-left));
+  z-index: 6;
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #b6ff6a;
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+  pointer-events: none;
+}
+
+#netinfo.slow {
+  color: #ffd84a;
+}

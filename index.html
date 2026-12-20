@@ -95,6 +95,7 @@
       <p class="tagline">Two lives each. Big launches. Last one standing wins.</p>
       <div class="choices">
         <button type="button" data-start="cpu"><b>VS CPU</b><small>easy · normal · hard</small></button>
+        <button type="button" data-start="online"><b>ONLINE</b><small>send a friend a link</small></button>
         <button type="button" data-start="party"><b>PARTY</b><small>up to 4, gamepads, items</small></button>
         <button type="button" data-start="2p" class="keyboard-only"><b>2 PLAYERS</b><small>one keyboard</small></button>
         <button type="button" data-start="training"><b>TRAINING</b><small>endless, vs the dummy</small></button>
@@ -130,12 +131,61 @@
     </div>
   </div>
 
+  <!-- Online: make a room and share its link, or join one (main.js shows one part at a time). -->
+  <div id="online" class="screen" hidden>
+    <div class="panel">
+      <h2 class="online-title">PLAY ONLINE</h2>
+      <section data-view="home" hidden>
+        <p class="online-lead">Make a room, send the link to a friend, and fight when they open it.</p>
+        <div class="choices">
+          <button type="button" data-online="create"><b>CREATE ROOM</b><small>get a link to send</small></button>
+        </div>
+        <div class="code-row">
+          <input class="code-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" placeholder="ROOM CODE" aria-label="Room code">
+          <button type="button" data-online="join-code">JOIN</button>
+        </div>
+      </section>
+      <section data-view="join" hidden>
+        <p class="online-lead">Your friend invited you to room <b class="join-code"></b>.</p>
+        <div class="choices">
+          <button type="button" data-online="join"><b>JOIN ROOM</b><small>fight your friend</small></button>
+        </div>
+      </section>
+      <section data-view="waiting" hidden>
+        <p class="online-lead">Send this link to your friend. The fight starts when they open it.</p>
+        <p class="room-code" aria-label="Room code"></p>
+        <div class="link-row">
+          <input class="room-link" type="text" readonly aria-label="Room link">
+          <button type="button" data-online="copy"><b>COPY LINK</b></button>
+        </div>
+        <p class="online-wait">Waiting for your friend…</p>
+      </section>
+      <section data-view="busy" hidden>
+        <p class="busy-text online-wait"></p>
+      </section>
+      <section data-view="off" hidden>
+        <p class="online-lead">Online play isn't switched on yet: its room server hasn't been set up.</p>
+      </section>
+      <section data-view="error" hidden>
+        <p class="error-text"></p>
+        <div class="choices small">
+          <button type="button" data-online="home"><b>TRY AGAIN</b></button>
+        </div>
+      </section>
+      <p class="ip-notice">Online play connects your browser straight to the other player's, so <b>they can see your IP address</b> (roughly where you are and who your internet provider is). Only play with people you trust. If a direct connection fails, the game goes through our server instead.</p>
+      <div class="choices small">
+        <button type="button" data-online="menu"><b>BACK</b></button>
+      </div>
+    </div>
+  </div>
+
   <div id="results" class="screen" hidden>
     <div class="panel">
       <h2 class="winner"></h2>
       <p class="review" hidden>*pending review</p>
       <div class="choices">
         <button type="button" data-start="again"><b>REMATCH</b></button>
+        <button type="button" data-start="pick" hidden><b>CHANGE FIGHTER</b></button>
         <button type="button" data-start="menu"><b>MENU</b></button>
       </div>
       <p class="keys keyboard-only"><kbd>Enter</kbd> rematch · <kbd>Esc</kbd> menu</p>
@@ -148,6 +198,7 @@
 
   <pre id="debug" hidden></pre>
   <pre id="netsim" hidden></pre>
+  <pre id="netinfo" hidden></pre>
 
   <div id="rotate">
     <div>
