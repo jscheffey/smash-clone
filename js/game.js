@@ -7,6 +7,7 @@ import { ItemManager } from './items.js';
 import { mutateCharacter, mutateCombat, mutateMechanics } from './mutators.js';
 import { NO_INPUT } from './input.js';
 import { Projectile } from './projectile.js';
+import { restoreGame, snapshotGame } from './snapshot.js';
 import { createStage, spawnsFor } from './stage.js';
 
 /**
@@ -213,6 +214,19 @@ export class Game {
       o.applyHit({ vx: dir * m.escapePush, vy: -m.escapePush * 0.45, hitstun: m.escapePushStun, facing: -dir });
       o.events.push({ type: 'shoved', id: o.id, by: f.id, x: o.x, y: o.y, facing: -dir });
     }
+  }
+
+  /** Everything that changes during the match, as plain data (snapshot.js). Restore it with restore(). */
+  snapshot() {
+    return snapshotGame(this);
+  }
+
+  /**
+   * Rewind (or fast-forward) to `snap`, from snapshot() on this game or on one built with the same
+   * options. Stepping on from there with the same inputs gives exactly the same states again.
+   */
+  restore(snap) {
+    return restoreGame(this, snap);
   }
 
   get fighter() {

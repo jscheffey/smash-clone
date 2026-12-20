@@ -824,6 +824,22 @@ kbd {
   pointer-events: none;
 }
 
+/* ?netsim: the fake link's numbers, top left */
+#netsim {
+  position: fixed;
+  top: calc(8px + var(--safe-top));
+  left: calc(8px + var(--safe-left));
+  z-index: 3;
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #9fe8ff;
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+  pointer-events: none;
+}
+
 #rotate {
   display: none;
   position: fixed;

@@ -14,6 +14,32 @@ export const LOOP = {
   slopMs: 1,
 };
 
+/**
+ * Online play (js/netplay.js): rollback netcode. Frames, at 60 per second.
+ * Judge by eye with ?netsim=<round trip ms>; measure with `node tools/netsim.js`.
+ */
+export const NETPLAY = {
+  // Each person's own presses happen this many frames late, on both screens. Hides about this
+  // many frames of one-way lag before anything has to be rolled back.
+  inputDelay: 2,
+  // How far the game may run ahead of the other person's last known input, predicting it. Past
+  // this it waits (a stall) rather than rolling back further.
+  maxRollback: 8,
+  // Both sides hash the game every this many frames, once both inputs are known for it. On a
+  // mismatch the guest asks the host for a full snapshot (a resync).
+  checksumEvery: 30,
+  // A guest waiting on a resync asks again after this many steps (the request or reply was lost).
+  resyncRetry: 30,
+  // Frame advantage: when this side is more than `syncSlack` frames further ahead of the other
+  // than the other is of it, it skips one step, at most once per `syncEvery` steps, so the two
+  // clocks meet without a visible freeze.
+  syncSlack: 2,
+  syncEvery: 6,
+  syncSmoothing: 1 / 8, // the lead difference is an average over about this many steps (1/x)
+  // Inputs and snapshots older than this many frames behind the confirmed frame are forgotten.
+  keepFrames: 120,
+};
+
 export const RENDER = {
   maxDpr: 2, // cap the canvas backing store (iPhones report 3)
 };

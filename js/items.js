@@ -217,7 +217,7 @@ export class ItemManager {
       const h = f.hurtboxRect();
       const cx = Math.max(h.left, Math.min(item.x, h.right));
       const cy = Math.max(h.top, Math.min(item.y, h.bottom));
-      if ((cx - item.x) ** 2 + (cy - item.y) ** 2 > d.radius * d.radius) continue;
+      if ((cx - item.x) * (cx - item.x) + (cy - item.y) * (cy - item.y) > d.radius * d.radius) continue;
       const dir = Math.sign((h.left + h.right) / 2 - item.x) || 1;
       itemHit(game, f, d, dir, { x: cx, y: cy, by: item.owner, item: 'bomb' }, events);
     }

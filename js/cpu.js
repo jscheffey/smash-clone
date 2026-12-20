@@ -79,7 +79,7 @@ export class CpuController {
     let best = null;
     let bestD = Infinity;
     const gang = (o) => (hunted?.get(o.id) ?? 0) * (this.p.gangPenalty ?? 0);
-    const dist = (o) => Math.hypot(o.x - self.x, o.y - self.y) + (o.invincible > 0 ? 300 : 0) + (o.state === 'grabbed' ? 200 : 0) + gang(o);
+    const dist = (o) => vecLen(o.x - self.x, o.y - self.y) + (o.invincible > 0 ? 300 : 0) + (o.state === 'grabbed' ? 200 : 0) + gang(o);
     for (const o of fighters) {
       if (o === self || o.out) continue;
       const d = dist(o);
@@ -806,7 +806,7 @@ export class CpuController {
       if (!b) return false;
       const x = Math.max(hb.left, Math.min(b.x, hb.right));
       const y = Math.max(hb.top - lift, Math.min(b.y, hb.bottom - lift));
-      return (b.x - x) ** 2 + (b.y - y) ** 2 <= b.r * b.r;
+      return (b.x - x) * (b.x - x) + (b.y - y) * (b.y - y) <= b.r * b.r;
     };
     let arrival = 0;
     for (let t = 1; t <= look && !arrival; t++) if (hits(t)) arrival = t;
@@ -883,6 +883,8 @@ export class CpuController {
 }
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+/** Length of (dx, dy). Math.sqrt is exactly rounded on every engine; Math.hypot is not. */
+const vecLen = (dx, dy) => Math.sqrt(dx * dx + dy * dy);
 
 /** The widest solid: the stage's main platform. */
 function mainGround(stage) {
