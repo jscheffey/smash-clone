@@ -20,8 +20,8 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
   blast-zone check (`ko` event, then respawn) → `resolveHits` (combat.js) → `game.events` →
   `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
   Within `game.step`: fighters step → existing projectiles step → new projectiles from
-  `fighter.spawns` → `resolveGrabs` (escapes, pummels, held fighters placed, throws released) →
-  blast zone → `resolveHits(fighters, events, combat, projectiles)` (then grab catches and
+  `fighter.spawns` → items → `resolveGrabs` (escapes, pummels, held fighters placed, throws released) →
+  `stepHazards` (stage hazards, [stages.md](stages.md)) → blast zone → `resolveHits(fighters, events, combat, projectiles)` (then grab catches and
   `syncGrabs`) → dead projectiles removed.
 - **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `landing`, `helpless`,
   `hitstun`, `shield`, `roll`, `airdodge`, `ledge`, `ledgeclimb`, `grabbing`, `grabbed` (see [grabs.md](grabs.md)). `stateFrame` counts frames in the current state. A timed
@@ -107,7 +107,9 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
   against axis-aligned solids (blocked from every side) and one-way platforms (landed on only when
   the feet cross the top while moving down). X is resolved before Y. A grounded fighter stays
   supported while its ECB overlaps the ground surface horizontally. Fighters pass through each
-  other; attacks use the hurtbox, not the ECB.
+  other; attacks use the hurtbox, not the ECB. A tilted platform (the seesaw) uses
+  `surfaceTop(s, x)` for landing and keeps grounded feet on it; `land` events carry `surfaceId` and
+  `speed`. Stages and hazards: [stages.md](stages.md).
 - **Match rules** (game.js options, all off in a bare `new Game()`, which is endless training; the
   page passes `MATCH` from config.js for VS CPU and 2 players, not for training):
   - `stocks`: lives each (`MATCH.stocks` 2). Leaving the blast zone on any side costs one (`ko` event carries

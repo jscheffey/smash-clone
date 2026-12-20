@@ -1,11 +1,17 @@
-// Match length, measured headless: `node tools/matchlength.js [matches] [firstSeed] [p1 p2 | roster]`.
+// Match length, measured headless: `node tools/matchlength.js [matches] [firstSeed] [p1 p2 | roster] [stage]`.
 // Runs CPU-vs-CPU matches (new Game({ players: 0 })) under the page's MATCH rules, each with its
 // own seed, and prints how long they last and at what percent the KOs happen. The CPU is only a
 // proxy for people, but it shows whether the stock count, knockback and overtime squeeze give
 // short matches. Two character names pick the fighters (default brawler vs brawler); `roster`
-// runs every pairing of ROSTER and sums them up. Not loaded by the page.
+// runs every pairing of ROSTER and sums them up. A stage key last (`construction`) plays there
+// (default `arena`). Not loaded by the page.
 import { MATCH, ROSTER } from '../js/config.js';
 import { Game } from '../js/game.js';
+import { STAGES } from '../js/stage.js';
+
+// A trailing stage key picks the stage; the rest of the arguments are as before.
+const cli = process.argv.slice(2);
+const stage = STAGES[cli[cli.length - 1]] && cli.length > 0 ? cli.pop() : 'arena';
 
 /** Options for a Game that plays by the page's match rules. */
 export function matchOptions(match = MATCH) {
@@ -62,16 +68,16 @@ export function measure(n = 40, first = 1, opts = {}) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}` && process.argv[4] === 'roster') {
-  const n = Number(process.argv[2] ?? 30);
-  const first = Number(process.argv[3] ?? 1);
+if (import.meta.url === `file://${process.argv[1]}` && cli[2] === 'roster') {
+  const n = Number(cli[0] ?? 30);
+  const first = Number(cli[1] ?? 1);
   const all = [];
   let kos = 0;
   let overtimeKos = 0;
-  console.log(`${n} CPU-vs-CPU matches per pairing, ${MATCH.stocks} stocks`);
+  console.log(`${n} CPU-vs-CPU matches per pairing, ${MATCH.stocks} stocks, stage ${stage}`);
   for (let i = 0; i < ROSTER.length; i++) {
     for (let j = i; j < ROSTER.length; j++) {
-      const m = measure(n, first, { characters: [ROSTER[i], ROSTER[j]] });
+      const m = measure(n, first, { characters: [ROSTER[i], ROSTER[j]], stage });
       all.push(...m.results.map((r) => r.seconds));
       kos += m.kos;
       overtimeKos += m.squeezedKos;
@@ -86,12 +92,12 @@ if (import.meta.url === `file://${process.argv[1]}` && process.argv[4] === 'rost
     `all: mean ${mean.toFixed(1)}  p90 ${all[Math.floor(all.length * 0.9)].toFixed(1)}  max ${all[all.length - 1].toFixed(1)}  KOs before overtime ${before}/${kos} (${Math.round((100 * before) / kos)}%)`,
   );
 } else if (import.meta.url === `file://${process.argv[1]}`) {
-  const n = Number(process.argv[2] ?? 40);
-  const first = Number(process.argv[3] ?? 1);
-  const characters = process.argv[4] ? [process.argv[4], process.argv[5] ?? process.argv[4]] : undefined;
-  const m = measure(n, first, characters ? { characters } : {});
+  const n = Number(cli[0] ?? 40);
+  const first = Number(cli[1] ?? 1);
+  const characters = cli[2] ? [cli[2], cli[3] ?? cli[2]] : undefined;
+  const m = measure(n, first, { ...(characters && { characters }), stage });
   const f = (v) => v.toFixed(1);
-  console.log(`${n} CPU-vs-CPU matches${characters ? ` (${characters.join(' v ')})` : ''}, ${MATCH.stocks} stocks, seeds ${first}..${first + n - 1}`);
+  console.log(`${n} CPU-vs-CPU matches${characters ? ` (${characters.join(' v ')})` : ''}, ${MATCH.stocks} stocks, seeds ${first}..${first + n - 1}, stage ${stage}`);
   console.log(`match length (s): mean ${f(m.mean)}  median ${f(m.median)}  p90 ${f(m.p90)}  max ${f(m.max)}  over 80 s: ${m.over80}  unfinished: ${m.unfinished}`);
   const k = m.koPercent;
   console.log(`KO percent (${m.kos} KOs): p10 ${f(k.p10)}  p25 ${f(k.p25)}  median ${f(k.median)}  p75 ${f(k.p75)}  p90 ${f(k.p90)}`);

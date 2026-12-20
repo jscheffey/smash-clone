@@ -1,5 +1,6 @@
 import { boxRect, moveFrames, normaliseMoves } from './combat.js';
 import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, MECHANICS } from './config.js';
+import { surfaceTop } from './stage.js';
 
 const approach = (value, target, delta) =>
   value < target ? Math.min(value + delta, target) : Math.max(value - delta, target);
@@ -181,7 +182,7 @@ export class Fighter {
 
   placeOnGround(x, surface) {
     this.x = this.prevX = x;
-    this.y = this.prevY = surface.top;
+    this.y = this.prevY = surfaceTop(surface, x);
     this.vx = this.vy = 0;
     this.groundId = surface.id;
     this.airJumpsLeft = this.p.airJumps;
@@ -1131,6 +1132,7 @@ export class Fighter {
     if (this.grounded) {
       const ground = stage.byId[this.groundId];
       if (this.x + hw <= ground.left || this.x - hw >= ground.right) this.leaveGround();
+      else if (ground.slope) this.y = surfaceTop(ground, this.x); // walking along a tilted plank
       return;
     }
 
@@ -1151,18 +1153,19 @@ export class Fighter {
     }
     if (this.vy >= 0) {
       for (const s of stage.platforms) {
-        const crossed = feet0 <= s.top && this.y >= s.top;
+        // A tilted plank's top is taken under the fighter, before and after the move.
+        const crossed = feet0 <= surfaceTop(s, x0) && this.y >= surfaceTop(s, this.x);
         if (crossed && this.x + hw > s.left && this.x - hw < s.right) {
-          if (!landOn || s.top < landOn.top) landOn = s;
+          if (!landOn || surfaceTop(s, this.x) < surfaceTop(landOn, this.x)) landOn = s;
         }
       }
     }
     if (!landOn) return;
     if (this.bounces(this.vy)) {
-      this.y = landOn.top;
-      this.bounce(0, -1);
+      this.y = surfaceTop(landOn, this.x);
+      this.bounce(0, -1, landOn.id);
     } else {
-      this.land(landOn);
+      this.land(landOn, this.vy);
     }
   }
 
@@ -1175,7 +1178,7 @@ export class Fighter {
    * Bounce off a surface whose normal is (nx, ny): the speed into it reverses and shrinks, the
    * speed along it is mostly kept. Stays airborne and in hitstun.
    */
-  bounce(nx, ny) {
+  bounce(nx, ny, surfaceId = null) {
     const c = this.combat;
     const strength = Math.abs(nx !== 0 ? this.vx : this.vy);
     if (nx !== 0) {
@@ -1185,7 +1188,7 @@ export class Fighter {
       this.vy = -this.vy * c.bounceRestitution;
       this.vx *= c.bounceKeep;
     }
-    this.emit('bounce', { nx, ny, strength });
+    this.emit('bounce', { nx, ny, strength, ...(surfaceId && { surfaceId }) });
   }
 
   overlaps(s) {
@@ -1198,8 +1201,9 @@ export class Fighter {
     );
   }
 
-  land(surface) {
-    this.y = surface.top;
+  /** Touch down on `surface`, coming down at `speed` (wu/frame; the `land` event carries it). */
+  land(surface, speed = 0) {
+    this.y = surfaceTop(surface, this.x);
     this.vy = 0;
     this.groundId = surface.id;
     this.airJumpsLeft = this.p.airJumps;
@@ -1217,7 +1221,7 @@ export class Fighter {
     }
     this.landTimer = this.p.landSquashFrames;
     this.doubleJumpTimer = 0; // landing ends the double-jump flip
-    this.emit('land');
+    this.emit('land', { surfaceId: surface.id, speed });
   }
 
   leaveGround() {

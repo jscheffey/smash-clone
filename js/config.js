@@ -1618,6 +1618,14 @@ export const CPU = {
   edgeHopRange: 160,
   // Free-for-all: each other CPU already after a fighter makes it count as this much further away.
   gangPenalty: 160,
+  // Stage hazards (cpu.js dodgeBall): it watches the wrecking ball's next ballLook steps. If it
+  // would be hit standing, it full-hops over it once it's ballJumpFrames away, shields if it's
+  // ballShieldFrames away or less, or walks out from under it when a jump wouldn't clear it.
+  // ballDodgeChance per swing.
+  ballLook: 40,
+  ballJumpFrames: 26,
+  ballShieldFrames: 6,
+  ballDodgeChance: 1,
 };
 
 /**
@@ -1646,6 +1654,7 @@ export const CPU_LEVELS = {
     escapeChance: 0,
     flailChance: 0.2,
     dashChance: 0.05,
+    ballDodgeChance: 0.5,
   },
   normal: {},
   hard: {
@@ -1738,5 +1747,42 @@ export const MUTATORS = {
     name: 'ICE RINK',
     blurb: 'The floor is slippery: no stopping on a dime',
     stats: { groundFriction: 0.12, runAccel: 0.5, turnAccel: 0.35 },
+  },
+};
+
+/**
+ * Stage hazards (js/hazards.js): the Construction Site's wrecking ball and seesaw. Their
+ * geometry (pivots, lengths) is in stage.js; the timing and the hits are here. Frames and wu.
+ */
+export const HAZARDS = {
+  // The wrecking ball rests high on one side, then on a timer sounds a warning and swings once
+  // across the stage to rest on the other side. It hits like an item (itemHit): shields block it.
+  ball: {
+    firstAt: 600, // frames of play before the first warning (10 s)
+    every: 660, // from one warning to the next (11 s)
+    warnFrames: 100, // the horn and the wobble before it goes
+    swingFrames: 64, // one side to the other: fast at the bottom (~21 wu/frame)
+    amplitude: 48, // degrees from straight down, where it rests (inside the girders)
+    radius: 46,
+    minHitSpeed: 8, // wu/frame: slower than this (near the ends of the swing) it passes harmlessly
+    // The hit: a big shove at low percent, KOs a brawler from mid-stage at about 100%.
+    damage: 14,
+    baseKnockback: 7,
+    knockbackGrowth: 0.065,
+    angle: 32,
+  },
+  // The seesaw plank (a pass-through platform that tilts). Landing on its raised half at
+  // `slamSpeed` or faster (a fall from a full hop, a fast-fall, a launched body) slams it down
+  // and catapults whoever stands on the other half. Standing on the raised half tips it slowly.
+  seesaw: {
+    maxTilt: 0.32, // radians each way
+    tipRate: 0.012, // radians per frame: the slow tip under a fighter's weight
+    slamRate: 0.16, // radians per frame: a slam (about 4 frames end to end)
+    slamSpeed: 7.5, // landing speed (wu/frame) that slams
+    catapult: 16, // launch speed up for the rider of a slam...
+    catapultPerSpeed: 0.6, // ... plus this × the slammer's landing speed over slamSpeed
+    catapultMax: 24,
+    catapultVx: 3, // and outward, away from the pivot
+    catapultStun: 26, // hitstun: they tumble (no damage)
   },
 };

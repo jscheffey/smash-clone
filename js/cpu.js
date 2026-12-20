@@ -5,6 +5,7 @@
 // same game state and seed always give the same frames.
 import { CPU, MECHANICS } from './config.js';
 import { attackSlot, specialSlot } from './fighter.js';
+import { ballAhead } from './hazards.js';
 
 /**
  * One CPU brain per fighter. Call `think(self, target, stage)` once per simulation step, before
@@ -51,6 +52,8 @@ export class CpuController {
     this.wasOff = false; // the target was off the stage as last perceived
     this.guarding = false; // edge-guarding the current trip off the stage
     this.guardHop = false; // hopped off the edge to meet it with an aerial
+    this.ballSwing = 0; // the wrecking-ball swing it last decided about (dodgeBall)
+    this.ballDodging = false; // ... and whether it dodges that one
   }
 
   /**
@@ -205,6 +208,10 @@ export class CpuController {
       this.guardHop = false;
       return this.recover(self, main, stage, want);
     }
+
+    // Stage hazards: don't stand under the wrecking ball when it comes through.
+    const dodge = this.dodgeBall(self, stage, want);
+    if (dodge) return dodge;
 
     if (!target) {
       this.shieldHold = 0;
@@ -784,6 +791,59 @@ export class CpuController {
   }
 
   /** Turn held buttons into an InputFrame with one-step *Pressed edges, like InputState. */
+  /**
+   * The wrecking ball (hazards.js) is about to sweep through where it stands: jump over it (a
+   * full hop), or shield if it's too late to jump; if jumping wouldn't clear it either, walk out
+   * from under it. Decided once per swing (`ballDodgeChance`); null when there's nothing to dodge.
+   */
+  dodgeBall(self, stage, want) {
+    const hz = this.world?.hazards;
+    if (!hz?.ball || !self.grounded || (self.state !== 'idle' && self.state !== 'run' && self.state !== 'shield')) return null;
+    const look = this.p.ballLook ?? 40;
+    const hb = self.hurtboxRect();
+    const hits = (t, lift = 0) => {
+      const b = ballAhead(hz, stage, t);
+      if (!b) return false;
+      const x = Math.max(hb.left, Math.min(b.x, hb.right));
+      const y = Math.max(hb.top - lift, Math.min(b.y, hb.bottom - lift));
+      return (b.x - x) ** 2 + (b.y - y) ** 2 <= b.r * b.r;
+    };
+    let arrival = 0;
+    for (let t = 1; t <= look && !arrival; t++) if (hits(t)) arrival = t;
+    if (!arrival) return null;
+    const swing = hz.ball.swings + 1;
+    if (this.ballSwing !== swing) {
+      this.ballSwing = swing;
+      this.ballDodging = this.random('defRngState') < (this.p.ballDodgeChance ?? 1);
+    }
+    if (!this.ballDodging) return null;
+    // Feet height of a full hop started now, `t` steps later.
+    const p = self.p;
+    const lift = (t) => {
+      let y = 0;
+      let vy = -p.fullHopVelocity;
+      for (let i = p.jumpsquatFrames; i < t; i++) {
+        y += vy;
+        vy = Math.min(vy + p.gravity, p.maxFallSpeed);
+      }
+      return Math.max(0, -y);
+    };
+    if (arrival <= (this.p.ballShieldFrames ?? 6)) {
+      want.shield = true;
+      return want;
+    }
+    let jumpClears = true;
+    for (let t = arrival; t < arrival + 12 && jumpClears; t++) if (hits(t, lift(t))) jumpClears = false;
+    if (jumpClears) {
+      if (arrival <= (this.p.ballJumpFrames ?? 26)) want.jump = want.holdJump = true;
+      return want; // wait for it
+    }
+    // A jump would meet it: get out from under its path instead (toward the stage centre if near an edge).
+    const away = Math.sign(self.x - hz.ball.x) || 1;
+    want.dirX = keepOnGround(self.x, away, mainGround(stage), 40) || -away;
+    return want;
+  }
+
   press(want) {
     const h = this.held;
     // A press needs a release first. If the button is still held from last step, let go for one

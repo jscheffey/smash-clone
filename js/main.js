@@ -9,6 +9,7 @@ import { InputState, attachKeyboard } from './input.js';
 import { startLoop } from './loop.js';
 import { pickMutator } from './mutators.js';
 import { Renderer, SLOT_COLORS, lookOf, nameOf, slotColor } from './render.js';
+import { STAGES, STAGE_KEYS } from './stage.js';
 import { Sound } from './sound.js';
 import { attachTouchControls } from './touch.js';
 import { Lesson } from './tutorial.js';
@@ -19,7 +20,8 @@ import { Lesson } from './tutorial.js';
 // ?menu=0 starts a match vs the CPU, ?ffa=3 / ?ffa=4 a party free-for-all against CPUs,
 // ?tutorial starts the lesson. ?p1=<character>&p2=…&p3=…&p4=… pick the characters (keys of
 // CHARACTERS, e.g. brawler, kettle, pip) and skip the character select; in VS CPU p2 is the CPU's.
-// ?level=easy|normal|hard, ?items=off|some|lots and ?mutator=<name>|random|none set the rules.
+// ?level=easy|normal|hard, ?items=off|some|lots and ?mutator=<name>|random|none set the rules;
+// ?stage=arena|construction|random picks the stage.
 // ?camera=0 turns off the camera that frames the fighters.
 const params = new URLSearchParams(location.search);
 const flag = (name) => (params.has(name) ? params.get(name) !== '0' : null);
@@ -60,13 +62,14 @@ const keyboards = inputs.slice(0, 2).map((s) => attachKeyboard(s, {}));
 const gamepads = new Gamepads(inputs);
 
 // ---- Settings ---------------------------------------------------------------
-// Match rules picked on the select screen, remembered between visits: CPU difficulty, items and
-// a mutator. URL flags override them: ?level=easy|normal|hard, ?items=off|some|lots,
-// ?mutator=<key of MUTATORS>|random|none.
+// Match rules picked on the select screen, remembered between visits: CPU difficulty, items, a
+// mutator and the stage. URL flags override them: ?level=easy|normal|hard, ?items=off|some|lots,
+// ?mutator=<key of MUTATORS>|random|none, ?stage=<key of STAGES>|random.
 const SETTINGS_KEY = 'platform-fighter-settings';
 const ITEM_CHOICES = ['off', 'some', 'lots'];
 const MUTATOR_CHOICES = ['none', ...Object.keys(MUTATORS), 'random'];
-const settings = { cpuLevel: 'normal', items: 'off', mutator: 'none' };
+const STAGE_CHOICES = [...STAGE_KEYS, 'random'];
+const settings = { cpuLevel: 'normal', items: 'off', mutator: 'none', stage: 'arena' };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'));
 } catch {
@@ -75,6 +78,10 @@ try {
 if (CPU_LEVEL_NAMES.includes(params.get('level'))) settings.cpuLevel = params.get('level');
 if (ITEM_CHOICES.includes(params.get('items'))) settings.items = params.get('items');
 if (MUTATOR_CHOICES.includes(params.get('mutator'))) settings.mutator = params.get('mutator');
+if (STAGE_CHOICES.includes(params.get('stage'))) settings.stage = params.get('stage');
+if (!STAGE_CHOICES.includes(settings.stage)) settings.stage = 'arena'; // a stage that's gone
+/** The stage for match number `n`: the pick, or with 'random' each stage in turn. */
+const stageFor = (n) => (settings.stage === 'random' ? STAGE_KEYS[n % STAGE_KEYS.length] : settings.stage);
 function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -172,7 +179,8 @@ function startMatch(m = mode) {
         mutator: pickMutator(settings.mutator, matches),
       }
     : {};
-  const base = { cpuSeed: matches, itemSeed: matches, cpuLevel: settings.cpuLevel, ...rules };
+  const stage = m === 'tutorial' ? 'arena' : stageFor(matches);
+  const base = { cpuSeed: matches, itemSeed: matches, cpuLevel: settings.cpuLevel, stage, ...rules };
   if (m === 'party') {
     game = new Game({ ...base, lineup: lineup.map((kind, i) => ({ kind, character: characters[i] })) });
   } else if (m === '2p') {
@@ -346,14 +354,21 @@ function updateSelect() {
     });
   }
   slotsEl.innerHTML = panels.join('');
-  // Rules: only for matches.
-  rulesEl.hidden = !MODES[sel.mode].match;
+  // Rules: CPU, items and mutator for matches; the stage for training too.
+  const isMatch = MODES[sel.mode].match;
+  rulesEl.hidden = false;
   const hasCpu = live.includes('cpu');
   const mut = settings.mutator === 'none' ? 'NONE' : settings.mutator === 'random' ? 'RANDOM' : MUTATORS[settings.mutator].name;
+  const stageName = settings.stage === 'random' ? 'RANDOM' : STAGES[settings.stage].name;
   rulesEl.innerHTML = [
-    hasCpu ? `<button type="button" data-rule="cpuLevel">CPU <b>${settings.cpuLevel.toUpperCase()}</b></button>` : '',
-    `<button type="button" data-rule="items">ITEMS <b>${settings.items.toUpperCase()}</b></button>`,
-    `<button type="button" data-rule="mutator" title="${MUTATORS[settings.mutator]?.blurb ?? ''}">MUTATOR <b>${mut}</b></button>`,
+    `<button type="button" data-rule="stage">STAGE <b>${stageName}</b></button>`,
+    ...(isMatch
+      ? [
+          hasCpu ? `<button type="button" data-rule="cpuLevel">CPU <b>${settings.cpuLevel.toUpperCase()}</b></button>` : '',
+          `<button type="button" data-rule="items">ITEMS <b>${settings.items.toUpperCase()}</b></button>`,
+          `<button type="button" data-rule="mutator" title="${MUTATORS[settings.mutator]?.blurb ?? ''}">MUTATOR <b>${mut}</b></button>`,
+        ]
+      : []),
   ].join('');
 
   const waiting = humans().filter((p) => !sel.ready[p]);
@@ -397,6 +412,7 @@ rulesEl.addEventListener('click', (e) => {
   const r = b.dataset.rule;
   if (r === 'cpuLevel') settings.cpuLevel = cycle(CPU_LEVEL_NAMES, settings.cpuLevel);
   else if (r === 'items') settings.items = cycle(ITEM_CHOICES, settings.items);
+  else if (r === 'stage') settings.stage = cycle(STAGE_CHOICES, settings.stage);
   else settings.mutator = cycle(MUTATOR_CHOICES, settings.mutator);
   saveSettings();
   updateSelect();
