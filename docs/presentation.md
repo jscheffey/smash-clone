@@ -69,6 +69,14 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
   letterboxed with a REPLAY tag, punch-in and sounds included. Effects, ragdolls and particles
   are rebuilt from the recorded events. Attack or jump skips it; then the results. The live game
   is never touched (tested).
+- **KO clips** (js/clip.js, `CLIP`): while the instant replay plays, main.js copies each drawn
+  frame (scaled to at most 1280 px wide, with a small "PLATFORM FIGHTER" corner tag) onto a
+  canvas that `MediaRecorder` records, with the game's audio from `sound.stream()` (a
+  MediaStream tap after the compressor, so effects and music; silent if muted). WebM (VP9/VP8)
+  where the browser has it, else MP4 (Safari). The results screen then shows SAVE KO CLIP (or P):
+  a download of `ko-clip.webm`/`.mp4` on desktop, the share sheet on touch devices that can share
+  files. A replay skipped within 0.8 s makes no clip. Nothing is recorded during play. The
+  Gauntlet's results card has no clip button yet. A clip is ~1 MB for ~3 s.
 
 ## Bobblehead art (js/bobble.js; cosmetic)
 
@@ -120,3 +128,14 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
   down. No audio files. The
   AudioContext starts on the first key, click or touch (browser rule); the iPhone silent switch
   also mutes it. At most 4 sounds per step.
+- **Music** (js/music.js, `TRACKS`, `MUSIC`): a synthesised loop per stage (`arena` bright and
+  driving at 132 bpm, `construction` a clanky groove at 120) and one for the menus (`menu`, 108),
+  each a tempo, one chord per bar and 16-step patterns (bass, square arpeggio, kick, snare, hats).
+  `notesAt(track, step, hurry)` is pure and tested; `Music` schedules notes 0.12 s ahead of the
+  audio clock from a 25 ms timer, through the Sound's output (so M mutes it) at 0.32 of the
+  effects' volume. `trackFor(screen, game, replaying)`: the stage's loop in a match, silence after
+  GAME! and over the KO replay, the menu loop on the title, select, room, Gauntlet and results
+  screens. Overtime: `musicPace(game)` takes the tempo to ×1.12 when the squeeze starts, rising to
+  ×1.3 as the blast zone closes, and hats fill every off-step. N turns the music alone off and on
+  (remembered, `platform-fighter-music`); `?music=0` starts with it off. Cosmetic: never read by
+  the simulation, so online and rollback are unaffected.

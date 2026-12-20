@@ -13,6 +13,8 @@ import { Renderer } from './render.js';
 import { MatchStats } from './matchstats.js';
 import { STAGE_KEYS } from './stage.js';
 import { Sound } from './sound.js';
+import { Music, trackFor, musicPace } from './music.js';
+import { ClipRecorder } from './clip.js';
 import { attachTouchControls } from './touch.js';
 import { linkPair } from './fakenet.js';
 import { NetPeer } from './netplay.js';
@@ -89,6 +91,21 @@ function setMuted(on) {
   muteButton.setAttribute('aria-pressed', String(on));
 }
 setMuted(flag('mute') ?? sound.muted);
+
+// Music (music.js): a loop per stage and one for the menus, through the Sound's output (so M
+// mutes it too). N turns just the music off and on, remembered; ?music=0 starts with it off.
+const music = new Music(sound);
+if (flag('music') !== null) music.setEnabled(flag('music'));
+
+// KO clips (clip.js): the final KO's instant replay is recorded, and the results screen offers it.
+const clips = new ClipRecorder();
+const clipBtn = document.querySelector('#results [data-clip]');
+function showClipButton() {
+  clipBtn.hidden = !clips.pending && !clips.clip;
+  clipBtn.disabled = !clips.clip;
+  clipBtn.innerHTML = clips.clip ? '<b>SAVE KO CLIP</b>' : '<b>SAVING CLIP…</b>';
+}
+clipBtn.addEventListener('click', () => clips.save(app.device === 'touch'));
 
 const keyboards = inputs.slice(0, 2).map((s) => attachKeyboard(s, {}));
 // Gamepad n drives slot n's InputState (pad 1 → P1 ...), next to the keyboard and touch.
@@ -239,6 +256,7 @@ function enterMatch(split) {
   document.body.classList.toggle('two-player', split);
   slowTick = 0;
   replayed = false;
+  clips.clear();
   screens.show('match');
 }
 
@@ -602,6 +620,8 @@ window.addEventListener('keydown', (e) => {
   if (UI_KEYS.debug.includes(e.code)) debug.setEnabled(!debug.enabled);
   else if (UI_KEYS.boxes.includes(e.code)) setBoxes(!renderer.showBoxes);
   else if (UI_KEYS.mute.includes(e.code)) setMuted(!sound.muted);
+  else if (UI_KEYS.music.includes(e.code)) music.setEnabled(!music.enabled);
+  else if (screen === 'results' && UI_KEYS.clip.includes(e.code) && clips.clip) clips.save(false);
   else if (screen === 'select' && UI_KEYS.menu.includes(e.code)) showMenu();
   else if (screen === 'select' && screens.selectKey(e.code)) {
     // handled
@@ -649,6 +669,7 @@ const loop = startLoop({
     screens.padMenus(gamepads.poll());
     const game = app.game;
     const screen = app.screen;
+    music.update(trackFor(screen, game, !!renderer.replay), musicPace(game));
     // The instant replay of the final KO: slow, skippable with attack or jump, then the results.
     if (screen === 'match' && renderer.replay) {
       const skip = inputs.map((s) => s.sample()).some((f) => f.attackPressed || f.jumpPressed);
@@ -656,6 +677,7 @@ const loop = startLoop({
       if (events) sound.playEvents([...renderer.takeCues(), ...events], game.frame + renderer.replay.i);
       else {
         renderer.endReplay();
+        clips.stop().then(showClipButton);
         showResults();
       }
       return;
@@ -690,6 +712,7 @@ const loop = startLoop({
     if (screen === 'match' && game.phase === 'over' && game.frame - game.overFrame >= MATCH.resultsDelayFrames) {
       // Then the instant replay of the KO (once), then the winner screen.
       if (replayed || !renderer.startReplay(game)) showResults();
+      else clips.start(canvas, sound.stream());
       replayed = true;
       return;
     }
@@ -699,6 +722,7 @@ const loop = startLoop({
   },
   render(alpha, now) {
     renderer.draw(app.game, alpha);
+    if (clips.recording) clips.frame(canvas);
     if (app.screen === 'select') screens.drawPortraits(now / (1000 / 60));
     debug.onFrame(now, renderer, app.game, alpha);
   },
@@ -708,6 +732,7 @@ function showResults() {
   if (app.mode === 'gauntlet' && app.gauntlet) return gauntletResults();
   app.online?.showResults();
   screens.showResults();
+  showClipButton();
 }
 
 // Handle for the browser console and automated tests.
@@ -719,6 +744,8 @@ window.__game = {
   inputs,
   renderer,
   sound,
+  music,
+  clips,
   loop,
   debug,
   gamepads,
