@@ -1,0 +1,111 @@
+# Characters and moves
+
+The data that makes each character: `CHARACTERS`, body rigs, the move format, moveset slots and fallbacks, the brawler's moves, weight, and how to add a move. Read before adding or changing a character or move.
+
+Tuning is editing numbers in `config.js`; combat.js holds only the rules.
+
+- **Characters.** `CHARACTERS` in config.js holds one entry per character, and the entry is all
+  that makes it play and look different: physics stats, `body` (the rig, below), `hurtbox`,
+  `moveset`, `moves`, plus `stats` (1–5 select-screen bars: weight, speed, power) and `blurb`.
+  `ROSTER` is the select order. `FIGHTER` and `MOVES` are aliases for `brawler`
+  (`DEFAULT_CHARACTER`). `makeCharacter(base, changes)` copies a character and changes only the
+  listed stats and move fields (`{ moves: { jab: { damage: 5 } } }`). `new Game({ characters:
+  ['brawler', heavy] })` picks each slot's character by name or object; `new Fighter({ character })`
+  does the same for one fighter. `fighter.p` is its character (shared, read-only), `fighter.moves`
+  its moves. New characters start from the brawler's physics/defence stats (`BASE_STATS`) and
+  give their own look, boxes and full 13-slot moveset, so slots added to the brawler later don't
+  leak into them (a slot they lack falls back as under Moveset, or is empty).
+  - **Brawler** (weight 100): the all-rounder, documented throughout.
+  - **Kettle** (heavy): a copper pot with a lid, 1.37× the brawler's height and much wider
+    (hurtbox 63×107), weight 145, run 6.2, gravity 0.5 / fast-fall 14.5, full hop 165 wu. Slow,
+    huge hits; `armor` on the side/up strongs, steam burst and belly barge. Specials: `nspecial`
+    steam burst (a short-range palm blast, armored wind-up, no projectile), `sspecial` belly
+    barge (armored charge), `uspecial` kettle rocket (rise ~150 wu, helpless), `dspecial` belly
+    flop (hop, flop, big `dspecialLand` shockwave).
+  - **Pip** (small): a big-headed sprout, 0.74× height (hurtbox 27×58), weight 78, run 10,
+    2 air jumps, air speed 7. Weak, fast, combo-friendly hits. Specials: `nspecial` seed shot
+    (projectile `seed`: straight, no gravity, fizzles after ~260 wu), `sspecial` leaf-a-rang
+    (projectile `leafrang`: flies out, curves back and is caught; one out at a time),
+    `uspecial` sprout copter (rise ~160 wu, 3 hits, helpless), `dspecial` acorn drop (dive +
+    small shockwave).
+- **Body rig** (js/body.js; config `body`): `scale` (world units per body unit; brawler 1) and
+  proportions in body units: `torsoW/torsoH/torsoR`, `headR` (0 = bean body; > 0 a round head on
+  top), `legLen/legW`, `armLen/armW/fistR`, `shoulderX`; features `eye` ('visor' | 'dots' | 'big'),
+  `hat` (null | 'lid' | 'sprout'), `scarf`, `belt`, `belly`, `cheeks`, `feet`; `palette` { body,
+  shade, accent, outline, eye, legs?, fist? } and `altPalette` (the second of two identical
+  characters uses it). `bodyLayout(body)` gives every anchor (hips, shoulders, neck, face, head)
+  plus world `height`, `width`, `centreY`, `drawnHeight` (with the hat), cached per body.
+  `deriveBoxes(body)` gives `hurtbox` (the drawn body), `lyingHurtbox`, `ecbWidth`, `ecbHeight`;
+  for the brawler's body it is exactly its hand-tuned 40×78 / 80×36 / 30×80. `withBodyBoxes(c)`
+  fills whichever of those a character leaves out; explicit values win. Nothing in render.js,
+  figure.js or ragdoll.js assumes the brawler's size: shadows, shield and respawn bubbles, tags,
+  bounce puffs, trails, dizzy stars and the ragdoll (`ragdollRig(body)`) all scale with the rig.
+- **Moves**, one object per move in a character's `moves`:
+  - `damage`: percent added to the victim.
+  - `baseKnockback`, `knockbackGrowth`: launch speed in wu/frame.
+  - `angle`: degrees above horizontal; 90 is straight up, negative is down.
+  - `launchDir`: `'facing'` sends the victim the way the attacker faces, `'back'` the other way
+    (back aerials). `'away'` sends it away from the attacker, for hitboxes that cover both sides.
+    Projectiles: `'velocity'`, the way they travel.
+  - `hitstunMul`: × the hitstun (default 1).
+  - `hitboxes`: `[{ x, y, w, h, frames: [start, end), group?, ...any of the hit fields above }]`:
+    centre relative to the feet (x mirrored by facing), size, and the stateFrames it's out. Entries
+    override the move-level hit fields. Earlier entries win when several overlap one victim on the
+    same frame (list sweet spots first). Each `group` (default 0) hits a target once per use, so a
+    multi-hit move gives each hit its own group.
+  - `frames`: total length (default: last hitbox end + `recovery`).
+  - Old form, still accepted: `startup`, `active`, `recovery` and one `hitbox`.
+  - `charge: { at, max, mul }`: on stateFrame `at` the move pauses while the button that started
+    it (attack, or special) is held, up to `max` frames (`fighter.charge`, `fighter.charging`,
+    event `chargestart`). Damage and launch × `1 + (mul − 1) × charge / max` (`fighter.chargeMul`).
+  - `motion: [{ frame, vx?, vy?, add? }]`: sets (or adds to) the speed on that stateFrame, vx
+    mirrored by facing; a negative vy lifts a grounded fighter off (the move becomes aerial).
+    `noDrift` (no air control, air friction only), `noGravity: [start, end)`.
+  - `landingLag`, `onLand` (a move key started on touchdown), `helpless`, `armor: [start, end)` +
+    `armorMax` (hits launching at ≤ armorMax deal damage and hit-pause but don't launch; the `hit`
+    event has `armored: true`).
+  - `spawn: [{ frame, projectile, x, y, vx, vy }]`: fires a projectile (x, vx mirrored by facing).
+  - `pose`: how figure.js draws it, timed from the frame data (wind-up over the startup, full
+    reach on the active frames, easing back over the recovery) and aimed at the hitbox out now
+    (between two hitboxes it swings from one toward the next; hitless moves aim at the spawn
+    point): `'punch'` (fist cocks back, snaps out), `'kick'` (a leg snaps out; the back leg for a
+    kick behind), `'uppercut'` (arm swings from low behind up through the front), `'sweep'`
+    (crouched, a leg sweeping round along the floor), `'stomp'` (air: tuck then both feet driven
+    down; ground: squat with shock arcs), `'spin'` (limbs flung out, body spinning), `'shoot'`
+    (both palms thrust; steam puffs fill its hitboxes, or a muzzle flash), `'dash'` (shoulder
+    first, limbs trailing, speed lines), `'rise'` (corkscrew, arms overhead), `'slam'` (curl and
+    flip, then plunge), `'grab'` (a two-handed lunge, palms open, at the grab box), `'pummel'`
+    and `'throw'` (both hands stay on the held fighter wherever the throw swings it; a pummel
+    headbutts, a throw leans into the heave). Unknown poses draw as `'punch'`.
+  - **`normaliseMove(raw)`** (combat.js) turns either form into one shape: complete `hitboxes`
+    entries (defaults filled in) plus derived `startup`, `active`, `recovery`, `frames`. Cached per
+    raw object; config objects are never mutated. `new Fighter` normalises its moves table
+    (`normaliseMoves`), so `fighter.moves` / `fighter.move` are always normalised while
+    `CHARACTERS[...].moves` stay raw (tests can spread and tweak them).
+- **Moveset** (`character.moveset`, slot → move key). Selection is in fighter.js
+  (`attackSlot`, `specialSlot`; `fighter.moveIdFor(slot)` applies fallbacks):
+  - Ground attack: ▲ → `up`, ▼ → `down`, ◀/▶ → `side` (turns to face it), else `jab`.
+  - Air attack: ▲ `uair`, ▼ `dair`, toward facing `fair`, away `bair` (doesn't turn), else `nair`.
+  - Special: ▲ `uspecial`, ▼ `dspecial`, ◀/▶ `sspecial` (turns), else `nspecial`; in the air
+    `nspecialAir` etc. if given. Up/down beat left/right.
+  - Fallbacks: side/up/down → jab, every aerial → nair, jab/nair → legacy `ground`/`air` keys, a
+    missing special does nothing (the press is eaten).
+  - **Tap-jump:** the up key is also jump. Up + attack/special on the ground (same frame, or during
+    jumpsquat while up is held) starts the up move instead of jumping; in the air it's the uair /
+    uspecial instead of the double jump.
+  - `fighter.startMove(id)` starts any move by key regardless of input (onLand, tests, tools).
+- **Brawler moves:** jab; `side` (lunging haymaker, chargeable), `up` (uppercut, chargeable),
+  `down` (sweep front then back, chargeable); `nair` (spin), `fair` (kick, sweet foot / sour knee),
+  `bair` (strong back kick), `uair` (fast juggler), `dair` (stomp: spike −70° at the feet, weak
+  legs); `nspecial` (lobbed bouncing ball), `sspecial` (shoulder dash), `uspecial` (rising
+  corkscrew, ~180 wu, 4 hits whose link hits carry the target up, then helpless), `dspecial`
+  (ground pound; `onLand` → `dspecialLand` shockwave).
+- **Weight:** character `weight` (brawler 100). Launch speed × `2·weightRef / (weightRef + weight)`
+  (`COMBAT.weightRef` 100): 150 → ×0.8, 70 → ×1.18. `weightFactor` in combat.js.
+- **`FIGHTER.hurtbox`** is one box matching the drawn body (40×78), so it's a little wider than
+  the ECB.
+- **Adding a move:**
+  1. Add an entry to the character's `moves` (the `hitboxes` form), with a `pose`.
+  2. Point a slot of the character's `moveset` at it (slots listed under Moveset). A brand-new
+     slot also needs selection logic in fighter.js (`attackSlot`/`specialSlot`, `SLOT_FALLBACK`).
+  3. Add tests; run `node tools/numbers.js` if it's meant to KO.
