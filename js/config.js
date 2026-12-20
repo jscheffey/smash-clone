@@ -46,7 +46,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 2,
+  protocol: 3,
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
   server: 'https://platform-fighter-rooms.joscheffey.workers.dev',
@@ -311,9 +311,11 @@ export const MECHANICS = {
  *            `angle` is the rebound.
  */
 export const CHARACTERS = {
-  // The all-rounder every fighter has been so far.
+  // Chud: the all-rounder every fighter was first built from, now a stuntman grappler (the
+  // Tackle grabs, the forward air is a flying hip thrust). Key `brawler` (URLs, online picks).
   brawler: {
-    name: 'Brawler',
+    name: 'Chud',
+    art: 'brawler',
     // How it is drawn (js/body.js): proportions in body units × scale. hurtbox, lyingHurtbox and
     // the ECB below match it (deriveBoxes gives the same numbers); a character that leaves them
     // out gets them derived from its body.
@@ -327,7 +329,7 @@ export const CHARACTERS = {
     },
     // Character select: 1–5 bars (render.js / main.js draw them) and a one-line blurb.
     stats: { weight: 3, speed: 3, power: 3 },
-    blurb: 'All-rounder. Ball lob, shoulder dash, corkscrew.',
+    blurb: 'Stuntman. Hip thrust, tackle, ground pound.',
     // Environment collision box, anchored at the feet. Narrower than the drawn body (about 40 wu)
     // so a fighter walking off an edge drops cleanly instead of being shoved sideways.
     ecbWidth: 30,
@@ -386,6 +388,7 @@ export const CHARACTERS = {
       dair: 'dair',
       nspecial: 'nspecial',
       sspecial: 'sspecial',
+      sspecialAir: 'shoulderDash', // the Tackle needs the ground; in the air it's the old shoulder dash
       uspecial: 'uspecial',
       dspecial: 'dspecial',
       ledgeAttack: 'ledgeAttack', // attack while hanging on a ledge (missing: attack climbs)
@@ -514,20 +517,23 @@ export const CHARACTERS = {
         landingLag: 8,
         pose: 'spin',
       },
-      // Forward aerial: a flying kick. Sweet spot at the foot, weak at the knee.
+      // Forward aerial: a flying hip thrust. The belt buckle is the sweet spot; the thighs and
+      // belly behind it only bump. Shorter than a kick, so it hits a little harder, and the hips
+      // lunge forward a touch.
       fair: {
-        damage: 11,
+        damage: 12,
         baseKnockback: 5.5,
-        knockbackGrowth: 0.12,
+        knockbackGrowth: 0.125,
         angle: 40,
         launchDir: 'facing',
         hitboxes: [
-          { x: 48, y: -36, w: 28, h: 26, frames: [7, 10] },
-          { x: 24, y: -40, w: 30, h: 32, frames: [7, 12], damage: 6, baseKnockback: 4, knockbackGrowth: 0.05, angle: 50 },
+          { x: 30, y: -30, w: 30, h: 24, frames: [7, 10] },
+          { x: 10, y: -30, w: 34, h: 40, frames: [7, 12], damage: 6, baseKnockback: 4, knockbackGrowth: 0.05, angle: 50 },
         ],
         frames: 28,
+        motion: [{ frame: 7, vx: 2.5, add: true }],
         landingLag: 10,
-        pose: 'kick',
+        pose: 'thrust',
       },
       // Back aerial: a mule kick behind. Slower and strong.
       bair: {
@@ -576,8 +582,18 @@ export const CHARACTERS = {
         landingLag: 8,
         pose: 'shoot',
       },
-      // Side special: a shoulder charge that carries forward (along the ground, or level in the air).
+      // Side special on the ground: the Tackle. A diving charge whose arms catch instead of
+      // hitting: a catch goes straight into a hold (pummel, four throws), shield or not. Slow to
+      // get up from on a whiff.
       sspecial: {
+        grabbox: { x: 34, y: -36, w: 52, h: 56, frames: [8, 20] },
+        frames: 46,
+        motion: [{ frame: 8, vx: 12.5, vy: 0 }],
+        slideFriction: 0.55,
+        pose: 'dash',
+      },
+      // Side special in the air (sspecialAir): a shoulder charge that carries level.
+      shoulderDash: {
         damage: 10,
         baseKnockback: 6,
         knockbackGrowth: 0.09,
@@ -746,6 +762,7 @@ const {
   stats: _stats,
   blurb: _blurb,
   name: _name,
+  art: _art,
   ...BASE_STATS
 } = CHARACTERS.brawler;
 
@@ -766,7 +783,13 @@ const FULL_MOVESET = Object.fromEntries(
  */
 CHARACTERS.kettle = withBodyBoxes({
   ...BASE_STATS,
-  name: 'Kettle',
+  name: 'Juice Boy',
+  art: 'kettle', // key `kettle` (URLs, online picks); bobble.js draws a jug of juice
+  // The jug (fighter.jug, 0..max): fills with the damage he deals (× gainDealt) and takes
+  // (× gainTaken). Full, his neutral special is the Gusher (nspecialFull), which empties it. Left
+  // full for overflowFrames he overflows: the lid pops, he's popped up (spillVy) in a short tumble
+  // (spillStun) and the jug empties. Drawn as the juice level in his glass.
+  jug: { max: 100, gainDealt: 1.2, gainTaken: 1.5, overflowFrames: 360, spillVy: 11, spillStun: 34 },
   body: {
     scale: 1.36,
     torsoW: 46,
@@ -783,11 +806,11 @@ CHARACTERS.kettle = withBodyBoxes({
     scarf: false,
     belt: false,
     belly: true,
-    palette: { body: '#d9774f', shade: '#a8532f', accent: '#5fd8c6', outline: '#1d1a33', eye: '#fff6d8', fist: '#7a3a22' },
-    altPalette: { body: '#8a93e8', shade: '#5f67bd', accent: '#ffd84a', outline: '#1d1a33', eye: '#fff6d8', fist: '#3d4290' },
+    palette: { body: '#ff9a1f', shade: '#d06a10', accent: '#3fbf5a', outline: '#1d1a33', eye: '#fff6d8', fist: '#e8f4ff' },
+    altPalette: { body: '#9a4fe0', shade: '#6b2fae', accent: '#ffd84a', outline: '#1d1a33', eye: '#fff6d8', fist: '#e8f4ff' },
   },
   stats: { weight: 5, speed: 1, power: 5 },
-  blurb: 'Heavyweight. Armored swings, steam burst, belly flop.',
+  blurb: 'A big jug of juice. Fill up, then Gusher. Don\'t overflow.',
   weight: 145,
   runSpeed: 6.2,
   runAccel: 0.9,
@@ -942,8 +965,10 @@ CHARACTERS.kettle = withBodyBoxes({
       landingLag: 18,
       pose: 'stomp',
     },
-    // Steam burst: both palms shove a short blast of steam. Armored wind-up, no projectile.
+    // Juice Splash: both palms shove a short splash of juice. Armored wind-up, no projectile.
+    // With a full jug it's the Gusher instead (nspecialFull).
     nspecial: {
+      fxColor: '255, 154, 31',
       damage: 14,
       baseKnockback: 8,
       knockbackGrowth: 0.12,
@@ -956,6 +981,26 @@ CHARACTERS.kettle = withBodyBoxes({
       frames: 56,
       armor: [4, 23],
       armorMax: 12,
+      landingLag: 14,
+      pose: 'shoot',
+    },
+    // The Gusher: the neutral special with a full jug (it empties it). Quicker, much longer and
+    // stronger: a jet of juice across a third of the stage. Armored from the start.
+    nspecialFull: {
+      fxColor: '255, 154, 31',
+      damage: 18,
+      baseKnockback: 8.5,
+      knockbackGrowth: 0.14,
+      angle: 32,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 62, y: -56, w: 80, h: 80, frames: [14, 22] },
+        { x: 130, y: -56, w: 70, h: 64, frames: [16, 22], damage: 15 },
+        { x: 196, y: -54, w: 70, h: 50, frames: [18, 22], damage: 12, baseKnockback: 7, knockbackGrowth: 0.11 },
+      ],
+      frames: 52,
+      armor: [1, 22],
+      armorMax: 14,
       landingLag: 14,
       pose: 'shoot',
     },
@@ -976,8 +1021,9 @@ CHARACTERS.kettle = withBodyBoxes({
       landingLag: 14,
       pose: 'dash',
     },
-    // Kettle rocket: a burst of steam lifts it (about 150 wu); helpless afterwards.
+    // Juice Jet: a jet of juice lifts him (about 150 wu); helpless afterwards.
     uspecial: {
+      fxColor: '255, 154, 31',
       groundCooldown: 150, // anti-spam: from the ground, not again for 2.5 s (~1.2 s after landing); the air is never blocked
       damage: 3,
       baseKnockback: 10,
@@ -2262,7 +2308,8 @@ export function scaleCharacter(base, k, changes = {}) {
  * (ROSTER). Heavier and a little harder-hitting, so the size isn't just a bigger target.
  */
 CHARACTERS.bigKettle = scaleCharacter(CHARACTERS.kettle, 2, {
-  name: 'Big Kettle',
+  name: 'Big Juice Boy',
+  art: null, // drawn with the rig (bobble.js art is one size)
   weight: 200,
   shieldMax: 90,
   blurb: 'The Gauntlet boss.',
@@ -2361,6 +2408,7 @@ export const CPU = {
   projectileMax: 520,
   projectileHeight: 70,
   projectileCooldown: 50,
+  gushLate: 40, // Juice Boy pours the Gusher this many steps before his full jug would overflow, in reach or not
   // armored moves (Kettle's strongs and steam burst) as soon as they reach, with this chance;
   armorChance: 0.6,
   // a dashing side special to close in from dashMin..dashMax (with room before the edge);
@@ -2580,7 +2628,7 @@ export const GAUNTLET = {
     { name: 'DOUBLE TROUBLE', foes: [{ level: 'easy' }, { level: 'easy' }], stage: 'arena' },
     { name: 'WILD CARD', foes: [{ level: 'normal' }], stage: 'arena', mutator: 'random' },
     { name: 'CHAMPION', foes: [{ level: 'hard' }], stage: 'construction' },
-    { name: 'BIG KETTLE', foes: [{ level: 'hard', character: 'bigKettle' }], stage: 'construction', boss: true },
+    { name: 'BIG JUICE BOY', foes: [{ level: 'hard', character: 'bigKettle' }], stage: 'construction', boss: true },
   ],
   // Score for a won fight: `clear` × the fight's number (1–6; the boss doubles it), plus a time
   // bonus (`timePar` seconds minus the match time, × `perSecond`, never below 0), plus `noDamage`

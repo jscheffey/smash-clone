@@ -473,9 +473,22 @@ function poseAttack(f, L, t, pose, move, plant) {
       setStance(0.3);
       if (active || (fr >= end && fr < end + 3)) {
         pose.fx = move.hitboxes.length
-          ? { type: 'blast', boxes: move.hitboxes.filter((h) => fr >= h.frames[0] - 1 && fr < h.frames[1] + 2), k: activeK }
+          ? { type: 'blast', boxes: move.hitboxes.filter((h) => fr >= h.frames[0] - 1 && fr < h.frames[1] + 2), k: activeK, color: move.fxColor }
           : { type: 'muzzle', k: activeK };
       }
+      break;
+    }
+    case 'thrust': {
+      // A flying hip thrust: the torso and arms thrown back, the hips (and belt) driven forward,
+      // the legs swept back under him.
+      const k = reach > 0 ? reach : smooth(pre) * 0.35;
+      const wind = fr < tm.startup ? smooth(pre) : 0;
+      pose.lean = lerp(0.2 * wind, -0.55, k);
+      pose.fa = [lerp(DOWN - 0.3, PI - 0.15, k), armSeg * lerp(1, 1.3, k)];
+      pose.ba = [lerp(DOWN + 0.3, PI + 0.25, k), armSeg * lerp(1, 1.3, k)];
+      pose.fl = [lerp(DOWN, DOWN - 0.35, k), legSeg * lerp(1, 1.05, k)];
+      pose.bl = [lerp(DOWN, DOWN + 0.7, k), legSeg * lerp(1, 1.15, k)];
+      if (active) pose.fx = { type: 'arc', cx: 0, cy: L.hipFront[1], r: 34, a: -0.1, k: activeK };
       break;
     }
     case 'dash': {
@@ -507,7 +520,7 @@ function poseAttack(f, L, t, pose, move, plant) {
         pose.bl = [DOWN + 0.05, legSeg * 1.1];
         pose.sy *= 1 + 0.1 * reach;
         pose.sx *= 1 - 0.06 * reach;
-        if (active) pose.fx = { type: 'spiral', k: activeK, spin };
+        if (active) pose.fx = { type: 'spiral', k: activeK, spin, color: move.fxColor };
       }
       break;
     }
@@ -667,7 +680,18 @@ function limb(ctx, ax, ay, [a, len], width, color, outline, end) {
  * optional legs/fist), the slot colour drawn as a rim around the silhouette (null: none).
  */
 export function drawFigure(ctx, f, L, pose, look, t) {
-  if (useBobble(f)) return drawBobble(ctx, f, L, pose, look, t);
+  if (useBobble(f)) {
+    drawBobble(ctx, f, L, pose, look, t);
+    // The bobblehead art draws no move effects, except a coloured one (Juice Boy's juice), which
+    // shows a move's real reach.
+    if (pose.fx?.color) {
+      ctx.save();
+      ctx.scale(L.scale * pose.sx * f.facing, L.scale * pose.sy);
+      drawFx(ctx, L, pose, t);
+      ctx.restore();
+    }
+    return;
+  }
   const b = L.body;
   const pal = look.pal;
   const cY = L.centreY / L.scale; // body centre, body units
@@ -1035,8 +1059,8 @@ function drawFx(ctx, L, pose, t) {
       break;
     }
     case 'spiral': {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
-      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = `rgba(${fx.color ?? '255, 255, 255'}, 0.6)`;
+      ctx.lineWidth = fx.color ? 5 : 3.5;
       const r = L.width / L.scale * 0.9 + 8;
       for (let i = 0; i < 3; i++) {
         const y = L.top * (0.15 + i * 0.32);
@@ -1058,13 +1082,13 @@ function drawFx(ctx, L, pose, t) {
       break;
     }
     case 'blast': {
-      // Steam: puffs filling the hitboxes.
+      // Steam (or a move's fxColor: Juice Boy's juice): puffs filling the hitboxes.
       const s = L.scale;
       for (const h of fx.boxes) {
         for (let i = 0; i < 4; i++) {
           const ox = Math.sin(t * 0.9 + i * 2.1) * h.w * 0.18;
           const oy = Math.cos(t * 0.7 + i * 1.7) * h.h * 0.18;
-          ctx.fillStyle = `rgba(240, 248, 255, ${0.5 * (1 - (fx.k ?? 0) * 0.6)})`;
+          ctx.fillStyle = `rgba(${fx.color ?? '240, 248, 255'}, ${(fx.color ? 0.7 : 0.5) * (1 - (fx.k ?? 0) * 0.6)})`;
           ctx.beginPath();
           ctx.arc(h.x / s + ox, h.y / s + oy, (Math.min(h.w, h.h) / s) * (0.28 + 0.06 * i), 0, PI * 2);
           ctx.fill();

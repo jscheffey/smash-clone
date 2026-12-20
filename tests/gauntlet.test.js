@@ -85,7 +85,7 @@ test('Big Kettle stands on the Construction Site and its fight runs', () => {
   run.index = GAUNTLET.fights.length - 1;
   const game = new Game(run.gameOptions());
   assert.equal(game.stage.key, 'construction');
-  assert.equal(game.fighters[1].p.name, 'Big Kettle');
+  assert.equal(game.fighters[1].p.name, 'Big Juice Boy');
   for (let i = 0; i < 600; i++) game.step([]);
   assert.ok(game.fighters.every((f) => Number.isFinite(f.x) && Number.isFinite(f.y)));
 });

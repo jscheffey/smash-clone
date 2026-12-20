@@ -43,7 +43,7 @@ function besideDummy({ gap = 50, ...options } = {}) {
 }
 
 test('every character is well-formed: its moves are complete and its moveset names them', () => {
-  const POSES = ['punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel', 'throw', 'juice', 'flex'];
+  const POSES = ['thrust', 'punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel', 'throw', 'juice', 'flex'];
   const numbers = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'hitstunMul'];
   for (const [name, ch] of Object.entries(CHARACTERS)) {
     for (const [id, raw] of Object.entries(ch.moves)) {

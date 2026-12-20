@@ -44,8 +44,8 @@ const CHARS = {
     shoulderF: [16, -36], shoulderB: [-16, -36],
     head: [0, -70], headR: 31,
     pal: [
-      { body: '#de8048', shade: '#a8532c', accent: '#3fd0b8', accentShade: '#24998a', brow: '#f6f2ea', browShade: '#c9c2d6', belly: '#c4673a', shoe: '#3a2430', steam: 'rgba(255,255,255,0.8)' },
-      { body: '#9aa6ff', shade: '#6772d0', accent: '#ffc93c', accentShade: '#d39a12', brow: '#f6f2ea', browShade: '#c9c2d6', belly: '#7d88e6', shoe: '#2a2650', steam: 'rgba(255,255,255,0.8)' },
+      { glass: '#e6f6ff', glassShade: '#aacfe8', juice: '#ff9a1f', juiceShade: '#e2700c', foam: '#ffe2a8', shade: '#e2700c', accent: '#3fbf5a', accentShade: '#2a8f40', belly: '#ff9a1f', shoe: '#3a2430' },
+      { glass: '#eef0ff', glassShade: '#b8bde8', juice: '#9a4fe0', juiceShade: '#6f2fb5', foam: '#dcc2ff', shade: '#6f2fb5', accent: '#ffc93c', accentShade: '#d39a12', belly: '#9a4fe0', shoe: '#2a2650' },
     ],
   },
   pip: {
@@ -214,61 +214,72 @@ function headBrawler(ctx, P, c, face, t) {
 }
 
 function headKettle(ctx, P, c, face, t) {
+  // Juice Boy: a round glass jug of juice with a face, a pouring lip and a screw cap. The juice
+  // level is his jug (P.jug, 0..1): it rises as he fills up, and full it sloshes and drips.
+  const full = P.jug >= 1;
+  const shake = full ? Math.sin(t * 1.9) * 1.2 : 0;
+  ctx.translate(shake, 0);
   // handle behind
-  ctx.beginPath(); ctx.moveTo(-26, -16); ctx.quadraticCurveTo(-48, -10, -28, 14);
+  ctx.beginPath(); ctx.moveTo(-26, -16); ctx.quadraticCurveTo(-50, -8, -28, 16);
   if (M.rimPass) { ctx.lineWidth = 7 + OLW * 2 + RIMW; ctx.strokeStyle = M.rim; ctx.stroke(); }
-  else { ctx.lineWidth = 7 + OLW * 2; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 7; ctx.strokeStyle = M.flash ? FLASH : c.accent; ctx.stroke(); }
+  else { ctx.lineWidth = 7 + OLW * 2; ctx.strokeStyle = OL; ctx.stroke(); ctx.lineWidth = 7; ctx.strokeStyle = M.flash ? FLASH : c.glass; ctx.stroke(); }
+  // the jug: a round belly of glass, a short neck and a pouring lip forward
   const p = new Path2D();
-  p.ellipse(0, 2, 31, 27, 0, 0, Math.PI * 2);
-  // the spout is the nose: a fat tapered tube ending in a bulb
-  p.moveTo(20, -8); p.quadraticCurveTo(30, -12, 36, -20); p.lineTo(44, -12); p.quadraticCurveTo(34, -2, 24, 6); p.closePath();
-  p.moveTo(46.5, -16); p.ellipse(40, -16, 6.5, 6.5, 0, 0, Math.PI * 2);
-  blob(ctx, p, c.body, c.shade, 4);
-  // rivets + a dent
-  disc(ctx, -22, 14, 1.6, 1.6, c.shade, 0, 0); disc(ctx, -12, 22, 1.6, 1.6, c.shade, 0, 0);
-  // red nose tip
-  disc(ctx, 41, -17, 4, 3.6, '#ff6f6f', 0, 0);
-  // lid: pops off when hit
+  p.ellipse(0, 4, 31, 26, 0, 0, Math.PI * 2);
+  p.moveTo(-14, -18); p.lineTo(-13, -27); p.lineTo(18, -27); p.quadraticCurveTo(30, -30, 34, -26);
+  p.quadraticCurveTo(28, -20, 18, -14); p.closePath();
+  blob(ctx, p, c.glass, c.glassShade, 3);
+  if (!M.rimPass) {
+    // the juice inside, up to the level, with a wobbling surface and a line of foam
+    const level = 30 - 54 * (0.3 + 0.7 * clamp(P.jug ?? 0, 0, 1));
+    ctx.save(); ctx.clip(p);
+    const j = new Path2D();
+    const wob = (full ? 2.4 : 1.2) * Math.sin(t * 0.22);
+    j.moveTo(-40, level - wob); j.quadraticCurveTo(0, level + wob * 2, 40, level - wob); j.lineTo(40, 40); j.lineTo(-40, 40); j.closePath();
+    ctx.fillStyle = M.flash ? FLASH : c.juice; ctx.fill(j);
+    ctx.save(); ctx.clip(j); ctx.translate(-4, 6); ctx.fillStyle = M.flash ? FLASH_SHADE : c.juiceShade; ctx.fill(p); ctx.restore();
+    ctx.strokeStyle = c.foam; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(-40, level - wob); ctx.quadraticCurveTo(0, level + wob * 2, 40, level - wob); ctx.stroke();
+    // bubbles rising through it
+    ctx.fillStyle = c.foam;
+    for (let i = 0; i < 4; i++) {
+      const k = ((t * 0.5 + i * 11) % 44) / 44;
+      const by = 26 - k * (26 - level);
+      if (by > level + 2) { ctx.beginPath(); ctx.arc(-16 + i * 9 + Math.sin(t * 0.1 + i) * 2, by, 1.4 + i * 0.3, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.restore();
+    // re-ink the glass edge over the juice, and a shine on the glass
+    ctx.lineWidth = OLW; ctx.strokeStyle = OL; ctx.stroke(p);
+    curve(ctx, -24, -2, -22, -14, -12, -19, 3, 'rgba(255,255,255,0.75)');
+  }
+  // cap: pops off when hit, or when he overflows; rattles when the jug is full
   ctx.save();
   if (face === 'hit') { ctx.translate(-8, -16); ctx.rotate(-0.55); }
-  else if (face === 'attack') { ctx.translate(0, -3 + Math.sin(t * 1.3) * 1.5); }
+  else if (full) ctx.translate(Math.sin(t * 2.3) * 1.2, -2 + Math.sin(t * 1.7) * 1.4);
+  else if (face === 'attack') ctx.translate(0, -2 + Math.sin(t * 1.3) * 1.2);
   const l = new Path2D();
-  l.ellipse(0, -24, 24, 6.5, 0, 0, Math.PI * 2);
-  l.moveTo(13, -28); l.ellipse(0, -28, 13, 7, 0, Math.PI, Math.PI * 2); l.closePath();
-  l.moveTo(5, -37); l.arc(0, -37, 5, 0, Math.PI * 2);
-  blob(ctx, l, c.accent, c.accentShade, 2.5);
+  l.moveTo(-16, -26); l.lineTo(-16, -34); l.quadraticCurveTo(-1, -38, 15, -34); l.lineTo(15, -26); l.quadraticCurveTo(-1, -23, -16, -26); l.closePath();
+  blob(ctx, l, c.accent, c.accentShade, 2.2);
+  for (const x of [-10, -4, 2, 8]) line(ctx, [x, -33, x, -27], 1.1, c.accentShade);
   ctx.restore();
-  // face
+  // face, on the glass
   if (face === 'hit') {
     eye(ctx, 6, -8, 6, 7.5, { lx: -0.5, ly: -0.8, pupil: 1.6 });
     eye(ctx, 21, -9, 7, 8.5, { lx: 0.8, ly: 0.5, pupil: 1.6 });
-    openMouth(ctx, 10, 13, 30, 12, 6, { skew: 2 });
+    openMouth(ctx, 8, 10, 28, 9, 6, { skew: 2 });
   } else {
-    const lid = face === 'blink' ? 1 : face === 'attack' ? 0.45 : 0.35;
-    eye(ctx, 7, -6, 4.6, 5.6, { lid, tilt: 26, lidColor: c.body, lx: 1, pupil: 2.4 });
-    eye(ctx, 19, -7, 5, 6, { lid, tilt: 26, lidColor: c.body, lx: 1, pupil: 2.5 });
-    if (face === 'attack' || face === 'air') openMouth(ctx, 11, 14, 29, 13, face === 'air' ? 3.5 : 5, { tongue: face !== 'air' });
-    else { curve(ctx, 12, 18, 20, 10, 28, 17, 3); curve(ctx, 13, 21, 20, 19, 25, 21, 1.6); }
+    const lid = face === 'blink' ? 1 : face === 'attack' ? 0.3 : 0.1;
+    eye(ctx, 7, -6, 5.6, 6.6, { lid, lidColor: c.glass, lx: 1, pupil: 2.8 });
+    eye(ctx, 21, -7, 6, 7, { lid, lidColor: c.glass, lx: 1, pupil: 2.9 });
+    if (face === 'attack' || face === 'air' || full) openMouth(ctx, 6, 9, 30, 8, face === 'air' ? 4 : 7, { tongue: face !== 'air' });
+    else { curve(ctx, 6, 9, 18, 19, 30, 8, 3); curve(ctx, 9, 10, 18, 15, 27, 9.5, 1.4); }
   }
-  // bushy brows: grumpy shelf, pulled down toward the nose
-  const b = new Path2D();
-  const by = face === 'hit' ? -22 : face === 'attack' ? -14 : -15;
-  for (const [x, y, r] of [[-2, by + 1, 5], [4, by - 1, 5.8], [10, by + 1.5, 5.2], [15, by - 1, 5], [21, by - 0.5, 5.8], [27, by + 2.5, 5]]) {
-    b.moveTo(x + r, y); b.arc(x, y, r, 0, Math.PI * 2);
-  }
-  blob(ctx, b, c.brow, c.browShade, 2);
-  // droopy walrus moustache under the spout
-  const m = new Path2D();
-  m.moveTo(20, 2); m.quadraticCurveTo(10, 2, 6, 12); m.quadraticCurveTo(13, 9, 18, 10); m.quadraticCurveTo(22, 6, 27, 10);
-  m.quadraticCurveTo(33, 8, 39, 14); m.quadraticCurveTo(36, 3, 26, 2); m.closePath();
-  blob(ctx, m, c.brow, c.browShade, 1.8);
-  // steam from the spout tip
-  if (face !== 'hit' && !M.rimPass) {
-    ctx.fillStyle = c.steam;
-    const n = face === 'attack' ? 4 : 3;
-    for (let i = 0; i < n; i++) {
-      const a = ((t * 0.6 + i * 14) % 42) / 42;
-      ctx.beginPath(); ctx.arc(46 + a * 10 + Math.sin(t * 0.1 + i) * 2, -24 - a * 22, 2.5 + a * (face === 'attack' ? 6 : 4), 0, Math.PI * 2); ctx.fill();
+  // full: juice slops over the lip
+  if (full && !M.rimPass) {
+    ctx.fillStyle = M.flash ? FLASH : c.juice;
+    for (let i = 0; i < 3; i++) {
+      const k = ((t * 0.7 + i * 9) % 27) / 27;
+      ctx.beginPath(); ctx.ellipse(34 + k * 4, -24 + k * 30, 2.2, 3, 0, 0, Math.PI * 2); ctx.fill();
     }
   }
 }
@@ -434,6 +445,8 @@ function scarf(ctx, c, P, t) {
 
 const HEADS = { brawler: headBrawler, kettle: headKettle, pip: headPip, slugger: headSlugger, looks: headLooks };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+/** How full Juice Boy's jug is, 0..1 (0 for everyone else). */
+const jugOf = (f) => (f.p.jug ? (f.jug ?? 0) / f.p.jug.max : 0);
 
 /** The character key whose bobblehead art draws this fighter, or null (keeps the rig drawing). */
 export function bobbleKey(f) {
@@ -721,6 +734,7 @@ function solve(key, f, L, pose) {
     headTilt: clamp(-pose.lean * 0.5 + (f.grounded ? 0 : -f.vy * 0.012), -0.4, 0.4),
     big: f.state === 'attack' && pose.fa[1] > L.armSeg * 1.25 && !pose.palms,
     stream: fast,
+    jug: jugOf(f),
   };
 }
 
@@ -781,6 +795,7 @@ export function drawBobbleRagdoll(ctx, f, L, rp, look, t = 0) {
     headTilt: -0.3 + 0.15 * Math.sin(t * 0.4),
     big: false,
     stream: true,
+    jug: jugOf(f),
   };
   if (f.p.prop) Object.assign(B, propsFor(f, B.armF));
   ctx.save();
