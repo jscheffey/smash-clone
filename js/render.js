@@ -851,6 +851,8 @@ export class Renderer {
       } else if (e.type === 'juice') {
         this.addShake(6, frame);
         this.addWord({ word: 'JUICED', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 70, dir: e.facing || 1, size: 10, frame });
+      } else if (e.type === 'glowup') {
+        this.addShake(3, frame);
       } else if (e.type === 'ballwarn') {
         this.addWord({ word: 'LOOK OUT!', id: null, x: game?.stage.wreckingBall?.pivotX ?? 0, y: -330, dir: -e.side, size: 12, frame });
       } else if (e.type === 'seesaw') {
@@ -945,6 +947,7 @@ export class Renderer {
       if (f.out) continue;
       if (f.powerFrames > 0) drawPowerAura(ctx, f, alpha, t);
       if (f.juiceFrames > 0) drawPowerAura(ctx, f, alpha, t, f.juiceFrames, '156, 255, 63', f.p.juice.scale);
+      if (f.glowFrames > 0) drawPowerAura(ctx, f, alpha, t, f.glowFrames, '255, 214, 120');
       if (f.state === 'hitstun' && !f.grounded && (f.flailDir.x || f.flailDir.y)) drawFlail(ctx, f, alpha, t);
     }
     drawParticles(ctx, this.particles, alpha, (p) => p.kind !== 'puff');

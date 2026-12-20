@@ -115,6 +115,20 @@ vs Pip.
   juicing straight away, drop `launchMul` to 1.2), whether the 3 s crash is enough punishment,
   and whether the bat reads at phone size.
 
+**The Looksmaxxer (Sprint 2 workstream E):** a fifth character (key `looks`), a light, quick
+jawline influencer with no projectile: Ring Light (a ~40-frame stun flash, 90-frame cooldown) into
+Jaw Check is his KO setup; Selfie Stick (tip sweet spot at ~104 wu); Clout Chase; Mog (a shove plus
+a 4 s glow-up, his hits × 1.1, 8 s cooldown). His glass face launches him × 1.2 with +4 frames of
+hitstun and ends the glow-up (no comic word). The CPU uses all three specials. See
+[characters.md](characters.md). Pace with five characters (`matchlength 10 1 roster`): Hover Deck
+mean 54.5 s, p90 62.3, 55% of KOs before overtime; Construction Site 55.0 s, p90 61.5, 50% (both
+right at the bar: the next character will need a pace retune). CPU-vs-CPU win share (20 seeds
+each way, Hover Deck / Construction): ~50/45% vs the brawler, ~48/73% vs Kettle, ~23/30% vs Pip,
+~55/45% vs the Slugger (Pip beats every bot; Kettle and the Slugger do worse against it).
+- Needs a human playtest: whether the Ring Light stun feels fair (cut `hitstunMul` 13 if Jaw
+  Check follow-ups are free), whether the glass face is fun or just a weakness (×1.1 if it
+  frustrates), and whether the jaw and phone read at phone size.
+
 **Big hits and anti-spam (Sprint 2 workstream G, from John's first playtest):** stale moves
 (the same move landing again hits softer, down to × 0.45), cooldowns on Pip's seed (40 frames,
 at most 2 out) and on every up special from the ground (2.5 s; the air one always works), the

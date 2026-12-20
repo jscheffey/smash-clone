@@ -340,7 +340,7 @@ function poseAttack(f, L, t, pose, move, plant) {
   }
   const shoulder = L.shoulderFront;
   // A held prop (the Slugger's bat, `prop.len` world units) covers the last stretch of a swing.
-  const prop = (f.p.prop?.len ?? 0) / s;
+  const prop = (move.stick ?? f.p.prop?.len ?? 0) / s; // or a move's own `stick` (the selfie stick)
   const armTo = (pt, extra = 1) => {
     const [a, d] = toward(shoulder, pt);
     return [a - pose.lean, Math.max(armSeg * 0.8, Math.min(armSeg * 2.9, (d - b.fistR - prop) * extra))];
@@ -574,6 +574,31 @@ function poseAttack(f, L, t, pose, move, plant) {
         pose.ba = [lerp(-0.6, PI + 1.1, flex), armSeg * 0.9];
         pose.lean = -0.1 * flex;
         setStance(0.3);
+      }
+      break;
+    }
+    case 'flex': {
+      // A flex (Mog): shoulders hunch and the fists pull in, then a jolt and a double-biceps
+      // flex on the move's `glowup` frame.
+      const at = move.glowup ?? tm.startup;
+      if (fr < at) {
+        const k = smooth(clamp01((fr + 1) / at));
+        pose.fa = [lerp(DOWN - 0.4, DOWN + 0.5, k), armSeg * lerp(1, 0.75, k)];
+        pose.ba = [lerp(DOWN + 0.25, DOWN - 0.6, k), armSeg * lerp(1, 0.75, k)];
+        pose.sy *= 1 - 0.08 * k;
+        pose.eye = 'narrow';
+        setStance(0.35);
+      } else {
+        const k = clamp01((fr - at) / 6);
+        // Held until the last 10 frames (the burst's hitbox would otherwise start the ease-back).
+        const flex = smooth(clamp01((fr - at) / 6)) * (1 - clamp01((fr - (move.frames - 10)) / 10));
+        pose.eye = 'narrow';
+        pose.tremble = fr - at < 10 ? Math.sin(t * 2.3) * 1.5 : 0;
+        pose.sy *= 1 + 0.1 * (1 - k);
+        pose.fa = [lerp(DOWN + 0.5, -1.1, flex), armSeg * lerp(0.75, 0.9, flex)];
+        pose.ba = [lerp(DOWN - 0.6, PI + 1.1, flex), armSeg * 0.9];
+        pose.lean = -0.12 * flex;
+        setStance(0.35);
       }
       break;
     }

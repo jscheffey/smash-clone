@@ -606,6 +606,23 @@ export class CpuController {
       }
     }
     if (!self.grounded) return null;
+    // Ring Light (the Looksmaxxer's stun flash): a close target in the cone that isn't shielding.
+    if (ns?.ringLight && self.facing === dir && !target.shielding && target.state !== 'hitstun' && this.inReach(self, ns, dir, target) && r() < p.ringChance) {
+      this.specialCooldown = p.projectileCooldown;
+      return { dirX: 0, dirY: 0 };
+    }
+    // Selfie Stick: a long poke from about its tip range.
+    if (ss?.stick && level && this.inReach(self, ss, dir, target) && r() < p.pokeChance) {
+      this.specialCooldown = p.projectileCooldown;
+      return { dirX: dir, dirY: 0 };
+    }
+    // Mog: the shove-and-glow-up when the target is in its burst.
+    if (ds?.glowup !== undefined && self.glowFrames === 0) {
+      if (this.inReach(self, ds, dir, target) && r() < p.mogChance) {
+        this.specialCooldown = p.projectileCooldown;
+        return { dirX: 0, dirY: 1 };
+      }
+    }
     // An armored burst that reaches (it would otherwise only come out by chance).
     if (ns?.armor && !ns.spawn && self.facing === dir && this.inReach(self, ns, dir, target) && r() < p.armorChance) {
       this.specialCooldown = p.projectileCooldown;
@@ -621,7 +638,7 @@ export class CpuController {
     }
     // A rare slam on a close target, well inside the stage (not the Juice: that waits, above).
     const inside = !main || (self.x > main.left + p.edgeMargin * 4 && self.x < main.right - p.edgeMargin * 4);
-    if (ds && ds.juice === undefined && inside && level && dx <= p.slamRange && r() < p.slamChance) {
+    if (ds && ds.juice === undefined && ds.glowup === undefined && inside && level && dx <= p.slamRange && r() < p.slamChance) {
       this.specialCooldown = p.projectileCooldown;
       return { dirX: 0, dirY: 1 };
     }

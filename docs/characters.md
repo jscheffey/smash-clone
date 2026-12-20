@@ -55,6 +55,30 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     `juiceLeft` (plain numbers, snapshot-safe); getters `juiced`, `canJuice`, `runSpeed`.
     Events `juice`, `crash`. A KO from a juiced fighter's own hit (`lastHitJuiced`) gets `asterisk`
     on its `ko` event and adds to that fighter's `asteriskKOs` (KO*, "*pending review"; cosmetic).
+  - **Looksmaxxer** (Sprint 2, key `looks`): a jawline influencer (a type, no real person), light
+    and quick: weight 88, run 9.4, air speed 6.6, gravity 0.43, one air jump, hurtbox 34×76,
+    no projectile. `art: 'looks'` (bobblehead: tiny skull on an absurd square jaw, swoopy fringe,
+    zip hoodie, a phone always in his hand). Moves: jab Phone Tap (three hits, 2+2+3); `side` Jaw
+    Check (chargeable, his finisher, ~71% on the brawler mid-stage, ~40% charged; tall enough to
+    hit someone lying flat); `up` Hair Flip; `down` Ankle Pic (trips flat, never KOs); `nair` Pose
+    Spin; `fair` Duck Lips; `bair` Turn Away (strong); `uair` Hair Whip (juggler); `dair` Down Bad
+    (late heels spike). Specials: `nspecial` **Ring Light** (`ringLight`, cosmetic: the ring and
+    its flash): a short cone, 1%, `baseKnockback` 1 at angle 0, `hitstunMul` 13 → ~40 frames of
+    stun lying flat; 90-frame `cooldown`; Ring Light into Jaw Check is his KO setup. `sspecial`
+    **Selfie Stick** (`stick`, cosmetic: the arm stops that far short and bobble.js draws the
+    stick to the tip): the phone at ~104 wu is the sweet spot (11%), the stick 8%. `uspecial` Clout
+    Chase (rise ~180 wu on hearts, 4 hits, helpless). `dspecial` **Mog** (pose `flex`): a burst
+    all round (2%, a shove) and on frame 12 (`glowup`) the glow-up; 480-frame `cooldown`. Throws:
+    Unfollow, Block (bthrow, his KO throw), Post, Ratio (floor bounce).
+  - **Glass face** (character `face: { x, y, w, h, launchMul, hitstunAdd }`, relative to the
+    feet, x mirrored by facing): `fighter.faceRect()` (null while lying flat). A hit whose spark
+    point (the centre of the hitbox's overlap with the hurtbox) is inside it launches × `launchMul`
+    (1.2) and adds `hitstunAdd` (4) frames of hitstun; the `hit` event has `face: true` and the
+    victim's glow-up ends (`glowend`). Looksmaxxer only; no comic word (design direction).
+  - **Glow-up** (character `glow: { frames, launchMul }`, a move with `glowup: frame`): on that
+    stateFrame `fighter.glowFrames` = `frames` (240, 4 s); its own hits launch × `launchMul` (1.1,
+    `glowLaunchMul`, applied with the glove and the Juice in combat.js `bonusLaunch`). Cleared on
+    respawn. Events `glowup`, `glowend`; drawn as a gold pulsing ring.
 - **Body rig** (js/body.js; config `body`): `scale` (world units per body unit; brawler 1) and
   proportions in body units: `torsoW/torsoH/torsoR`, `headR` (0 = bean body; > 0 a round head on
   top), `legLen/legW`, `armLen/armW/fistR`, `shoulderX`; features `eye` ('visor' | 'dots' | 'big'),
@@ -105,7 +129,8 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     flip, then plunge), `'grab'` (a two-handed lunge, palms open, at the grab box), `'pummel'`
     and `'throw'` (both hands stay on the held fighter wherever the throw swings it; a pummel
     headbutts, a throw leans into the heave), `'juice'` (the Juice: the hand swings round behind to
-    the backside, a jolt, then a double-biceps flex). Unknown poses draw as `'punch'`.
+    the backside, a jolt, then a double-biceps flex), `'flex'` (Mog: a hunch, then a jolt and a double-biceps flex
+    on the `glowup` frame, held until the last 10 frames). Unknown poses draw as `'punch'`.
   - **`normaliseMove(raw)`** (combat.js) turns either form into one shape: complete `hitboxes`
     entries (defaults filled in) plus derived `startup`, `active`, `recovery`, `frames`. Cached per
     raw object; config objects are never mutated. `new Fighter` normalises its moves table

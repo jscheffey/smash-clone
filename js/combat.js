@@ -283,9 +283,10 @@ function resolveStrikes(fighters, events, c, projectiles) {
     victim.applyHit({
       vx: dir * speed * ux,
       vy: -speed * uy,
-      hitstun: hitstunFrames(hit.baseSpeed, c, data.hitstunMul ?? 1),
+      hitstun: hitstunFrames(hit.baseSpeed, c, data.hitstunMul ?? 1) + (hit.face ? victim.p.face.hitstunAdd ?? 0 : 0),
       facing: -dir,
     });
+    if (hit.face) victim.faceHit();
     // Rally: this attack joins the combo (a multi-hit move's later hits don't count again).
     victim.rally = hit.rally;
     victim.rallyLast = hit.rallyKey;
@@ -317,6 +318,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
       rallyMul: h.rallyMul,
       ...(h.stale < 1 && { stale: h.stale }),
       ...(h.splatted && { splatted: true }),
+      ...(h.face && { face: true }),
     });
   }
 }
@@ -353,8 +355,14 @@ function bonusLaunch(hit) {
   // A powered-up attacker (the glove item, the Juice) launches harder with its own hits; a
   // crashed victim (after the Juice) flies further.
   const own = attacker && !projectile && !hit.body;
-  const power = (own && attacker.powerFrames > 0 ? attacker.powerMul : 1) * (own ? attacker.juiceLaunchMul : 1) * victim.crashLaunchMul;
-  hit.speed = hit.baseSpeed * hit.rallyMul * (hit.splatted ? m.splatHitMul : 1) * power + hit.momentum;
+  const power = (own && attacker.powerFrames > 0 ? attacker.powerMul : 1) * (own ? attacker.juiceLaunchMul * attacker.glowLaunchMul : 1) * victim.crashLaunchMul;
+  // The glass face (the Looksmaxxer): a hit landing on it (the centre of the hitbox's overlap
+  // with the hurtbox, where the spark goes, inside the face box) launches harder.
+  const face = victim.faceRect?.();
+  const at = face && overlapCentre(hit.hitbox, hit.hurtbox);
+  hit.face = !!face && at.x >= face.left && at.x <= face.right && at.y >= face.top && at.y <= face.bottom;
+  const faceMul = hit.face ? victim.p.face.launchMul : 1;
+  hit.speed = hit.baseSpeed * hit.rallyMul * (hit.splatted ? m.splatHitMul : 1) * power * faceMul + hit.momentum;
 }
 
 /** Sideways launch direction (-1 or 1) for a hit. A target dead centre goes the way it faces. */

@@ -56,7 +56,10 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     coin flip: on the ground with the target at least `juiceRange` (160) away, once the target is
     at `juicePercent` (60%) or more or it is behind on stocks (the perceived target carries
     `stocks`). Armored ground moves (Kettle's strongs) are swung as soon as they reach on
-    `armorChance`. Recovery works for every character (Pip uses both air jumps; Kettle's short
+    `armorChance`. The Looksmaxxer: Ring Light (`ringLight`) on a non-shielding target in its
+    cone (`ringChance` 0.6), Selfie Stick (`stick`) from its reach (`pokeChance` 0.4), Mog (`glowup`)
+    with the target in its burst and no glow-up running (`mogChance` 0.35; never the plain slam).
+    Recovery works for every character (Pip uses both air jumps; Kettle's short
     rise is its weak spot: from deep below the stage with no jump left it doesn't make it).
   - **Pressing an advantage** (`pressAdvantage`, before grabs and the normal approach; its coin
     flips use a stream of their own, `pressRngState`):

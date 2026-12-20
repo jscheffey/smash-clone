@@ -41,13 +41,15 @@ function fakeContext() {
 }
 
 test('every roster character has bobblehead art', () => {
-  const game = new Game({ lineup: ROSTER.map((character) => ({ kind: 'cpu', character })) });
-  for (const f of game.fighters) assert.ok(bobbleKey(f), `${f.p.name} has art`);
+  for (const character of ROSTER) {
+    const game = new Game({ characters: [character, 'brawler'] });
+    assert.ok(bobbleKey(game.fighters[0]), `${character} has art`);
+  }
   assert.equal(artOf(), 'bobble');
 });
 
 test('a CPU brawl draws every frame, upright and ragdolled, without touching the simulation', () => {
-  const lineup = ['brawler', 'kettle', 'pip', 'slugger'].map((character) => ({ kind: 'cpu', character }));
+  const lineup = ['brawler', 'pip', 'slugger', 'looks'].map((character) => ({ kind: 'cpu', character }));
   const game = new Game({ lineup, stocks: 2, cpuSeed: 5 });
   const dolls = game.fighters.map((f) => new Ragdoll(f.p.body));
   let ragdolled = 0;
