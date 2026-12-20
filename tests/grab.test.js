@@ -340,7 +340,7 @@ test('a direction already held when the grab caught does not throw until pressed
 
 test('throw numbers stay in their design ranges', () => {
   const b = throwKoPercent('bthrow');
-  assert.ok(b >= 150 && b <= 195, `bthrow KOs at ${b}%`);
+  assert.ok(b >= 115 && b <= 150, `bthrow KOs at ${b}%`);
   const f = throwKoPercent('fthrow');
   assert.ok(f === null || f > b + 40, `fthrow KOs at ${f}%`);
   assert.equal(throwKoPercent('uthrow'), null);

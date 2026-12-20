@@ -34,6 +34,21 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
     Side platforms are 140 wu up: a full hop reaches them, a short hop doesn't.
   - Jumpsquat is 4 frames. If jump is still held when it ends, the fighter does a full hop,
     otherwise a short hop.
+  - **Short-hop aerial:** attack pressed with jump (the same frame, or up to `jumpAttackWindow` (1)
+    frame into jumpsquat) forces a short hop and starts the aerial on the takeoff frame, aimed by
+    the direction held then (`fighter.hopAttack`). Up + attack is still the up strong (tap-jump).
+    An attack pressed later in jumpsquat keeps the old behaviour (buffered; full hop if held).
+  - **Coyote time:** walking, running or sliding off an edge (from `idle`, `run` or `landing`)
+    gives `coyoteFrames` (4) frames (`fighter.coyote`) in which a jump press is still the ground
+    jump: an instant full hop that keeps the double jump (event `jump` with `coyote: true`). Not
+    after a jump, a drop-through, a roll or a launch.
+  - **Run-start burst:** the first `run` frame from a standstill sets the speed to `runBurst`
+    (0.6) × `runSpeed` toward the held direction, then `runAccel` takes it the rest of the way
+    (full speed in 3–5 frames for every character). Turning around in a run still uses `turnAccel`.
+  - Press to response (tests/response.test.js, through `InputState` like the page): attack,
+    special and shield change state on the press step, the run moves on it, jump enters
+    jumpsquat on it and leaves the ground `jumpsquatFrames` later; a move's first hitbox is out
+    on its startup frame.
   - One air jump (the double jump), restored on landing. Walking off an edge keeps it.
   - Jump, attack, special and shield presses are buffered for 5 frames. Buffers don't run down
     during hit-pause or `landing`, so a press made during landing lag comes out on the first free frame.
@@ -106,9 +121,9 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
   - `game.clock`: frames of play since GO (not the countdown; stops when over). The HUD shows it
     as m:ss under the cards, red with "OVERTIME" once the squeeze starts.
   - **Overtime squeeze** (`squeezeStart`, `squeezeFrames`, `squeezeMin`, `squeezeLaunch`; stock
-    matches only, `game.squeeze` is null otherwise): from clock `squeezeStart` (2400 = 40 s) the
+    matches only, `game.squeeze` is null otherwise): from clock `squeezeStart` (2880 = 48 s) the
     current blast zone `game.blastZone` moves linearly from `stage.blastZone` (unchanged) to
-    `squeezeMin` (±470, top −380, bottom 280) over `squeezeFrames` (720 = 12 s)
+    `squeezeMin` (±470, top −380, bottom 280) over `squeezeFrames` (540 = 9 s)
     (`Game.squeezedZone(orig, min, t)`, `game.squeezeT`, `game.squeezing`), and knockback growth
     rises to × `squeezeLaunch` (1.75; it was 5 and did nearly all the killing, see the CRO report)
     via `game.hitCombat()` (`game.launchBoost` is the multiplier now; the clock shows it as

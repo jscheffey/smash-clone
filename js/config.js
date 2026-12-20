@@ -87,8 +87,9 @@ export const COMBAT = {
   bounceRestitution: 0.6, // share of the normal speed kept, reversed
   bounceKeep: 0.85, // share of the speed along the surface kept
   // × every hit's knockbackGrowth (the part of the launch that grows with percent): one knob for
-  // how early things KO, tuned with tools/matchlength.js for ~60 s matches.
-  growthScale: 1.15,
+  // how early things KO (brawler side strong ~78% mid-stage). Raised from 1.15 in Sprint 1 with
+  // tools/matchlength.js so most KOs come from fighting before overtime (see docs/combat.md).
+  growthScale: 1.4,
   // A hit on a shield: no damage or launch. The shield loses damage × shieldDamage, the defender
   // slides back by shieldPushBase + damage × shieldPushPerDamage (wu/frame), and both freeze for
   // hitpauseBase + damage × shieldPausePerDamage frames.
@@ -279,6 +280,7 @@ export const CHARACTERS = {
     // Ground
     runSpeed: 8,
     runAccel: 1.2,
+    runBurst: 0.6, // the first run frame starts at this share of runSpeed (no slow ramp from a standstill)
     turnAccel: 2.2, // used while the input points against the current velocity
     groundFriction: 0.9,
 
@@ -300,6 +302,8 @@ export const CHARACTERS = {
     doubleJumpVelocity: 12, // apex about 180 wu
     doubleJumpDriftSpeed: 5, // horizontal speed a double jump sets when a direction is held
     airJumps: 1,
+    coyoteFrames: 4, // after walking off an edge, a jump within this many frames is still a ground jump
+    jumpAttackWindow: 1, // attack pressed with jump (or this many frames into jumpsquat): short hop aerial
     landFrames: 2, // `landing` after an ordinary fall (aerials use their own landingLag)
     helplessLandFrames: 12, // `landing` after falling helpless
 
@@ -1104,7 +1108,7 @@ CHARACTERS.pip = withBodyBoxes({
   moves: {
     // A quick poke.
     jab: {
-      damage: 2,
+      damage: 3,
       baseKnockback: 3,
       knockbackGrowth: 0.03,
       angle: 35,
@@ -1113,21 +1117,26 @@ CHARACTERS.pip = withBodyBoxes({
       frames: 12,
       pose: 'punch',
     },
-    // A snappy side kick. Chargeable.
+    // Pip's finisher: a wound-up side kick whose toe is a sweet spot (KOs the brawler from
+    // mid-stage at ~110%; the shin is the old weak kick). Slower than the rest of Pip's kit and
+    // punishable on a whiff. Chargeable.
     side: {
       damage: 8,
       baseKnockback: 5,
       knockbackGrowth: 0.1,
       angle: 40,
       launchDir: 'facing',
-      hitboxes: [{ x: 34, y: -24, w: 34, h: 24, frames: [8, 11] }],
-      frames: 28,
+      hitboxes: [
+        { x: 44, y: -24, w: 22, h: 24, frames: [11, 14], damage: 13, baseKnockback: 6, knockbackGrowth: 0.102, angle: 38 },
+        { x: 22, y: -24, w: 26, h: 24, frames: [11, 14] },
+      ],
+      frames: 36,
       charge: { at: 5, max: 60, mul: 1.25 },
       pose: 'kick',
     },
     // A hopping head-pop straight up. Chargeable.
     up: {
-      damage: 7,
+      damage: 9,
       baseKnockback: 6,
       knockbackGrowth: 0.09,
       angle: 88,
@@ -1139,7 +1148,7 @@ CHARACTERS.pip = withBodyBoxes({
     },
     // A spinning low sweep, front then back. Chargeable.
     down: {
-      damage: 7,
+      damage: 8,
       baseKnockback: 5,
       knockbackGrowth: 0.08,
       angle: 30,
@@ -1153,7 +1162,7 @@ CHARACTERS.pip = withBodyBoxes({
       pose: 'sweep',
     },
     nair: {
-      damage: 6,
+      damage: 7,
       baseKnockback: 4,
       knockbackGrowth: 0.06,
       angle: 55,
@@ -1164,7 +1173,7 @@ CHARACTERS.pip = withBodyBoxes({
       pose: 'spin',
     },
     fair: {
-      damage: 7,
+      damage: 9,
       baseKnockback: 4.5,
       knockbackGrowth: 0.08,
       angle: 42,
@@ -1175,7 +1184,7 @@ CHARACTERS.pip = withBodyBoxes({
       pose: 'kick',
     },
     bair: {
-      damage: 9,
+      damage: 11,
       baseKnockback: 5.5,
       knockbackGrowth: 0.11,
       angle: 38,
@@ -1186,7 +1195,7 @@ CHARACTERS.pip = withBodyBoxes({
       pose: 'kick',
     },
     uair: {
-      damage: 5,
+      damage: 6,
       baseKnockback: 5,
       knockbackGrowth: 0.04,
       angle: 86,
@@ -1199,7 +1208,7 @@ CHARACTERS.pip = withBodyBoxes({
     },
     // A two-footed stomp: a spike right at the feet, a pop at the legs.
     dair: {
-      damage: 7,
+      damage: 9,
       baseKnockback: 4.5,
       knockbackGrowth: 0.08,
       angle: -60,
@@ -1468,14 +1477,14 @@ export const MATCH = {
   // After a KO a fighter drops back in and attacks pass through it for this long (2.5 s), or
   // until it attacks.
   respawnInvincibleFrames: 150,
-  // Overtime squeeze: after squeezeStart frames of play (40 s) the blast zone closes in linearly
-  // over squeezeFrames (12 s) to squeezeMin (game.blastZone; stage.blastZone stays the original),
+  // Overtime squeeze: after squeezeStart frames of play (48 s) the blast zone closes in linearly
+  // over squeezeFrames (9 s) to squeezeMin (game.blastZone; stage.blastZone stays the original),
   // and knockback growth rises with it to × squeezeLaunch (a backstop, shown on the clock: the
-  // closing zone is the visible pressure, and the fight still decides who goes). Stock matches only. Tuned with `node tools/matchlength.js` (CPU vs CPU over every pair of
-  // characters: mean ~54 s, max ~82 s (Pip mirror); people deal damage faster and mostly finish
-  // before overtime).
-  squeezeStart: 2400,
-  squeezeFrames: 720,
+  // closing zone is the visible pressure, and the fight still decides who goes). Stock matches
+  // only. Tuned with `node tools/matchlength.js 30 1 roster` (normal CPU vs normal CPU over every
+  // pair of characters): mean ~53 s, p90 ~63 s, 57% of KOs before overtime, Pip mirror ~63 s.
+  squeezeStart: 2880,
+  squeezeFrames: 540,
   squeezeMin: { left: -470, right: 470, top: -380, bottom: 280 },
   squeezeLaunch: 1.75,
   // "3, 2, 1, GO!" before a match: fighters can't act for this long.
@@ -1490,9 +1499,9 @@ export const MATCH = {
 export const CPU = {
   // The CPU sees where its target was this many steps ago, so it reacts like a person would
   // instead of perfectly. Raise it for an easier opponent.
-  reactionFrames: 12,
+  reactionFrames: 8,
   // Steps after an attack ends before the next attack press.
-  attackCooldown: 16,
+  attackCooldown: 10,
   // An attack is pressed when its hitbox, placed where it would be now, reaches the target's
   // hurtbox grown by this much (the target may move during startup).
   attackSlack: 8,
@@ -1501,13 +1510,13 @@ export const CPU = {
   // Within this distance on the same level, it may short hop in with an aerial.
   hopInRange: 150,
   // Chance per decision (every `thinkEvery` steps) of hopping in when it could. 0 never, 1 always.
-  hopInChance: 0.35,
+  hopInChance: 0.15,
   // Chance per decision of holding back for a moment instead of pressing in.
-  hesitateChance: 0.15,
+  hesitateChance: 0.05,
   hesitateFrames: 20,
   // Chance, when several moves reach, of using one other than the first (jab / neutral aerial):
   // the strongs, up/down moves, back aerial.
-  moveMixChance: 0.35,
+  moveMixChance: 0.6,
   thinkEvery: 8,
   // Target this far above (feet to feet) means "it's on a higher platform": go up.
   climbHeight: 60,
@@ -1571,13 +1580,13 @@ export const CPU = {
   // Spacing: with spacingChance per decision it stops trying to touch the target and hangs about
   // spaceDistance away (± spaceBand) for spaceFrames steps, waiting for a whiff to punish (a target
   // attack seen in its recovery within punishRange): then it runs in.
-  spacingChance: 0.06,
+  spacingChance: 0.02,
   spaceDistance: 120,
   spaceBand: 18,
   spaceFrames: 60,
   punishRange: 200,
   // Finishing: at a target this damaged it swings a strong (side/up/down) that reaches over the jab.
-  finisherPercent: 110,
+  finisherPercent: 90,
   // Mistakes: with whiffChance per decision it swings at a target that is near but out of reach.
   whiffChance: 0.08,
   whiffRange: 110,
@@ -1586,6 +1595,27 @@ export const CPU = {
   escapeChance: 0.35,
   escapeEdge: 320,
   flailChance: 0.6, // flails toward the stage centre on this share of its decisions in hitstun
+  // Follow-ups (pressAdvantage in cpu.js): a launched target is seen comboReactionFrames late
+  // instead of reactionFrames; with followChance per launch it chases it, attack cooldown capped
+  // at followCooldown, aiming at where it will be in followLead steps; it jumps after one more
+  // than followJumpAbove above it within followJumpRange (a short hop under followFullHopAbove).
+  // It guesses where the target has got to during the delay: the old position carried on along its
+  // old velocity for this share of the delay (0: aims at where it saw it).
+  predict: 1,
+  comboReactionFrames: 6,
+  followChance: 0.8,
+  followCooldown: 4,
+  followLead: 8,
+  followJumpAbove: 50,
+  followFullHopAbove: 110,
+  followJumpRange: 170,
+  // Edge-guards: with edgeGuardChance per trip off the stage it waits edgeGuardSpot in from the
+  // edge, facing out, and swings what reaches; a target coming back high within edgeHopRange of
+  // the edge gets met off the stage by an aerial with edgeHopChance per decision.
+  edgeGuardChance: 0.8,
+  edgeGuardSpot: 28,
+  edgeHopChance: 0.15,
+  edgeHopRange: 160,
   // Free-for-all: each other CPU already after a fighter makes it count as this much further away.
   gangPenalty: 160,
 };
@@ -1608,6 +1638,11 @@ export const CPU_LEVELS = {
     spacingChance: 0,
     finisherPercent: 999,
     whiffChance: 0.3,
+    predict: 0.3,
+    comboReactionFrames: 22,
+    followChance: 0.15,
+    edgeGuardChance: 0,
+    edgeHopChance: 0,
     escapeChance: 0,
     flailChance: 0.2,
     dashChance: 0.05,
@@ -1616,16 +1651,21 @@ export const CPU_LEVELS = {
   hard: {
     reactionFrames: 6,
     attackCooldown: 4,
-    hesitateChance: 0.06,
+    hesitateChance: 0.03,
     hopInChance: 0.45,
-    moveMixChance: 0.5,
+    moveMixChance: 0.7,
     grabChance: 0.3,
     mashChance: 0.9,
     projectileChance: 0.5,
     shieldChance: 0.6,
     spacingChance: 0.3,
-    finisherPercent: 80,
+    finisherPercent: 70,
     whiffChance: 0,
+    comboReactionFrames: 3,
+    followChance: 1,
+    followCooldown: 0,
+    edgeGuardChance: 1,
+    edgeHopChance: 0.3,
     escapeChance: 0.8,
     flailChance: 0.95,
     armorChance: 0.8,

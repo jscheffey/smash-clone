@@ -43,6 +43,14 @@ export class CpuController {
     this.spacing = 0; // steps left of hanging back at spaceDistance
     this.punish = 0; // steps left of running in on a whiff
     this.targetId = null; // who it is fighting (pickTarget)
+    // Follow-ups and edge-guards: decided once per launch / per trip off the stage, from a stream
+    // of their own (so older decisions for a seed are unchanged).
+    this.pressRngState = (Math.imul(this.seed, 0x27d4eb2f) ^ 0x165667b1) >>> 0 || 1;
+    this.lastSeenState = null; // the target's state as last perceived
+    this.following = false; // chasing the current launch
+    this.wasOff = false; // the target was off the stage as last perceived
+    this.guarding = false; // edge-guarding the current trip off the stage
+    this.guardHop = false; // hopped off the edge to meet it with an aerial
   }
 
   /**
@@ -50,6 +58,7 @@ export class CpuController {
    */
   think(self, target, stage, world = null) {
     this.tick++;
+    this.stage = stage;
     this.world = world;
     const want = this.decide(self, this.perceive(target), stage);
     return this.press(want);
@@ -105,6 +114,9 @@ export class CpuController {
       hurtbox: target.hurtboxRect(),
       state: target.state,
       percent: target.percent,
+      vx: target.vx,
+      vy: target.vy,
+      rally: target.rally,
       // Its attack, for shielding and whiff punishing: the move, how far into it, and where.
       attack:
         target.state === 'attack'
@@ -112,7 +124,19 @@ export class CpuController {
           : null,
     });
     if (this.seen.length > this.p.reactionFrames + 1) this.seen.shift();
-    return this.seen[0];
+    // A launched target is tracked closely (it knows where it sent it): comboReactionFrames late.
+    const last = this.seen.length - 1;
+    const now = this.seen[last];
+    const i = now.state === 'hitstun' && this.p.comboReactionFrames != null ? Math.max(0, last - this.p.comboReactionFrames) : 0;
+    // Like a person, it guesses where the target has got to since: its old position carried on
+    // along its old velocity for `predict` of the delay.
+    const old = this.seen[i];
+    const k = (last - i) * (this.p.predict ?? 0);
+    if (!k || (!old.vx && !old.vy)) return old;
+    const ox = old.vx * k;
+    const oy = old.grounded ? 0 : old.vy * k;
+    const hb = old.hurtbox;
+    return { ...old, x: old.x + ox, y: old.y + oy, hurtbox: { left: hb.left + ox, right: hb.right + ox, top: hb.top + oy, bottom: hb.bottom + oy } };
   }
 
   /** Pick which buttons to hold this step. Returns { dirX, dirY, jump, holdJump, down, attack }. */
@@ -166,8 +190,21 @@ export class CpuController {
     if (self.state === 'ledgeclimb') return want;
     if (self.state === 'ledge') return this.fromLedge(self, target, stage, want);
 
-    // Off the stage: get back before anything else.
-    if (!self.grounded && isOffstage(self, main)) return this.recover(self, main, stage, want);
+    // Off the stage: get back before anything else (unless it hopped off to meet a recovering
+    // target with an aerial and still has its jump to get back).
+    if (!self.grounded && isOffstage(self, main)) {
+      if (this.guardHop && target && self.airJumpsLeft > 0 && self.vy < 4 && this.cooldown === 0) {
+        const pick = this.chooseAttack(self, target, Math.sign(target.x - self.x), null, true);
+        if (pick) {
+          want.attack = true;
+          want.dirX = pick.dirX;
+          want.dirY = pick.dirY;
+          return want;
+        }
+      }
+      this.guardHop = false;
+      return this.recover(self, main, stage, want);
+    }
 
     if (!target) {
       this.shieldHold = 0;
@@ -213,6 +250,11 @@ export class CpuController {
       want.dirX = Math.sign(-self.x);
       return want;
     }
+
+    // Pressing an advantage: chase a launched target for a follow-up, guard the edge against one
+    // trying to get back.
+    const pressed = this.pressAdvantage(self, target, main, want);
+    if (pressed) return pressed;
 
     // A shielding target in grab reach gets grabbed; a standing one sometimes.
     if (this.wantsGrab(self, target, dir)) {
@@ -334,12 +376,114 @@ export class CpuController {
   }
 
   /**
+   * Follow-ups and edge-guards. Returns the buttons to hold, or null to carry on as usual.
+   * - Follow-up: when it sees the target launched (a new hitstun), with `followChance` it chases:
+   *   no attack cooldown beyond `followCooldown`, aims at where the target will be in
+   *   `followLead` steps, jumps after one flying above it (short hop if it's close), and swings
+   *   whatever reaches (chooseAttack: up strong, uair, nair...).
+   * - Edge-guard: when the target goes off the stage, with `edgeGuardChance` it waits at the
+   *   ledge facing out (`edgeGuardSpot` in from the edge) and swings a strong at it as it comes
+   *   back; with `edgeHopChance`, a target coming back high and close gets met off the stage by an
+   *   aerial (only with the double jump left to return).
+   */
+  pressAdvantage(self, target, main, want) {
+    const p = this.p;
+    const launched = target.state === 'hitstun';
+    if (launched && this.lastSeenState !== 'hitstun') this.following = this.random('pressRngState') < (p.followChance ?? 0);
+    this.lastSeenState = target.state;
+    if (!launched) this.following = false;
+    const off = !target.grounded && target.state !== 'ledgeclimb' && (target.x < main.left || target.x > main.right || target.y > main.top + 10);
+    if (off && !this.wasOff) {
+      this.guarding = this.random('pressRngState') < (p.edgeGuardChance ?? 0);
+      this.guardHop = false;
+    }
+    this.wasOff = off;
+    if (!off) this.guarding = false;
+
+    if (off && this.guarding && !isOffstage(self, main)) return this.edgeGuard(self, target, main, want);
+    if (!this.following || off) return null;
+
+    // Chase the launch.
+    this.cooldown = Math.min(this.cooldown, p.followCooldown ?? 0);
+    const lead = p.followLead ?? 0;
+    const px = clamp(target.x + target.vx * lead, main.left + p.edgeMargin, main.right - p.edgeMargin);
+    const py = target.y + target.vy * lead;
+    const dir = Math.sign(target.x - self.x);
+    if (this.cooldown === 0) {
+      const pick = this.chooseAttack(self, target, dir, main, true);
+      if (pick) {
+        want.attack = true;
+        want.dirX = pick.dirX;
+        want.dirY = pick.dirY;
+        return want;
+      }
+    }
+    const dx = px - self.x;
+    const above = self.y - py; // how far above us it will be
+    if (self.grounded) {
+      if (self.state !== 'idle' && self.state !== 'run') return null;
+      if (above > p.followJumpAbove && Math.abs(dx) < p.followJumpRange) {
+        this.hopIn = above < p.followFullHopAbove; // short hop for a low target
+        want.jump = true;
+        want.dirX = Math.sign(dx);
+        return want;
+      }
+      if (Math.abs(dx) > p.closeEnough / 2) want.dirX = keepOnGround(self.x, Math.sign(dx), main, p.edgeMargin);
+      return want;
+    }
+    if (Math.abs(dx) > 8) want.dirX = Math.sign(dx);
+    if (above > p.climbHeight && self.vy > 0 && self.airJumpsLeft > 0 && Math.abs(dx) < p.followJumpRange) want.jump = true;
+    return want;
+  }
+
+  /** Waiting at the edge for a recovering target: face out, swing what reaches, maybe hop out. */
+  edgeGuard(self, target, main, want) {
+    const p = this.p;
+    const side = target.x < (main.left + main.right) / 2 ? -1 : 1;
+    const edge = side < 0 ? main.left : main.right;
+    const spot = edge - side * p.edgeGuardSpot;
+    if (!self.grounded) {
+      if (Math.abs(spot - self.x) > 8) want.dirX = Math.sign(spot - self.x);
+      return want;
+    }
+    if (self.state !== 'idle' && self.state !== 'run') return null;
+    if (this.cooldown === 0) {
+      const pick = this.chooseAttack(self, target, side, main, true);
+      if (pick) {
+        want.attack = true;
+        want.dirX = pick.dirX;
+        want.dirY = pick.dirY;
+        return want;
+      }
+    }
+    const d = spot - self.x;
+    if (Math.abs(d) > 10) {
+      want.dirX = Math.sign(d);
+      return want;
+    }
+    if (self.facing !== side) {
+      want.dirX = side; // turn to face out (one step of walking)
+      return want;
+    }
+    // A target coming back high and close: hop out and meet it with an aerial.
+    const high = target.y < main.top - 20;
+    const close = Math.abs(target.x - edge) < p.edgeHopRange;
+    if (high && close && self.airJumpsLeft > 0 && this.tick % p.thinkEvery === 0 && this.random('pressRngState') < (p.edgeHopChance ?? 0)) {
+      this.guardHop = true;
+      this.hopIn = true;
+      want.jump = true;
+      want.dirX = side;
+    }
+    return want;
+  }
+
+  /**
    * An attack (direction to hold with the attack press) whose move would reach the target if
    * pressed now, or null. On the ground: jab (if already facing it), side, up or down strong; in
    * the air: the aerial for each direction. Several in reach: the first, or with chance
    * `moveMixChance` another one.
    */
-  chooseAttack(self, target, dir, main = null) {
+  chooseAttack(self, target, dir, main = null, eager = false) {
     // The down aerial fast-falls (the press is a fresh ▼): only well over the stage, at a target
     // that isn't below the stage's top (one hanging on a ledge would drag it off).
     const m = this.p.edgeMargin * 2;
@@ -358,8 +502,15 @@ export class CpuController {
           ...(overStage ? [{ dirX: 0, dirY: 1 }] : []),
         ];
     const moveOf = (o) => self.moves[self.moveIdFor(attackSlot(self.grounded, self.facing, o.dirX, o.dirY))];
+    // In the air, only an aerial whose hitbox comes out before it lands (landing cancels it).
+    const fall = self.grounded ? Infinity : this.fallRoom(self);
     const reach = options.filter((o) => {
       const move = moveOf(o);
+      if (move && !self.grounded) {
+        const t = move.startup ?? 0;
+        const vy = o.dirY > 0 && self.vy >= 0 ? (self.p.fastFallSpeed ?? self.vy) : self.vy; // ▼ fast-falls
+        if (Math.max(0, vy) * t + 0.5 * self.p.gravity * t * t >= fall) return false;
+      }
       const facing = self.grounded && o.dirX !== 0 && o.dirY === 0 ? o.dirX : self.facing;
       return move && this.inReach(self, move, facing, target);
     });
@@ -374,6 +525,12 @@ export class CpuController {
     if (self.grounded && (target.percent ?? 0) >= this.p.finisherPercent) {
       const strongs = reach.filter((o) => o.dirX !== 0 || o.dirY !== 0);
       if (strongs.length) return strongs[Math.floor(this.random('defRngState') * strongs.length)];
+    }
+    // Pressing an advantage (a follow-up or an edge-guard): whatever reaches, a strong first.
+    if (eager) {
+      const strongs = self.grounded ? reach.filter((o) => o.dirX !== 0 || o.dirY !== 0) : [];
+      const pool = strongs.length ? strongs : reach;
+      return pool[Math.floor(this.random('pressRngState') * pool.length)];
     }
     // On the ground, wait until the quick first option (the jab, or the side move that turns
     // around) reaches, so it doesn't swing slow strongs from their longer range.
@@ -610,6 +767,20 @@ export class CpuController {
     else if (percent < this.p.uthrowPercent) want.dirY = -1;
     else want.dirX = self.facing;
     return want;
+  }
+
+  /** How far it can fall before landing on something below it (Infinity: nothing below). */
+  fallRoom(self) {
+    const st = this.stage;
+    if (!st) return Infinity;
+    const hw = self.p.ecbWidth / 2;
+    let room = Infinity;
+    for (const s of [...st.solids, ...st.platforms]) {
+      if (self.x + hw <= s.left || self.x - hw >= s.right || s.top < self.y) continue;
+      if (s.oneWay && self.fastFalling === false && s.top === self.y) continue;
+      room = Math.min(room, s.top - self.y);
+    }
+    return room;
   }
 
   /** Turn held buttons into an InputFrame with one-step *Pressed edges, like InputState. */

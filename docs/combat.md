@@ -15,7 +15,7 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
   1. `percent += damage × chargeMul`.
   2. `speed = (baseKnockback + percent × knockbackGrowth × COMBAT.growthScale) × chargeMul ×
      weightFactor`, using the percent after this hit (`launchSpeed(hit, percent, { weight, mul, c })`).
-     `growthScale` (1.15) is the one knob for how early things KO (tuned for people playing; see below).
+     `growthScale` (1.4; 1.15 before Sprint 1) is the one knob for how early things KO (see below).
   3. The victim's velocity becomes `(dir × speed × cos angle, −speed × sin angle)`. From there its
      normal gravity and air friction take over. An upward launch lifts a grounded victim off the
      ground; a flat or downward one makes it skid.
@@ -28,10 +28,10 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
   The knobs in steps 4 and 5 are in `COMBAT`.
 - **What the defaults give** (`node tools/numbers.js`; victim at mid-stage, no DI, KO = leaves the
   blast zone while still in hitstun; `tests/tuning.test.js` keeps these in range):
-  - Brawler vs brawler: side strong KOs at 98% uncharged, 64% fully charged (charge × 1.25; 44% /
-    73% near the edge). Up strong 117% / 79%, down strong 106% / 71%. Bair 90% (67% near the edge),
-    fair 123%, nair 235%, sspecial 128%. Jab and uair never before ~300%. Back throw 155% (118%
-    near the edge), forward throw 260%; up and down throws never KO.
+  - Brawler vs brawler: side strong KOs at 78% uncharged, 50% fully charged (charge × 1.25). Up
+    strong 94% / 62%, down strong 85% / 56%. Bair 72%, fair 99%, nair 191%, sspecial 104%. Jab
+    and uair never before ~290%. Back throw 126% (95% near the edge), forward throw 212%; up and
+    down throws never KO.
   - Combos: uair is +6 frames on hit at 0%, +12 at 30%; fair/bair/nair turn plus from ~30%; up
     and down throws are +10 / +13 at 0%.
   - Every character (attacker → victim, mid-stage KO %; `full` = fully charged side strong,
@@ -39,23 +39,28 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
 
     | attacker → victim | side | full | up | down | fair | bair | bthrow | x3 side |
     |---|---|---|---|---|---|---|---|---|
-    | brawler → brawler | 98 | 64 | 117 | 106 | 123 | 90 | 155 | 80 |
-    | brawler → kettle | 133 | 92 | 176 | 142 | 162 | 122 | 203 | 110 |
-    | brawler → pip | 82 | 51 | 95 | 88 | 104 | 75 | 132 | 65 |
-    | kettle → brawler | 71 | 46 | 104 | 84 | 102 | 81 | 115 | 56 |
-    | kettle → kettle | 101 | 70 | 159 | 117 | 138 | 113 | 154 | 82 |
-    | kettle → pip | 57 | 34 | 78 | 68 | 84 | 65 | 95 | 43 |
-    | pip → brawler | 157 | 113 | 188 | 181 | 210 | 134 | >300 | 132 |
-    | pip → kettle | 204 | 151 | 273 | 236 | 270 | 176 | >300 | 173 |
-    | pip → pip | 134 | 95 | 149 | 155 | 181 | 114 | 259 | 112 |
+    | brawler → brawler | 78 | 50 | 94 | 85 | 99 | 72 | 126 | 63 |
+    | brawler → kettle | 106 | 72 | 143 | 115 | 131 | 98 | 165 | 88 |
+    | brawler → pip | 65 | 39 | 76 | 71 | 84 | 59 | 106 | 51 |
+    | kettle → brawler | 55 | 34 | 83 | 67 | 81 | 64 | 92 | 43 |
+    | kettle → kettle | 79 | 54 | 129 | 93 | 111 | 90 | 124 | 64 |
+    | kettle → pip | 44 | 24 | 62 | 53 | 67 | 51 | 76 | 32 |
+    | pip → brawler | 111 | 74 | 151 | 147 | 169 | 107 | 249 | 91 |
+    | pip → kettle | 148 | 104 | 221 | 191 | 219 | 141 | >300 | 123 |
+    | pip → pip | 92 | 60 | 119 | 125 | 145 | 90 | 212 | 75 |
 
-    The heavy dies ~35% later and the small one ~16% earlier than the brawler; Kettle hits ~25%
-    harder, Pip far softer (it wins on rally chains, projectiles and its two air jumps).
+    The heavy dies ~35% later and the small one ~16% earlier than the brawler; Kettle hits ~30%
+    harder. Pip's side strong is its finisher (the toe sweet spot, ~110% on the brawler); the rest
+    of its kit is weak and fast (it wins on rally chains, projectiles and its two air jumps).
+    Kettle's armored side strong KOs Pip at 44% (24% charged): watch this in playtests.
   - **Match length** (`node tools/matchlength.js 30 1 roster`, normal CPU vs normal CPU, 2 stocks,
-    every pairing, overtime capped at ×1.75): mean ~66 s, p90 ~94 s, max ~134 s (Pip mirror, the
-    longest: mean ~93 s; Kettle mirror the shortest, ~48 s). The normal CPU deals only ~2 %/s,
-    so 85–100% of CPU-vs-CPU KOs still come in overtime, now from the closing zone rather than
-    a ×5 launch; hard CPUs (~2.8 %/s) give ~58 s. People deal damage faster.
+    every pairing, overtime from 48 s): mean ~53 s, p90 ~63 s, max ~81 s; 57% of KOs come before
+    overtime (Sprint 1 baseline: mean 66 s, p90 99 s, 13%). Pip mirror ~63 s (the longest; Kettle
+    mirror ~46 s, the shortest). Hard vs hard ~50 s (64% before overtime); easy vs easy ~67 s.
+    `tests/pace.test.js` keeps the goals (≥ 50% before overtime, mean ≤ 55 s, p90 ≤ 75 s, Pip
+    mirror ≤ 70 s) on 10 seeds per pairing. What moved it: the CPU's follow-ups, edge-guards and
+    aim (see [cpu.md](cpu.md)), growthScale 1.15 → 1.4, overtime 40 s / 12 s → 48 s / 9 s, Pip's
+    finisher and ~20% more damage on Pip's normals.
 - **Projectiles** (js/projectile.js, kinds in `PROJECTILES` in config.js, data only: `w, h, gravity,
   maxFall, lifetime, bounces, restitution, bounceKeep, pierce`, hit data, `radius`, `color`).
   `game.projectiles` holds live ones; ids are `proj0, proj1…` from `game.projectileCount`. A move's
@@ -125,9 +130,9 @@ the strongest-hit choice, hit-pause and the `hit` event's `strength` use the fin
   (yellow → orange → red → pink → violet); splat → flattened body against the surface, "SPLAT!",
   a crack decal, a peel puff. Sounds: `splat`, `unsplat`, a rising ping per rally hit, a whoosh
   on momentum hits.
-- **Numbers** (`node tools/numbers.js`, mid-stage, brawler vs brawler): side strong standing 98%,
-  running 91%, as a rally x3 finisher 80% (~18% earlier), running + x3 75%; bair x3 74% (90%
-  alone); on a splatted victim fair 98% (123%), side 78%, side + x3 63%. `kos()` in
+- **Numbers** (`node tools/numbers.js`, mid-stage, brawler vs brawler): side strong standing 78%,
+  running 72%, as a rally x3 finisher 63% (~18% earlier), running + x3 59%; bair x3 58% (72%
+  alone); on a splatted victim fair 79% (99%), side 61%, side + x3 49%. `kos()` in
   tools/measure.js takes `vx`, `rally`, `splat`.
 
 ## Defence: shield, roll, air dodge

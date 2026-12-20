@@ -23,7 +23,9 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     barge (armored charge), `uspecial` kettle rocket (rise ~150 wu, helpless), `dspecial` belly
     flop (hop, flop, big `dspecialLand` shockwave).
   - **Pip** (small): a big-headed sprout, 0.74× height (hurtbox 27×58), weight 78, run 10,
-    2 air jumps, air speed 7. Weak, fast, combo-friendly hits. Specials: `nspecial` seed shot
+    2 air jumps, air speed 7. Weak, fast, combo-friendly hits, and one finisher: the side
+    strong is a slower wound-up kick (hitbox frames 11–13, 36 frames) whose toe is a sweet spot
+    (13%, KOs the brawler from mid-stage at ~110%; the shin is the old 8% kick). Specials: `nspecial` seed shot
     (projectile `seed`: straight, no gravity, fizzles after ~260 wu), `sspecial` leaf-a-rang
     (projectile `leafrang`: flies out, curves back and is caught; one out at a time),
     `uspecial` sprout copter (rise ~160 wu, 3 hits, helpless), `dspecial` acorn drop (dive +

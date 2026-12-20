@@ -73,9 +73,11 @@ test('starts idle on the main platform and stays put with no input; so does the 
 test('running accelerates to run speed, turns around, and stops under friction', () => {
   const game = new Game();
   const f = game.fighter;
-  run(game, 6, input({ dirX: 1 }));
+  game.step(input({ dirX: 1 }));
   assert.equal(f.state, 'run');
-  assert.ok(f.vx > 0 && f.vx < FIGHTER.runSpeed, `still accelerating (vx ${f.vx})`);
+  assert.ok(Math.abs(f.vx - FIGHTER.runSpeed * FIGHTER.runBurst) < 1e-9, `run-start burst (vx ${f.vx})`);
+  game.step(input({ dirX: 1 }));
+  assert.ok(f.vx > FIGHTER.runSpeed * FIGHTER.runBurst && f.vx < FIGHTER.runSpeed, `still accelerating (vx ${f.vx})`);
   run(game, 10, input({ dirX: 1 }));
   assert.equal(f.vx, FIGHTER.runSpeed);
   assert.equal(f.facing, 1);

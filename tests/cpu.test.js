@@ -233,7 +233,8 @@ test('from range, Pip shoots seeds and throws its leaf-a-rang; the brawler throw
 });
 
 test('projectile specials wait out a cooldown instead of being spammed', () => {
-  const sim = setupAs('pip', { params: { ...SPECIALS_ONLY, projectileChance: 1 } });
+  // closeEnough: stays where it is, so the target stays in projectile range the whole time.
+  const sim = setupAs('pip', { params: { ...SPECIALS_ONLY, projectileChance: 1, closeEnough: 1000 } });
   sim.target.placeOnGround(200, sim.stage.byId.main);
   let shots = 0;
   run(sim, 240, (s) => {

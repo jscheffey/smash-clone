@@ -114,6 +114,8 @@ Built and merged to main: movement, combat, slapstick bounces and ragdolls, two 
 (three levels), three characters (Brawler, Kettle the heavy, Pip the small), stocks and the match
 loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle,
 overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, the
-bobblehead art, and a camera that follows the fighters with a KO punch-in and instant replay. Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
+bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
+Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU follow-ups/edge-guards
+with retuned pace. Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
 crouch, more stages, music, teams, holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).

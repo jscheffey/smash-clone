@@ -66,18 +66,25 @@ if (import.meta.url === `file://${process.argv[1]}` && process.argv[4] === 'rost
   const n = Number(process.argv[2] ?? 30);
   const first = Number(process.argv[3] ?? 1);
   const all = [];
+  let kos = 0;
+  let overtimeKos = 0;
   console.log(`${n} CPU-vs-CPU matches per pairing, ${MATCH.stocks} stocks`);
   for (let i = 0; i < ROSTER.length; i++) {
     for (let j = i; j < ROSTER.length; j++) {
       const m = measure(n, first, { characters: [ROSTER[i], ROSTER[j]] });
       all.push(...m.results.map((r) => r.seconds));
+      kos += m.kos;
+      overtimeKos += m.squeezedKos;
       const f = (v) => v.toFixed(1);
       console.log(`${`${ROSTER[i]} v ${ROSTER[j]}`.padEnd(18)} mean ${f(m.mean)}  median ${f(m.median)}  max ${f(m.max)}  KO% median ${m.koPercent.median}  overtime KOs ${m.squeezedKos}/${m.kos}`);
     }
   }
   all.sort((a, b) => a - b);
   const mean = all.reduce((a, b) => a + b, 0) / all.length;
-  console.log(`all: mean ${mean.toFixed(1)}  p90 ${all[Math.floor(all.length * 0.9)].toFixed(1)}  max ${all[all.length - 1].toFixed(1)}`);
+  const before = kos - overtimeKos;
+  console.log(
+    `all: mean ${mean.toFixed(1)}  p90 ${all[Math.floor(all.length * 0.9)].toFixed(1)}  max ${all[all.length - 1].toFixed(1)}  KOs before overtime ${before}/${kos} (${Math.round((100 * before) / kos)}%)`,
+  );
 } else if (import.meta.url === `file://${process.argv[1]}`) {
   const n = Number(process.argv[2] ?? 40);
   const first = Number(process.argv[3] ?? 1);
