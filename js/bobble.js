@@ -68,6 +68,16 @@ const CHARS = {
       { jersey: '#2f8fe0', jerseyShade: '#1d63a8', cap: '#ffc42e', capShade: '#d39710', skin: '#f2b88f', skinShade: '#cf8a63', pants: '#3a3550', pantsShade: '#262138', shoe: '#ece6dc', glove: '#ffd84a', bat: '#ece2cc', batShade: '#b3a588', stripe: '#ffc42e' },
     ],
   },
+  looks: {
+    legLen: 14, legW: 6, footL: 6.5, footH: 3.4, hipW: 4.5,
+    armU: 10, armF: 9, armW: 6, handR: 5.2,
+    shoulderF: [6, -40], shoulderB: [-6, -40],
+    head: [2, -62], headR: 16,
+    pal: [
+      { body: '#c9a8ff', shade: '#9a78d6', skin: '#f6c9a4', skinShade: '#d99a73', hair: '#5a3a2a', hairShade: '#3e2619', pants: '#4a4060', shoe: '#ffffff', hand: '#f6c9a4', zip: '#ffffff', phone: '#26213a', screen: '#8fe3ff', ring: '#ffffff' },
+      { body: '#8fe8c4', shade: '#56b892', skin: '#f6c9a4', skinShade: '#d99a73', hair: '#1e1a28', hairShade: '#0e0c14', pants: '#24222e', shoe: '#1e1a28', hand: '#f6c9a4', zip: '#1e1a28', phone: '#f4f1ff', screen: '#ff9fcf', ring: '#fff3c4' },
+    ],
+  },
 };
 
 
@@ -324,6 +334,46 @@ function headSlugger(ctx, P, c, face, t) {
   }
 }
 
+function headLooks(ctx, P, c, face, t) {
+  // ear behind, then a smallish skull on an absurdly square, oversized jaw (the gag)
+  disc(ctx, -11, 2, 3.6, 5, c.skinShade, 0);
+  const p = new Path2D();
+  p.ellipse(0, -4, 14, 13, 0, 0, Math.PI * 2);
+  p.moveTo(-10, 0); p.lineTo(17, -1); p.quadraticCurveTo(25, 0, 25, 8); p.lineTo(25, 17);
+  p.quadraticCurveTo(25, 23, 18, 23); p.lineTo(-2, 23); p.quadraticCurveTo(-10, 22, -11, 12); p.closePath();
+  p.moveTo(18.5, -2); p.ellipse(15, -2, 3.6, 4, 0.2, 0, Math.PI * 2); // a small straight nose
+  blob(ctx, p, c.skin, c.skinShade, 2.6);
+  // the jaw's hard corner and a chin dimple, so the square reads
+  line(ctx, [-2, 16, 1, 21], 1.3, c.skinShade);
+  curve(ctx, 19, 19.5, 20.5, 18.5, 22, 19.5, 1.3);
+  // swoopy fringe: up off the crown and down over the brow in one lacquered wave
+  const h = new Path2D();
+  h.moveTo(-14, 0); h.quadraticCurveTo(-18, -16, -4, -19); h.quadraticCurveTo(10, -24, 20, -14);
+  h.quadraticCurveTo(24, -9, 21, -3); h.quadraticCurveTo(17, -11, 8, -9); h.quadraticCurveTo(-4, -9, -10, -2); h.closePath();
+  blob(ctx, h, c.hair, c.hairShade, 1.8);
+  if (!M.rimPass) curve(ctx, -6, -15, 6, -19, 16, -12, 1.4, 'rgba(255,255,255,0.35)'); // shine
+  if (face === 'hit') {
+    eye(ctx, 6, -3, 4.6, 5.6, { lx: -0.6, ly: -0.7, pupil: 1.4 });
+    eye(ctx, 14, -3, 4.4, 5.4, { lx: 0.6, ly: 0.6, pupil: 1.4 });
+    openMouth(ctx, 6, 12, 21, 12, 5, { skew: -1 });
+    return;
+  }
+  // hunter eyes: low, flat lids; a smug squint when posing
+  const lid = face === 'blink' ? 1 : face === 'attack' ? 0.55 : face === 'air' ? 0.3 : 0.5;
+  eye(ctx, 6, -2, 3.6, 3.2, { lid, tilt: -10, lidColor: c.skin, lx: 1, pupil: 1.7 });
+  eye(ctx, 14, -2, 3.8, 3.3, { lid, tilt: -12, lidColor: c.skin, lx: 1, pupil: 1.8 });
+  line(ctx, [2, -7, 9.5, -6.5], 2.2, c.hair); line(ctx, [11.5, -6.5, 18.5, -7.5], 2.2, c.hair);
+  if (face === 'attack') {
+    // duck-lip pout
+    disc(ctx, 20.5, 11.5, 3.6, 3, '#e8798a', 0, 1.4);
+  } else {
+    // a tight closed-mouth smirk, chewing on nothing (mewing)
+    curve(ctx, 9, 12, 15, 13.5, 21, 10, 1.8);
+  }
+  // cheekbones
+  curve(ctx, 1, 3, 5, 6, 9, 5.5, 1.2, c.skinShade);
+}
+
 // ---------- torsos (absolute standing coords) ----------
 function torso(ctx, key, c, P, t) {
   if (key === 'brawler') {
@@ -337,6 +387,16 @@ function torso(ctx, key, c, P, t) {
     blob(ctx, p, c.belly, c.shade, 3);
     const b = new Path2D(); b.moveTo(-22, -30); b.quadraticCurveTo(0, -24, 22, -30); b.lineTo(21, -24); b.quadraticCurveTo(0, -18, -21, -24); b.closePath();
     blob(ctx, b, c.accent, null);
+  } else if (key === 'looks') {
+    // zip hoodie: hood bunched behind the neck, a zip, two drawstrings, a front pocket
+    const hood = new Path2D(); hood.ellipse(-6, -42, 10, 6, -0.2, 0, Math.PI * 2);
+    blob(ctx, hood, c.shade, null);
+    const p = new Path2D();
+    p.moveTo(-10, -14); p.quadraticCurveTo(-13, -30, -9, -40); p.quadraticCurveTo(0, -44, 9, -40); p.quadraticCurveTo(13, -30, 10, -14); p.closePath();
+    blob(ctx, p, c.body, c.shade, 2.2);
+    line(ctx, [2, -41, 2, -15], 1.4, c.zip);
+    line(ctx, [-1, -40, -2, -33], 1.1, c.zip); line(ctx, [5, -40, 6, -33], 1.1, c.zip);
+    curve(ctx, -7, -22, 2, -19, 9, -22, 1.4, c.shade);
   } else if (key === 'pip') {
     const p = new Path2D(); p.ellipse(0, -15, 7.5, 7.5, 0, 0, Math.PI * 2);
     blob(ctx, p, c.body, c.shade, 1.5);
@@ -372,7 +432,7 @@ function scarf(ctx, c, P, t) {
 
 // ---------- assembly ----------
 
-const HEADS = { brawler: headBrawler, kettle: headKettle, pip: headPip, slugger: headSlugger };
+const HEADS = { brawler: headBrawler, kettle: headKettle, pip: headPip, slugger: headSlugger, looks: headLooks };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** The character key whose bobblehead art draws this fighter, or null (keeps the rig drawing). */
@@ -452,6 +512,45 @@ function drawBat(ctx, c, h, d, len) {
   ctx.restore();
 }
 
+/** The Looksmaxxer's phone in the hand `h`, along `d`; `stick` world units out on a selfie stick. */
+function drawPhone(ctx, c, h, d, stick = 0) {
+  ctx.save();
+  ctx.translate(h[0], h[1]);
+  ctx.rotate(Math.atan2(d[1], d[0]));
+  if (stick > 0) {
+    limb(ctx, [[0, 0], [stick, 0]], 2.4, '#b8b4c8');
+    ctx.translate(stick, 0);
+  }
+  ctx.rotate(-Math.PI / 2);
+  const ph = new Path2D(); ph.rect(-4.5, -8, 9, 16);
+  blob(ctx, ph, c.phone, null);
+  if (!M.rimPass) { ctx.fillStyle = c.screen; ctx.fillRect(-3, -6, 6, 11); }
+  ctx.restore();
+}
+
+/** Ring Light: the ring held out at the hand, then a cone of light out to the far edge of the hitbox. */
+function drawRingLight(ctx, c, h, f) {
+  const move = f.move;
+  const hb = move.hitboxes[0];
+  const fr = f.stateFrame;
+  disc(ctx, h[0] + 6, h[1], 3, 11, 'rgba(0,0,0,0)', 0, 3.2);
+  if (!M.rimPass) {
+    ctx.save();
+    ctx.lineWidth = 2.6; ctx.strokeStyle = c.ring;
+    ctx.beginPath(); ctx.ellipse(h[0] + 6, h[1], 3, 11, 0, 0, Math.PI * 2); ctx.stroke();
+    const on = fr >= hb.frames[0] - 1 && fr < hb.frames[1] + 6;
+    if (on) {
+      const k = clamp((fr - hb.frames[0] + 1) / (hb.frames[1] - hb.frames[0] + 7), 0, 1);
+      const far = hb.x + hb.w / 2, top = hb.y - hb.h / 2, bot = hb.y + hb.h / 2;
+      ctx.fillStyle = `rgba(255, 250, 220, ${0.75 * (1 - k)})`;
+      ctx.beginPath(); ctx.moveTo(h[0] + 6, h[1] - 10); ctx.lineTo(far, top); ctx.lineTo(far, bot); ctx.lineTo(h[0] + 6, h[1] + 10); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.9 * (1 - k)})`;
+      ctx.beginPath(); ctx.arc(h[0] + 6, h[1], 9 + 8 * k, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
 /** The Juice's giant cartoon syringe, from the hand `h` pointing along `d`. */
 function drawSyringe(ctx, h, d) {
   ctx.save();
@@ -511,7 +610,9 @@ function drawBody(ctx, key, c, B, t) {
   drawArm(ctx, C, c, key, B.armF, true);
   if (B.bat) drawBat(ctx, c, B.armF[2], B.bat, B.batLen);
   if (B.syringe) drawSyringe(ctx, B.armF[2], B.syringe);
-  drawHand(ctx, C, c, key, B.armF[2], true, B.big);
+  if (B.phone) drawPhone(ctx, c, B.armF[2], B.phone, B.stick);
+  if (B.ring) drawRingLight(ctx, c, B.armF[2], B.ring);
+  drawHand(ctx, C, c, key, B.armF[2], true, B.big && !B.phone);
   if (c.sweat && !M.rimPass) { // crashed: sweat drops flick off the head
     const ph = (t * 0.08) % 1;
     for (const [sx, sy, o] of [[-8, -92, 0], [16, -95, 0.5]]) {
@@ -557,12 +658,26 @@ function paletteOf(f, c) {
  */
 function propsFor(f, armF) {
   const prop = f.p.prop;
-  if (!prop) return {};
+  const looks = bobbleKey(f) === 'looks';
+  if (!prop && !looks) return {};
   const move = f.state === 'attack' ? f.move : null;
   const [e, h] = [armF[1], armF[2]];
   const fx = h[0] - e[0], fy = h[1] - e[1];
   const n = Math.max(1e-6, Math.sqrt(fx * fx + fy * fy));
   const fore = [fx / n, fy / n];
+  if (looks) {
+    // The phone never leaves his hand: out on the selfie stick, or swapped for the ring light.
+    if (move?.ringLight) return { ring: f };
+    if (move?.stick && f.stateFrame >= 6) {
+      // The stick points from the hand at the tip hitbox (the sweet spot), reaching it.
+      const tip = move.hitboxes[0];
+      const dx = tip.x - h[0], dy = tip.y - h[1];
+      const d = Math.max(1e-6, Math.sqrt(dx * dx + dy * dy));
+      const out = f.stateFrame < tip.frames[0] ? (f.stateFrame - 5) / (tip.frames[0] - 5) : 1;
+      return { phone: [dx / d, dy / d], stick: Math.max(0, d - 8) * out };
+    }
+    return { phone: fore };
+  }
   if (move?.juice !== undefined) return f.stateFrame < move.juice + 6 ? { syringe: fore } : {};
   if (move && move.pose !== 'grab' && move.pose !== 'pummel' && move.pose !== 'throw' && move.pose !== 'dash') {
     return { bat: fore, batLen: prop.len };

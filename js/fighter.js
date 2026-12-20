@@ -173,6 +173,8 @@ export class Fighter {
     this.juiceFrames = 0;
     this.crashFrames = 0;
     this.juiceLeft = params.juice?.perStock ?? 0;
+    // Mog's glow-up (a character with `glow`, its move with `glowup`): frames left glowing.
+    this.glowFrames = 0;
     // Who hit it last and whether they were juiced then (a KO it causes gets an asterisk), and
     // the KOs this fighter scored juiced.
     this.lastHitBy = null;
@@ -249,6 +251,7 @@ export class Fighter {
     this.powerFrames = 0;
     this.juiceFrames = this.crashFrames = 0;
     this.juiceLeft = this.p.juice?.perStock ?? 0;
+    this.glowFrames = 0;
     this.lastHitBy = null;
     this.lastHitJuiced = false;
     this.cooldowns = {};
@@ -290,6 +293,7 @@ export class Fighter {
       this.crashFrames = this.p.juice.crashFrames;
       this.emit('crash');
     } else if (this.crashFrames > 0) this.crashFrames--;
+    if (this.glowFrames > 0) this.glowFrames--;
     // Wriggle free: a shield press in the middle of a combo (rally 2+), once per stock.
     if (this.shieldBuffer > 0 && this.canEscape) this.wriggleFree();
     // Stuck to a wall or ceiling: hold there (the hitstun clock waits), then peel off.
@@ -683,6 +687,10 @@ export class Fighter {
       }
     }
     if (move.juice === this.stateFrame) this.startJuice();
+    if (move.glowup === this.stateFrame && this.p.glow) {
+      this.glowFrames = this.p.glow.frames;
+      this.emit('glowup', { frames: this.glowFrames });
+    }
   }
 
   /** Damage/launch multiplier from charging the current move: 1 + (mul − 1) × charge / max. */
@@ -722,6 +730,24 @@ export class Fighter {
   /** Launch multiplier on hits it takes while crashed. */
   get crashLaunchMul() {
     return this.crashFrames > 0 ? this.p.juice.crashLaunchMul : 1;
+  }
+
+  /** Launch multiplier on this fighter's own hits from Mog's glow-up. */
+  get glowLaunchMul() {
+    return this.glowFrames > 0 ? this.p.glow.launchMul : 1;
+  }
+
+  /** The glass face (character `face`) in world coordinates, or null (none, or lying flat). */
+  faceRect() {
+    const fc = this.p.face;
+    return fc && !this.lying ? boxRect(this.x, this.y, this.facing, fc) : null;
+  }
+
+  /** A hit on the face: the glow-up ends at once (event `glowend`). */
+  faceHit() {
+    if (this.glowFrames <= 0) return;
+    this.glowFrames = 0;
+    this.emit('glowend');
   }
 
   /** The Juice can start: one left this stock, and not juiced or crashed now. */

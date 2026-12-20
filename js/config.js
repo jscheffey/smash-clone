@@ -46,7 +46,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 1,
+  protocol: 2,
   // The room server (server/, a Cloudflare Worker). Empty: online play is off until it is
   // deployed. ?server=<url> overrides it, for a local `wrangler dev`.
   server: '',
@@ -1771,8 +1771,348 @@ CHARACTERS.slugger = withBodyBoxes({
   },
 });
 
+/**
+ * The Looksmaxxer: a light, fast influencer obsessed with his jawline. A type, not any real
+ * person: generic hoodie, generic hair. Weight 82, quick on the ground, one air jump, no
+ * projectile. He stuns with a ring-light flash (Ring Light into Jaw Check is his KO setup), pokes
+ * with a selfie stick, and flexes his jaw (Mog) for a short glow-up. His face is a weak spot
+ * (`face`): a hit there launches him harder and ends the glow-up. Drawn by bobble.js (`art: 'looks'`).
+ */
+CHARACTERS.looks = withBodyBoxes({
+  ...BASE_STATS,
+  name: 'Looksmaxxer',
+  art: 'looks',
+  body: {
+    scale: 1,
+    torsoW: 30,
+    torsoH: 40,
+    torsoR: 12,
+    headR: 12,
+    legLen: 20,
+    legW: 9,
+    armLen: 14,
+    armW: 8,
+    fistR: 5.5,
+    eye: 'dots',
+    hat: null,
+    scarf: false,
+    belt: false,
+    palette: { body: '#c9a8ff', shade: '#9a78d6', accent: '#ffffff', outline: '#1d1a33', eye: '#1d1a33', legs: '#4a4060', fist: '#f2c7a0' },
+    altPalette: { body: '#8fe8c4', shade: '#56b892', accent: '#1d1a33', outline: '#1d1a33', eye: '#1d1a33', legs: '#24222e', fist: '#f2c7a0' },
+  },
+  hurtbox: { x: 0, y: -38, w: 34, h: 76 },
+  ecbWidth: 28,
+  ecbHeight: 78,
+  // Glass face: a hit whose box overlaps this (relative to the feet, x mirrored by facing; not
+  // while lying flat) launches × launchMul and adds hitstunAdd frames of hitstun. See combat.js.
+  face: { x: 3, y: -66, w: 30, h: 22, launchMul: 1.2, hitstunAdd: 4 },
+  // Mog's glow-up (dspecial's `glowup`): his own hits launch × launchMul for `frames`; a hit on
+  // the face ends it early.
+  glow: { frames: 240, launchMul: 1.1 },
+  stats: { weight: 2, speed: 4, power: 2 },
+  blurb: 'Jawline influencer. Ring light, selfie stick, glass face.',
+  weight: 88,
+  runSpeed: 9.4,
+  runAccel: 1.45,
+  turnAccel: 2.6,
+  gravity: 0.43,
+  maxFallSpeed: 8,
+  fastFallSpeed: 13,
+  airSpeed: 6.6,
+  airAccel: 0.7,
+  jumpsquatFrames: 3,
+  fullHopVelocity: 12.6,
+  shortHopVelocity: 8,
+  doubleJumpVelocity: 11,
+  doubleJumpDriftSpeed: 5.5,
+  jumpMaxTakeoffSpeed: 7.5,
+  landFrames: 2,
+  helplessLandFrames: 12,
+  shieldMax: 46,
+  rollFrames: 22,
+  rollIntangible: [2, 15],
+  rollSpeed: 9.5,
+  airDodgeFrames: 24,
+  airDodgeIntangible: [2, 17],
+  airDodgeSpeed: 7.5,
+  landSquashFrames: 5,
+  moveset: { ...FULL_MOVESET },
+  moves: {
+    // Phone Tap: three quick smacks with the phone (2 + 2 + 3).
+    jab: {
+      damage: 2,
+      baseKnockback: 2.5,
+      knockbackGrowth: 0,
+      angle: 20,
+      launchDir: 'facing',
+      hitstunMul: 1.6,
+      hitboxes: [
+        { x: 30, y: -46, w: 32, h: 24, frames: [3, 5], group: 0 },
+        { x: 30, y: -46, w: 32, h: 24, frames: [8, 10], group: 1 },
+        { x: 32, y: -46, w: 36, h: 26, frames: [13, 15], group: 2, damage: 3, baseKnockback: 4, knockbackGrowth: 0.04, angle: 35, hitstunMul: 1 },
+      ],
+      frames: 26,
+      pose: 'punch',
+    },
+    // Jaw Check: leans in and swings the jaw like a hammer. Chargeable; his finisher. Tall
+    // enough to catch someone lying flat after Ring Light.
+    side: {
+      damage: 13,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.135,
+      angle: 38,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 38, y: -40, w: 46, h: 60, frames: [11, 14] },
+        { x: 14, y: -50, w: 26, h: 36, frames: [11, 14], damage: 8, baseKnockback: 5, knockbackGrowth: 0.08 },
+      ],
+      frames: 38,
+      charge: { at: 6, max: 60, mul: 1.3 },
+      motion: [{ frame: 10, vx: 3, add: true }],
+      slideFriction: 0.3,
+      pose: 'punch',
+    },
+    // Hair Flip: the fringe flipped up overhead.
+    up: {
+      damage: 10,
+      baseKnockback: 6,
+      knockbackGrowth: 0.105,
+      angle: 85,
+      launchDir: 'facing',
+      hitboxes: [{ x: 6, y: -88, w: 56, h: 40, frames: [6, 11] }],
+      frames: 30,
+      charge: { at: 4, max: 60, mul: 1.25 },
+      pose: 'uppercut',
+    },
+    // Ankle Pic: a low phone swipe at the ankles that trips them flat.
+    down: {
+      damage: 7,
+      baseKnockback: 4,
+      knockbackGrowth: 0.03,
+      angle: 0,
+      launchDir: 'facing',
+      hitstunMul: 1.8,
+      hitboxes: [{ x: 32, y: -8, w: 44, h: 16, frames: [6, 9] }],
+      frames: 28,
+      charge: { at: 4, max: 60, mul: 1.2 },
+      pose: 'sweep',
+    },
+    // Pose Spin: a spin with fanned peace signs.
+    nair: {
+      damage: 9,
+      baseKnockback: 4.5,
+      knockbackGrowth: 0.075,
+      angle: 50,
+      launchDir: 'away',
+      hitboxes: [{ x: 0, y: -40, w: 74, h: 66, frames: [4, 11] }],
+      frames: 24,
+      landingLag: 6,
+      pose: 'spin',
+    },
+    // Duck Lips: a pouting forward headbutt.
+    fair: {
+      damage: 10,
+      baseKnockback: 5,
+      knockbackGrowth: 0.1,
+      angle: 40,
+      launchDir: 'facing',
+      hitboxes: [{ x: 30, y: -44, w: 42, h: 46, frames: [6, 10] }],
+      frames: 24,
+      landingLag: 7,
+      pose: 'punch',
+    },
+    // Turn Away: snubs them with a back elbow. Strong.
+    bair: {
+      damage: 12,
+      baseKnockback: 6,
+      knockbackGrowth: 0.125,
+      angle: 38,
+      launchDir: 'back',
+      hitboxes: [{ x: -30, y: -40, w: 40, h: 40, frames: [6, 9] }],
+      frames: 24,
+      landingLag: 9,
+      pose: 'punch',
+    },
+    // Hair Whip: a fast whip of the fringe straight up. A juggler.
+    uair: {
+      damage: 7,
+      baseKnockback: 5,
+      knockbackGrowth: 0.045,
+      angle: 86,
+      launchDir: 'facing',
+      hitstunMul: 1.3,
+      hitboxes: [{ x: 0, y: -90, w: 54, h: 32, frames: [4, 8] }],
+      frames: 20,
+      landingLag: 5,
+      pose: 'spin',
+    },
+    // Down Bad: flips and drives both heels down. The heels spike late in the move.
+    dair: {
+      damage: 9,
+      baseKnockback: 5,
+      knockbackGrowth: 0.085,
+      angle: -65,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 0, y: 0, w: 30, h: 22, frames: [12, 15] },
+        { x: 0, y: -12, w: 36, h: 26, frames: [9, 12], damage: 7, baseKnockback: 4.5, knockbackGrowth: 0.06, angle: 60 },
+      ],
+      frames: 34,
+      landingLag: 14,
+      pose: 'stomp',
+    },
+    // Ring Light: a flash in a short cone in front of him. 1%, no real launch, a long stun: they
+    // drop dazzled. 90-frame cooldown.
+    nspecial: {
+      cooldown: 90,
+      damage: 1,
+      baseKnockback: 1,
+      knockbackGrowth: 0,
+      angle: 0,
+      launchDir: 'facing',
+      hitstunMul: 13,
+      momentumMul: 0,
+      hitboxes: [{ x: 42, y: -48, w: 60, h: 56, frames: [14, 17] }],
+      frames: 40,
+      landingLag: 8,
+      ringLight: true, // drawn: the ring light and its flash (cosmetic)
+      pose: 'punch',
+    },
+    // Selfie Stick: extends a stick ~110 wu; the phone at the tip is the sweet spot.
+    sspecial: {
+      damage: 8,
+      baseKnockback: 5,
+      knockbackGrowth: 0.08,
+      angle: 35,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 104, y: -50, w: 28, h: 28, frames: [12, 16], damage: 11, baseKnockback: 6, knockbackGrowth: 0.115 },
+        { x: 60, y: -50, w: 64, h: 16, frames: [12, 16] },
+      ],
+      frames: 42,
+      stick: 96, // drawn: a selfie stick from the hand to the tip (cosmetic)
+      landingLag: 10,
+      pose: 'punch',
+    },
+    // Clout Chase: rises ~180 wu on a column of hearts; the hearts hit lightly. Helpless after.
+    uspecial: {
+      groundCooldown: 150, // anti-spam: from the ground, not again for 2.5 s (~1.2 s after landing); the air is never blocked
+      damage: 2,
+      baseKnockback: 9,
+      knockbackGrowth: 0,
+      angle: 90,
+      launchDir: 'away',
+      hitstunMul: 0.5,
+      hitboxes: [
+        { x: 0, y: -46, w: 56, h: 70, frames: [5, 9], group: 0 },
+        { x: 0, y: -50, w: 56, h: 70, frames: [11, 15], group: 1 },
+        { x: 0, y: -50, w: 56, h: 70, frames: [17, 21], group: 2 },
+        { x: 0, y: -58, w: 60, h: 64, frames: [23, 27], group: 3, damage: 4, baseKnockback: 6.5, knockbackGrowth: 0.07, angle: 72, hitstunMul: 1 },
+      ],
+      frames: 44,
+      motion: [{ frame: 4, vx: 0, vy: -12.2 }],
+      momentumMul: 0,
+      helpless: true,
+      landingLag: 11,
+      pose: 'rise',
+    },
+    // Mog: flexes his jaw. A burst all round him shoves anyone close away, and on frame 12 he
+    // glows up (character `glow`). 8 s cooldown, so the glow-up is up half the time at most.
+    dspecial: {
+      cooldown: 480,
+      damage: 2,
+      baseKnockback: 6,
+      knockbackGrowth: 0.02,
+      angle: 45,
+      launchDir: 'away',
+      hitboxes: [{ x: 0, y: -40, w: 96, h: 84, frames: [10, 14] }],
+      frames: 40,
+      glowup: 12,
+      pose: 'flex',
+    },
+    // Selfie sweep: climbs with a low phone swipe.
+    ledgeAttack: {
+      damage: 7,
+      baseKnockback: 5.5,
+      knockbackGrowth: 0.05,
+      angle: 35,
+      launchDir: 'facing',
+      hitboxes: [{ x: 30, y: -14, w: 50, h: 28, frames: [9, 12] }],
+      frames: 28,
+      intangible: [0, 11],
+      pose: 'sweep',
+    },
+    // Selfie grab: pulls them in for a selfie.
+    grab: {
+      grabbox: { x: 30, y: -40, w: 44, h: 40, frames: [5, 7] },
+      frames: 26,
+      pose: 'grab',
+    },
+    // Flash: the phone's flash in their face.
+    pummel: {
+      damage: 1,
+      pummelAt: 4,
+      frames: 12,
+      pose: 'pummel',
+    },
+    // Unfollow: shoves them away with a palm.
+    fthrow: {
+      damage: 6,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.04,
+      angle: 35,
+      launchDir: 'facing',
+      hitstunMul: 1.2,
+      release: 7,
+      frames: 20,
+      swing: [[0, 1, 0], [3, 0.7, -4], [7, 1.4, -10]],
+      pose: 'throw',
+    },
+    // Block: spins and flings them behind. His KO throw.
+    bthrow: {
+      damage: 8,
+      baseKnockback: 6,
+      knockbackGrowth: 0.075,
+      angle: 40,
+      launchDir: 'facing',
+      turn: true,
+      release: 10,
+      frames: 26,
+      swing: [[0, -1, 0], [5, -0.2, -44], [10, 1.3, -18]],
+      pose: 'throw',
+    },
+    // Post: holds them up like a trophy and tosses them.
+    uthrow: {
+      damage: 5,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.025,
+      angle: 88,
+      launchDir: 'facing',
+      hitstunMul: 1.3,
+      release: 8,
+      frames: 20,
+      swing: [[0, 1, 0], [4, 0.9, -10], [8, 0.4, -50]],
+      pose: 'throw',
+    },
+    // Ratio: drops them and does a little dance on them; they bounce off the floor.
+    dthrow: {
+      damage: 5,
+      baseKnockback: 6,
+      knockbackGrowth: 0.022,
+      angle: 72,
+      floorBounce: true,
+      launchDir: 'facing',
+      hitstunMul: 1.35,
+      release: 9,
+      frames: 22,
+      swing: [[0, 1, 0], [4, 0.9, -30], [9, 1.1, 10]],
+      pose: 'throw',
+    },
+  },
+});
+
 /** Character select order. */
-export const ROSTER = ['brawler', 'kettle', 'pip', 'slugger'];
+export const ROSTER = ['brawler', 'kettle', 'pip', 'slugger', 'looks'];
 
 export const DEFAULT_CHARACTER = 'brawler';
 
@@ -2030,6 +2370,11 @@ export const CPU = {
   slamRange: 70,
   // The Juice (a down special with `juice`): used once the target is at juicePercent or more (or
   // it is behind on stocks), on the ground with the target at least juiceRange away.
+  // The Looksmaxxer: Ring Light on a close target in its cone (ringChance per think), Selfie
+  // Stick from its reach (pokeChance), Mog with the target in its burst (mogChance).
+  ringChance: 0.6,
+  pokeChance: 0.4,
+  mogChance: 0.35,
   juicePercent: 60,
   juiceRange: 160,
   // Shielding (on the ground, from idle or run). When it sees the target's attack coming (a

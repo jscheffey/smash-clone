@@ -268,4 +268,7 @@ const SOUNDS = {
     s.tone({ type: 'sine', f0: 120, f1: 480, dur: 0.6, gain: 0.12, delay: 0.15, vibrato: 25, vibratoRate: 14 });
   },
   crash: (s) => s.tone({ type: 'sine', f0: 700, f1: 160, dur: 0.9, gain: 0.08, vibrato: 30, vibratoRate: 6 }),
+  // Mog: a sparkly rising chime; a face hit ends it with a sad slide down.
+  glowup: (s) => [1047, 1319, 1568, 2093].forEach((f, i) => s.tone({ type: 'triangle', f0: f, dur: 0.12, gain: 0.05, delay: i * 0.04 })),
+  glowend: (s) => s.tone({ type: 'triangle', f0: 900, f1: 300, dur: 0.3, gain: 0.06 }),
 };

@@ -96,6 +96,12 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
   green version of the glove's pulsing ring (blinks in the last 1.5 s). Crashed: × `crashScale`,
   pale (`CRASHED`), eyes shut, sweat drops. Fungo's ball draws as a stitched `baseball`.
 
+- **Looksmaxxer** (a small skull on an absurdly square jaw, swoopy lacquered fringe, hunter-eye
+  squint, zip hoodie). His phone never leaves the front hand (`drawPhone`); Selfie Stick draws a
+  stick from the hand to the tip hitbox with the phone on the end; Ring Light swaps the phone for
+  a ring light that flashes a cone of light out to the hitbox (`drawRingLight`). Mog's glow-up is
+  a gold version of the glove's ring; sounds `glowup` (rising chime) and `glowend` (slide down).
+
 ## Game feel (render.js, sound.js; cosmetic)
 
 - **Particles** (`PARTICLES` in render.js): debris flung along a hit's launch, a smoke trail behind a

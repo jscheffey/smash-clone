@@ -51,6 +51,8 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
     | pip → kettle | 142 | 100 | 214 | 184 | 211 | 136 | >300 | 119 |
     | pip → pip | 89 | 57 | 115 | 120 | 140 | 87 | 205 | 72 |
     | slugger → brawler | 70 | 36 | 101 | 84 | 95 | 72 | 105 | 55 |
+    | looks → brawler | 71 | 40 | 123 | >300 | 121 | 85 | 154 | 58 |
+    | brawler → looks | 68 | 42 | 62 | 74 | 87 | 62 | 111 | 54 |
 
     The heavy dies ~35% later and the small one ~16% earlier than the brawler; Kettle hits ~30%
     harder. Pip's side strong is its finisher (the toe sweet spot, ~110% on the brawler); the rest
