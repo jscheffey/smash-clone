@@ -20,6 +20,7 @@ import { Lesson } from './tutorial.js';
 // ?tutorial starts the lesson. ?p1=<character>&p2=…&p3=…&p4=… pick the characters (keys of
 // CHARACTERS, e.g. brawler, kettle, pip) and skip the character select; in VS CPU p2 is the CPU's.
 // ?level=easy|normal|hard, ?items=off|some|lots and ?mutator=<name>|random|none set the rules.
+// ?camera=0 turns off the camera that frames the fighters.
 const params = new URLSearchParams(location.search);
 const flag = (name) => (params.has(name) ? params.get(name) !== '0' : null);
 // ?art=classic draws the fighters with the original rig art instead of the bobbleheads.
@@ -30,6 +31,8 @@ const inputs = [new InputState(), new InputState(), new InputState(), new InputS
 const input = inputs[0]; // player 1: keyboard and touch
 let game;
 const renderer = new Renderer(canvas);
+// ?camera=0 keeps the whole stage in view instead of framing the fighters.
+renderer.followCam = flag('camera') !== false;
 const debug = new DebugOverlay(document.getElementById('debug'), { enabled: flag('debug') === true });
 
 // Hitbox (red) and hurtbox (blue) view. The touch toggle shows whether it is on.
@@ -118,6 +121,7 @@ let screen = 'menu';
 let mode = 'cpu';
 let matches = 0; // a new CPU seed each match, so rematches play out differently
 let slowTick = 0;
+let replayed = false; // the final KO's instant replay has played (main step loop)
 let lesson = null; // the tutorial's Lesson while in tutorial mode
 let device = null; // what the player last used: 'keys', 'touch' or 'pad' (for the lesson's text)
 const deviceNow = () => device ?? (document.body.classList.contains('touch-ui') ? 'touch' : gamepads.connected ? 'pad' : 'keys');
@@ -185,6 +189,7 @@ function startMatch(m = mode) {
   keyboards.forEach((k, i) => k.setBindings(maps[i]));
   document.body.classList.toggle('two-player', split);
   slowTick = 0;
+  replayed = false;
   lesson = m === 'tutorial' ? new Lesson() : null;
   if (lesson) updateLesson(true);
   show('match');
@@ -582,6 +587,20 @@ const loop = startLoop({
     // Every InputState is sampled every step (so presses don't linger); each person's slot gets its
     // own frame, CPUs make theirs and the training dummy gets none.
     padMenus(gamepads.poll());
+    // The instant replay of the final KO: slow, skippable with attack or jump, then the results.
+    if (screen === 'match' && renderer.replay) {
+      const skip = inputs.map((s) => s.sample()).some((f) => f.attackPressed || f.jumpPressed);
+      const events = skip ? null : renderer.replayStep();
+      if (events) sound.playEvents(events, game.frame + renderer.replay.i);
+      else {
+        renderer.endReplay();
+        showResults();
+      }
+      return;
+    }
+    // A KO punch-in freezes the game: the camera snaps in, nothing steps and nobody's presses are
+    // sampled (they land when it lets go).
+    if (screen === 'match' && renderer.holding) return renderer.holdStep(game);
     const sampled = inputs.map((s) => s.sample());
     const frames = game.fighters.map((f, i) => (f.kind === 'player' ? sampled[i] : undefined));
     if (screen === 'menu' || screen === 'select') return; // the title's backdrop stands still
@@ -593,7 +612,10 @@ const loop = startLoop({
       updateLesson();
     }
     if (screen === 'match' && game.phase === 'over' && game.frame - game.overFrame >= MATCH.resultsDelayFrames) {
-      showResults();
+      // Then the instant replay of the KO (once), then the winner screen.
+      if (replayed || !renderer.startReplay(game)) showResults();
+      replayed = true;
+      return;
     }
     renderer.addEvents(game.events, game.frame, game); // effects, particles, a step of the ragdolls
     sound.playEvents(game.events, game.frame);

@@ -4,6 +4,7 @@
 import { bodyLayout } from './body.js';
 import { MECHANICS, MUTATORS, PROJECTILES } from './config.js';
 import { drawFigure, drawRagdollFigure, layoutOf, poseFigure } from './figure.js';
+import { NO_INPUT } from './input.js';
 import { Ragdoll, torsoToWorld } from './ragdoll.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -147,6 +148,107 @@ const CONFETTI = ['#ffd84a', '#ff7aa2', '#7fe7ff', '#b6ff6a', '#ffffff', '#ffb34
 // Screen shake, in CSS pixels per wu/frame of hit strength, with a cap, and how long it lasts.
 const SHAKE = { perHit: 0.7, perBounce: 0.5, ko: 20, shieldBreak: 12, max: 16, frames: 18 };
 
+// Camera: frames the fighters, zooming in when they are close, never showing more than (or
+// leaving) the stage's camera box as fitted to the screen. Widths in wu; rates are the share of
+// the gap closed per simulation step (zooming out is quicker, so a launch stays in shot).
+export const CAMERA = {
+  minWidth: 760, // the closest it zooms in: this much of the world across the screen
+  padX: 170, // room kept beside the outermost fighters
+  padTop: 140, // above the highest head
+  padBottom: 110, // below the lowest feet
+  follow: 0.1,
+  zoomIn: 0.045,
+  zoomOut: 0.16,
+};
+
+// KO punch-in: a hit that will KO (forecast by flying a copy of the victim, see koForecast) freezes
+// the game for `hold` steps while the camera snaps in on the victim and a big word pops, then the
+// camera eases back out as the victim flies.
+export const PUNCH = {
+  minStrength: 7, // launch speed (wu/frame) below which a hit isn't even checked
+  lookahead: 180, // steps the forecast flies the victim for
+  hold: 18, // steps the game stands still
+  width: 440, // view width (wu) while punched in
+  snap: 0.4, // share of the gap to the punched-in view closed per held step
+  linger: 30, // steps the word stays up after the game moves again
+};
+// Instant replay of the final KO: the renderer keeps the last `keep` steps of what it drew, and
+// at the end of a match plays the stretch from `before` steps ahead of the KO to `after` steps past
+// it at 1/`slow` speed (the punch-in included), letterboxed.
+export const REPLAY = { keep: 150, before: 60, after: 24, slow: 2 };
+
+/** A shallow copy that keeps the prototype (so getters and methods still work). */
+const shallow = (o) => Object.assign(Object.create(Object.getPrototypeOf(o)), o);
+const PUNCH_WORDS = ['SMAAASH!', 'KA-BLAMMO!', 'SEE YA!', 'BYE BYE!', 'YOINK-O!', 'KERSPLAT!'];
+
+/**
+ * Will this hit KO? Flies a copy of the just-hit fighter `id` with nothing pressed (no flail, no
+ * wriggle) for up to `lookahead` steps: true if it leaves `game.blastZone` before its hitstun ends,
+ * the same rule as tools/measure.js. Reads the game, never changes it. Ignores everyone else (a
+ * follow-up hit, a ledge or an item can still change the outcome).
+ */
+export function koForecast(game, id, lookahead = PUNCH.lookahead) {
+  const src = game.fighters.find((f) => f.id === id);
+  if (!src || src.out || src.state !== 'hitstun') return false;
+  const f = Object.assign(Object.create(Object.getPrototypeOf(src)), src);
+  // Step mutates these in place; give the copy its own.
+  f.events = [];
+  f.spawns = [];
+  f.hitIds = [...src.hitIds];
+  f.flailDir = { ...src.flailDir };
+  f.flailSum = { ...src.flailSum };
+  if (src.bodyHit) f.bodyHit = { ...src.bodyHit };
+  const bz = game.blastZone ?? game.stage.blastZone;
+  for (let i = 0; i < lookahead; i++) {
+    f.step(NO_INPUT, game.stage, new Set());
+    if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) return true;
+    if (f.state !== 'hitstun') return false;
+  }
+  return false;
+}
+
+/** The world rectangle that fitting `box` into a w × h screen shows (wider screens see more). */
+export function fullView(box, w, h) {
+  const s = Math.min(w / (box.right - box.left), h / (box.bottom - box.top));
+  const cx = (box.left + box.right) / 2;
+  const cy = (box.top + box.bottom) / 2;
+  return { left: cx - w / s / 2, right: cx + w / s / 2, top: cy - h / s / 2, bottom: cy + h / s / 2 };
+}
+
+/**
+ * Where the camera wants to be: { x, y, w } (centre and view width, wu) for a w/h `aspect` screen,
+ * framing `fighters` (those not out) inside `view` (fullView), at least CAMERA.minWidth wide.
+ */
+export function frameFighters(fighters, view, aspect, heightOf = () => 80) {
+  const maxW = view.right - view.left;
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (const f of fighters) {
+    if (f.out) continue;
+    // Someone flying off is followed to the edge of the view, no further.
+    const x = Math.max(view.left, Math.min(view.right, f.x));
+    const y = Math.max(view.top, Math.min(view.bottom, f.y));
+    left = Math.min(left, x - CAMERA.padX);
+    right = Math.max(right, x + CAMERA.padX);
+    top = Math.min(top, y - heightOf(f) - CAMERA.padTop);
+    bottom = Math.max(bottom, y + CAMERA.padBottom);
+  }
+  if (left === Infinity) return clampShot({ x: (view.left + view.right) / 2, y: (view.top + view.bottom) / 2, w: maxW }, view, aspect);
+  const w = Math.min(maxW, Math.max(CAMERA.minWidth, right - left, (bottom - top) * aspect));
+  return clampShot({ x: (left + right) / 2, y: (top + bottom) / 2, w }, view, aspect);
+}
+
+/** Keep a shot { x, y, w } inside `view`: no wider than it, and not past any of its edges. */
+export function clampShot(shot, view, aspect) {
+  const w = Math.min(shot.w, view.right - view.left, (view.bottom - view.top) * aspect);
+  const h = w / aspect;
+  const x = Math.max(view.left + w / 2, Math.min(view.right - w / 2, shot.x));
+  const y = Math.max(view.top + h / 2, Math.min(view.bottom - h / 2, shot.y));
+  return { x, y, w };
+}
+
 // Name tags (P1, CPU...) sit this far above the top of the body (wu), clear of the dummy's antenna
 // and a kettle's lid.
 const TAG_GAP = 18;
@@ -212,6 +314,12 @@ export class Renderer {
     this.seed = 12345; // particle scatter: seeded, so a replay looks the same
     this.shieldFlash = new Map(); // fighter id → frame its shield was last hit (it wobbles)
     this.rallyPop = new Map(); // fighter id → frame its rally counter last went up (it pops)
+    this.followCam = true; // frame the fighters (false: the whole camera box, as before)
+    this.cam = null; // { x, y, w }: the shot after the last step (centre and view width, wu)
+    this.prevCam = null; // ...and the one before, for interpolation
+    this.punch = null; // KO punch-in: { id, x, y, dir, word, frame, held } (see PUNCH)
+    this.history = []; // the last REPLAY.keep steps: { frame, clock, events, fighters, projectiles, items, blastZone }
+    this.replay = null; // playing: { steps, i, sub, view, hud }
     this.reduceMotion =
       typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
@@ -229,6 +337,141 @@ export class Renderer {
     this.shake = { mag: 0, at: -Infinity };
     this.shieldFlash.clear();
     this.rallyPop.clear();
+    this.cam = this.prevCam = null;
+    this.punch = null;
+    this.history.length = 0;
+    if (this.replay) this.hud = this.replay.hud;
+    this.replay = null;
+  }
+
+  /** Keep this step for the replay: shallow copies of what draw() reads (cheap, ~1 KB a step). */
+  record(game, events) {
+    const fighter = (f) => Object.assign(shallow(f), { flailDir: { ...f.flailDir } });
+    this.history.push({
+      frame: game.frame,
+      clock: game.clock,
+      events: events.slice(),
+      fighters: game.fighters.map(fighter),
+      projectiles: game.projectiles.map(shallow),
+      items: game.items ? { list: game.items.list.map(shallow) } : null,
+      blastZone: game.blastZone,
+    });
+    if (this.history.length > REPLAY.keep) this.history.shift();
+  }
+
+  /**
+   * Start the instant replay of the last KO in the history. Returns false if there is none. The
+   * effects, ragdolls and particles are rebuilt from the recorded events as it plays.
+   */
+  startReplay(game) {
+    let ko = -1;
+    for (let i = this.history.length - 1; i >= 0 && ko < 0; i--) if (this.history[i].events.some((e) => e.type === 'ko')) ko = i;
+    if (ko < 0) return false;
+    const steps = this.history.slice(Math.max(0, ko - REPLAY.before), ko + REPLAY.after + 1);
+    this.effects.length = 0;
+    this.ragdolls.clear();
+    this.particles.length = 0;
+    this.punch = null;
+    this.shake = { mag: 0, at: -Infinity };
+    this.replay = { steps, i: 0, sub: 0, game, view: null, hud: this.hud };
+    this.hud = false;
+    this.replayStep();
+    return true;
+  }
+
+  /**
+   * One real step of the replay: holds through a punch-in, else moves on a recorded step every
+   * REPLAY.slow real steps. Returns that step's events (for sound) or [], or null once it is over.
+   */
+  replayStep() {
+    const r = this.replay;
+    if (!r) return null;
+    if (this.holding) {
+      this.holdStep(r.view);
+      return [];
+    }
+    if (r.view && ++r.sub < REPLAY.slow) return [];
+    r.sub = 0;
+    const rec = r.steps[r.i++];
+    if (!rec) {
+      this.endReplay();
+      return null;
+    }
+    const { frame, clock, fighters, projectiles, items, blastZone } = rec;
+    r.view = Object.assign(Object.create(r.game), { frame, clock, fighters, projectiles, items, blastZone, phase: 'play' });
+    this.addEvents(rec.events, frame, r.view);
+    return rec.events;
+  }
+
+  endReplay() {
+    if (!this.replay) return;
+    this.hud = this.replay.hud;
+    this.replay = null;
+    this.punch = null;
+  }
+
+  /** The world rectangle the whole camera box fills on this screen. */
+  fullView(game) {
+    return fullView(game.stage.camera, this.w, this.h);
+  }
+
+  /** Is a KO punch-in holding the game still? main.js then calls holdStep instead of stepping. */
+  get holding() {
+    return !!this.punch && this.punch.held < PUNCH.hold;
+  }
+
+  /** One step of the punch-in freeze: the game stands still, the camera keeps snapping in. */
+  holdStep(game) {
+    this.stepCamera(game);
+    this.punch.held++;
+  }
+
+  /** Move the camera one step toward its shot (the punch-in's while one is on). */
+  stepCamera(game) {
+    const view = this.fullView(game);
+    const aspect = this.w / this.h;
+    const target = this.followCam
+      ? frameFighters(game.fighters, view, aspect, heightOf)
+      : clampShot({ x: 0, y: 0, w: Infinity }, view, aspect);
+    const p = this.punch;
+    const punching = p && this.holding && !this.reduceMotion;
+    const shot = punching ? clampShot({ x: p.x, y: p.y, w: PUNCH.width }, view, aspect) : target;
+    if (!this.cam || !this.followCam) {
+      this.cam = this.prevCam = shot;
+      return;
+    }
+    this.prevCam = this.cam;
+    const c = this.cam;
+    const zoom = punching ? PUNCH.snap : shot.w > c.w ? CAMERA.zoomOut : CAMERA.zoomIn;
+    const follow = punching ? PUNCH.snap : CAMERA.follow;
+    this.cam = clampShot({ x: lerp(c.x, shot.x, follow), y: lerp(c.y, shot.y, follow), w: lerp(c.w, shot.w, zoom) }, view, aspect);
+  }
+
+  /** The world rectangle on screen now (after draw's camera). */
+  viewRect() {
+    return {
+      left: -this.ox / this.scale,
+      top: -this.oy / this.scale,
+      right: (this.w - this.ox) / this.scale,
+      bottom: (this.h - this.oy) / this.scale,
+    };
+  }
+
+  /** A hit that will KO starts a punch-in (one at a time). */
+  maybePunch(e, frame, game) {
+    if (!game || this.punch || e.strength < PUNCH.minStrength || !koForecast(game, e.id)) return;
+    const v = game.fighters.find((f) => f.id === e.id);
+    const c = sizeOf(game, e.id).c;
+    this.punch = {
+      id: e.id,
+      // Between the hit and the victim's middle, so both the blow and the face are in shot.
+      x: (e.x + v.x) / 2,
+      y: (e.y + v.y + c) / 2,
+      dir: e.dir || 1,
+      word: pick(PUNCH_WORDS, frame, e.x),
+      frame,
+      held: 0,
+    };
   }
 
   ragdollOf(id) {
@@ -297,7 +540,7 @@ export class Renderer {
         }
       } else if (e.type === 'ko') {
         // Confetti from where it left the view.
-        const cam = game?.stage.camera;
+        const cam = this.cam ? this.viewRect() : game?.stage.camera;
         const x = cam ? Math.max(cam.left, Math.min(cam.right, e.x)) : e.x;
         const y = cam ? Math.max(cam.top, Math.min(cam.bottom, e.y)) : e.y;
         const back = Math.atan2(-y - 100, -x);
@@ -494,15 +737,19 @@ export class Renderer {
   addEvents(events, frame, game = null) {
     for (const e of events) {
       // Effects that sit on the body (bounce puffs, shield breaks) remember its size.
-      if (EFFECTS[e.type]) this.effects.push({ ...e, frame, size: sizeOf(game, e.id) });
+      // The KO flare and confetti come from the edge of the view as it was when the fighter left.
+      const view = e.type === 'ko' && this.cam ? this.viewRect() : null;
+      if (EFFECTS[e.type]) this.effects.push({ ...e, frame, size: sizeOf(game, e.id), ...(view && { view }) });
       if (e.type === 'hit') {
         this.addShake(e.strength * SHAKE.perHit, frame);
+        // A KO hit gets the punch-in's big word instead of a small one.
+        const punched = !this.punch && (this.maybePunch(e, frame, game), !!this.punch);
         const big = (e.momentum ?? 0) >= MECHANICS.momentumBig;
         if (big) {
           this.effects.push({ ...e, type: 'momentum', frame });
           const word = MOMENTUM_WORDS[Math.abs(Math.floor(frame + e.x)) % MOMENTUM_WORDS.length];
           this.addWord({ word, id: e.id, x: e.x, y: e.y - 120, dir: e.dir, size: e.strength + e.momentum * 4, frame });
-        } else if (e.strength >= WORD_MIN_HIT && e.item !== 'bomb') {
+        } else if (e.strength >= WORD_MIN_HIT && e.item !== 'bomb' && !punched) {
           const word = HIT_WORDS[Math.abs(Math.floor(frame + e.x)) % HIT_WORDS.length];
           this.addWord({ word, id: e.id, x: e.x, y: e.y - 110, dir: e.dir, size: e.strength, frame });
         }
@@ -533,7 +780,8 @@ export class Renderer {
       } else if (e.type === 'throw') {
         // Launched like a hit: shake, a word, and the thrown body ragdolls.
         this.addShake(e.strength * SHAKE.perHit, frame);
-        this.addWord({ word: pick(THROW_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 80, dir: e.dir, size: Math.max(8, e.strength), frame });
+        const punched = !this.punch && (this.maybePunch(e, frame, game), !!this.punch);
+        if (!punched) this.addWord({ word: pick(THROW_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 80, dir: e.dir, size: Math.max(8, e.strength), frame });
         if ((e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
@@ -569,6 +817,11 @@ export class Renderer {
     }
     this.stepParticles();
     this.spawnParticles(events, game, frame);
+    if (this.punch && !this.holding && frame - this.punch.frame > PUNCH.linger) this.punch = null;
+    if (game) this.stepCamera(game);
+    // Recording stops shortly after the match ends, so the final KO stays in the history.
+    const over = game?.phase === 'over' && game.frame - game.overFrame > REPLAY.after;
+    if (game && !this.replay && !over) this.record(game, events);
     if (game) {
       const floorAt = (x, y) => surfaceBelow(game.stage, x, y);
       for (const f of game.fighters) this.ragdolls.get(f.id)?.step(f, floorAt);
@@ -577,8 +830,22 @@ export class Renderer {
 
   draw(game, alpha) {
     const ctx = this.ctx;
+    const replay = this.replay?.view ? this.replay : null;
+    if (replay) {
+      game = replay.view;
+      // Slow motion: a recorded step spans REPLAY.slow real ones (but a punch-in freeze is real time).
+      if (!this.holding) alpha = (replay.sub + alpha) / REPLAY.slow;
+    }
     const t = game.frame + alpha; // render time in frames
-    this.fitCamera(game.stage.camera);
+    if (this.cam) {
+      // Between the last two steps' shots (a punch-in freeze keeps stepping the camera).
+      const a = this.prevCam;
+      const b = this.cam;
+      const w = lerp(a.w, b.w, alpha);
+      this.scale = this.w / w;
+      this.ox = this.w / 2 - lerp(a.x, b.x, alpha) * this.scale;
+      this.oy = this.h / 2 - lerp(a.y, b.y, alpha) * this.scale;
+    } else this.fitCamera(game.stage.camera);
     const shakeLeft = clamp01(1 - (t - this.shake.at) / SHAKE.frames);
     if (shakeLeft > 0 && !this.reduceMotion) {
       // World only: the backdrop stays put, which reads as the stage itself jolting.
@@ -631,10 +898,100 @@ export class Renderer {
       // A human in a combo with a wriggle left gets the prompt (it teaches the escape).
       if (this.hud && f.kind === 'player' && f.canEscape) this.drawEscapePrompt(f, alpha, t);
     }
+    if (this.punch) this.drawPunch(game, alpha);
+    if (replay) this.drawReplayFrame(t);
     if (this.hud) {
       this.drawHud(game, t);
       this.drawBanner(game, t);
     }
+  }
+
+  /** Letterbox bars and a blinking "REPLAY" tag over the instant replay. Screen space. */
+  drawReplayFrame(t) {
+    const ctx = this.ctx;
+    const bar = Math.round(this.h * 0.08);
+    ctx.save();
+    ctx.fillStyle = '#0b0a18';
+    ctx.fillRect(0, 0, this.w, bar);
+    ctx.fillRect(0, this.h - bar, this.w, bar);
+    const size = Math.max(14, Math.min(30, bar * 0.5));
+    const x = Math.max(16, this.w * 0.03);
+    const y = bar / 2;
+    if (Math.floor(t / 20) % 2 === 0) {
+      ctx.fillStyle = '#ff4f6d';
+      ctx.beginPath();
+      ctx.arc(x + size * 0.35, y, size * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.font = `900 ${size}px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('REPLAY', x + size * 0.9, y);
+    ctx.textAlign = 'right';
+    ctx.font = `700 ${Math.round(size * 0.6)}px ${FONT}`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.fillText('attack or jump to skip', this.w - x, y); // the bottom bar is under the key hints
+    ctx.restore();
+  }
+
+  /**
+   * The KO punch-in, screen space: a white impact flash, comic action lines bursting from the
+   * victim, and a big word, all timed by the freeze's own steps (game time stands still).
+   */
+  drawPunch(game, alpha) {
+    const p = this.punch;
+    const ctx = this.ctx;
+    const k = p.held + (this.holding ? alpha : 0); // steps into the freeze
+    const after = this.holding ? 0 : Math.max(0, game.frame - p.frame - 1 + alpha); // steps since it let go
+    const fade = clamp01(1 - after / PUNCH.linger);
+    if (fade <= 0) return;
+    const v = game.fighters.find((f) => f.id === p.id);
+    const cx = this.ox + (v ? lerp(v.prevX, v.x, alpha) : p.x) * this.scale;
+    const cy = this.oy + (v ? lerp(v.prevY, v.y, alpha) + sizeOf(game, p.id).c : p.y) * this.scale;
+    ctx.save();
+    // Impact flash: the first few steps of the freeze.
+    if (k < 4) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.55 * (1 - k / 4)})`;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
+    // Action lines: wedges from the screen's edge toward the victim, leaving a clear ring round it.
+    const r0 = Math.min(this.w, this.h) * 0.2;
+    const r1 = Math.hypot(this.w, this.h);
+    ctx.fillStyle = `rgba(255, 251, 230, ${0.32 * fade})`;
+    ctx.beginPath();
+    for (let i = 0; i < 28; i++) {
+      // Fixed jitter per line, so the burst holds still while the game does.
+      const j = ((i * 7919 + p.frame * 31) % 97) / 97;
+      const a = (i / 28) * Math.PI * 2 + j * 0.15;
+      const r = r0 * (1 + j * 0.6);
+      const da = 0.012 + j * 0.02;
+      ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      ctx.lineTo(cx + Math.cos(a - da) * r1, cy + Math.sin(a - da) * r1);
+      ctx.lineTo(cx + Math.cos(a + da) * r1, cy + Math.sin(a + da) * r1);
+      ctx.closePath();
+    }
+    ctx.fill();
+    // The word: pops in big over the victim, shakes while frozen, then drifts and fades.
+    const pop = k < 5 ? 0.5 + 0.13 * k : 1 + 0.06 * Math.sin(k * 0.9);
+    const px = Math.round(Math.max(34, Math.min(110, this.h * 0.13)) * pop);
+    const shakeX = this.holding && !this.reduceMotion ? (Math.floor(k) % 2 ? 3 : -3) : 0;
+    ctx.translate(cx + shakeX + p.dir * after * 2, Math.max(px, cy - this.h * 0.2) - after * 1.5);
+    ctx.rotate(-0.12 * p.dir);
+    ctx.globalAlpha = fade;
+    ctx.font = `900 ${px}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(6, px * 0.22);
+    ctx.strokeStyle = COLORS.ink;
+    ctx.strokeText(p.word, 0, 0);
+    ctx.fillStyle = '#ffd84a';
+    ctx.fillText(p.word, 0, 0);
+    ctx.lineWidth = Math.max(2, px * 0.05);
+    ctx.strokeStyle = '#ff4f6d';
+    ctx.strokeText(p.word, 0, 0);
+    ctx.restore();
   }
 
   /** "SHIELD: BREAK FREE!" blinking over a comboed player who still has a wriggle. Screen space. */
@@ -726,8 +1083,8 @@ export class Renderer {
   }
 
   /**
-   * The camera is fixed, so point at a fighter that has left the screen (e.g. jumping high, or a
-   * launched dummy). Returns whether the fighter is off-screen.
+   * Point at a fighter that has left the screen (the camera stops at the edge of the stage's
+   * camera box: jumping high, or launched). Returns whether the fighter is off-screen.
    */
   drawOffscreenMarker(f, alpha) {
     const halfW = (f.p.ecbWidth / 2) * this.scale;
@@ -1638,7 +1995,7 @@ function drawEffect(ctx, e, age, stage) {
     }
     case 'ko': {
       // A flare at the edge of the view where the fighter left, fanning back toward the stage.
-      const cam = stage.camera;
+      const cam = e.view ?? stage.camera;
       const x = Math.max(cam.left, Math.min(cam.right, e.x));
       const y = Math.max(cam.top, Math.min(cam.bottom, e.y));
       const a = 1 - k;

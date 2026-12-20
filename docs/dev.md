@@ -27,12 +27,14 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
   `__game.picks`, `__game.slots` and `__game.settings`),
   `__game.showSelect(mode)`, `__game.showMenu()`; `__game.setPlayers(n)` still works.
 - `?art=classic` draws the fighters with the original rig art instead of the bobbleheads (`setArt` in figure.js).
+- `?camera=0` keeps the whole camera box in view instead of framing the fighters.
 - `?mute` starts with sound off; M (or the speaker toggle on touch) mutes and unmutes, remembered in
   `localStorage`.
 - `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, gamepads, settings, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks, lesson, slots }` (`input`
   is player 1's `InputState`, `inputs` has one per slot, 4). `__game.loop.stop()` freezes
   the loop so you can call `game.step(frame)` by hand and then `renderer.draw(game, 1)`, which is
-  handy for frame-exact screenshots. `game.step(frame)` drives player 1 only. For scripted
+  handy for frame-exact screenshots. Call `renderer.addEvents(game.events, game.frame, game)` after
+  each step too if the camera should follow (and `renderer.holdStep(game)` while `renderer.holding`). `game.step(frame)` drives player 1 only. For scripted
   fights, pass one InputFrame per fighter in slot order: `game.step([p1Frame, p2Frame])` (`NO_INPUT` from
   input.js is "nothing pressed").
 
@@ -57,6 +59,7 @@ tests/roster.test.js   every move of every character vs every character, deriveB
 tests/ledge.test.js    ledge grab/hang/climb/getup attack/ledge jump/let go, regrab rules, one per ledge, grab box scaling
 tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery
 tests/escape.test.js   wriggle free (escape), flail that never speeds a rise
+tests/camera.test.js  camera framing, KO forecast (matches the real outcome, never changes the game), punch-in hold, instant replay
 tests/cpulevels.test.js  CPU levels, shielding, spacing, finishers, CPU wriggling, free-for-all targeting
 tests/party.test.js    free-for-all lineups, items (each kind, drops, determinism), mutators
 tests/gamepad.test.js  standard mapping, pad → player, menu edges
