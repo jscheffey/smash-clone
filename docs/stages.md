@@ -74,7 +74,7 @@ that blinks during the warning, girders on cables, a dashed amber arc showing th
 during the warning, scaffold, concrete slab with hazard stripes and rebar, the seesaw's A-frame
 and plank rotated by `hazards.seesaw.tilt`) and `drawBall` (chain links, iron ball with a hazard
 band, a smear while it swings fast; drawn over the fighters). render.js picks them when
-`stage.key === 'construction'`, records `game.hazards` for the instant replay, and adds words:
-"LOOK OUT!" on `ballwarn`, "WHAM!" (and shake) on a slam, "YEET!" (and a ragdoll fling) on a
+`stage.key === 'construction'`, records `game.hazards` for the instant replay, and adds
+"LOOK OUT!" on `ballwarn` (a warning: the one word left), shake on a slam and a ragdoll fling on a
 catapult. sound.js: a two-note crane horn, a whoosh on the swing, a clunk at rest, a thunk on a
 slam and a rising boing on a catapult.

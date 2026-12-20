@@ -93,7 +93,7 @@ js/snapshot.js snapshotGame/restoreGame (Game.snapshot/restore), cloneData, enco
 js/netplay.js  NetPeer: rollback netcode (input delay, prediction, rollback, checksums, resync, frame advantage), input encoding, EventDedupe (pure)
 js/fakenet.js  FakeLink / linkPair: seeded fake network (latency, jitter, loss) for tests, tools/netsim.js and ?netsim (pure)
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
-tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), netsim.js (online matches over a fake network), measure.js; never loaded by the page
+tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), measure.js; never loaded by the page
 ```
 
 ## Rules the code relies on
@@ -132,6 +132,7 @@ overtime squeeze, party free-for-all with items and mutators, gamepads, the tuto
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
 Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU follow-ups/edge-guards
 with retuned pace, and Sprint 2's rollback netcode core (snapshots, netplay.js, fake-network harness,
-`?netsim`; no real network yet). Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
+`?netsim`; no real network yet), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
+(no comic words; KO flash/kick/boom; zoom and slow motion only on the match-winning hit). Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
 crouch, more than two stages, music, teams, holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).

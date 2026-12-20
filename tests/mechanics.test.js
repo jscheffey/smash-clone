@@ -114,6 +114,7 @@ test('rally: each new attack in a combo multiplies the launch, up to the cap; hi
   d.respawn(34, -300 + 11); // the jab's hitbox on the dummy's hurtbox
   const strengths = [];
   for (let n = 1; n <= 8; n++) {
+    a.staleMoves.length = 0; // fresh every time: stale moves are tested on their own
     swing(a, 'jab');
     a.vx = a.vy = 0;
     const before = d.percent;

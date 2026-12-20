@@ -13,8 +13,11 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
   and hands back to the normal drawing. It freezes during hit-pause. The hurtbox and ECB stay
   upright whatever the drawing shows. The player gets dizzy eyes and circling stars; the dummy
   tumbles as a rigid post. Tunables: `RAGDOLL` in ragdoll.js.
-- **Comic words** (`HIT_WORDS`, `BOUNCE_WORDS`) pop over hits from launch speed 7 and bounces from
-  8, picked by frame so a replay shows the same ones. One per fighter at a time.
+- **No comic words** on hits, bounces, splats, grabs, throws, items or hazards (John's playtest,
+  2026-12-20: too cheesy and cartoony). Impact lives in sparks, shake, the camera kick and sound.
+  The only words left say something: "LOOK OUT!" (the wrecking ball), "POWER GLOVE" (the item),
+  "JUICED" (the Slugger), the KO flare's "KO!" and the rally counter. `addWord` (one per fighter
+  at a time) draws them; tests/camera.test.js checks a whole CPU match for any other word.
 - **Screen shake** on hits, bounces and KOs (`SHAKE`), world only, skipped with
   `prefers-reduced-motion`.
 - **KO flare**: a beam and a "KO!" at the screen edge where the fighter left (the edge of the
@@ -23,12 +26,11 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
 ## Camera, KO punch-in and instant replay (render.js, main.js; cosmetic)
 
 - **The Juice** (render.js, sound.js): a green ring burst (`juice` effect), shake and the word
-  "OOF! JUICED!" when the needle goes in (sound: a squeak, a grunt and a rising swell); "WOOZY..."
+  "JUICED" when the needle goes in (sound: a squeak, a grunt and a rising swell); "WOOZY..."
   and a deflating whistle at the crash. A KO with `asterisk` reads "KO*" with "*PENDING REVIEW"
   under it, and a winner with `asteriskKOs` gets "SLUGGER WINS!*" with "*pending review" on the
   results screen. The HUD card shows a little green bottle (bottom left) while the Juice is
-  available, bubbling while juiced, an empty outline once used. A move's `word` replaces the
-  random hit word (the Home Run Swing: CRACK!).
+  available, bubbling while juiced, an empty outline once used.
 - **Camera** (`CAMERA` in render.js): frames the fighters still in. It never shows more than
   `stage.camera` fitted to the screen (`fullView`) and never leaves it: the box around the
   fighters (padded by `padX`, `padTop`, `padBottom`) at least `minWidth` (760 wu) wide, centred
@@ -37,17 +39,29 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
   `draw` interpolates the last two steps' shots. A fighter flying off is followed to the view's
   edge, then gets the off-screen arrow. `renderer.followCam = false` (`?camera=0`) keeps the
   whole box in view as before. State: `renderer.cam` / `prevCam` ({ x, y, w }), reset per match.
-- **KO punch-in** (`PUNCH`): a hit or throw of launch speed ≥ 7 asks `koForecast(game, id)`,
-  which flies a shallow copy of the victim with nothing pressed for up to 180 steps: a KO if it
-  leaves `game.blastZone` before its hitstun ends (the tools/measure.js rule). It reads the
-  game and never writes it (tested). A forecast KO freezes the game for `hold` (18) steps:
-  main.js calls `renderer.holdStep(game)` instead of stepping and doesn't sample input (presses
-  land after; online, `renderer.allowHold = false` and there is no freeze or zoom, since the
-  other side won't wait, see [netplay.md](netplay.md)). Meanwhile the camera snaps to `width` (440 wu) between the hit and the victim, a
-  white flash, comic action lines and a big word (`PUNCH_WORDS`, replacing the normal hit word)
-  pop in screen space; the word lingers `linger` steps as the camera eases back out. One at a
-  time. With `prefers-reduced-motion` it freezes and shows the word without the zoom. Flail or a
-  wriggle can still save a forecast KO; that's fine (it's a gag).
+- **Big hits** (`PUNCH`; John's playtest: make big hits, KOs and match winners feel big without
+  disrupting play). The hit-stop itself is the simulation's hit-pause, already scaled to the
+  hit's strength (2 frames for a jab, ~8–14 for a KO-strength strong, at most 16; `COMBAT.hitpause*`).
+  On top of that, cosmetic only:
+  - every hit: shake (`SHAKE`), spark, debris; a hit or throw of launch speed ≥ `kickMin` (12)
+    also kicks the camera `kickBig` (9 px) along the launch, springing back over `kickFrames`.
+  - a **KO hit**: a hit or throw of launch speed ≥ 7 asks `koForecast(game, id)`, which flies a
+    shallow copy of the victim with nothing pressed for up to 180 steps: a KO if it leaves
+    `game.blastZone` before its hitstun ends (the tools/measure.js rule). It reads the game and
+    never writes it (tested). A forecast KO gets a sharp white flash (`flash` steps), a white
+    shockwave ring (`impact` effect), a hard camera kick (`kick`, 26 px) and a heavy boom (the
+    `smash` sound cue, `renderer.takeCues()`, played by main.js before the step's events). All of
+    it plays inside the hit-pause: no extra freeze.
+  - the **match-winning hit** (`isMatchPoint`: the victim's last stock with one other fighter
+    left; never in endless training): a further `hold` (4) steps where main.js calls
+    `renderer.holdStep(game)` instead of stepping and doesn't sample input (presses land after),
+    the camera snapping to `width` (440 wu) between the hit and the victim while it is frozen,
+    action lines in screen space, and slow motion (`renderer.slowMotion(game)`: every other step)
+    from the end of the hit-pause until `MATCH.slowMoFrames` after the KO (at most `slowFrames`
+    before it, in case flail saves it). Online (`renderer.allowHold = false`) there is no hold
+    and no slow motion, since the other side won't wait (see [netplay.md](netplay.md)).
+  With `prefers-reduced-motion` there is no zoom, shake or kick. Effects of the KO hit age through
+  the hold too. Flail or a wriggle can still save a forecast KO.
 - **Instant replay** (`REPLAY`): `addEvents` records each step (shallow copies of fighters,
   projectiles and items, the events, the blast zone) in `renderer.history` (last 150 steps,
   stopping 24 steps after the match ends). When the winner screen would show, main.js calls
@@ -89,9 +103,9 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
   confetti from a KO, shards from a shield break. They advance once per step in `addEvents` and
   use a seeded scatter. Puffs draw behind the fighters, the rest in front.
 - **Grab feel**: the grab reaches with both arms; the grabber's hands (`poseFigure`'s `extra.grip`) follow the held fighter
-  through a throw's swing; the held fighter dangles, wobbles and flails with wide eyes; small
-  words for a catch (`GRAB_WORDS`), each pummel, a throw (`THROW_WORDS`, plus shake, debris and
-  ragdoll like a hit) and an escape; hot sparks stream off a thrown body while it can still hit.
+  through a throw's swing; the held fighter dangles, wobbles and flails with wide eyes; a throw
+  gets shake, debris and the ragdoll like a hit; hot sparks stream off a thrown body while it can
+  still hit.
   Sounds `grab`, `pummel`, `throw`, `grabescape`.
 - **Poses** (js/figure.js, `poseFigure` → `drawFigure`): every pose is limb angles/lengths on
   one rig, so every character gets all of them: idle breathes and blinks, running swings arms and
@@ -101,6 +115,8 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
   is see-through with afterimages, a charge trembles inside a glow ring.
 - **Sound** (js/sound.js): one synthesised sound per event type (`SOUNDS`): jump blips, landing
   thuds, whooshes, a bonk that deepens with hit strength plus a slide whistle on big launches,
-  boings on bounces, a KO boom, shield tinks and a glassy shield break. No audio files. The
+  boings on bounces, a KO boom, shield tinks and a glassy shield break; a heavy `smash` boom under
+  a KO hit (longer for the match winner) and a dud click (`cooldown`) for a special still cooling
+  down. No audio files. The
   AudioContext starts on the first key, click or touch (browser rule); the iPhone silent switch
   also mutes it. At most 4 sounds per step.

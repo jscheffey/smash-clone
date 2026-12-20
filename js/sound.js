@@ -157,6 +157,16 @@ const SOUNDS = {
     if (e.rally >= 2) s.tone({ type: 'triangle', f0: 600 * 1.12 ** Math.min(e.rally, 8), dur: 0.12, gain: 0.07, delay: 0.02 });
     if (e.momentum >= 2) s.noise({ filter: 'bandpass', f0: 3000, f1: 600, q: 1.2, dur: 0.25, gain: 0.12 });
   },
+  // A KO hit (render.js cue, not a simulation event): a heavy, short boom under the hit's bonk;
+  // the match-winning one rumbles longer.
+  smash: (s, e) => {
+    s.tone({ type: 'sine', f0: 95, f1: 32, dur: e.final ? 0.75 : 0.45, gain: 0.6 });
+    s.noise({ filter: 'lowpass', f0: 2400, f1: 70, dur: e.final ? 0.9 : 0.5, gain: 0.5 });
+    s.noise({ filter: 'highpass', f0: 3500, f1: 1800, dur: 0.07, gain: 0.3 });
+    if (e.final) s.tone({ type: 'triangle', f0: 180, f1: 60, dur: 1.1, gain: 0.12, delay: 0.05 });
+  },
+  // A special pressed while it is still cooling down (anti-spam): a dull dud click.
+  cooldown: (s) => s.tone({ type: 'square', f0: 140, f1: 110, dur: 0.05, gain: 0.04 }),
   bounce: (s, e) => {
     // A spring: a wobbling sweep upward.
     const k = clamp(e.strength / 16, 0.3, 1);

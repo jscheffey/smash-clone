@@ -115,7 +115,7 @@ export const COMBAT = {
   // × every hit's knockbackGrowth (the part of the launch that grows with percent): one knob for
   // how early things KO (brawler side strong ~78% mid-stage). Raised from 1.15 in Sprint 1 with
   // tools/matchlength.js so most KOs come from fighting before overtime (see docs/combat.md).
-  growthScale: 1.4,
+  growthScale: 1.45,
   // A hit on a shield: no damage or launch. The shield loses damage × shieldDamage, the defender
   // slides back by shieldPushBase + damage × shieldPushPerDamage (wu/frame), and both freeze for
   // hitpauseBase + damage × shieldPausePerDamage frames.
@@ -123,6 +123,14 @@ export const COMBAT = {
   shieldPushBase: 3,
   shieldPushPerDamage: 0.5,
   shieldPausePerDamage: 0.5,
+  // Stale moves (anti-spam): each fighter remembers the last staleQueue moves that landed (a hit
+  // or a shield hit; a multi-hit move once per use, a projectile once). A move that is in that
+  // list n times deals damage and launch × max(staleFloor, 1 − staleStep × n): the same move four
+  // times running hits at ×0.64, a move used once in a while stays fresh. Hitstun shrinks with the
+  // launch, so a spammed move stops combo'ing too. See staleMultiplier in combat.js.
+  staleQueue: 8,
+  staleStep: 0.08,
+  staleFloor: 0.45,
 
   // Grabs and throws (see the grab/pummel/throw moves and docs/grabs.md).
   // A caught fighter is held for grabHoldBase + percent × grabHoldPerPercent frames; every mash
@@ -263,6 +271,10 @@ export const MECHANICS = {
  *   slideFriction  ground friction during the move (default the character's groundFriction): low
  *              keeps a run's speed, so the move slides in (and its momentum hit is stronger).
  *   momentumMul  × the momentum-hit bonus (MECHANICS; default 1, 0 = none).
+ *   cooldown   frames after the move starts before it can start again (anti-spam; a press during
+ *              it is eaten, with a 'cooldown' event).
+ *   groundCooldown  the same for ground starts only: set by a start on the ground, it blocks only
+ *              another ground start, so the up special still recovers in the air.
  *
  * GRABS (slots grab, pummel, fthrow, bthrow, uthrow, dthrow; a character without them can't grab):
  *   grab     { grabbox: { x, y, w, h, frames: [start, end) }, frames }: like a hitbox, but it
@@ -562,6 +574,7 @@ export const CHARACTERS = {
       // Up special: a rising corkscrew. Several small hits carry the target up, a last one sends it
       // off; helpless afterwards. Rises about 180 wu.
       uspecial: {
+        groundCooldown: 150, // anti-spam: from the ground, not again for 2.5 s (~1.2 s after landing); the air is never blocked
         // The link hits launch straight up at about the speed the fighter is rising, so the
         // target is carried along; short hitstun.
         damage: 2,
@@ -945,6 +958,7 @@ CHARACTERS.kettle = withBodyBoxes({
     },
     // Kettle rocket: a burst of steam lifts it (about 150 wu); helpless afterwards.
     uspecial: {
+      groundCooldown: 150, // anti-spam: from the ground, not again for 2.5 s (~1.2 s after landing); the air is never blocked
       damage: 3,
       baseKnockback: 10,
       knockbackGrowth: 0,
@@ -1250,6 +1264,7 @@ CHARACTERS.pip = withBodyBoxes({
     // Seed shot: a straight, fast pellet that fizzles after about 260 wu.
     nspecial: {
       frames: 24,
+      cooldown: 40, // anti-spam: one seed every 40 frames at most (and PROJECTILES.seed.limit)
       spawn: [{ frame: 7, projectile: 'seed', x: 24, y: -34, vx: 11, vy: 0 }],
       landingLag: 6,
       pose: 'shoot',
@@ -1263,6 +1278,7 @@ CHARACTERS.pip = withBodyBoxes({
     },
     // Sprout copter: the sprout spins it up (about 160 wu), a few small hits; helpless afterwards.
     uspecial: {
+      groundCooldown: 150, // anti-spam: from the ground, not again for 2.5 s (~1.2 s after landing); the air is never blocked
       damage: 2,
       baseKnockback: 8,
       knockbackGrowth: 0,
@@ -1499,7 +1515,6 @@ CHARACTERS.slugger = withBodyBoxes({
       motion: [{ frame: 15, vx: 2, add: true }],
       slideFriction: 0.4,
       pose: 'punch',
-      word: 'CRACK!',
     },
     // Pop-Up: the bat swept overhead, front to back. Chargeable.
     up: {
@@ -1636,6 +1651,7 @@ CHARACTERS.slugger = withBodyBoxes({
     },
     // Pole Vault: plants the bat and vaults up and forward, hitting on the way. Helpless after.
     uspecial: {
+      groundCooldown: 150, // anti-spam: from the ground, not again for 2.5 s (~1.2 s after landing); the air is never blocked
       damage: 9,
       baseKnockback: 7,
       knockbackGrowth: 0.08,
@@ -1788,6 +1804,7 @@ export const PROJECTILES = {
     gravity: 0,
     lifetime: 24,
     bounces: 0,
+    limit: 2,
     pierce: false,
     damage: 3,
     baseKnockback: 3.5,
