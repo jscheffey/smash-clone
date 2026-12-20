@@ -279,6 +279,7 @@ export const CHARACTERS = {
     // Ground
     runSpeed: 8,
     runAccel: 1.2,
+    runBurst: 0.6, // the first run frame starts at this share of runSpeed (no slow ramp from a standstill)
     turnAccel: 2.2, // used while the input points against the current velocity
     groundFriction: 0.9,
 
@@ -300,6 +301,8 @@ export const CHARACTERS = {
     doubleJumpVelocity: 12, // apex about 180 wu
     doubleJumpDriftSpeed: 5, // horizontal speed a double jump sets when a direction is held
     airJumps: 1,
+    coyoteFrames: 4, // after walking off an edge, a jump within this many frames is still a ground jump
+    jumpAttackWindow: 1, // attack pressed with jump (or this many frames into jumpsquat): short hop aerial
     landFrames: 2, // `landing` after an ordinary fall (aerials use their own landingLag)
     helplessLandFrames: 12, // `landing` after falling helpless
 

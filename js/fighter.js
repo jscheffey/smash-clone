@@ -97,6 +97,8 @@ export class Fighter {
     this.groundId = null; // id of the surface stood on; null while airborne
     this.airJumpsLeft = params.airJumps;
     this.jumpBuffer = 0; // frames a jump press stays usable
+    this.coyote = 0; // frames left after walking off an edge in which a jump is still a ground jump
+    this.hopAttack = false; // jump + attack pressed together: a short hop straight into the aerial
     this.attackBuffer = 0;
     this.shieldBuffer = 0; // an air dodge press waits like a jump or attack press
     this.specialBuffer = 0;
@@ -173,6 +175,8 @@ export class Fighter {
   setState(state) {
     this.state = state;
     this.stateFrame = 0;
+    if (state !== 'air') this.coyote = 0;
+    if (state !== 'jumpsquat') this.hopAttack = false;
   }
 
   placeOnGround(x, surface) {
@@ -364,6 +368,7 @@ export class Fighter {
     if (this.jumpBuffer > 0) {
       this.jumpBuffer = 0;
       this.setState('jumpsquat');
+      this.hopAttack = this.attackBuffer > 0; // jump + attack together: short hop aerial
       return;
     }
     if (input.shield) {
@@ -397,7 +402,13 @@ export class Fighter {
       this.facing = dir;
       const accel = this.vx * dir < 0 ? p.turnAccel : p.runAccel;
       this.vx = approach(this.vx, dir * p.runSpeed, accel);
-      if (this.state !== 'run') this.setState('run');
+      if (this.state !== 'run') {
+        // Run-start burst: the first run frame jumps straight to a share of the run speed, so a
+        // tap of a direction moves at once instead of ramping up over several frames.
+        const burst = dir * p.runSpeed * (p.runBurst ?? 0);
+        if (this.vx * dir < Math.abs(burst)) this.vx = burst;
+        this.setState('run');
+      }
     } else {
       this.vx = approach(this.vx, 0, p.groundFriction);
       if (this.state !== 'idle') this.setState('idle');
@@ -408,9 +419,12 @@ export class Fighter {
     const p = this.p;
     // Tap-jump: an attack or special pressed while up is held cancels the jump into the up move.
     if (dirYOf(input) < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove()) return;
+    // Attack pressed with the jump (same frame, or within jumpAttackWindow after): short hop aerial.
+    if (input.attackPressed && this.stateFrame <= (p.jumpAttackWindow ?? 0)) this.hopAttack = true;
     if (this.stateFrame < p.jumpsquatFrames) return; // crouching; ground speed carries through
     // Jump still held when the crouch ends → full hop. Released (or only tapped) → short hop.
-    const full = input.jump;
+    const hopAttack = this.hopAttack;
+    const full = input.jump && !hopAttack;
     this.vy = -(full ? p.fullHopVelocity : p.shortHopVelocity);
     this.vx = clamp(
       this.vx * p.jumpMomentumKeep + input.dirX * p.jumpDirSpeed,
@@ -420,6 +434,11 @@ export class Fighter {
     this.groundId = null;
     this.setState('air');
     this.emit(full ? 'jump' : 'shorthop');
+    // The aerial comes out on the takeoff frame, aimed by the direction held now.
+    if (hopAttack) {
+      this.attackBuffer = 0;
+      this.startAttack(attackSlot(false, this.facing, input.dirX, dirYOf(input)), 'attack');
+    }
   }
 
   updateAir(input) {
@@ -430,6 +449,18 @@ export class Fighter {
     this.drift(input.dirX);
     // Tap-jump: up + attack/special is the up move, not a double jump.
     if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove()) return;
+    // Coyote time: just walked off an edge, a jump is still the ground jump (a full hop that keeps
+    // the double jump).
+    if (this.jumpBuffer > 0 && this.coyote > 0) {
+      this.jumpBuffer = 0;
+      this.coyote = 0;
+      this.vy = -p.fullHopVelocity;
+      this.vx = clamp(this.vx * p.jumpMomentumKeep + input.dirX * p.jumpDirSpeed, -p.jumpMaxTakeoffSpeed, p.jumpMaxTakeoffSpeed);
+      this.fastFalling = false;
+      this.emit('jump', { coyote: true });
+      return;
+    }
+    if (this.coyote > 0) this.coyote--;
     if (this.jumpBuffer > 0 && this.airJumpsLeft > 0) {
       this.jumpBuffer = 0;
       this.airJumpsLeft--;
@@ -1193,7 +1224,12 @@ export class Fighter {
     this.groundId = null;
     if (this.state === 'attack') this.attackAerial = true; // a jab slid off an edge keeps going
     else if (this.state === 'roll') return; // a roll off an edge finishes in the air
-    else if (this.state !== 'hitstun') this.setState('air'); // a skid off an edge stays launched
+    else if (this.state !== 'hitstun') {
+      // Walked (or slid) off: a few frames of coyote time in which jump is still a ground jump.
+      const walked = this.state === 'idle' || this.state === 'run' || this.state === 'landing';
+      this.setState('air'); // a skid off an edge stays launched
+      if (walked) this.coyote = this.p.coyoteFrames ?? 0;
+    }
   }
 
   emit(type, extra) {
