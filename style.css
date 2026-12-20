@@ -290,6 +290,29 @@ body {
   animation: fade-in 250ms ease-out;
 }
 
+/* The KO clip (clip.js): a smaller button under the choices, once the replay has been recorded. */
+#results .clip {
+  margin-top: 14px;
+  padding: 8px 18px;
+  border: 3px solid #1d1a33;
+  border-radius: 14px;
+  background: #ff6b8b;
+  box-shadow: 0 4px 0 #1d1a33;
+  color: #1d1a33;
+  font: inherit;
+  font-size: clamp(13px, 3.4vmin, 17px);
+  cursor: pointer;
+}
+#results .clip:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+#results .clip:not(:disabled):hover,
+#results .clip:focus-visible {
+  outline: none;
+  box-shadow: 0 6px 0 #1d1a33, 0 0 0 4px #fff;
+}
+
 /* ?stats: the playtest numbers under the winner, to copy into the project thread. */
 .playtest-stats {
   margin-top: 14px;

@@ -11,6 +11,8 @@ export class Sound {
   constructor() {
     this.ctx = null;
     this.out = null;
+    this.comp = null;
+    this.tap = null; // MediaStreamAudioDestinationNode for clips (stream())
     this.noiseBuffer = null;
     this.muted = false;
     try {
@@ -45,6 +47,7 @@ export class Sound {
     this.out = this.ctx.createGain();
     this.out.gain.value = this.muted ? 0 : MASTER;
     this.out.connect(comp).connect(this.ctx.destination);
+    this.comp = comp;
     const len = this.ctx.sampleRate;
     this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = this.noiseBuffer.getChannelData(0);
@@ -54,6 +57,16 @@ export class Sound {
       data[i] = (seed / 2147483647) * 2 - 1;
     }
     return this.ctx;
+  }
+
+  /** A MediaStream of everything played (effects and music), for KO clips; null without audio. */
+  stream() {
+    if (!this.ctx?.createMediaStreamDestination) return null;
+    if (!this.tap) {
+      this.tap = this.ctx.createMediaStreamDestination();
+      this.comp.connect(this.tap);
+    }
+    return this.tap.stream;
   }
 
   setMuted(muted) {

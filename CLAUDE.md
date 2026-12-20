@@ -50,7 +50,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Gauntlet: `node tools/gauntlet.js [runs] [seed] [pilot]` (clear rate and run length).
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
-  `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`, `slugger`, `looks`), `?stage=construction`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`,
+  `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`, `slugger`, `looks`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`,
   `?gauntlet` (`=6`: from the boss), `?netsim=120` (VS CPU as an online match over a fake 120 ms link), `?server=http://127.0.0.1:8787` (a local room server), `?room=CODE`, `?rtc=0`.
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
@@ -87,6 +87,8 @@ js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball,
 js/bobble.js   bobblehead art: every roster character as a caricature bobblehead (the Slugger's bat and syringe, the Looksmaxxer's phone, stick and ring light too), drawn from figure.js's pose
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
+js/music.js    Music + TRACKS: a synthesised loop per stage and the menus, faster in overtime (notesAt, trackFor, musicPace are pure)
+js/clip.js     ClipRecorder: records the final KO's instant replay as a WebM/MP4 clip for the results screen
 js/debug.js    DebugOverlay
 js/matchstats.js  MatchStats / formatStats: the ?stats playtest recorder (KOs, damage per second, overtime share)
 js/items.js    ItemManager + Item: drops, physics and effects of the bomb, soap, spring, anvil and glove; itemHit (pure)
@@ -140,7 +142,8 @@ overtime squeeze, party free-for-all with items and mutators, gamepads, the tuto
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
 Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU follow-ups/edge-guards
 with retuned pace, and Sprint 2's rollback netcode core (snapshots, netplay.js, fake-network harness,
-`?netsim`), workstream C's online play from a room link (screens.js, session.js, online.js, server/; the room server is not deployed yet), workstream D's Gauntlet (six-fight solo run with continues, score and a double-size Kettle boss), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
-(no comic words; KO flash/kick/boom; zoom and slow motion only on the match-winning hit). Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
-crouch, more than two stages, music, teams (beyond the Gauntlet's 2-v-1), holding items. History and open playtest
+`?netsim`), workstream C's online play from a room link (screens.js, session.js, online.js, server/; the room server is deployed on Cloudflare, STUN only), workstream D's Gauntlet (six-fight solo run with continues, score and a double-size Kettle boss), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
+(no comic words; KO flash/kick/boom; zoom and slow motion only on the match-winning hit), and workstream F's
+KO clips (the final replay as a video to save) and music (a loop per stage, faster in overtime). Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
+crouch, more than two stages, teams (beyond the Gauntlet's 2-v-1), holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).
