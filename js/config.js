@@ -47,9 +47,9 @@ export const NETPLAY = {
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
   protocol: 1,
-  // The room server (server/, a Cloudflare Worker). Empty: online play is off until it is
-  // deployed. ?server=<url> overrides it, for a local `wrangler dev`.
-  server: '',
+  // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
+  // play off. ?server=<url> overrides it, for a local `wrangler dev`.
+  server: 'https://platform-fighter-rooms.joscheffey.workers.dev',
   roomCodeLength: 6, // the server's codes: 6 characters from ROOM_ALPHABET (no 0/O, 1/I/L)
   pingEvery: 1000, // each side pings the other this often; the readout shows the round trip
   lostAfter: 5000, // nothing heard from the other side for this long: the connection is lost

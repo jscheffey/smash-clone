@@ -78,7 +78,8 @@ replaced or ignored (tests/session.test.js).
 ## The room server (server/)
 
 A Cloudflare Worker with one SQLite-backed Durable Object per room. **Not part of the Pages
-site and not deployed by merging**: it is deployed by hand (below), after John's yes.
+site and not deployed by merging**: changes to server/ go live only when someone runs
+`npx wrangler deploy` (below), which is outward-facing: ask John first.
 
 | Route | Does |
 |---|---|
@@ -123,8 +124,10 @@ npx wrangler deploy          # prints https://platform-fighter-rooms.<subdomain>
 npx wrangler secret put TURN_KEY_ID
 npx wrangler secret put TURN_KEY_API_TOKEN
 ```
-Then set `ONLINE.server` in js/config.js to the printed URL and merge: the ONLINE button works on
-Pages from then on. Until then the ONLINE screen says the server isn't set up yet.
+Then set `ONLINE.server` in js/config.js to the printed URL and merge (an empty `server` turns
+the ONLINE screen into "isn't set up yet"). Deployed 2026-12-20 with John's yes, STUN only:
+`https://platform-fighter-rooms.joscheffey.workers.dev`. A later `npx wrangler deploy` from
+server/ updates it in place (rooms are per-code Durable Objects; no data to migrate).
 
 ## Tests
 

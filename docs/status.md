@@ -136,8 +136,9 @@ relay; js/session.js for picks, host rules, start, rematch, change fighter, ping
 and lost connections; the ONLINE screen with the IP notice. See [online.md](online.md). Tested
 with the fake network in Node and with two Chromium pages against `wrangler dev` (direct and
 relayed, 0 desyncs).
-- Not deployed: the room server needs John's yes, then `ONLINE.server` set. Until then ONLINE
-  says it isn't set up.
+- Deployed 2026-12-20 with John's yes (STUN only, no TURN key):
+  https://platform-fighter-rooms.joscheffey.workers.dev, set as `ONLINE.server`. Checked live from
+  two Chromium pages: direct and relayed, 0 desyncs.
 - Needs a real test: two homes (the sprint goal: 5 matches, no desyncs or disconnects), Safari
   on an iPhone against Chromium, a network that needs TURN.
 
