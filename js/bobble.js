@@ -71,6 +71,10 @@ const CHARS = {
 };
 
 
+// The Slugger juiced (flushed, veins) and crashed (pale, sweating): palette changes on top.
+const JUICED = { skin: '#f4846c', skinShade: '#c94f3c', vein: '#7b2a8c' };
+const CRASHED = { skin: '#e4d7a6', skinShade: '#b8ab78', sweat: '#9fe3ff' };
+
 // ---------- helpers ----------
 const vec = (a, len) => [Math.sin(a * D) * len, Math.cos(a * D) * len];
 
@@ -426,7 +430,45 @@ function drawArm(ctx, C, c, key, pts, front) {
     const m = [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2];
     const a = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
     disc(ctx, m[0] + Math.sin(a) * 2, m[1] - Math.cos(a) * 2, 11, 8.5, col, a);
+    if (c.vein && front) { // juiced: a vein zig-zags over the biceps
+      const ux = Math.cos(a), uy = Math.sin(a);
+      const at = (u, v) => [m[0] + ux * u - uy * v, m[1] + uy * u + ux * v];
+      line(ctx, [...at(-7, -3), ...at(-3, 1), ...at(1, -3), ...at(5, 1), ...at(8, -2)], 1.6, c.vein);
+    }
   }
+}
+
+/** The bat, from the hand `h` along the unit direction `d`, `len` long (knob behind the hand). */
+function drawBat(ctx, c, h, d, len) {
+  ctx.save();
+  ctx.translate(h[0], h[1]);
+  ctx.rotate(Math.atan2(d[1], d[0]) - Math.PI / 2);
+  const k = len / 50;
+  const b = new Path2D();
+  b.moveTo(-2.2, -6); b.lineTo(2.2, -6); b.lineTo(6 * k, 40 * k); b.quadraticCurveTo(0, 51 * k, -6 * k, 40 * k); b.closePath();
+  b.moveTo(4.2, -9); b.ellipse(0, -9, 4.2, 2.8, 0, 0, Math.PI * 2);
+  blob(ctx, b, c.bat, c.batShade, 2);
+  line(ctx, [-3, 3, 3, 5], 1.2, c.batShade); line(ctx, [-3, 7, 3, 9], 1.2, c.batShade);
+  ctx.restore();
+}
+
+/** The Juice's giant cartoon syringe, from the hand `h` pointing along `d`. */
+function drawSyringe(ctx, h, d) {
+  ctx.save();
+  ctx.translate(h[0], h[1]);
+  ctx.rotate(Math.atan2(d[1], d[0]));
+  const barrel = new Path2D(); barrel.rect(-4, -6.5, 30, 13);
+  blob(ctx, barrel, '#e9fbff', '#b8dfe8', 1.5);
+  const juice = new Path2D(); juice.rect(6, -4.5, 18, 9);
+  blob(ctx, juice, '#9cff3f', '#5fcf1c', 1);
+  const plunger = new Path2D(); plunger.rect(-14, -2, 11, 4); plunger.rect(-17, -7, 3, 14);
+  blob(ctx, plunger, '#d5d0e6', null);
+  line(ctx, [26, 0, 40, 0], 1.6, '#6b6b80');
+  if (!M.rimPass) {
+    ctx.save(); ctx.scale(1, 1); ctx.fillStyle = OL; ctx.font = 'bold 6px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('JUICE', 15, 0.5); ctx.restore();
+  }
+  ctx.restore();
 }
 
 function drawHand(ctx, C, c, key, h, front, big) {
@@ -467,7 +509,18 @@ function drawBody(ctx, key, c, B, t) {
   HEADS[key](ctx, B, c, B.face, t);
   ctx.restore();
   drawArm(ctx, C, c, key, B.armF, true);
+  if (B.bat) drawBat(ctx, c, B.armF[2], B.bat, B.batLen);
+  if (B.syringe) drawSyringe(ctx, B.armF[2], B.syringe);
   drawHand(ctx, C, c, key, B.armF[2], true, B.big);
+  if (c.sweat && !M.rimPass) { // crashed: sweat drops flick off the head
+    const ph = (t * 0.08) % 1;
+    for (const [sx, sy, o] of [[-8, -92, 0], [16, -95, 0.5]]) {
+      const k = (ph + o) % 1;
+      ctx.globalAlpha *= 1 - k;
+      disc(ctx, C.head[0] + sx + Math.sign(sx) * k * 8, sy + k * 10, 1.8, 2.8, c.sweat, 0, 1);
+      ctx.globalAlpha /= Math.max(0.001, 1 - k);
+    }
+  }
   ctx.restore();
 }
 
@@ -484,6 +537,37 @@ function drawPasses(ctx, key, c, B, t, rim, flash) {
   M.flash = !!flash;
   drawBody(ctx, key, c, B, t);
   M.flash = false;
+}
+
+/** The fighter's palette, flushed while juiced or pale while crashed (the Juice). */
+const tinted = new WeakMap();
+function paletteOf(f, c) {
+  const mode = f.juiceFrames > 0 ? JUICED : f.crashFrames > 0 ? CRASHED : null;
+  if (!mode) return c;
+  let byMode = tinted.get(c);
+  if (!byMode) tinted.set(c, (byMode = new Map()));
+  if (!byMode.has(mode)) byMode.set(mode, { ...c, ...mode });
+  return byMode.get(mode);
+}
+
+/**
+ * What the front hand holds (the character's `prop`, the Slugger's bat): { bat: unit direction,
+ * batLen } or, during the Juice's wind-up, { syringe: unit direction }. Swinging, the bat carries
+ * on along the forearm; otherwise it rests up and forward.
+ */
+function propsFor(f, armF) {
+  const prop = f.p.prop;
+  if (!prop) return {};
+  const move = f.state === 'attack' ? f.move : null;
+  const [e, h] = [armF[1], armF[2]];
+  const fx = h[0] - e[0], fy = h[1] - e[1];
+  const n = Math.max(1e-6, Math.sqrt(fx * fx + fy * fy));
+  const fore = [fx / n, fy / n];
+  if (move?.juice !== undefined) return f.stateFrame < move.juice + 6 ? { syringe: fore } : {};
+  if (move && move.pose !== 'grab' && move.pose !== 'pummel' && move.pose !== 'throw' && move.pose !== 'dash') {
+    return { bat: fore, batLen: prop.len };
+  }
+  return { bat: [0.35, -0.94], batLen: prop.len };
 }
 
 /** Limbs, hips and face for the upright figure, from figure.js's pose. */
@@ -511,7 +595,9 @@ function solve(key, f, L, pose) {
   const armB = ik(shB, aB, C.armU, C.armF, 1);
   const face = FACES[pose.eye] ?? 'idle';
   const fast = Math.abs(f.vx) > 2 || !f.grounded;
+  const props = propsFor(f, armF);
   return {
+    ...props,
     hip: [0, hipY], legF, legB, armF, armB,
     lean: pose.lean,
     face: f.state === 'run' || (f.grounded && Math.abs(f.vx) > 0.5 && face === 'idle') ? 'run' : face,
@@ -526,7 +612,7 @@ function solve(key, f, L, pose) {
 /** The upright fighter: figure.js's transforms (rot, squash, spin, tremble), then the bobblehead. */
 export function drawBobble(ctx, f, L, pose, look, t) {
   const key = bobbleKey(f);
-  const c = CHARS[key].pal[look.alt ? 1 : 0];
+  const c = paletteOf(f, CHARS[key].pal[look.alt ? 1 : 0]);
   const B = solve(key, f, L, pose);
   const cY = L.centreY;
   ctx.save();
@@ -549,7 +635,7 @@ const rigLengths = new WeakMap();
 export function drawBobbleRagdoll(ctx, f, L, rp, look, t = 0) {
   const key = bobbleKey(f);
   const C = CHARS[key];
-  const c = C.pal[look.alt ? 1 : 0];
+  const c = paletteOf(f, C.pal[look.alt ? 1 : 0]);
   const { cx, cy, theta, facing, limbs } = rp;
   const cos = Math.cos(theta), sin = Math.sin(theta);
   // A ragdoll point in the body frame (feet origin, facing right).
@@ -581,6 +667,7 @@ export function drawBobbleRagdoll(ctx, f, L, rp, look, t = 0) {
     big: false,
     stream: true,
   };
+  if (f.p.prop) Object.assign(B, propsFor(f, B.armF));
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(theta);

@@ -307,8 +307,11 @@ export class Game {
     for (const f of live) {
       if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) {
         if (f.stocks !== null) f.stocks--;
+        // A KO from a juiced fighter's hit: KO*, pending review (cosmetic, and counted for them).
+        const by = f.lastHitJuiced ? this.fighters.find((o) => o.id === f.lastHitBy && o !== f) : null;
+        if (by) by.asteriskKOs++;
         // Where it left the arena, for the KO flare.
-        this.events.push({ type: 'ko', id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, stocks: f.stocks });
+        this.events.push({ type: 'ko', id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, stocks: f.stocks, ...(by && { by: by.id, asterisk: true }) });
         if (f.stocks === 0) {
           f.out = true;
           f.vx = f.vy = 0;

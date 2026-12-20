@@ -368,8 +368,10 @@ function scripted(frame) {
 
 function fight(a, b) {
   const game = new Game({ characters: [a, b], opponent: 'cpu', cpuSeed: 7, stocks: 99 });
+  let hits = 0;
   for (let i = 0; i < 1200; i++) {
     game.step([scripted(i)]);
+    hits += game.events.filter((e) => e.type === 'hit').length;
     for (const f of game.fighters) {
       for (const k of ['x', 'y', 'vx', 'vy', 'percent']) {
         if (!Number.isFinite(f[k])) throw new Error(`${f.id}.${k} is ${f[k]} on frame ${i}`);
@@ -377,16 +379,15 @@ function fight(a, b) {
     }
     for (const p of game.projectiles) if (!Number.isFinite(p.x + p.y + p.vx + p.vy)) throw new Error('projectile NaN');
   }
-  return JSON.stringify(game);
+  return { json: JSON.stringify(game), hits };
 }
 
 for (const a of ROSTER) {
   for (const b of ROSTER) {
     test(`${a} vs CPU ${b}: 1200 scripted frames, finite and identical twice`, () => {
       const first = fight(a, b);
-      assert.equal(fight(a, b), first);
-      const g = JSON.parse(first);
-      assert.ok(g.fighters.some((f) => f.percent > 0), 'somebody got hit');
+      assert.equal(fight(a, b).json, first.json);
+      assert.ok(first.hits > 0, 'somebody got hit');
     });
   }
 }

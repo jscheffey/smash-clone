@@ -49,7 +49,10 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     (`projectileChance`), then no special for `projectileCooldown` steps; an armored burst that
     reaches (Kettle's steam burst); a dashing side special from `dashMin..dashMax` with room before
     the edge (`dashChance`); rarely the down special at a close target well inside the stage
-    (`slamChance`). Armored ground moves (Kettle's strongs) are swung as soon as they reach on
+    (`slamChance`; never the Juice). **The Juice** (a down special with `juice`): checked first, no
+    coin flip: on the ground with the target at least `juiceRange` (160) away, once the target is
+    at `juicePercent` (60%) or more or it is behind on stocks (the perceived target carries
+    `stocks`). Armored ground moves (Kettle's strongs) are swung as soon as they reach on
     `armorChance`. Recovery works for every character (Pip uses both air jumps; Kettle's short
     rise is its weak spot: from deep below the stage with no jump left it doesn't make it).
   - **Pressing an advantage** (`pressAdvantage`, before grabs and the normal approach; its coin

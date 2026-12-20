@@ -196,6 +196,7 @@ const selectEl = document.getElementById('select');
 const resultsEl = document.getElementById('results');
 const lessonEl = document.getElementById('lesson');
 const winnerEl = resultsEl.querySelector('.winner');
+const reviewEl = resultsEl.querySelector('.review');
 const statsEl = resultsEl.querySelector('.playtest-stats');
 statsEl.querySelector('button').addEventListener('click', (e) => {
   const text = statsEl.querySelector('textarea').value;
@@ -317,6 +318,10 @@ function showResults() {
   }
   winnerEl.textContent = text;
   winnerEl.style.setProperty('--winner', color);
+  // Won with a KO scored while juiced: the win gets an asterisk.
+  const asterisk = !!winner && winner.asteriskKOs > 0;
+  if (asterisk) winnerEl.textContent += '*';
+  reviewEl.hidden = !asterisk;
   statsEl.hidden = !statsOn;
   if (statsOn) statsEl.querySelector('textarea').value = formatStats(loadStats());
   show('results');

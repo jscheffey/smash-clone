@@ -238,6 +238,17 @@ export function poseFigure(f, L, t, alpha = 0, extra = null) {
     plant(0.06);
   }
   if (blink && (pose.eye === 'open' || pose.eye === 'wide')) pose.eye = 'blink';
+  // The Juice: drawn swollen while juiced (veins pulsing), shrunk while crashed.
+  const j = p.juice;
+  if (j && f.juiceFrames > 0) {
+    const g = j.scale * (1 + 0.015 * Math.sin(t * 0.5));
+    pose.sx *= g;
+    pose.sy *= g;
+  } else if (j && f.crashFrames > 0) {
+    pose.sx *= j.crashScale;
+    pose.sy *= j.crashScale;
+    if (pose.eye === 'open') pose.eye = 'shut';
+  }
   if (f.doubleJumpTimer > 0 && !move) {
     // One forward flip around the body's centre, easing out.
     const k = 1 - f.doubleJumpTimer / p.doubleJumpSpinFrames;
@@ -328,9 +339,11 @@ function poseAttack(f, L, t, pose, move, plant) {
     pose.fx = { type: 'charge', charge: f.charge };
   }
   const shoulder = L.shoulderFront;
+  // A held prop (the Slugger's bat, `prop.len` world units) covers the last stretch of a swing.
+  const prop = (f.p.prop?.len ?? 0) / s;
   const armTo = (pt, extra = 1) => {
     const [a, d] = toward(shoulder, pt);
-    return [a - pose.lean, Math.max(armSeg * 0.8, Math.min(armSeg * 2.9, (d - b.fistR) * extra))];
+    return [a - pose.lean, Math.max(armSeg * 0.8, Math.min(armSeg * 2.9, (d - b.fistR - prop) * extra))];
   };
   const setStance = (wide) => {
     if (grounded) plant(wide, wide);
@@ -537,6 +550,31 @@ function poseAttack(f, L, t, pose, move, plant) {
         pose.lean = 0.22 * r;
       }
       setStance(0.35);
+      break;
+    }
+    case 'juice': {
+      // The Juice: the front hand swings the syringe round behind into the backside, a jolt as it
+      // goes in, then a flex as he swells.
+      const at = move.juice ?? tm.startup;
+      if (fr < at) {
+        const k = smooth(clamp01((fr + 1) / at));
+        pose.fa = [lerp(DOWN - 0.4, PI - 0.3, k), armSeg * lerp(1, 1.3, k)];
+        pose.ba = [lerp(DOWN + 0.25, -0.6, k), armSeg];
+        pose.lean = -0.15 * k;
+        pose.eye = 'narrow';
+        setStance(0.2);
+      } else {
+        const k = clamp01((fr - at) / 8);
+        const flex = smooth(clamp01((fr - at - 6) / 12)) * (1 - post);
+        pose.eye = fr - at < 8 ? 'wide' : 'narrow';
+        pose.tremble = fr - at < 8 ? Math.sin(t * 2.3) * 2 : 0;
+        pose.sy *= 1 + 0.12 * (1 - k) * (fr - at < 8 ? 1 : 0);
+        // Both arms come up into a double-biceps flex.
+        pose.fa = [lerp(PI - 0.3, -1.1, flex), armSeg * lerp(1.3, 0.9, flex)];
+        pose.ba = [lerp(-0.6, PI + 1.1, flex), armSeg * 0.9];
+        pose.lean = -0.1 * flex;
+        setStance(0.3);
+      }
       break;
     }
     case 'punch':

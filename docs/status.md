@@ -103,6 +103,18 @@ See [netplay.md](netplay.md). No server or real network yet (workstream C).
 - Needs checking: the same input log in Safari (iPhone) gives the same checksum as Chromium;
   how rollbacks look by eye (`?netsim=120`, `?netsim=200&jitter=60`).
 
+**The Slugger (Sprint 2 workstream B):** a fourth character with a bat (the longest reach),
+Fungo, Charge the Mound, Pole Vault and The Juice down special (8 s juiced, 3 s crashed, once per
+stock, KO* for juiced KOs); the CPU uses the Juice once the target is at 60% or it is behind. See
+[characters.md](characters.md). Pace with four characters (`matchlength 10 1 roster`): Hover Deck
+mean 52.7 s, p90 60.5, 58% of KOs before overtime; Construction Site 53.5 s, p90 62.0, 55%; the
+slowest pairing is still the Pip mirror (61.1 s). Every pairing ≤ 65 s is now in the pace test.
+CPU-vs-CPU win share (20 seeds each way): Slugger ~50% vs the brawler, ~60% vs Kettle, ~45–50%
+vs Pip.
+- Needs a human playtest: whether the Juice is a good joke or a must-use buff (if he wins by
+  juicing straight away, drop `launchMul` to 1.2), whether the 3 s crash is enough punishment,
+  and whether the bat reads at phone size.
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.

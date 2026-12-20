@@ -197,7 +197,7 @@ test('the CPU leaves a ledge by climbing, jumping or a getup attack, decided by 
 // Sprint 1 pace goals, on the normal CPU over every pairing (10 seeds each; the full measurement
 // is `node tools/matchlength.js 30 1 roster [stage]`): hits, not the overtime squeeze, decide
 // matches. On every stage: the Construction Site's hazards mustn't drag matches out.
-for (const stage of STAGE_KEYS) test(`pace goals on ${stage}: most KOs before overtime, mean ≤ 55 s, p90 ≤ 75 s, Pip mirror ≤ 70 s`, () => {
+for (const stage of STAGE_KEYS) test(`pace goals on ${stage}: most KOs before overtime, mean ≤ 55 s, every pairing ≤ 65 s, p90 ≤ 75 s, Pip mirror ≤ 70 s`, () => {
   const secs = [];
   let kos = 0;
   let overtime = 0;
@@ -205,6 +205,7 @@ for (const stage of STAGE_KEYS) test(`pace goals on ${stage}: most KOs before ov
   for (let i = 0; i < ROSTER.length; i++) {
     for (let j = i; j < ROSTER.length; j++) {
       const m = measure(10, 1, { characters: [ROSTER[i], ROSTER[j]], stage });
+      assert.ok(m.mean <= 65, `${ROSTER[i]} v ${ROSTER[j]} mean ${m.mean.toFixed(1)} s`);
       secs.push(...m.results.map((r) => r.seconds));
       kos += m.kos;
       overtime += m.squeezedKos;

@@ -156,6 +156,16 @@ export class Fighter {
     // Power-up (the glove item): frames left, and its launch multiplier for this fighter's hits.
     this.powerFrames = 0;
     this.powerMul = 1;
+    // The Juice (a character with `juice`, its move with `juice`): frames left juiced, then
+    // crashed, and uses left this stock.
+    this.juiceFrames = 0;
+    this.crashFrames = 0;
+    this.juiceLeft = params.juice?.perStock ?? 0;
+    // Who hit it last and whether they were juiced then (a KO it causes gets an asterisk), and
+    // the KOs this fighter scored juiced.
+    this.lastHitBy = null;
+    this.lastHitJuiced = false;
+    this.asteriskKOs = 0;
     // Cosmetic only: read by the renderer, never by gameplay.
     this.runPhase = 0;
     this.landTimer = 0;
@@ -225,6 +235,10 @@ export class Fighter {
     this.escapes = this.mech.escapesPerStock ?? 0;
     this.escapeInvuln = 0;
     this.powerFrames = 0;
+    this.juiceFrames = this.crashFrames = 0;
+    this.juiceLeft = this.p.juice?.perStock ?? 0;
+    this.lastHitBy = null;
+    this.lastHitJuiced = false;
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
     this.invincible = invincibleFrames;
@@ -258,6 +272,10 @@ export class Fighter {
     this.flailDir.x = this.flailDir.y = 0;
     if (this.escapeInvuln > 0) this.escapeInvuln--;
     if (this.powerFrames > 0) this.powerFrames--;
+    if (this.juiceFrames > 0 && --this.juiceFrames === 0) {
+      this.crashFrames = this.p.juice.crashFrames;
+      this.emit('crash');
+    } else if (this.crashFrames > 0) this.crashFrames--;
     // Wriggle free: a shield press in the middle of a combo (rally 2+), once per stock.
     if (this.shieldBuffer > 0 && this.canEscape) this.wriggleFree();
     // Stuck to a wall or ceiling: hold there (the hitstun clock waits), then peel off.
@@ -402,11 +420,11 @@ export class Fighter {
     if (dir !== 0) {
       this.facing = dir;
       const accel = this.vx * dir < 0 ? p.turnAccel : p.runAccel;
-      this.vx = approach(this.vx, dir * p.runSpeed, accel);
+      this.vx = approach(this.vx, dir * this.runSpeed, accel);
       if (this.state !== 'run') {
         // Run-start burst: the first run frame jumps straight to a share of the run speed, so a
         // tap of a direction moves at once instead of ramping up over several frames.
-        const burst = dir * p.runSpeed * (p.runBurst ?? 0);
+        const burst = dir * this.runSpeed * (p.runBurst ?? 0);
         if (this.vx * dir < Math.abs(burst)) this.vx = burst;
         this.setState('run');
       }
@@ -633,18 +651,22 @@ export class Fighter {
       }
     }
     if (move.spawn) {
+      // A charged throw flies faster and hits harder, by the charge multiplier.
+      const mul = this.chargeMul;
       for (const s of move.spawn) {
         if (s.frame !== this.stateFrame) continue;
         this.spawns.push({
           kind: s.projectile,
           x: this.x + this.facing * (s.x ?? 0),
           y: this.y + (s.y ?? 0),
-          vx: this.facing * (s.vx ?? 0),
-          vy: s.vy ?? 0,
+          vx: this.facing * (s.vx ?? 0) * mul,
+          vy: (s.vy ?? 0) * mul,
           facing: this.facing,
+          ...(mul !== 1 && { mul }),
         });
       }
     }
+    if (move.juice === this.stateFrame) this.startJuice();
   }
 
   /** Damage/launch multiplier from charging the current move: 1 + (mul − 1) × charge / max. */
@@ -653,10 +675,49 @@ export class Fighter {
     return ch ? 1 + ((ch.mul - 1) * Math.min(this.charge, ch.max)) / ch.max : 1;
   }
 
-  /** The current move's armor holds against a hit that would launch at `speed`. */
+  /** The current move's armor (or the Juice's, on its strongs) holds against a hit that would launch at `speed`. */
   armorHolds(speed) {
     const move = this.move;
-    return !!move?.armor && inWindow(this.stateFrame, move.armor) && speed <= (move.armorMax ?? Infinity);
+    if (!move) return false;
+    if (move.armor && inWindow(this.stateFrame, move.armor) && speed <= (move.armorMax ?? Infinity)) return true;
+    const j = this.p.juice;
+    return this.juiceFrames > 0 && j.armorMoves.includes(this.moveId) && speed <= j.armorMax;
+  }
+
+  // ---- The Juice ------------------------------------------------------------------------------
+
+  /** Juiced: the character's `juice` buff runs for juice.frames, then the crash. */
+  get juiced() {
+    return this.juiceFrames > 0;
+  }
+
+  /** Run speed now: the character's, faster juiced, slower crashed. */
+  get runSpeed() {
+    const j = this.p.juice;
+    if (!j) return this.p.runSpeed;
+    return this.p.runSpeed * (this.juiceFrames > 0 ? j.runMul : this.crashFrames > 0 ? j.crashRunMul : 1);
+  }
+
+  /** Launch multiplier on this fighter's own hits from the Juice. */
+  get juiceLaunchMul() {
+    return this.juiceFrames > 0 ? this.p.juice.launchMul : 1;
+  }
+
+  /** Launch multiplier on hits it takes while crashed. */
+  get crashLaunchMul() {
+    return this.crashFrames > 0 ? this.p.juice.crashLaunchMul : 1;
+  }
+
+  /** The Juice can start: one left this stock, and not juiced or crashed now. */
+  get canJuice() {
+    return !!this.p.juice && this.juiceLeft > 0 && this.juiceFrames === 0 && this.crashFrames === 0;
+  }
+
+  startJuice() {
+    if (!this.canJuice) return;
+    this.juiceLeft--;
+    this.juiceFrames = this.p.juice.frames;
+    this.emit('juice', { frames: this.juiceFrames });
   }
 
   /** Shield + attack on the ground: the moveset's `grab`. False (nothing happens) without one. */
@@ -853,6 +914,7 @@ export class Fighter {
     else this.attackBuffer = 0;
     const id = this.moveIdFor(slot === 'ground' ? 'jab' : slot === 'air' ? 'nair' : slot);
     if (!id) return false;
+    if (this.moves[id].juice !== undefined && !this.canJuice) return false; // none left: the press is eaten
     this.attackButton = button;
     this.startMove(id);
     return true;
@@ -1253,7 +1315,13 @@ export class Fighter {
 
   /** Hurtbox in world coordinates: where attacks can land. Low and wide while lying flat. */
   hurtboxRect() {
-    return boxRect(this.x, this.y, this.facing, this.lying ? this.p.lyingHurtbox : this.p.hurtbox);
+    const box = this.lying ? this.p.lyingHurtbox : this.p.hurtbox;
+    if (this.juiceFrames > 0) {
+      // Juiced, it swells: the box grows by hurtMul about the feet.
+      const k = this.p.juice.hurtMul;
+      return boxRect(this.x, this.y, this.facing, { x: box.x * k, y: box.y * k, w: box.w * k, h: box.h * k });
+    }
+    return boxRect(this.x, this.y, this.facing, box);
   }
 
   /**

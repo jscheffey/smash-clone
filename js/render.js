@@ -116,6 +116,8 @@ const EFFECTS = {
   spring: { frames: 18 },
   clang: { frames: 22, front: true },
   powerup: { frames: 30, front: true },
+  // The Juice: a green burst as the needle goes in.
+  juice: { frames: 34, front: true },
   slip: { frames: 18 },
   crack: { frames: 150 },
   unsplat: { frames: 18 },
@@ -754,7 +756,9 @@ export class Renderer {
           const word = MOMENTUM_WORDS[Math.abs(Math.floor(frame + e.x)) % MOMENTUM_WORDS.length];
           this.addWord({ word, id: e.id, x: e.x, y: e.y - 120, dir: e.dir, size: e.strength + e.momentum * 4, frame });
         } else if (e.strength >= WORD_MIN_HIT && e.item !== 'bomb' && !punched) {
-          const word = HIT_WORDS[Math.abs(Math.floor(frame + e.x)) % HIT_WORDS.length];
+          // A move with its own word (the Slugger's home-run swing: CRACK!) uses it.
+          const by = !e.projectile && !e.body ? game?.fighters.find((f) => f.id === e.by) : null;
+          const word = by?.move?.word ?? HIT_WORDS[Math.abs(Math.floor(frame + e.x)) % HIT_WORDS.length];
           this.addWord({ word, id: e.id, x: e.x, y: e.y - 110, dir: e.dir, size: e.strength, frame });
         }
         if ((e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
@@ -815,6 +819,11 @@ export class Renderer {
         this.addWord({ word: 'CLANG!', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 14, frame });
       } else if (e.type === 'powerup') {
         this.addWord({ word: 'POWER GLOVE!', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 10, frame });
+      } else if (e.type === 'juice') {
+        this.addShake(6, frame);
+        this.addWord({ word: 'OOF! JUICED!', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 70, dir: e.facing || 1, size: 14, frame });
+      } else if (e.type === 'crash') {
+        this.addWord({ word: 'WOOZY...', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 50, dir: e.facing || 1, size: 8, frame });
       } else if (e.type === 'ballwarn') {
         this.addWord({ word: 'LOOK OUT!', id: null, x: game?.stage.wreckingBall?.pivotX ?? 0, y: -330, dir: -e.side, size: 12, frame });
       } else if (e.type === 'seesaw') {
@@ -900,6 +909,7 @@ export class Renderer {
     for (const f of game.fighters) {
       if (f.out) continue;
       if (f.powerFrames > 0) drawPowerAura(ctx, f, alpha, t);
+      if (f.juiceFrames > 0) drawPowerAura(ctx, f, alpha, t, f.juiceFrames, '156, 255, 63', f.p.juice.scale);
       if (f.state === 'hitstun' && !f.grounded && (f.flailDir.x || f.flailDir.y)) drawFlail(ctx, f, alpha, t);
     }
     drawParticles(ctx, this.particles, alpha, (p) => p.kind !== 'puff');
@@ -1238,6 +1248,10 @@ export class Renderer {
         }
       }
 
+      // The Juice: a little bottle in the corner while this stock still has one (bubbling while
+      // juiced).
+      if (!f.out && f.p.juice) drawBottle(ctx, cardH * 0.17, cardH * 0.8, cardH * 0.2, f.juiceLeft > 0 || f.juiceFrames > 0, f.juiceFrames > 0, t);
+
       // Stocks: a dot per life, hollow once lost.
       if (game.stocks !== null) {
         const r = cardH * 0.075;
@@ -1527,6 +1541,10 @@ function drawProjectiles(ctx, game, alpha) {
       drawLeaf(ctx, pr, x, y, r, color, alpha);
       continue;
     }
+    if (def.look === 'baseball') {
+      drawBaseball(ctx, pr, x, y, r, color);
+      continue;
+    }
     for (let i = 3; i >= 1; i--) {
       ctx.globalAlpha = 0.12 * (4 - i);
       ctx.fillStyle = color;
@@ -1560,6 +1578,38 @@ function drawProjectiles(ctx, game, alpha) {
 }
 
 /** A seed shot: a glossy seed pointing the way it flies, with a streak behind. */
+/** The Slugger's Fungo ball: white with red stitches, speed streaks behind it. */
+function drawBaseball(ctx, pr, x, y, r, color) {
+  const sp = Math.sqrt(pr.vx * pr.vx + pr.vy * pr.vy) || 1;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  for (const o of [-0.5, 0.5]) {
+    ctx.beginPath();
+    ctx.moveTo(x - (pr.vx / sp) * r * 1.2 - (pr.vy / sp) * r * o, y - (pr.vy / sp) * r * 1.2 + (pr.vx / sp) * r * o);
+    ctx.lineTo(x - pr.vx * 3.2, y - pr.vy * 3.2 + o * r);
+    ctx.stroke();
+  }
+  ctx.translate(x, y);
+  ctx.rotate(pr.age * 0.5 * Math.sign(pr.vx || 1));
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#2a1a10';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = '#e2473b';
+  ctx.lineWidth = 1.5;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(side * r * 1.35, 0, r * 0.85, side > 0 ? Math.PI * 0.72 : -Math.PI * 0.28, side > 0 ? Math.PI * 1.28 : Math.PI * 0.28);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawSeed(ctx, pr, x, y, r, color) {
   const ang = Math.atan2(pr.vy, pr.vx);
   ctx.save();
@@ -2034,8 +2084,10 @@ function drawEffect(ctx, e, age, stage) {
       ctx.closePath();
       ctx.fill();
       ctx.restore();
-      const ko = { word: 'KO!', x: x * 0.8, y: Math.min(y * 0.8, -60), dir: 1, size: 18 };
+      const ko = { word: e.asterisk ? 'KO*' : 'KO!', x: x * 0.8, y: Math.min(y * 0.8, -60), dir: 1, size: 18 };
       drawWord(ctx, ko, age, EFFECTS.ko.frames, '#ffd84a');
+      // A KO from a juiced hit: the record books want a word.
+      if (e.asterisk) drawWord(ctx, { word: '*PENDING REVIEW', x: ko.x, y: ko.y + 62, dir: -1, size: 4 }, age, EFFECTS.ko.frames, '#ffffff');
       break;
     }
     case 'word':
@@ -2192,6 +2244,19 @@ function drawEffect(ctx, e, age, stage) {
         ctx.beginPath();
         ctx.moveTo(e.x + Math.cos(ang) * 30, e.y + Math.sin(ang) * 20);
         ctx.lineTo(e.x + Math.cos(ang) * (40 + 60 * k), e.y + Math.sin(ang) * (26 + 40 * k));
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'juice': {
+      // Green rings popping off the body.
+      const a = 1 - k;
+      const cy = e.y - e.size.h * 0.55;
+      ctx.strokeStyle = `rgba(156, 255, 63, ${a})`;
+      for (const [r0, w] of [[10, 6], [30, 3]]) {
+        ctx.lineWidth = w * a + 1;
+        ctx.beginPath();
+        ctx.arc(e.x, cy, r0 + 90 * k, 0, Math.PI * 2);
         ctx.stroke();
       }
       break;
@@ -2404,19 +2469,55 @@ const ITEM_DRAW = {
   },
 };
 
-/** A powered-up fighter (the glove): a hot pulsing ring round the body. */
-function drawPowerAura(ctx, f, alpha, t) {
+/**
+ * A powered-up fighter (the glove; the Juice in green): a pulsing ring round the body, blinking
+ * in its last 1.5 s. `grow` is how much bigger the body is drawn.
+ */
+function drawPowerAura(ctx, f, alpha, t, frames = f.powerFrames, rgb = '255, 80, 80', grow = 1) {
   const L = f.kind === 'dummy' ? { height: 78 } : layoutOf(f);
+  const h = L.height * grow;
   const x = lerp(f.prevX, f.x, alpha);
-  const y = lerp(f.prevY, f.y, alpha) - L.height / 2;
-  const blink = f.powerFrames < 90 && Math.floor(t / 4) % 2;
+  const y = lerp(f.prevY, f.y, alpha) - h / 2;
+  const blink = frames < 90 && Math.floor(t / 4) % 2;
   if (blink) return;
   ctx.save();
-  ctx.strokeStyle = `rgba(255, 80, 80, ${0.45 + 0.25 * Math.sin(t * 0.4)})`;
+  ctx.strokeStyle = `rgba(${rgb}, ${0.45 + 0.25 * Math.sin(t * 0.4)})`;
   ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.ellipse(x, y, L.height * 0.55, L.height * 0.62, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y, h * 0.55, h * 0.62, 0, 0, Math.PI * 2);
   ctx.stroke();
+  ctx.restore();
+}
+
+/** The HUD's Juice bottle at (x, y), `h` tall: full and green, or an empty outline once used. */
+function drawBottle(ctx, x, y, h, full, bubbling, t) {
+  const w = h * 0.55;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.2, -h * 0.5);
+  ctx.lineTo(w * 0.2, -h * 0.5);
+  ctx.lineTo(w * 0.2, -h * 0.25);
+  ctx.quadraticCurveTo(w * 0.5, -h * 0.2, w * 0.5, 0);
+  ctx.lineTo(w * 0.5, h * 0.5);
+  ctx.lineTo(-w * 0.5, h * 0.5);
+  ctx.lineTo(-w * 0.5, 0);
+  ctx.quadraticCurveTo(-w * 0.5, -h * 0.2, -w * 0.2, -h * 0.25);
+  ctx.closePath();
+  ctx.fillStyle = full ? '#9cff3f' : 'rgba(255, 255, 255, 0.12)';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = full ? '#ffffff' : 'rgba(255, 255, 255, 0.3)';
+  ctx.stroke();
+  if (bubbling) {
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 2; i++) {
+      const k = ((t * 0.05 + i * 0.5) % 1);
+      ctx.beginPath();
+      ctx.arc((i - 0.5) * w * 0.4, h * 0.4 - k * h * 0.9, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   ctx.restore();
 }
 

@@ -42,14 +42,15 @@ function besideDummy({ gap = 50, ...options } = {}) {
 }
 
 test('every character is well-formed: its moves are complete and its moveset names them', () => {
-  const POSES = ['punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel', 'throw'];
+  const POSES = ['punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel', 'throw', 'juice'];
   const numbers = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'hitstunMul'];
   for (const [name, ch] of Object.entries(CHARACTERS)) {
     for (const [id, raw] of Object.entries(ch.moves)) {
       const m = normaliseMove(raw);
       assert.ok(m.startup >= 0 && m.active >= 0 && m.recovery >= 0 && m.frames > 0, `${name}.${id} frame data`);
       const grabby = m.grabbox || m.pummelAt !== undefined || m.release !== undefined;
-      assert.ok(m.hitboxes.length > 0 || m.spawn?.length > 0 || grabby, `${name}.${id} hits, grabs or throws something`);
+      const buff = m.juice !== undefined && !!ch.juice && m.juice < m.frames; // a self-buff (the Juice)
+      assert.ok(m.hitboxes.length > 0 || m.spawn?.length > 0 || grabby || buff, `${name}.${id} hits, grabs, throws or buffs`);
       if (m.grabbox) assert.ok(m.grabbox.frames[1] <= m.frames, `${name}.${id} grab frames`);
       if (m.release !== undefined) {
         assert.ok(m.release < m.frames, `${name}.${id} releases before it ends`);
