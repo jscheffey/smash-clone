@@ -111,6 +111,8 @@ export const UI_KEYS = {
   players: ['Digit2'], // on the title screen: start 2 players. In a match: switch 1 ↔ 2 players and restart
   menu: ['Escape'], // back to the title screen
   mute: ['KeyM'], // sound on/off
+  music: ['KeyN'], // music on/off (sound effects stay)
+  clip: ['KeyP'], // on the results screen: save the KO clip
 };
 
 /**

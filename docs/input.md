@@ -29,7 +29,7 @@ InputState and actions, keyboard bindings (one and two players), gamepads, the t
   the move from its state and the held direction. Shield + attack on the ground grabs (touch:
   hold SHIELD and tap ATTACK); while holding, attack pummels and a direction throws.
 - View toggles and the mode switch are not actions. `UI_KEYS` (backquote for debug, H for boxes,
-  2 for players, M for sound) are handled by
+  2 for players, M for sound, N for music, P to save the KO clip on the results screen) are handled by
   main.js's own keydown listener, so they never reach `InputState` or the simulation.
 - To add an action: add it to `ACTIONS` and the frame built in `sample()` (input.js), bind keys in
   `KEY_BINDINGS` and both maps of `KEY_BINDINGS_2P`, add a `data-action` button in index.html if touch needs it, then use it in

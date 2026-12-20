@@ -151,9 +151,16 @@ and a results card naming the run's best KO. Lineup `team`s make the 2-v-1 work.
 takes ~8.8 min (p90 10.2).
 - Needs a human playtest: boss difficulty for a person, the continue cost, the score weights.
 
+**Clips and music (Sprint 2 workstream F):** the final KO's instant replay is recorded as a
+~3 s video (WebM, MP4 on Safari) with sound, saved from the results screen (SAVE KO CLIP / P).
+A synthesised loop per stage and one for the menus, faster in overtime; N toggles the music,
+`?music=0` starts without it. See [presentation.md](presentation.md).
+- Needs a playtest: is the music annoying after ten matches (volume, loop length), is the clip
+  worth sending, Safari's MP4 recording (untested here: Chromium only).
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.
 - Crouch.
 - More than two stages; moving platforms other than the seesaw.
-- Music; teams outside the Gauntlet's 2-v-1; holding and throwing items (items act on touch or when hit).
+- Teams outside the Gauntlet's 2-v-1; holding and throwing items (items act on touch or when hit).

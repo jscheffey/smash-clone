@@ -44,7 +44,8 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
   and shown on the winner screen as text with a COPY STATS button. `?stats=clear` wipes them. The
   totals line matches tools/matchlength.js's terms so a person's matches compare with the bots'.
 - `?mute` starts with sound off; M (or the speaker toggle on touch) mutes and unmutes, remembered in
-  `localStorage`.
+  `localStorage`. `?music=0` starts with the music off; N toggles just the music (remembered).
+  `__game.music` (track, pace) and `__game.clips` (the KO clip recorder: `recording`, `clip`).
 - `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, gamepads, settings, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks, lesson, slots }` (`input`
   is player 1's `InputState`, `inputs` has one per slot, 4). `__game.loop.stop()` freezes
   the loop so you can call `game.step(frame)` by hand and then `renderer.draw(game, 1)`, which is
@@ -92,6 +93,8 @@ tests/snapshot.test.js Game.snapshot/restore round trips: every character pair, 
 tests/determinism.test.js lint of the pure modules: no Math.hypot, **, unrounded trig/exp/log/pow, Math.random, time or DOM
 tests/netplay.test.js  input encoding, prediction, event dedupe, perfect link, seeded matches over a bad fake network, rollback depth at 100 ms, desync → resync, KOs shown once
 tests/session.test.js  online sessions over fake links: picks, host rules, a whole lossy match identical on both sides, rematch, back, stale messages, version mismatch, leaving, silence, bad data
+tests/music.test.js    music tracks: pattern shapes, notes per step, track per screen, overtime tempo
+tests/clip.test.js     KO clips: container pick (WebM, MP4 fallback) and clip size
 tests/server.test.js   the room server: codes, seats, key, expiry, what is relayed, routes, Origin check, rate limits, TURN credentials (fake bindings)
 tools/netsim.js        `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]`: n online CPU-vs-CPU matches over a fake network; identical end state, rollback/stall stats
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
