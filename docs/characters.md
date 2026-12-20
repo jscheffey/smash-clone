@@ -15,13 +15,30 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   its moves. New characters start from the brawler's physics/defence stats (`BASE_STATS`) and
   give their own look, boxes and full 13-slot moveset, so slots added to the brawler later don't
   leak into them (a slot they lack falls back as under Moveset, or is empty).
-  - **Brawler** (weight 100): the all-rounder, documented throughout.
-  - **Kettle** (heavy): a copper pot with a lid, 1.37× the brawler's height and much wider
+  - **Chud** (key `brawler`, weight 100, `art: 'brawler'`): the all-rounder, documented
+    throughout, now a stuntman grappler: the forward air is a flying hip thrust (pose `thrust`,
+    sweet spot at the belt) and the grounded side special is the **Tackle** (a dash with a
+    `grabbox` instead of hitboxes: a catch goes straight into a hold, through shields). In the air
+    the side special is still the shoulder dash (`sspecialAir` → `shoulderDash`).
+    Renamed from "Brawler" after John's move review (2026-12-20); keys stay for URLs and online.
+  - **Juice Boy** (key `kettle`, heavy, `art: 'kettle'`; bobble.js draws a round glass jug of
+    juice with a face, a pouring lip and a screw cap): 1.37× the brawler's height and much wider
     (hurtbox 63×107), weight 145, run 6.2, gravity 0.5 / fast-fall 14.5, full hop 165 wu. Slow,
-    huge hits; `armor` on the side/up strongs, steam burst and belly barge. Specials: `nspecial`
-    steam burst (a short-range palm blast, armored wind-up, no projectile), `sspecial` belly
-    barge (armored charge), `uspecial` kettle rocket (rise ~150 wu, helpless), `dspecial` belly
-    flop (hop, flop, big `dspecialLand` shockwave).
+    huge hits; `armor` on the side/up strongs, juice splash and belly barge. Specials: `nspecial`
+    juice splash (a short-range palm blast, armored wind-up, no projectile), `sspecial` belly
+    barge (armored charge), `uspecial` juice jet (rise ~150 wu, helpless), `dspecial` belly
+    flop (hop, flop, big `dspecialLand` shockwave). `fxColor` ('r, g, b') tints a move's blast
+    and spiral effects; the bobblehead art draws only tinted effects.
+  - **The jug** (character `jug: { max, gainDealt, gainTaken, overflowFrames, spillVy,
+    spillStun }`, Juice Boy only): `fighter.jug` fills with damage dealt (× 1.2) and taken (× 1.5),
+    hits, projectiles, thrown bodies and throws alike (`fillJug`, called from combat.js). Full
+    (`jugFullNow`, event `jugfull`), the neutral special is the **Gusher** (`nspecialFull`: 18%,
+    reaches ~230 wu, armored from frame 1), which empties it (event `gush`). Left full for
+    `overflowFrames` (360, 6 s) he overflows the next time he's free (idle, run, air, landing,
+    shield, jumpsquat): the jug empties, he's popped straight up in a 34-frame tumble (event
+    `overflow`). Empty on each stock. Drawn as the juice level in his glass (30% at empty); full,
+    the cap rattles and juice slops over the lip. The CPU pours the Gusher when it reaches, or
+    `CPU.gushLate` (40) steps before an overflow.
   - **Pip** (small): a big-headed sprout, 0.74× height (hurtbox 27×58), weight 78, run 10,
     2 air jumps, air speed 7. Weak, fast, combo-friendly hits, and one finisher: the side
     strong is a slower wound-up kick (hitbox frames 11–13, 36 frames) whose toe is a sweet spot
@@ -149,9 +166,10 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     uspecial instead of the double jump.
   - `fighter.startMove(id)` starts any move by key regardless of input (onLand, tests, tools).
 - **Brawler moves:** jab; `side` (lunging haymaker, chargeable), `up` (uppercut, chargeable),
-  `down` (sweep front then back, chargeable); `nair` (spin), `fair` (kick, sweet foot / sour knee),
+  `down` (sweep front then back, chargeable); `nair` (spin), `fair` (flying hip thrust, sweet belt / sour thighs),
   `bair` (strong back kick), `uair` (fast juggler), `dair` (stomp: spike −70° at the feet, weak
-  legs); `nspecial` (lobbed bouncing ball), `sspecial` (shoulder dash), `uspecial` (rising
+  legs); `nspecial` (lobbed bouncing ball), `sspecial` (the Tackle, a grab dash; in the air
+  `shoulderDash`), `uspecial` (rising
   corkscrew, ~180 wu, 4 hits whose link hits carry the target up, then helpless), `dspecial`
   (ground pound; `onLand` → `dspecialLand` shockwave).
 - **Weight:** character `weight` (brawler 100). Launch speed × `2·weightRef / (weightRef + weight)`

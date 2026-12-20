@@ -275,6 +275,11 @@ export class CpuController {
     // In reach: attack toward the target with a move that reaches it. Not in the air past the
     // edge with no double jump left: an aerial there carries it down to its doom.
     const risky = !self.grounded && self.airJumpsLeft === 0 && (self.x < main.left || self.x > main.right);
+    // Juice Boy's full jug: the Gusher as soon as it reaches, or anyway just before it overflows.
+    if (this.cooldown === 0 && !risky && this.gushNow(self, target, dir)) {
+      want.special = true;
+      return want;
+    }
     const pick = this.cooldown === 0 && !risky ? this.chooseAttack(self, target, dir, main) : null;
     if (pick) {
       want.attack = true;
@@ -561,12 +566,23 @@ export class CpuController {
   }
 
   /**
+   * Juice Boy's jug is full: pour the Gusher when it reaches a level target he faces, or whatever
+   * the reach once it is within `gushLate` steps of overflowing.
+   */
+  gushNow(self, target, dir) {
+    if (!self.jugFullNow || !self.moves.nspecialFull) return false;
+    if (self.jugFull >= self.p.jug.overflowFrames - this.p.gushLate) return true;
+    const level = Math.abs(target.y - self.y) <= this.p.projectileHeight;
+    return self.facing === dir && level && this.inReach(self, self.moves.nspecialFull, dir, target);
+  }
+
+  /**
    * A special to use now (the direction to hold with the special press), or null. Decided only on
    * think steps, from the special stream (seeded), after no attack reached:
    * - a projectile special (nspecial or sspecial with `spawn`) at a target roughly level and
    *   between projectileMin and projectileMax away, facing it (`projectileChance`), then not again
    *   for projectileCooldown steps;
-   * - an armored special whose hitboxes reach (Kettle's steam burst; `armorChance`);
+   * - an armored special whose hitboxes reach (Juice Boy's splash; `armorChance`);
    * - a dashing side special to close in from dashMin..dashMax on the ground, with room before the
    *   edge (`dashChance`);
    * - the down special, rarely, at a close target over the middle of the stage (`slamChance`).

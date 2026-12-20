@@ -39,6 +39,8 @@ const SLOT_FALLBACK = {
   dthrow: 'fthrow',
 };
 const LEGACY_SLOT = { jab: 'ground', nair: 'air' };
+// States a full jug can overflow in: free, not mid-hit, held, hanging or tumbling already.
+const SPILL_STATES = new Set(['idle', 'run', 'jumpsquat', 'air', 'landing', 'shield']);
 
 /** The input slot an attack press picks (ground: jab/side/up/down; air: nair/fair/bair/uair/dair). */
 export function attackSlot(grounded, facing, dirX, dirY) {
@@ -175,6 +177,9 @@ export class Fighter {
     this.juiceLeft = params.juice?.perStock ?? 0;
     // Mog's glow-up (a character with `glow`, its move with `glowup`): frames left glowing.
     this.glowFrames = 0;
+    // Juice Boy's jug (a character with `jug`): how full (0..jug.max), and frames it has been full.
+    this.jug = 0;
+    this.jugFull = 0;
     // Who hit it last and whether they were juiced then (a KO it causes gets an asterisk), and
     // the KOs this fighter scored juiced.
     this.lastHitBy = null;
@@ -252,6 +257,7 @@ export class Fighter {
     this.juiceFrames = this.crashFrames = 0;
     this.juiceLeft = this.p.juice?.perStock ?? 0;
     this.glowFrames = 0;
+    this.jug = this.jugFull = 0;
     this.lastHitBy = null;
     this.lastHitJuiced = false;
     this.cooldowns = {};
@@ -294,6 +300,7 @@ export class Fighter {
       this.emit('crash');
     } else if (this.crashFrames > 0) this.crashFrames--;
     if (this.glowFrames > 0) this.glowFrames--;
+    if (this.p.jug) this.updateJug();
     // Wriggle free: a shield press in the middle of a combo (rally 2+), once per stock.
     if (this.shieldBuffer > 0 && this.canEscape) this.wriggleFree();
     // Stuck to a wall or ceiling: hold there (the hitstun clock waits), then peel off.
@@ -750,6 +757,41 @@ export class Fighter {
     this.emit('glowend');
   }
 
+  /**
+   * Juice Boy's jug: `damage` percent dealt (`dealt`) or taken fills it by that × jug.gainDealt or
+   * jug.gainTaken. Emits 'jugfull' when it tops up. Nothing for a character without `jug`.
+   */
+  fillJug(damage, dealt) {
+    const j = this.p.jug;
+    if (!j || damage <= 0 || this.jug >= j.max) return;
+    this.jug = Math.min(j.max, this.jug + damage * (dealt ? j.gainDealt : j.gainTaken));
+    if (this.jug >= j.max) {
+      this.jugFull = 0;
+      this.emit('jugfull');
+    }
+  }
+
+  /** Full for jug.overflowFrames, the jug overflows the next time he's free to: see spillJug. */
+  updateJug() {
+    const j = this.p.jug;
+    if (this.jug < j.max) return;
+    this.jugFull++;
+    if (this.jugFull >= j.overflowFrames && SPILL_STATES.has(this.state)) this.spillJug();
+  }
+
+  /** Overflow: the lid pops, he's popped straight up in a short tumble, and the jug empties. */
+  spillJug() {
+    const j = this.p.jug;
+    this.jug = this.jugFull = 0;
+    this.applyHit({ vx: 0, vy: -j.spillVy, hitstun: j.spillStun, facing: this.facing });
+    this.emit('overflow');
+  }
+
+  /** The jug is full: the neutral special is the Gusher. */
+  get jugFullNow() {
+    return !!this.p.jug && this.jug >= this.p.jug.max;
+  }
+
   /** The Juice can start: one left this stock, and not juiced or crashed now. */
   get canJuice() {
     return !!this.p.juice && this.juiceLeft > 0 && this.juiceFrames === 0 && this.crashFrames === 0;
@@ -954,8 +996,11 @@ export class Fighter {
   startAttack(slot, button = 'attack') {
     if (button === 'special') this.specialBuffer = 0;
     else this.attackBuffer = 0;
-    const id = this.moveIdFor(slot === 'ground' ? 'jab' : slot === 'air' ? 'nair' : slot);
+    let id = this.moveIdFor(slot === 'ground' ? 'jab' : slot === 'air' ? 'nair' : slot);
     if (!id) return false;
+    // A full jug turns the neutral special into the Gusher, and pouring it empties the jug.
+    const gush = id === this.moveIdFor('nspecial') && this.jugFullNow && this.moves.nspecialFull;
+    if (gush) id = 'nspecialFull';
     if (this.moves[id].juice !== undefined && !this.canJuice) return false; // none left: the press is eaten
     if (this.cooldowns[id] > 0 || (this.grounded && this.cooldowns[`ground:${id}`] > 0)) {
       this.emit('cooldown', { move: id }); // still cooling down: the press is eaten (a dud click)
@@ -963,6 +1008,10 @@ export class Fighter {
     }
     this.attackButton = button;
     this.startMove(id);
+    if (gush) {
+      this.jug = this.jugFull = 0;
+      this.emit('gush');
+    }
     return true;
   }
 

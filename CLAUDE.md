@@ -50,7 +50,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Gauntlet: `node tools/gauntlet.js [runs] [seed] [pilot]` (clear rate and run length).
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
-  `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`, `slugger`, `looks`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`,
+  `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`,
   `?gauntlet` (`=6`: from the boss), `?netsim=120` (VS CPU as an online match over a fake 120 ms link), `?server=http://127.0.0.1:8787` (a local room server), `?room=CODE`, `?rtc=0`.
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
@@ -134,7 +134,7 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 ## Status
 
 Built and merged to main: movement, combat, slapstick bounces and ragdolls, two players, the CPU
-(three levels), five characters (Brawler, Kettle the heavy, Pip the small, the Slugger with his
+(three levels), five characters (Chud the stuntman, Juice Boy the heavy jug of juice, Pip the small, the Slugger with his
 Juice, the Looksmaxxer with his glass face), two stages (Hover Deck and
 the Construction Site with a wrecking ball, seesaw and girder walls), stocks and the match
 loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle,

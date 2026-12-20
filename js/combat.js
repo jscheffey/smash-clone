@@ -257,7 +257,11 @@ function resolveStrikes(fighters, events, c, projectiles) {
   // All the damage first: every launch uses the victim's percent including this frame's hits.
   for (const h of hits) {
     mark(h);
-    h.victim.percent += h.data.damage * h.mul;
+    const damage = h.data.damage * h.mul;
+    h.victim.percent += damage;
+    // Juice Boy's jug fills with damage dealt and taken (fillJug ignores everyone else).
+    h.victim.fillJug?.(damage, false);
+    fighterById(fighters, h.by)?.fillJug?.(damage, true);
   }
 
   for (const h of hits) if (h.body) h.body.vx *= c.bodyHitRecoil; // the thrown body bonks off
@@ -624,6 +628,8 @@ export function applyThrow(g, v, move, events = [], c = COMBAT) {
   g.holding = null;
   v.grabbedBy = null;
   v.percent += move.damage ?? 0;
+  v.fillJug(move.damage ?? 0, false);
+  g.fillJug(move.damage ?? 0, true);
   const baseSpeed = launchSpeed(move, v.percent, { weight: v.p.weight ?? c.weightRef, c });
   // A throw joins the victim's rally like any attack (rally multiplier, no momentum bonus: the
   // thrower stands still). Hitstun comes from the throw's own launch.

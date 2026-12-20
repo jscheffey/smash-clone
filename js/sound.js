@@ -284,4 +284,14 @@ const SOUNDS = {
   // Mog: a sparkly rising chime; a face hit ends it with a sad slide down.
   glowup: (s) => [1047, 1319, 1568, 2093].forEach((f, i) => s.tone({ type: 'triangle', f0: f, dur: 0.12, gain: 0.05, delay: i * 0.04 })),
   glowend: (s) => s.tone({ type: 'triangle', f0: 900, f1: 300, dur: 0.3, gain: 0.06 }),
+  // Juice Boy's jug: a rising glug-glug when it fills; the Gusher and the overflow are a pop and a gush.
+  jugfull: (s) => [220, 294, 392].forEach((f, i) => s.tone({ type: 'sine', f0: f, f1: f * 1.4, dur: 0.09, gain: 0.09, delay: i * 0.08 })),
+  gush: (s) => {
+    s.tone({ type: 'square', f0: 600, f1: 1400, dur: 0.05, gain: 0.05 });
+    s.tone({ type: 'sine', f0: 140, f1: 70, dur: 0.4, gain: 0.12, delay: 0.03, vibrato: 30, vibratoRate: 22 });
+  },
+  overflow: (s) => {
+    s.tone({ type: 'square', f0: 500, f1: 1800, dur: 0.07, gain: 0.07 });
+    s.tone({ type: 'sine', f0: 400, f1: 90, dur: 0.6, gain: 0.1, delay: 0.06, vibrato: 40, vibratoRate: 18 });
+  },
 };

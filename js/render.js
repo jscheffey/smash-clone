@@ -853,6 +853,8 @@ export class Renderer {
         this.addWord({ word: 'JUICED', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 70, dir: e.facing || 1, size: 10, frame });
       } else if (e.type === 'glowup') {
         this.addShake(3, frame);
+      } else if (e.type === 'overflow' || e.type === 'gush') {
+        this.addShake(e.type === 'overflow' ? 6 : 4, frame);
       } else if (e.type === 'ballwarn') {
         this.addWord({ word: 'LOOK OUT!', id: null, x: game?.stage.wreckingBall?.pivotX ?? 0, y: -330, dir: -e.side, size: 12, frame });
       } else if (e.type === 'seesaw') {
