@@ -6,6 +6,8 @@ import { MECHANICS, MUTATORS, PROJECTILES } from './config.js';
 import { drawFigure, drawRagdollFigure, layoutOf, poseFigure } from './figure.js';
 import { NO_INPUT } from './input.js';
 import { Ragdoll, torsoToWorld } from './ragdoll.js';
+import { drawBall, drawSite, paintSiteBackground } from './site.js';
+import { surfaceTop } from './stage.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -355,6 +357,7 @@ export class Renderer {
       projectiles: game.projectiles.map(shallow),
       items: game.items ? { list: game.items.list.map(shallow) } : null,
       blastZone: game.blastZone,
+      hazards: game.hazards ? JSON.parse(JSON.stringify(game.hazards)) : null,
     });
     if (this.history.length > REPLAY.keep) this.history.shift();
   }
@@ -397,8 +400,8 @@ export class Renderer {
       this.endReplay();
       return null;
     }
-    const { frame, clock, fighters, projectiles, items, blastZone } = rec;
-    r.view = Object.assign(Object.create(r.game), { frame, clock, fighters, projectiles, items, blastZone, phase: 'play' });
+    const { frame, clock, fighters, projectiles, items, blastZone, hazards } = rec;
+    r.view = Object.assign(Object.create(r.game), { frame, clock, fighters, projectiles, items, blastZone, hazards, phase: 'play' });
     this.addEvents(rec.events, frame, r.view);
     return rec.events;
   }
@@ -811,6 +814,15 @@ export class Renderer {
         this.addWord({ word: 'CLANG!', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 14, frame });
       } else if (e.type === 'powerup') {
         this.addWord({ word: 'POWER GLOVE!', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 10, frame });
+      } else if (e.type === 'ballwarn') {
+        this.addWord({ word: 'LOOK OUT!', id: null, x: game?.stage.wreckingBall?.pivotX ?? 0, y: -330, dir: -e.side, size: 12, frame });
+      } else if (e.type === 'seesaw') {
+        this.addShake(Math.min(SHAKE.max, 4 + e.strength * 0.6), frame);
+        this.addWord({ word: 'WHAM!', id: e.id, x: e.x, y: e.y - 60, dir: e.side, size: 10, frame });
+      } else if (e.type === 'catapult') {
+        this.addWord({ word: 'YEET!', id: e.id, x: e.x, y: e.y - 120, dir: e.dir || 1, size: e.strength, frame });
+        const victim = game?.fighters.find((f) => f.id === e.id);
+        if (victim) this.ragdollOf(e.id).hit(victim, e.dir || 1, e.strength * 0.6);
       } else if (e.type === 'grabescape') {
         this.addWord({ word: pick(ESCAPE_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 70, dir: e.facing || 1, size: 3, frame });
       }
@@ -855,10 +867,12 @@ export class Renderer {
     }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.stageKey = game.stage.key;
     ctx.drawImage(this.getBackground(), 0, 0);
 
     this.setWorldTransform();
-    drawStage(ctx, game.stage, t);
+    if (game.stage.key === 'construction') drawSite(ctx, game.stage, game.hazards, t);
+    else drawStage(ctx, game.stage, t);
     if (game.squeezing) this.drawSqueeze(game, t);
     this.effects = this.effects.filter((e) => t - e.frame < EFFECTS[e.type].frames);
     for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
@@ -881,6 +895,7 @@ export class Renderer {
     }
     drawProjectiles(ctx, game, alpha);
     drawItems(ctx, game, alpha, t);
+    if (game.hazards?.ball) drawBall(ctx, game.stage, game.hazards, t);
     for (const f of game.fighters) {
       if (f.out) continue;
       if (f.powerFrames > 0) drawPowerAura(ctx, f, alpha, t);
@@ -1320,14 +1335,15 @@ export class Renderer {
 
   /** The static backdrop, redrawn only when the canvas size changes. */
   getBackground() {
-    const key = `${this.canvas.width}x${this.canvas.height}@${this.dpr}`;
+    const key = `${this.canvas.width}x${this.canvas.height}@${this.dpr}:${this.stageKey}`;
     if (key !== this.backgroundKey) {
       this.background ??= document.createElement('canvas');
       this.background.width = this.canvas.width;
       this.background.height = this.canvas.height;
       const g = this.background.getContext('2d');
       g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      paintBackground(g, this);
+      if (this.stageKey === 'construction') paintSiteBackground(g, this);
+      else paintBackground(g, this);
       this.backgroundKey = key;
     }
     return this.background;
@@ -1446,8 +1462,9 @@ function drawStage(ctx, stage, t) {
 function surfaceBelow(stage, x, y) {
   let best = null;
   for (const s of [...stage.solids, ...stage.platforms]) {
-    if (x >= s.left && x <= s.right && s.top >= y - 0.01 && (best === null || s.top < best)) {
-      best = s.top;
+    const top = surfaceTop(s, x);
+    if (x >= s.left && x <= s.right && top >= y - 0.01 && (best === null || top < best)) {
+      best = top;
     }
   }
   return best;

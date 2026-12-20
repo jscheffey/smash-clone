@@ -88,9 +88,15 @@ the final KO before the winner screen. See "Camera, KO punch-in and instant repl
 - Needs a human playtest: zoom range and speed, whether the 0.3 s freeze feels good or
   interrupts, and the replay's length.
 
+**Construction Site stage (Sprint 1 workstream D):** a second stage with a wrecking ball on a
+timer, a seesaw that catapults, and girder walls to splat on; a stage pick on the select screen;
+the CPU jumps the ball. See [stages.md](stages.md). Pace goals hold on both stages (CPU vs CPU).
+- Needs a human playtest: is the ball too frequent (every 11 s) or too strong (KOs ~97%), does
+  the seesaw catapult feel worth setting up, do the girders save too many launches.
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.
 - Crouch.
-- More stages.
+- More than two stages; moving platforms other than the seesaw.
 - Music; teams; holding and throwing items (items act on touch or when hit).

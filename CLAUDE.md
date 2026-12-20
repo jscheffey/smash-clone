@@ -34,6 +34,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
 | [docs/cpu.md](docs/cpu.md) | the CPU (cpu.js, `CPU`, `CPU_LEVELS`) and the training dummy |
 | [docs/presentation.md](docs/presentation.md) | anything cosmetic: ragdoll, comic effects, bobblehead art, particles, poses, sound |
 | [docs/party.md](docs/party.md) | free-for-all lineups, items, mutators, the tutorial, the character select |
+| [docs/stages.md](docs/stages.md) | stages, the stage pick, tilted platforms, the Construction Site's wrecking ball, seesaw and girders (stage.js, hazards.js, site.js, `HAZARDS`) |
 | [docs/input.md](docs/input.md) | actions, key bindings, gamepads, touch controls, iPhone |
 | [docs/status.md](docs/status.md) | what each milestone built, what awaits a playtest, what is deliberately not built |
 
@@ -42,9 +43,9 @@ before you change it, and keep it up to date in the same commit when behaviour o
 - Serve: `python3 -m http.server 8000` and open http://localhost:8000. ES modules don't load from `file://`.
 - Test: `npm test` (runs `node --test`, Node 20+). Tests live in `tests/` and cover the pure modules.
   Add or update a test for every gameplay change.
-- Numbers: `node tools/numbers.js` (jump and KO numbers), `node tools/matchlength.js [n] [seed] [p1 p2 | roster]`.
+- Numbers: `node tools/numbers.js` (jump and KO numbers), `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`.
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
-  `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`), `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`.
+  `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`), `?stage=construction`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`.
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
 - For anything visible or touch-related, drive the page with Playwright (Chromium; iPhone SE and
@@ -61,7 +62,8 @@ js/loop.js     FixedStepper (pure accumulator) + startLoop (requestAnimationFram
 js/config.js   every tunable: physics, moves, combat rules, key bindings, loop and render settings
 js/input.js    InputState (pure), NO_INPUT, keyboard listeners
 js/touch.js    on-screen buttons and tap toggles
-js/stage.js    stage geometry, spawn points, respawn, blast zone, camera box (pure)
+js/stage.js    STAGES (arena, construction): geometry, spawn points, respawn, blast zone, camera box, surfaceTop for tilted platforms (pure)
+js/hazards.js  createHazards / stepHazards: the Construction Site's wrecking ball and seesaw, ballAhead for the CPU (pure)
 js/fighter.js  Fighter: state machine, move selection (attackSlot/specialSlot), movement, stage collision, hurtbox/hitboxes, hit reactions (pure)
 js/combat.js   normaliseMove, hit resolution: hitboxes and projectiles vs hurtboxes, damage, launch, weight, armor, hitstun, hit-pause, clanks; grabs, pummels, throws, thrown-body hits (pure)
 js/projectile.js  Projectile: flight, gravity, bounces off the stage, lifetime, boomerang return/catch, hit data (pure)
@@ -74,6 +76,7 @@ js/render.js   Renderer: camera that frames the fighters, KO punch-in (koForecas
                countdown/GAME! banner, respawn bubble, off-screen marker; reset() per match
 js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles, incl. ledge hang/climb and
                grab/hold/pummel/throw via its `extra` { hand, grip }), drawFigure, drawRagdollFigure
+js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
 js/bobble.js   bobblehead art: every roster character (and the planned Slugger) as a caricature bobblehead, drawn from figure.js's pose
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
@@ -88,7 +91,7 @@ tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-C
 
 ## Rules the code relies on
 
-**Pure modules** (stage, fighter, combat, projectile, game, input's `InputState`, loop's `FixedStepper`, config)
+**Pure modules** (stage, hazards, fighter, combat, projectile, game, input's `InputState`, loop's `FixedStepper`, config)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.
@@ -102,7 +105,7 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 - **Snapshot-safe state:** links between objects are ids, not references (hit lists, grabs), so
   `JSON.stringify(game)` works. Keep it that way.
 - **Data, not code:** tuning is numbers in `config.js` (`CHARACTERS`, `COMBAT`, `MECHANICS`, `MATCH`,
-  `CPU`, `PROJECTILES`, `ITEM_KINDS`, `MUTATORS`); combat.js holds only the rules. A character's
+  `CPU`, `PROJECTILES`, `ITEM_KINDS`, `MUTATORS`, `HAZARDS`); combat.js holds only the rules. A character's
   `CHARACTERS` entry is all that makes it play and look different.
 - Cosmetic fields on `Fighter` (`runPhase`, `landTimer`, `doubleJumpTimer`, `respawnTimer`) are for
   the renderer only; gameplay logic must not read them.
@@ -111,11 +114,12 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 ## Status
 
 Built and merged to main: movement, combat, slapstick bounces and ragdolls, two players, the CPU
-(three levels), three characters (Brawler, Kettle the heavy, Pip the small), stocks and the match
+(three levels), three characters (Brawler, Kettle the heavy, Pip the small), two stages (Hover Deck and
+the Construction Site with a wrecking ball, seesaw and girder walls), stocks and the match
 loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle,
 overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, the
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
 Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU follow-ups/edge-guards
 with retuned pace. Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
-crouch, more stages, music, teams, holding items. History and open playtest
+crouch, more than two stages, music, teams, holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).

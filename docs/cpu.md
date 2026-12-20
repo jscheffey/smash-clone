@@ -17,6 +17,8 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
   - `CpuController.think(self, target, stage)` returns an ordinary InputFrame, so the fighter
     can't tell it from a person. `Game.step` asks it for any CPU fighter that wasn't given a frame,
     before anyone moves; passing a frame for that slot overrides it (handy in tests).
+  - Stage hazards: see "Hazards" in [stages.md](stages.md) (`dodgeBall`: jump, shield or walk
+    out from under the wrecking ball; checked before the target rules).
   - Rules, in order: no input during hitstun, an attack or landing lag (but an aerial or up
     special off stage keeps drifting back); on a ledge, wait a seeded `ledgeWaitMin..Max` steps
     then climb / ledge jump / getup attack (`ledgeClimbChance`, `ledgeJumpChance`); off stage,

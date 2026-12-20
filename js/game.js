@@ -2,6 +2,7 @@ import { resolveGrabs, resolveHits } from './combat.js';
 import { COMBAT, MECHANICS, PROJECTILES, cpuParams } from './config.js';
 import { CpuController } from './cpu.js';
 import { Fighter } from './fighter.js';
+import { createHazards, stepHazards } from './hazards.js';
 import { ItemManager } from './items.js';
 import { mutateCharacter, mutateCombat, mutateMechanics } from './mutators.js';
 import { NO_INPUT } from './input.js';
@@ -38,11 +39,12 @@ import { createStage, spawnsFor } from './stage.js';
  * `characters` picks each slot's character (a key of CHARACTERS or a character object, see
  * config.js); a slot left out uses `fighterParams`, or the default character. `moves` overrides
  * every fighter's moves (handy in tests).
+ * `stage` is a stage key ('arena', 'construction'; see stage.js) or a stage object.
  * Pure (no DOM, no timers), so it runs the same in the browser and in Node tests.
  */
 export class Game {
   constructor({
-    stage = createStage(),
+    stage = 'arena',
     characters: characterList = [],
     fighterParams,
     moves,
@@ -76,6 +78,7 @@ export class Game {
     }
     if (characterList.length > 4) throw new RangeError(`at most 4 characters, got ${characterList.length}`);
     const characters = [...characterList];
+    if (typeof stage === 'string') stage = createStage(stage);
     // A mutator (MUTATORS in config.js) changes every character's stats and the combat rules.
     this.mutator = mutator;
     if (mutator) combat = mutateCombat(combat, mutator);
@@ -93,6 +96,8 @@ export class Game {
       ? { start: squeezeStart, frames: squeezeFrames, min: squeezeMin, launch: squeezeLaunch }
       : null;
     this.blastZone = { ...stage.blastZone };
+    // Stage hazards (hazards.js): the wrecking ball and seesaw, or null on a stage without any.
+    this.hazards = createHazards(stage);
     this.clock = 0; // frames of play since GO (stops when the match is over): the match timer
     this.phase = countdownFrames > 0 ? 'countdown' : 'play'; // 'countdown' → 'play' → 'over'
     this.winner = null; // id of the fighter that won, once phase is 'over' (null there = a draw)
@@ -281,6 +286,9 @@ export class Game {
 
     // Grabs: escapes, pummels, held fighters placed in front of their holders, throws released.
     resolveGrabs(live, this.events, this.combat);
+
+    // Stage hazards: the seesaw reacts to this step's landings, the wrecking ball swings and hits.
+    stepHazards(this, this.events);
 
     for (const f of live) {
       if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) {

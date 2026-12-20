@@ -20,7 +20,8 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
   join as people), `?tutorial` the lesson. `?p1=<key>&p2=…&p3=…&p4=…` (keys of `CHARACTERS`:
   `brawler`, `kettle`, `pip`) pick the characters and skip the select; in VS CPU `p2` is the
   CPU's. Rules (also set on the select screen, remembered in `localStorage`):
-  `?level=easy|normal|hard`, `?items=off|some|lots`, `?mutator=moon|bouncy|bighits|ice|random|none`.
+  `?level=easy|normal|hard`, `?items=off|some|lots`, `?mutator=moon|bouncy|bighits|ice|random|none`,
+  `?stage=arena|construction|random` (see [stages.md](stages.md)).
 - In a match the 2 key switches between one and two players (restarting the match); on the title
   screen it starts two players. Esc (on touch, the top-left ☰ button) goes back to the title.
   `__game.startMatch('cpu' | 'party' | '2p' | 'training' | 'tutorial')` (with the current
@@ -57,7 +58,7 @@ tests/tuning.test.js   jump heights/airtimes, KO percents (strongs, bair, bthrow
 tests/roster.test.js   every move of every character vs every character, deriveBoxes, sizes on the stage, seed shot, leaf-a-rang, pair fights,
                        grab/pummel/four throws for every pair, ledge grab + getup attack for every character
 tests/ledge.test.js    ledge grab/hang/climb/getup attack/ledge jump/let go, regrab rules, one per ledge, grab box scaling
-tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery, the Sprint 1 pace goals
+tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery, the Sprint 1 pace goals on every stage
 tests/escape.test.js   wriggle free (escape), flail that never speeds a rise
 tests/camera.test.js  camera framing, KO forecast (matches the real outcome, never changes the game), punch-in hold, instant replay
 tests/cpulevels.test.js  CPU levels, shielding, spacing, finishers, CPU wriggling, free-for-all targeting
@@ -68,9 +69,10 @@ tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright 
 tests/response.test.js press-to-response through InputState for every character, coyote time, jump + attack short-hop aerial, run-start burst
 tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim prediction, no aerials that land before they hit
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
+tests/hazards.test.js  stage keys, the tilted seesaw plank, seesaw tip/slam/catapult, wrecking-ball timer/hit/shield, ballAhead, CPU dodging the ball
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
-tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster]`: n CPU-vs-CPU matches under MATCH; length, KO-percent stats and the share of KOs before overtime
+tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`: n CPU-vs-CPU matches under MATCH; length, KO-percent stats and the share of KOs before overtime
                        (tools/ is served by Pages too; harmless: the page never loads it)
 ```
 

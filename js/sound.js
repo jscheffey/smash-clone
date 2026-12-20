@@ -241,5 +241,14 @@ const SOUNDS = {
     s.tone({ type: 'triangle', f0: 1810, dur: 0.4, gain: 0.07 });
     s.noise({ filter: 'lowpass', f0: 600, f1: 80, dur: 0.2, gain: 0.25 });
   },
+  // Stage hazards: the crane's horn, the wrecking ball's whoosh, the seesaw's thunk and fling.
+  ballwarn: (s) => [0, 0.3].forEach((d) => s.tone({ type: 'sawtooth', f0: 220, f1: 205, dur: 0.24, gain: 0.07, delay: d })),
+  ballswing: (s) => s.noise({ filter: 'bandpass', f0: 300, f1: 1400, q: 1.2, dur: 0.9, gain: 0.18 }),
+  ballrest: (s) => s.tone({ type: 'triangle', f0: 180, f1: 120, dur: 0.25, gain: 0.08 }),
+  seesaw: (s) => {
+    s.noise({ filter: 'lowpass', f0: 900, f1: 90, dur: 0.25, gain: 0.3 });
+    s.tone({ type: 'sine', f0: 150, f1: 60, dur: 0.2, gain: 0.2 });
+  },
+  catapult: (s) => s.tone({ type: 'sine', f0: 200, f1: 1300, dur: 0.45, gain: 0.14, vibrato: 40, vibratoRate: 20 }),
   powerup: (s) => [523, 784, 1047, 1568].forEach((f, i) => s.tone({ type: 'square', f0: f, dur: 0.08, gain: 0.05, delay: i * 0.05 })),
 };

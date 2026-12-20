@@ -2,6 +2,7 @@
 // Text readout (render fps, simulation steps per second, each fighter's state, percent and
 // timers) in a DOM element, plus collision boxes, surfaces and the camera box drawn over the game.
 // Hitboxes and hurtboxes are a separate view (H key, touch toggle, ?boxes): see Renderer.showBoxes.
+import { surfaceTop } from './stage.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const num = (v, digits = 1) => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(digits).padStart(7);
@@ -94,8 +95,8 @@ export class DebugOverlay {
     ctx.strokeStyle = '#4af0ff';
     for (const s of game.stage.platforms) {
       ctx.beginPath();
-      ctx.moveTo(s.left, s.top);
-      ctx.lineTo(s.right, s.top);
+      ctx.moveTo(s.left, surfaceTop(s, s.left));
+      ctx.lineTo(s.right, surfaceTop(s, s.right));
       ctx.stroke();
     }
 

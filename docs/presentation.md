@@ -2,6 +2,8 @@
 
 Everything cosmetic: the ragdoll and comic effects, the bobblehead art, particles, grab feel, poses and sound. The simulation never reads any of it. Read before changing render.js, figure.js, bobble.js, ragdoll.js or sound.js.
 
+The Construction Site's art, words and sounds are in "Look" in [stages.md](stages.md).
+
 ## Slapstick presentation (render.js and ragdoll.js)
 
 - **Ragdoll.** A hit starts a `Ragdoll` for the victim. Its torso follows the fighter's position

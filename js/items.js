@@ -5,6 +5,7 @@
 // seed and the same inputs always give the same items.
 import { angleVector, hitpauseFrames, hitstunFrames, launchSpeed } from './combat.js';
 import { ITEM_KINDS, ITEM_RATES } from './config.js';
+import { surfaceTop } from './stage.js';
 
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const round6 = (v) => Math.round(v * 1e6) / 1e6;
@@ -128,6 +129,7 @@ export class ItemManager {
     if (item.groundId) {
       const s = stage.byId[item.groundId];
       if (item.x < s.left || item.x > s.right) item.groundId = null; // slid off
+      else if (s.slope) item.y = surfaceTop(s, item.x) - item.h / 2; // riding the seesaw
     }
     if (!item.groundId) {
       item.vy = Math.min(item.vy + d.gravity, d.maxFall);
@@ -138,8 +140,9 @@ export class ItemManager {
     if (item.vy < 0) return false;
     for (const s of [...stage.solids, ...stage.platforms]) {
       if (item.x < s.left || item.x > s.right) continue;
-      if (bottom <= s.top + 0.001 && item.y + item.h / 2 >= s.top) {
-        item.y = s.top - item.h / 2;
+      const top = surfaceTop(s, item.x);
+      if (bottom <= top + 0.001 && item.y + item.h / 2 >= top) {
+        item.y = top - item.h / 2;
         if (bounce && item.vy > 4) {
           item.vy = -item.vy * bounce;
           return true;
@@ -334,7 +337,7 @@ export class ItemManager {
 /** The surface whose top a falling bottom edge crossed this step (from `before` to `after`), or null. */
 function landingSurface(stage, x, before, after) {
   for (const s of [...stage.solids, ...stage.platforms]) {
-    if (x >= s.left && x <= s.right && before <= s.top + 0.001 && after >= s.top) return s;
+    if (x >= s.left && x <= s.right && before <= surfaceTop(s, x) + 0.001 && after >= surfaceTop(s, x)) return s;
   }
   return null;
 }

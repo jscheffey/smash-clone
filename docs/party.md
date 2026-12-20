@@ -58,4 +58,5 @@ on short screens). Each player moves with their own left/right, confirms with at
 confirms for the next player), shield un-confirms or (P1) goes back; a click/tap on a card picks
 for the next unconfirmed player. When everyone is ready the match starts. VS CPU shows the CPU's
 pick, which rotates through the roster each select; training keeps the dummy. Picks stay for
-rematches and the 2-key switch.
+rematches and the 2-key switch. The rule buttons under the slots are STAGE (every mode, see
+[stages.md](stages.md)) and, for matches, CPU level, ITEMS and MUTATOR.
