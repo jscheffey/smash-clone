@@ -29,6 +29,10 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
   `__game.showSelect(mode)`, `__game.showMenu()`; `__game.setPlayers(n)` still works.
 - `?art=classic` draws the fighters with the original rig art instead of the bobbleheads (`setArt` in figure.js).
 - `?camera=0` keeps the whole camera box in view instead of framing the fighters.
+- `?netsim=120` turns VS CPU into an online match over a fake link with a 120 ms round trip
+  (`&jitter=<ms>&loss=<0–1>` add jitter and loss): rollback netcode against a local copy, with a
+  readout of rollbacks, stalls and desyncs at the top left. `__game.net` holds the peers. See
+  [netplay.md](netplay.md).
 - `?stats` records playtest numbers (js/matchstats.js): each finished match's length, KO percents and times,
   overtime KOs, damage per second per fighter, splats and rally hits, kept in localStorage (last 50)
   and shown on the winner screen as text with a COPY STATS button. `?stats=clear` wipes them. The
@@ -76,6 +80,10 @@ tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pumm
 tests/slugger.test.js  the Slugger: the Juice (timing, once per stock, buffs, crash, armor, hit out of), KO*, charged Fungo, snapshot fields, CPU Juice
 tests/matchstats.test.js  ?stats playtest recorder: every KO with percent and time, the copyable text
 tests/hazards.test.js  stage keys, the tilted seesaw plank, seesaw tip/slam/catapult, wrecking-ball timer/hit/shield, ballAhead, CPU dodging the ball
+tests/snapshot.test.js Game.snapshot/restore round trips: every character pair, both stages, items, mutators, free-for-all, KOs and match end; text form; checksums
+tests/determinism.test.js lint of the pure modules: no Math.hypot, **, unrounded trig/exp/log/pow, Math.random, time or DOM
+tests/netplay.test.js  input encoding, prediction, event dedupe, perfect link, seeded matches over a bad fake network, rollback depth at 100 ms, desync → resync, KOs shown once
+tools/netsim.js        `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]`: n online CPU-vs-CPU matches over a fake network; identical end state, rollback/stall stats
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
 tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`: n CPU-vs-CPU matches under MATCH; length, KO-percent stats and the share of KOs before overtime

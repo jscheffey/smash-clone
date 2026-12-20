@@ -92,7 +92,7 @@ export function ballAhead(hazards, stage, t, b = HAZARDS.ball) {
   };
   const [x, y] = at(k);
   const [x0, y0] = at(k - 1);
-  if (Math.hypot(x - x0, y - y0) < b.minHitSpeed) return null;
+  if (Math.sqrt((x - x0) * (x - x0) + (y - y0) * (y - y0)) < b.minHitSpeed) return null;
   return { x, y, r: b.radius };
 }
 
@@ -132,7 +132,7 @@ function stepBall(game, ball, live, events, b) {
     events.push({ type: 'ballrest', x: ball.x, y: ball.y, side: ball.side });
     return;
   }
-  if (Math.hypot(ball.vx, ball.vy) < b.minHitSpeed) return;
+  if (Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy) < b.minHitSpeed) return;
   const dir = Math.sign(ball.vx) || -ball.side;
   for (const f of live) {
     if (ball.hit.includes(f.id) || f.intangible || f.invincible > 0) continue;
@@ -145,10 +145,18 @@ function stepBall(game, ball, live, events, b) {
 function circleHitsRect(cx, cy, r, rect) {
   const x = Math.max(rect.left, Math.min(cx, rect.right));
   const y = Math.max(rect.top, Math.min(cy, rect.bottom));
-  return (cx - x) ** 2 + (cy - y) ** 2 <= r * r;
+  return (cx - x) * (cx - x) + (cy - y) * (cy - y) <= r * r;
 }
 
 // ---- Seesaw -------------------------------------------------------------------
+
+/**
+ * Put the stage geometry the hazards move (the seesaw plank's slope) back in line with `hazards`,
+ * after Game.restore has rewound them.
+ */
+export function syncStage(stage, hazards) {
+  if (hazards?.seesaw && stage.seesaw) applyTilt(stage, hazards.seesaw);
+}
 
 /** Set the plank's slope from the tilt (rounded, so every engine agrees). */
 function applyTilt(stage, ss) {

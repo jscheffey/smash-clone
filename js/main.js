@@ -1,5 +1,6 @@
 // Entry point: wires the simulation, input devices, renderer and fixed-step loop together.
-import { CHARACTERS, CPU_LEVEL_NAMES, DEFAULT_CHARACTER, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, MUTATORS, RENDER, ROSTER, UI_KEYS } from './config.js';
+import { CHARACTERS, CPU_LEVEL_NAMES, DEFAULT_CHARACTER, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, MUTATORS, RENDER, ROSTER, STEP_MS, UI_KEYS, cpuParams } from './config.js';
+import { CpuController } from './cpu.js';
 import { DebugOverlay } from './debug.js';
 import { drawFigure, layoutOf, poseFigure, setArt } from './figure.js';
 import { Fighter } from './fighter.js';
@@ -13,6 +14,8 @@ import { MatchStats, formatStats } from './matchstats.js';
 import { STAGES, STAGE_KEYS } from './stage.js';
 import { Sound } from './sound.js';
 import { attachTouchControls } from './touch.js';
+import { linkPair } from './fakenet.js';
+import { NetPeer } from './netplay.js';
 import { Lesson } from './tutorial.js';
 
 // URL flags: ?debug opens the debug overlay; ?boxes shows hitboxes and hurtboxes;
@@ -24,6 +27,8 @@ import { Lesson } from './tutorial.js';
 // ?level=easy|normal|hard, ?items=off|some|lots and ?mutator=<name>|random|none set the rules;
 // ?stage=arena|construction|random picks the stage.
 // ?camera=0 turns off the camera that frames the fighters.
+// ?netsim=<round trip ms> (with &jitter=<ms>&loss=<0–1>) plays VS CPU as an online match over a
+// fake link: the CPU runs on a second copy of the game, and rollback netcode keeps the two in step.
 const params = new URLSearchParams(location.search);
 const flag = (name) => (params.has(name) ? params.get(name) !== '0' : null);
 
@@ -120,6 +125,51 @@ const tutorialDone = () => {
   }
 };
 
+// ---- Fake online match (?netsim) ------------------------------------------------
+// VS CPU becomes a two-player online match against a local copy: this page's game is player 1's
+// side, a second Game is the CPU's side, and fake links (fakenet.js) carry the messages between
+// two NetPeers with the round trip, jitter and loss given. See docs/netplay.md.
+const netsimRtt = params.has('netsim') ? Math.max(0, Number(params.get('netsim')) || 0) : null;
+const netsimEl = document.getElementById('netsim');
+let net = null; // { peers, links, brain, now } while a netsim match is on
+
+function startNetsim(base, characters) {
+  const opts = { ...base, players: 2, characters: characters.slice(0, 2) };
+  const games = [new Game(opts), new Game(opts)];
+  net = {
+    peers: games.map((g, i) => new NetPeer({ game: g, local: i })),
+    links: linkPair({
+      rtt: netsimRtt,
+      jitter: Math.max(0, Number(params.get('jitter')) || 0),
+      loss: Math.min(1, Math.max(0, Number(params.get('loss')) || 0)),
+      seed: base.cpuSeed,
+    }),
+    brain: new CpuController({ params: cpuParams(settings.cpuLevel), seed: base.cpuSeed }),
+    now: 0,
+  };
+  netsimEl.hidden = false;
+  return games[0];
+}
+
+/** One real step of a netsim match: both sides receive, tick and send. Returns our side's events. */
+function stepNetsim(input) {
+  const { peers, links, brain } = net;
+  net.now += STEP_MS;
+  const ticks = peers.map((peer, i) => {
+    for (const msg of links[1 - i].receive(net.now)) peer.receive(msg);
+    const g = peer.game;
+    const frame = i === 0 ? input : brain.think(g.fighters[1], g.fighters[0], g.stage, g);
+    const out = peer.tick(frame);
+    for (const msg of peer.flush()) links[i].send(net.now, msg);
+    return out;
+  });
+  const s = peers[0].stats;
+  if (peers[0].game.frame % 15 === 0) {
+    netsimEl.textContent = `NETSIM ${netsimRtt} ms · rollbacks ${s.rollbacks} (now ${ticks[0].rolledBack}, max ${s.maxRollback}) · stalls ${s.stalls} · desyncs ${s.desyncs}`;
+  }
+  return ticks[0].events;
+}
+
 // ---- Screens and matches ----------------------------------------------------
 // The page is on one screen at a time: 'menu' (title), 'select' (characters and rules), 'match'
 // (playing, including the countdown and the slow-motion finish) or 'results' (winner, over the
@@ -212,7 +262,13 @@ function startMatch(m = mode) {
     : {};
   const stage = m === 'tutorial' ? 'arena' : stageFor(matches);
   const base = { cpuSeed: matches, itemSeed: matches, cpuLevel: settings.cpuLevel, stage, ...rules };
-  if (m === 'party') {
+  net = null;
+  netsimEl.hidden = true;
+  renderer.allowHold = true;
+  if (m === 'cpu' && netsimRtt !== null) {
+    game = startNetsim(base, characters);
+    renderer.allowHold = false; // the other side can't freeze for our punch-in
+  } else if (m === 'party') {
     game = new Game({ ...base, lineup: lineup.map((kind, i) => ({ kind, character: characters[i] })) });
   } else if (m === '2p') {
     game = new Game({ ...base, players: 2, characters });
@@ -245,6 +301,8 @@ function showMenu() {
   // A quiet scene behind the title: a fresh game that never steps.
   game = new Game({ players: 1, opponent: 'cpu' });
   if (window.__game) window.__game.game = game;
+  net = null;
+  netsimEl.hidden = true;
   lesson = null;
   renderer.reset();
   show('menu');
@@ -661,17 +719,19 @@ const loop = startLoop({
     const frames = game.fighters.map((f, i) => (f.kind === 'player' ? sampled[i] : undefined));
     if (screen === 'menu' || screen === 'select') return; // the title's backdrop stands still
     // The final KO plays in slow motion: only every other step runs, for MATCH.slowMoFrames.
-    if (game.phase === 'over' && game.frame - game.overFrame < MATCH.slowMoFrames && slowTick++ % 2) return;
-    game.step(frames);
+    // (Not online: both sides keep the same pace.)
+    if (!net && game.phase === 'over' && game.frame - game.overFrame < MATCH.slowMoFrames && slowTick++ % 2) return;
+    // Online (?netsim), the peers step the game, maybe re-running frames, and hand out each event once.
+    const events = net && screen !== 'results' ? stepNetsim(sampled[0]) : (game.step(frames), game.events);
     if (stats) {
-      stats.step(game, game.events);
+      stats.step(game, events);
       if (game.phase === 'over' && !stats.saved) {
         stats.saved = true;
         saveStats([...loadStats(), stats.summary(game)]);
       }
     }
     if (lesson) {
-      lesson.update(game, game.events);
+      lesson.update(game, events);
       updateLesson();
     }
     if (screen === 'match' && game.phase === 'over' && game.frame - game.overFrame >= MATCH.resultsDelayFrames) {
@@ -680,8 +740,8 @@ const loop = startLoop({
       replayed = true;
       return;
     }
-    renderer.addEvents(game.events, game.frame, game); // effects, particles, a step of the ragdolls
-    sound.playEvents(game.events, game.frame);
+    renderer.addEvents(events, game.frame, game); // effects, particles, a step of the ragdolls
+    sound.playEvents(events, game.frame);
     debug.onStep(frames);
   },
   render(alpha, now) {
@@ -711,6 +771,10 @@ window.__game = {
   picks,
   get lesson() {
     return lesson;
+  },
+  /** ?netsim: { peers, links, brain, now } (peers[0].stats: rollbacks, stalls, desyncs ...), or null. */
+  get net() {
+    return net;
   },
   get slots() {
     return slots;

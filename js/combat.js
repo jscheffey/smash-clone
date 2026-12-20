@@ -384,7 +384,7 @@ function bodyHits(fighters, hits, c) {
   for (const body of fighters) {
     const bh = body.bodyHit;
     if (!bh || body.frozen) continue;
-    const speed = Math.hypot(body.vx, body.vy);
+    const speed = Math.sqrt(body.vx * body.vx + body.vy * body.vy);
     if (speed < c.bodyHitMinSpeed) {
       body.bodyHit = null;
       continue;
