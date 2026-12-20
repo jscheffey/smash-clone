@@ -81,9 +81,16 @@ on `claude/project-thread-mo5s0m` and retuned together.
 **Bobblehead art (merged to main as PR #11):** the fighters' new look, see "Bobblehead
 art" in [presentation.md](presentation.md). `?art=classic` keeps the old one for comparison.
 
+**Camera and KO punch-in (Sprint 1 workstream C):** a camera that frames the fighters within
+the stage's camera box, a freeze, zoom and big word on hits that will KO, and an instant replay of
+the final KO before the winner screen. See "Camera, KO punch-in and instant replay" in
+[presentation.md](presentation.md).
+- Needs a human playtest: zoom range and speed, whether the 0.3 s freeze feels good or
+  interrupts, and the replay's length.
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.
 - Crouch.
-- A moving camera; more stages.
+- More stages.
 - Music; teams; holding and throwing items (items act on touch or when hit).

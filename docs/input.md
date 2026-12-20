@@ -68,7 +68,8 @@ InputState and actions, keyboard bindings (one and two players), gamepads, the t
   Add to Home Screen runs full screen (manifest + `apple-mobile-web-app-capable`).
 - In Low Power Mode, iOS caps rAF at 30 Hz. The game then runs 2 steps per frame at the same speed.
 - The canvas backing store is capped at DPR 2 (`RENDER.maxDpr`).
-- The camera is a fixed box per stage (`stage.camera`), fitted to the screen. Wider screens show
-  more background. The main platform's top sits about 70% down the screen, so the corner buttons stay
-  below the play area. An arrow at the screen edge, in the fighter's colour, points to a fighter
+- The camera frames the fighters inside the stage's camera box (`stage.camera`) fitted to the
+  screen, zooming in when they are close (see [presentation.md](presentation.md)). Wider screens
+  show more background. Zoomed all the way out, the main platform's top sits about 70% down the
+  screen, so the corner buttons stay below the play area; zoomed in it rises a little. An arrow at the screen edge, in the fighter's colour, points to a fighter
   that has left the view.
