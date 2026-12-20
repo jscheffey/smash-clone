@@ -140,7 +140,7 @@ overtime squeeze, party free-for-all with items and mutators, gamepads, the tuto
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
 Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU follow-ups/edge-guards
 with retuned pace, and Sprint 2's rollback netcode core (snapshots, netplay.js, fake-network harness,
-`?netsim`), workstream C's online play from a room link (screens.js, session.js, online.js, server/; the room server is not deployed yet), workstream D's Gauntlet (six-fight solo run with continues, score and a double-size Kettle boss), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
+`?netsim`), workstream C's online play from a room link (screens.js, session.js, online.js, server/; the room server is deployed on Cloudflare, STUN only), workstream D's Gauntlet (six-fight solo run with continues, score and a double-size Kettle boss), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
 (no comic words; KO flash/kick/boom; zoom and slow motion only on the match-winning hit). Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
 crouch, more than two stages, music, teams (beyond the Gauntlet's 2-v-1), holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).
