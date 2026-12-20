@@ -317,6 +317,7 @@ export class Renderer {
     this.shieldFlash = new Map(); // fighter id → frame its shield was last hit (it wobbles)
     this.rallyPop = new Map(); // fighter id → frame its rally counter last went up (it pops)
     this.followCam = true; // frame the fighters (false: the whole camera box, as before)
+    this.allowHold = true; // a KO punch-in may freeze the game (off online: the other side can't wait)
     this.cam = null; // { x, y, w }: the shot after the last step (centre and view width, wu)
     this.prevCam = null; // ...and the one before, for interpolation
     this.punch = null; // KO punch-in: { id, x, y, dir, word, frame, held } (see PUNCH)
@@ -420,7 +421,7 @@ export class Renderer {
 
   /** Is a KO punch-in holding the game still? main.js then calls holdStep instead of stepping. */
   get holding() {
-    return !!this.punch && this.punch.held < PUNCH.hold;
+    return this.allowHold && !!this.punch && this.punch.held < PUNCH.hold;
   }
 
   /** One step of the punch-in freeze: the game stands still, the camera keeps snapping in. */

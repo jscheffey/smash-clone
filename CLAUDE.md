@@ -36,6 +36,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
 | [docs/party.md](docs/party.md) | free-for-all lineups, items, mutators, the tutorial, the character select |
 | [docs/stages.md](docs/stages.md) | stages, the stage pick, tilted platforms, the Construction Site's wrecking ball, seesaw and girders (stage.js, hazards.js, site.js, `HAZARDS`) |
 | [docs/input.md](docs/input.md) | actions, key bindings, gamepads, touch controls, iPhone |
+| [docs/netplay.md](docs/netplay.md) | snapshots (`game.snapshot/restore`), rollback netcode, checksums/resync, the fake network, `?netsim`, cross-browser determinism (snapshot.js, netplay.js, fakenet.js) |
 | [docs/status.md](docs/status.md) | what each milestone built, what awaits a playtest, what is deliberately not built |
 
 ## Run and test
@@ -44,8 +45,10 @@ before you change it, and keep it up to date in the same commit when behaviour o
 - Test: `npm test` (runs `node --test`, Node 20+). Tests live in `tests/` and cover the pure modules.
   Add or update a test for every gameplay change.
 - Numbers: `node tools/numbers.js` (jump and KO numbers), `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`.
+  Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
-  `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`), `?stage=construction`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`.
+  `?p1=brawler&p2=kettle` (keys `brawler`, `kettle`, `pip`), `?stage=construction`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`,
+  `?netsim=120` (VS CPU as an online match over a fake 120 ms link).
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
 - For anything visible or touch-related, drive the page with Playwright (Chromium; iPhone SE and
@@ -86,13 +89,16 @@ js/items.js    ItemManager + Item: drops, physics and effects of the bomb, soap,
 js/mutators.js mutateCharacter / mutateCombat / mutateMechanics / pickMutator: one silly rule per match (pure)
 js/gamepad.js  Gamepads: Gamepad API polling, standard mapping (padActions), pad n → InputState n, menu edges
 js/tutorial.js Lesson + LESSON: the 60-second tutorial's steps and their completion checks (pure)
+js/snapshot.js snapshotGame/restoreGame (Game.snapshot/restore), cloneData, encode/decodeSnapshot, checksum (pure)
+js/netplay.js  NetPeer: rollback netcode (input delay, prediction, rollback, checksums, resync, frame advantage), input encoding, EventDedupe (pure)
+js/fakenet.js  FakeLink / linkPair: seeded fake network (latency, jitter, loss) for tests, tools/netsim.js and ?netsim (pure)
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
-tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), measure.js; never loaded by the page
+tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), netsim.js (online matches over a fake network), measure.js; never loaded by the page
 ```
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, game, input's `InputState`, loop's `FixedStepper`, config)
+**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, input's `InputState`, loop's `FixedStepper`, config)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.
@@ -102,9 +108,12 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 - **Units:** distance in world units (wu), time in frames, speed in wu/frame. +y is down. The origin
   is the centre of the main platform's top. A fighter's `(x, y)` is its feet.
 - **Determinism:** `angleVector` rounds cos and sin to 1e-6 so V8 and JavaScriptCore agree. Round
-  any new trig in the simulation the same way. Seeded RNG only (CPU, items).
+  any new trig in the simulation the same way. Seeded RNG only (CPU, items). No `Math.hypot` or
+  `**` (use `Math.sqrt(x * x + y * y)`, multiply): tests/determinism.test.js lints for all of it,
+  because online play needs both browsers to compute the same match.
 - **Snapshot-safe state:** links between objects are ids, not references (hit lists, grabs), so
-  `JSON.stringify(game)` works. Keep it that way.
+  `JSON.stringify(game)` works and `game.snapshot()` / `game.restore(snap)` (rollback) copy every
+  field generically. Simulation state must be plain data: no Map, Set or object references.
 - **Data, not code:** tuning is numbers in `config.js` (`CHARACTERS`, `COMBAT`, `MECHANICS`, `MATCH`,
   `CPU`, `PROJECTILES`, `ITEM_KINDS`, `MUTATORS`, `HAZARDS`); combat.js holds only the rules. A character's
   `CHARACTERS` entry is all that makes it play and look different.
@@ -121,6 +130,7 @@ loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flai
 overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, the
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
 Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU follow-ups/edge-guards
-with retuned pace. Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
+with retuned pace, and Sprint 2's rollback netcode core (snapshots, netplay.js, fake-network harness,
+`?netsim`; no real network yet). Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
 crouch, more than two stages, music, teams, holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).

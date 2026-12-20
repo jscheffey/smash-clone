@@ -94,6 +94,15 @@ the CPU jumps the ball. See [stages.md](stages.md). Pace goals hold on both stag
 - Needs a human playtest: is the ball too frequent (every 11 s) or too strong (KOs ~97%), does
   the seesaw catapult feel worth setting up, do the girders save too many launches.
 
+**Rollback netcode core (Sprint 2 workstream A):** `game.snapshot()` / `game.restore()`,
+`Math.hypot` out of the simulation plus a determinism lint, js/netplay.js (input delay 2,
+prediction, rollback up to 8 frames, checksums every 30 frames, resync from the host, frame
+advantage), effects shown once through rollbacks, a fake network and `tools/netsim.js` (100
+seeded matches at 100 ms / 150 ms jitter / 5% loss: 100 identical, 0 desyncs), and `?netsim=120`.
+See [netplay.md](netplay.md). No server or real network yet (workstream C).
+- Needs checking: the same input log in Safari (iPhone) gives the same checksum as Chromium;
+  how rollbacks look by eye (`?netsim=120`, `?netsim=200&jitter=60`).
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.

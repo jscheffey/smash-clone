@@ -35,7 +35,8 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
   leaves `game.blastZone` before its hitstun ends (the tools/measure.js rule). It reads the
   game and never writes it (tested). A forecast KO freezes the game for `hold` (18) steps:
   main.js calls `renderer.holdStep(game)` instead of stepping and doesn't sample input (presses
-  land after). Meanwhile the camera snaps to `width` (440 wu) between the hit and the victim, a
+  land after; online, `renderer.allowHold = false` and there is no freeze or zoom, since the
+  other side won't wait, see [netplay.md](netplay.md)). Meanwhile the camera snaps to `width` (440 wu) between the hit and the victim, a
   white flash, comic action lines and a big word (`PUNCH_WORDS`, replacing the normal hit word)
   pop in screen space; the word lingers `linger` steps as the camera eases back out. One at a
   time. With `prefers-reduced-motion` it freezes and shows the word without the zoom. Flail or a
