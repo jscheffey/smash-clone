@@ -32,7 +32,7 @@ Free-for-all lineups, items, mutators, the tutorial and the character select scr
     (`anvildrop`) at `fallSpeed`, hitting each fighter under it once (`clang` when it lands;
     shields take `shieldDamage`).
   - **glove**: touching it sets `fighter.powerFrames`/`powerMul`: that fighter's own hits launch
-    × `mul` (combat.js `bonusLaunch`) for `frames`. Event `powerup`; a red ring while it lasts.
+    × `mul` (combat.js `bonusLaunch`, which also applies the Slugger's Juice and crash) for `frames`. Event `powerup`; a red ring while it lasts.
 - **Mutators** (`MUTATORS` in config.js, js/mutators.js): `new Game({ mutator })` copies every
   character with `stats` factors (`makeCharacter`), multiplies `COMBAT` by `combat` factors and
   sets `MECHANICS` values: `moon` (gravity × 0.5), `bouncy` (bounces from lower speeds, more

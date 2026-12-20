@@ -320,6 +320,15 @@ body {
   color: rgba(255, 255, 255, 0.8);
 }
 
+.review {
+  margin: calc(-1 * clamp(6px, 3vmin, 20px)) 0 clamp(12px, 4vmin, 24px);
+  font-size: clamp(14px, 3.4vmin, 24px);
+  font-weight: 800;
+  font-style: italic;
+  color: #c9c2d6;
+  transform: rotate(-4deg);
+}
+
 .winner {
   margin: 0 0 clamp(12px, 5vmin, 30px);
   font-size: clamp(44px, 15vmin, 120px);

@@ -47,7 +47,7 @@ test('every roster character has bobblehead art', () => {
 });
 
 test('a CPU brawl draws every frame, upright and ragdolled, without touching the simulation', () => {
-  const lineup = ['brawler', 'kettle', 'pip', 'kettle'].map((character) => ({ kind: 'cpu', character }));
+  const lineup = ['brawler', 'kettle', 'pip', 'slugger'].map((character) => ({ kind: 'cpu', character }));
   const game = new Game({ lineup, stocks: 2, cpuSeed: 5 });
   const dolls = game.fighters.map((f) => new Ragdoll(f.p.body));
   let ragdolled = 0;

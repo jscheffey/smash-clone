@@ -1365,8 +1365,354 @@ CHARACTERS.pip = withBodyBoxes({
   },
 });
 
+/**
+ * The Slugger: a washed-up home-run king with a bat far too big for him. Heavy-ish (weight 120),
+ * slow on the ground, floaty in the air, and the longest reach in the game: every bat swing has a
+ * sweet spot at the tip. His down special, The Juice, makes him a swollen monster for 8 seconds
+ * (harder launches, armored strongs, faster run), then he crashes for 3 (launched harder, slow).
+ * Once per stock. Drawn by bobble.js (`art: 'slugger'`); `prop` is the bat the poses aim past.
+ */
+CHARACTERS.slugger = withBodyBoxes({
+  ...BASE_STATS,
+  name: 'Slugger',
+  art: 'slugger',
+  body: {
+    scale: 1,
+    torsoW: 54,
+    torsoH: 56,
+    torsoR: 20,
+    headR: 8,
+    legLen: 22,
+    legW: 10,
+    armLen: 18,
+    armW: 12,
+    fistR: 8,
+    shoulderX: 0.3,
+    eye: 'dots',
+    hat: null,
+    scarf: false,
+    belt: true,
+    palette: { body: '#e2473b', shade: '#ae2a2a', accent: '#273a8f', outline: '#1d1a33', eye: '#fff6e6', legs: '#ece6dc', fist: '#fff6e6' },
+    altPalette: { body: '#2f8fe0', shade: '#1d63a8', accent: '#ffc42e', outline: '#1d1a33', eye: '#fff6e6', legs: '#3a3550', fist: '#ffd84a' },
+  },
+  // The bat: the figure's hand stops this far short of a swing's hitbox and the bat covers the rest.
+  prop: { len: 50 },
+  // Narrower than the drawn torso: the jersey's flare isn't a target.
+  hurtbox: { x: 0, y: -44, w: 46, h: 88 },
+  ecbWidth: 36,
+  ecbHeight: 90,
+  stats: { weight: 4, speed: 2, power: 5 },
+  blurb: 'Washed-up slugger. Longest bat, one bottle of Juice.',
+  weight: 125,
+  runSpeed: 6.8,
+  runAccel: 1,
+  turnAccel: 1.8,
+  groundFriction: 0.85,
+  gravity: 0.48,
+  maxFallSpeed: 9,
+  fastFallSpeed: 14,
+  airSpeed: 5.2,
+  airAccel: 0.5,
+  jumpsquatFrames: 5,
+  fullHopVelocity: 13.1, // apex about 180 wu
+  shortHopVelocity: 8.2,
+  doubleJumpVelocity: 11.8,
+  doubleJumpDriftSpeed: 4.5,
+  jumpMaxTakeoffSpeed: 6.5,
+  landFrames: 3,
+  helplessLandFrames: 14,
+  shieldMax: 54,
+  rollFrames: 26,
+  rollIntangible: [3, 17],
+  rollSpeed: 7.5,
+  airDodgeFrames: 28,
+  airDodgeSpeed: 6.5,
+  landSquashFrames: 7,
+  // The Juice (dspecial's `juice`): see docs/characters.md.
+  juice: {
+    perStock: 1,
+    frames: 480, // 8 s juiced
+    launchMul: 1.3, // his hits launch harder
+    armorMoves: ['side', 'up', 'down'], // his strongs shrug off light hits while juiced
+    armorMax: 10,
+    runMul: 7.6 / 6.8,
+    hurtMul: 1.15, // a bigger target
+    scale: 1.2, // drawn bigger (cosmetic)
+    crashFrames: 180, // then 3 s crashed
+    crashLaunchMul: 1.15, // he is launched harder
+    crashRunMul: 0.8,
+    crashScale: 0.9,
+  },
+  moveset: { ...FULL_MOVESET },
+  moves: {
+    // Bat poke: shoves the knob of the bat forward.
+    jab: {
+      damage: 4,
+      baseKnockback: 4,
+      knockbackGrowth: 0.04,
+      angle: 30,
+      launchDir: 'facing',
+      hitboxes: [{ x: 52, y: -52, w: 48, h: 30, frames: [4, 7] }],
+      frames: 20,
+      pose: 'punch',
+    },
+    // Home Run Swing: a huge two-handed swing, chargeable. The bat tip is the sweet spot; the
+    // handle is sour.
+    side: {
+      damage: 17,
+      baseKnockback: 7,
+      knockbackGrowth: 0.13,
+      angle: 38,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 84, y: -50, w: 44, h: 40, frames: [16, 19] },
+        { x: 40, y: -50, w: 44, h: 44, frames: [16, 19], damage: 11, baseKnockback: 5, knockbackGrowth: 0.09 },
+      ],
+      frames: 50,
+      charge: { at: 10, max: 60, mul: 1.3 },
+      motion: [{ frame: 15, vx: 2, add: true }],
+      slideFriction: 0.4,
+      pose: 'punch',
+      word: 'CRACK!',
+    },
+    // Pop-Up: the bat swept overhead, front to back. Chargeable.
+    up: {
+      damage: 13,
+      baseKnockback: 7,
+      knockbackGrowth: 0.12,
+      angle: 86,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 8, y: -104, w: 100, h: 72, frames: [13, 17] },
+        { x: 52, y: -70, w: 56, h: 60, frames: [11, 13], damage: 12, angle: 80 },
+      ],
+      frames: 40,
+      charge: { at: 7, max: 60, mul: 1.25 },
+      pose: 'uppercut',
+    },
+    // Grounder: a low sweeping bunt, front then back. Chargeable.
+    down: {
+      damage: 11,
+      baseKnockback: 6,
+      knockbackGrowth: 0.115,
+      angle: 26,
+      launchDir: 'away',
+      hitboxes: [
+        { x: 56, y: -12, w: 72, h: 24, frames: [8, 11] },
+        { x: -56, y: -12, w: 72, h: 24, frames: [13, 16], group: 1, damage: 9 },
+      ],
+      frames: 34,
+      charge: { at: 5, max: 60, mul: 1.25 },
+      pose: 'punch',
+    },
+    // Batting Circle: spins with the bat out.
+    nair: {
+      damage: 10,
+      baseKnockback: 5,
+      knockbackGrowth: 0.085,
+      angle: 55,
+      launchDir: 'away',
+      hitboxes: [{ x: 0, y: -48, w: 128, h: 100, frames: [5, 13] }],
+      frames: 32,
+      landingLag: 10,
+      pose: 'spin',
+    },
+    // Chop Swing: an overhead bat chop. The tip spikes; nearer in it knocks forward.
+    fair: {
+      damage: 13,
+      baseKnockback: 5,
+      knockbackGrowth: 0.1,
+      angle: -60,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 72, y: -26, w: 40, h: 38, frames: [12, 15] },
+        { x: 42, y: -70, w: 48, h: 48, frames: [10, 14], damage: 11, baseKnockback: 6, knockbackGrowth: 0.12, angle: 42 },
+      ],
+      frames: 40,
+      landingLag: 16,
+      pose: 'punch',
+    },
+    // Backhand: the bat swung behind him. Strong.
+    bair: {
+      damage: 14,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.135,
+      angle: 36,
+      launchDir: 'back',
+      hitboxes: [{ x: -62, y: -48, w: 52, h: 40, frames: [9, 12] }],
+      frames: 34,
+      landingLag: 13,
+      pose: 'punch',
+    },
+    // Can of Corn: the bat swept straight up. A juggler.
+    uair: {
+      damage: 8,
+      baseKnockback: 5.5,
+      knockbackGrowth: 0.05,
+      angle: 85,
+      launchDir: 'facing',
+      hitstunMul: 1.25,
+      hitboxes: [{ x: 6, y: -124, w: 88, h: 46, frames: [5, 10] }],
+      frames: 26,
+      landingLag: 8,
+      pose: 'uppercut',
+    },
+    // Cleats: both spiked feet stomp down. The soles spike; the shins pop up.
+    dair: {
+      damage: 11,
+      baseKnockback: 5,
+      knockbackGrowth: 0.1,
+      angle: -70,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 0, y: -2, w: 42, h: 30, frames: [10, 13] },
+        { x: 0, y: -24, w: 56, h: 38, frames: [10, 16], damage: 6, baseKnockback: 4, knockbackGrowth: 0.05, angle: 60 },
+      ],
+      frames: 36,
+      landingLag: 15,
+      pose: 'stomp',
+    },
+    // Fungo: tosses a ball up and bats it. Hold special to charge: the ball flies faster and hits
+    // harder (×1.6 at full).
+    nspecial: {
+      frames: 48,
+      charge: { at: 14, max: 40, mul: 1.6 },
+      spawn: [{ frame: 20, projectile: 'baseball', x: 56, y: -56, vx: 10, vy: -1 }],
+      landingLag: 10,
+      pose: 'punch',
+    },
+    // Charge the Mound: drops the bat and runs in head-down (armored). A hit turns into a dogpile:
+    // two small hits, then a launch.
+    sspecial: {
+      damage: 3,
+      baseKnockback: 2.5,
+      knockbackGrowth: 0,
+      angle: 60,
+      launchDir: 'facing',
+      hitstunMul: 2,
+      hitboxes: [
+        { x: 30, y: -46, w: 50, h: 70, frames: [10, 22], group: 0 },
+        { x: 34, y: -36, w: 80, h: 72, frames: [24, 27], group: 1 },
+        { x: 34, y: -40, w: 90, h: 80, frames: [30, 33], group: 2, damage: 7, baseKnockback: 7, knockbackGrowth: 0.1, angle: 40, hitstunMul: 1 },
+      ],
+      frames: 50,
+      motion: [
+        { frame: 10, vx: 11, vy: 0 },
+        { frame: 22, vx: 0 },
+      ],
+      noGravity: [10, 22],
+      noDrift: true,
+      momentumMul: 0, // the dogpile holds them in place; the run-in mustn't fling them first
+      armor: [8, 20],
+      armorMax: 9,
+      landingLag: 14,
+      pose: 'dash',
+    },
+    // Pole Vault: plants the bat and vaults up and forward, hitting on the way. Helpless after.
+    uspecial: {
+      damage: 9,
+      baseKnockback: 7,
+      knockbackGrowth: 0.08,
+      angle: 70,
+      launchDir: 'away',
+      hitboxes: [{ x: 16, y: -58, w: 76, h: 96, frames: [8, 15] }],
+      frames: 40,
+      motion: [{ frame: 7, vx: 4, vy: -13 }],
+      helpless: true,
+      landingLag: 16,
+      pose: 'rise',
+    },
+    // The Juice: a jab of the giant syringe, then 8 s juiced and 3 s crashed (character `juice`).
+    // Armored once the needle goes in; it can be hit out of before that.
+    dspecial: {
+      frames: 40,
+      juice: 12, // the stateFrame it takes effect
+      armor: [10, 40],
+      armorMax: 12,
+      pose: 'juice',
+    },
+    // Ledge getup attack: climbs and sweeps the bat along the edge.
+    ledgeAttack: {
+      damage: 8,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.05,
+      angle: 30,
+      launchDir: 'facing',
+      hitboxes: [{ x: 46, y: -24, w: 84, h: 40, frames: [14, 18] }],
+      frames: 40,
+      intangible: [0, 16],
+      pose: 'sweep',
+    },
+    // Collar grab: one-handed, slow, long reach.
+    grab: {
+      grabbox: { x: 52, y: -52, w: 60, h: 50, frames: [8, 11] },
+      frames: 38,
+      pose: 'grab',
+    },
+    // Pummel: blows a bubble that pops in their face.
+    pummel: {
+      damage: 2,
+      pummelAt: 6,
+      frames: 18,
+      pose: 'pummel',
+    },
+    // Fastball: winds up and pitches them forward.
+    fthrow: {
+      damage: 9,
+      baseKnockback: 8,
+      knockbackGrowth: 0.05,
+      angle: 35,
+      launchDir: 'facing',
+      release: 14,
+      frames: 34,
+      swing: [[0, 1, 0], [8, -0.4, -40], [14, 1.5, -24]],
+      pose: 'throw',
+    },
+    // Batting Practice: tosses them up behind him and swings. His KO throw.
+    bthrow: {
+      damage: 12,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.1,
+      angle: 40,
+      launchDir: 'facing',
+      turn: true,
+      release: 16,
+      frames: 40,
+      swing: [[0, -1, 0], [8, -0.4, -80], [16, 1.4, -30]],
+      pose: 'throw',
+    },
+    // Pop Fly: throws them straight up.
+    uthrow: {
+      damage: 7,
+      baseKnockback: 7.5,
+      knockbackGrowth: 0.04,
+      angle: 88,
+      launchDir: 'facing',
+      hitstunMul: 1.1,
+      release: 10,
+      frames: 26,
+      swing: [[0, 1, 0], [5, 0.9, 4], [10, 0.4, -60]],
+      pose: 'throw',
+    },
+    // Slide into Home: slides on top of them; they bounce off the floor. A combo starter.
+    dthrow: {
+      damage: 7,
+      baseKnockback: 7,
+      knockbackGrowth: 0.033,
+      angle: 68,
+      floorBounce: true,
+      launchDir: 'facing',
+      hitstunMul: 1.2,
+      release: 12,
+      frames: 28,
+      swing: [[0, 1, 0], [6, 0.9, -40], [12, 1.1, 12]],
+      pose: 'throw',
+    },
+  },
+});
+
 /** Character select order. */
-export const ROSTER = ['brawler', 'kettle', 'pip'];
+export const ROSTER = ['brawler', 'kettle', 'pip', 'slugger'];
 
 export const DEFAULT_CHARACTER = 'brawler';
 
@@ -1449,6 +1795,27 @@ export const PROJECTILES = {
     radius: 17,
     color: '#5fc84a',
     look: 'leaf',
+  },
+  // The Slugger's Fungo ball: batted nearly flat with a little drop, one bounce. A charged swing
+  // (spawn of a charged move) throws it faster and hits harder (Projectile `mul`).
+  baseball: {
+    w: 18,
+    h: 18,
+    gravity: 0.06,
+    maxFall: 8,
+    lifetime: 50,
+    bounces: 1,
+    restitution: 0.5,
+    bounceKeep: 0.8,
+    pierce: false,
+    damage: 6.5,
+    baseKnockback: 4.5,
+    knockbackGrowth: 0.045,
+    angle: 30,
+    launchDir: 'velocity',
+    radius: 8,
+    color: '#fff6e6',
+    look: 'baseball',
   },
 };
 
@@ -1566,6 +1933,10 @@ export const CPU = {
   // and, rarely, the down special at a target this close.
   slamChance: 0.05,
   slamRange: 70,
+  // The Juice (a down special with `juice`): used once the target is at juicePercent or more (or
+  // it is behind on stocks), on the ground with the target at least juiceRange away.
+  juicePercent: 60,
+  juiceRange: 160,
   // Shielding (on the ground, from idle or run). When it sees the target's attack coming (a
   // hitbox not yet over that would reach it, grown by shieldSlack) it puts the shield up with
   // shieldChance per attack, and against an incoming projectile within projectileShieldRange with

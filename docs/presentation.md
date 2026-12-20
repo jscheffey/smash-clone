@@ -22,6 +22,13 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
 
 ## Camera, KO punch-in and instant replay (render.js, main.js; cosmetic)
 
+- **The Juice** (render.js, sound.js): a green ring burst (`juice` effect), shake and the word
+  "OOF! JUICED!" when the needle goes in (sound: a squeak, a grunt and a rising swell); "WOOZY..."
+  and a deflating whistle at the crash. A KO with `asterisk` reads "KO*" with "*PENDING REVIEW"
+  under it, and a winner with `asteriskKOs` gets "SLUGGER WINS!*" with "*pending review" on the
+  results screen. The HUD card shows a little green bottle (bottom left) while the Juice is
+  available, bubbling while juiced, an empty outline once used. A move's `word` replaces the
+  random hit word (the Home Run Swing: CRACK!).
 - **Camera** (`CAMERA` in render.js): frames the fighters still in. It never shows more than
   `stage.camera` fitted to the screen (`fullView`) and never leaves it: the box around the
   fighters (padded by `padX`, `padTop`, `padBottom`) at least `minWidth` (760 wu) wide, centred
@@ -66,6 +73,13 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
 - The slot colour is a halo: a first pass strokes every outlined shape wider in the rim colour,
   then the figure draws on top (skipped when see-through). The hit flash paints the fills white.
 - Hurtboxes, ECBs and the simulation are unchanged. About +0.5 ms per fighter per frame on desktop.
+- **Slugger** (the joke in reverse: a tiny capped head on an enormous V-torso, biceps the size of
+  his head). A character `prop` (his bat) is drawn from the front hand (`propsFor`): along the
+  forearm during a swing, resting up and forward otherwise. During the Juice's wind-up the hand
+  holds a giant JUICE syringe instead. Juiced: drawn × `juice.scale` with a slight pulse
+  (figure.js `poseFigure`), flushed skin and a vein on the biceps (`paletteOf`, `JUICED`), and a
+  green version of the glove's pulsing ring (blinks in the last 1.5 s). Crashed: × `crashScale`,
+  pale (`CRASHED`), eyes shut, sweat drops. Fungo's ball draws as a stitched `baseball`.
 
 ## Game feel (render.js, sound.js; cosmetic)
 

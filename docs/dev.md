@@ -69,6 +69,7 @@ tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright 
 tests/response.test.js press-to-response through InputState for every character, coyote time, jump + attack short-hop aerial, run-start burst
 tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim prediction, no aerials that land before they hit
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
+tests/slugger.test.js  the Slugger: the Juice (timing, once per stock, buffs, crash, armor, hit out of), KO*, charged Fungo, snapshot fields, CPU Juice
 tests/hazards.test.js  stage keys, the tilted seesaw plank, seesaw tip/slam/catapult, wrecking-ball timer/hit/shield, ballAhead, CPU dodging the ball
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster

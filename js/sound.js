@@ -251,4 +251,11 @@ const SOUNDS = {
   },
   catapult: (s) => s.tone({ type: 'sine', f0: 200, f1: 1300, dur: 0.45, gain: 0.14, vibrato: 40, vibratoRate: 20 }),
   powerup: (s) => [523, 784, 1047, 1568].forEach((f, i) => s.tone({ type: 'square', f0: f, dur: 0.08, gain: 0.05, delay: i * 0.05 })),
+  // The Juice: a squeaky jab ("OOF!"), then a rising swell; the crash is a slow deflating whistle.
+  juice: (s) => {
+    s.tone({ type: 'square', f0: 900, f1: 1500, dur: 0.06, gain: 0.06 });
+    s.tone({ type: 'sawtooth', f0: 160, f1: 90, dur: 0.18, gain: 0.1, delay: 0.05 });
+    s.tone({ type: 'sine', f0: 120, f1: 480, dur: 0.6, gain: 0.12, delay: 0.15, vibrato: 25, vibratoRate: 14 });
+  },
+  crash: (s) => s.tone({ type: 'sine', f0: 700, f1: 160, dur: 0.9, gain: 0.08, vibrato: 30, vibratoRate: 6 }),
 };

@@ -30,6 +30,31 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     (projectile `leafrang`: flies out, curves back and is caught; one out at a time),
     `uspecial` sprout copter (rise ~160 wu, 3 hits, helpless), `dspecial` acorn drop (dive +
     small shockwave).
+  - **Slugger** (Sprint 2): a washed-up home-run king with a bat far too big for him. Weight
+    125, run 6.8, gravity 0.48 / fast-fall 14, full hop ~180 wu, one air jump, hurtbox 46×88
+    (explicit; narrower than the drawn jersey). `art: 'slugger'` (bobblehead art, `name` is
+    "Slugger"); `prop: { len: 50 }` is the bat: in a swing pose the hand stops `len` short of the
+    hitbox and bobble.js draws the bat along the forearm to it. Moves: jab bat poke; `side` Home Run
+    Swing (chargeable, tip sweet spot x 84, sour handle; KOs the brawler mid-stage at ~73%, ~38%
+    charged; its hits show the move's `word`, CRACK!); `up` Pop-Up (overhead arc, anti-air);
+    `down` Grounder (front then back); `nair` Batting Circle; `fair` Chop Swing (tip spikes −60°);
+    `bair` Backhand; `uair` Can of Corn; `dair` Cleats (sole spike). Specials: `nspecial` Fungo
+    (projectile `baseball`, flat with a little drop, one bounce; hold special to charge: a charged
+    spawn's speed and the ball's `mul` are × the charge multiplier, up to 1.6); `sspecial` Charge
+    the Mound (armored run-in, then a two-hit dogpile and a launch; `momentumMul: 0`); `uspecial`
+    Pole Vault (rise ~150 wu, helpless); `dspecial` **The Juice** (below). Throws: Fastball,
+    Batting Practice (bthrow, his KO throw), Pop Fly, Slide into Home (floor bounce).
+  - **The Juice** (character `juice`, a move with `juice: frame`): on that stateFrame (12 of 40;
+    armored from 10, so it can be hit out of before and then isn't used up) the fighter is
+    juiced for `frames` (480, 8 s): its own hits launch × `launchMul` (1.3, after the glove's), its
+    `armorMoves` (side/up/down strongs) take hits launching ≤ `armorMax` (10) without flinching,
+    run × `runMul` (7.6), hurtbox × `hurtMul` (1.15 about the feet), drawn × `scale`. Then it is
+    crashed for `crashFrames` (180, 3 s): launched × `crashLaunchMul` (1.15) and runs × `crashRunMul`
+    (0.8). `perStock` (1) uses per stock (`fighter.juiceLeft`, refilled on respawn); a press with
+    none left (or while juiced/crashed) is eaten. Fighter fields `juiceFrames`, `crashFrames`,
+    `juiceLeft` (plain numbers, snapshot-safe); getters `juiced`, `canJuice`, `runSpeed`.
+    Events `juice`, `crash`. A KO from a juiced fighter's own hit (`lastHitJuiced`) gets `asterisk`
+    on its `ko` event and adds to that fighter's `asteriskKOs` (KO*, "*pending review"; cosmetic).
 - **Body rig** (js/body.js; config `body`): `scale` (world units per body unit; brawler 1) and
   proportions in body units: `torsoW/torsoH/torsoR`, `headR` (0 = bean body; > 0 a round head on
   top), `legLen/legW`, `armLen/armW/fistR`, `shoulderX`; features `eye` ('visor' | 'dots' | 'big'),
@@ -67,6 +92,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     `armorMax` (hits launching at ≤ armorMax deal damage and hit-pause but don't launch; the `hit`
     event has `armored: true`).
   - `spawn: [{ frame, projectile, x, y, vx, vy }]`: fires a projectile (x, vx mirrored by facing).
+    On a charged move the velocity and the projectile's `mul` (damage and launch) are × `chargeMul`.
   - `pose`: how figure.js draws it, timed from the frame data (wind-up over the startup, full
     reach on the active frames, easing back over the recovery) and aimed at the hitbox out now
     (between two hitboxes it swings from one toward the next; hitless moves aim at the spawn
@@ -78,7 +104,8 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     first, limbs trailing, speed lines), `'rise'` (corkscrew, arms overhead), `'slam'` (curl and
     flip, then plunge), `'grab'` (a two-handed lunge, palms open, at the grab box), `'pummel'`
     and `'throw'` (both hands stay on the held fighter wherever the throw swings it; a pummel
-    headbutts, a throw leans into the heave). Unknown poses draw as `'punch'`.
+    headbutts, a throw leans into the heave), `'juice'` (the Juice: the hand swings round behind to
+    the backside, a jolt, then a double-biceps flex). Unknown poses draw as `'punch'`.
   - **`normaliseMove(raw)`** (combat.js) turns either form into one shape: complete `hitboxes`
     entries (defaults filled in) plus derived `startup`, `active`, `recovery`, `frames`. Cached per
     raw object; config objects are never mutated. `new Fighter` normalises its moves table

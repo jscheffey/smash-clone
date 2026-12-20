@@ -189,7 +189,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
       if (victim.id === proj.owner || !hittable(victim) || proj.hitIds.includes(victim.id)) continue;
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
-      hits.push({ projectile: proj, by: proj.owner, victim, data: proj, mul: 1, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
+      hits.push({ projectile: proj, by: proj.owner, victim, data: proj, mul: proj.mul ?? 1, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
       if (!proj.pierce) break;
     }
   }
@@ -252,6 +252,9 @@ function resolveStrikes(fighters, events, c, projectiles) {
     victim.rally = hit.rally;
     victim.rallyLast = hit.rallyKey;
     victim.rallyFree = 0;
+    // For the KO*: a KO from a juiced fighter's own hit gets an asterisk.
+    victim.lastHitBy = hit.by;
+    victim.lastHitJuiced = !!(hit.attacker && !hit.projectile && !hit.body && hit.attacker.juiced);
   }
 
   for (const h of hits) {
@@ -308,8 +311,10 @@ function bonusLaunch(hit) {
   hit.rally = victim.rally + (hit.rallyKey === victim.rallyLast ? 0 : 1);
   hit.rallyMul = round6(rallyMultiplier(hit.rally, m));
   hit.momentum = projectile || hit.body ? 0 : momentumBonus(attacker, data, dir, attacker.mech ?? m);
-  // A powered-up attacker (the glove item) launches harder with its own hits.
-  const power = attacker && !projectile && !hit.body && attacker.powerFrames > 0 ? attacker.powerMul : 1;
+  // A powered-up attacker (the glove item, the Juice) launches harder with its own hits; a
+  // crashed victim (after the Juice) flies further.
+  const own = attacker && !projectile && !hit.body;
+  const power = (own && attacker.powerFrames > 0 ? attacker.powerMul : 1) * (own ? attacker.juiceLaunchMul : 1) * victim.crashLaunchMul;
   hit.speed = hit.baseSpeed * hit.rallyMul * (hit.splatted ? m.splatHitMul : 1) * power + hit.momentum;
 }
 

@@ -117,6 +117,7 @@ export class CpuController {
       hurtbox: target.hurtboxRect(),
       state: target.state,
       percent: target.percent,
+      stocks: target.stocks,
       vx: target.vx,
       vy: target.vy,
       rally: target.rally,
@@ -572,6 +573,16 @@ export class CpuController {
     };
     const ns = moveFor('nspecial');
     const ss = moveFor('sspecial');
+    const ds = moveFor('dspecial');
+    // The Juice: once the target is worth finishing (or it is behind on stocks), from a safe
+    // distance on the ground. No coin flip: it waits for the moment.
+    if (ds?.juice !== undefined && self.canJuice && self.grounded && dx >= p.juiceRange) {
+      const behind = self.stocks !== null && target.stocks != null && self.stocks < target.stocks;
+      if (target.percent >= p.juicePercent || behind) {
+        this.specialCooldown = p.projectileCooldown;
+        return { dirX: 0, dirY: 1 };
+      }
+    }
     // Projectiles from range.
     if (level && dx >= p.projectileMin && dx <= p.projectileMax) {
       const shots = [];
@@ -596,10 +607,9 @@ export class CpuController {
         return { dirX: dir, dirY: 0 };
       }
     }
-    // A rare slam on a close target, well inside the stage.
-    const ds = moveFor('dspecial');
+    // A rare slam on a close target, well inside the stage (not the Juice: that waits, above).
     const inside = !main || (self.x > main.left + p.edgeMargin * 4 && self.x < main.right - p.edgeMargin * 4);
-    if (ds && inside && level && dx <= p.slamRange && r() < p.slamChance) {
+    if (ds && ds.juice === undefined && inside && level && dx <= p.slamRange && r() < p.slamChance) {
       this.specialCooldown = p.projectileCooldown;
       return { dirX: 0, dirY: 1 };
     }
