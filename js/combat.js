@@ -82,6 +82,28 @@ export const weightFactor = (weight = COMBAT.weightRef, c = COMBAT) => (2 * c.we
 export const launchSpeed = (hit, percent, { weight, mul = 1, c = COMBAT } = {}) =>
   (hit.baseKnockback + percent * hit.knockbackGrowth * (c.growthScale ?? 1)) * mul * (weight === undefined ? 1 : weightFactor(weight, c));
 
+/**
+ * Stale moves (anti-spam): damage and launch × max(staleFloor, 1 − staleStep × n), n = how many of
+ * the last `staleQueue` landed moves in `queue` were `id`. Rounded to 1e-6 (plain data, same in
+ * every engine).
+ */
+export function staleMultiplier(queue, id, c = COMBAT) {
+  if (!c.staleStep || !queue?.length) return 1;
+  let n = 0;
+  for (const q of queue) if (q === id) n++;
+  return round6(Math.max(c.staleFloor ?? 0, 1 - c.staleStep * n));
+}
+
+/**
+ * A use of move `id` landed: it joins the fighter's stale queue (once per use; for projectiles
+ * once per projectile). The oldest falls off past COMBAT.staleQueue.
+ */
+export function recordStale(fighter, id, c = COMBAT) {
+  if (!fighter || !id || !c.staleQueue) return;
+  fighter.staleMoves.push(id);
+  while (fighter.staleMoves.length > c.staleQueue) fighter.staleMoves.shift();
+}
+
 /** Frames a victim launched at `speed` can't act. */
 export const hitstunFrames = (speed, c = COMBAT, mul = 1) => Math.floor(speed * c.hitstunPerSpeed * mul);
 
@@ -176,7 +198,8 @@ function resolveStrikes(fighters, events, c, projectiles) {
       for (const { rect, data } of boxes) {
         if (attacker.hitIds.includes(hitKey(victim.id, data.group))) continue;
         if (overlaps(rect, hurtbox)) {
-          hits.push({ attacker, by: attacker.id, victim, data, mul: attacker.chargeMul, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
+          const stale = attacker.moveStale ?? 1;
+          hits.push({ attacker, by: attacker.id, victim, data, mul: attacker.chargeMul * stale, stale, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
           break; // earlier hitboxes win
         }
       }
@@ -189,7 +212,8 @@ function resolveStrikes(fighters, events, c, projectiles) {
       if (victim.id === proj.owner || !hittable(victim) || proj.hitIds.includes(victim.id)) continue;
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
-      hits.push({ projectile: proj, by: proj.owner, victim, data: proj, mul: proj.mul ?? 1, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
+      const stale = proj.stale ?? 1;
+      hits.push({ projectile: proj, by: proj.owner, victim, data: proj, mul: (proj.mul ?? 1) * stale, stale, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
       if (!proj.pierce) break;
     }
   }
@@ -197,6 +221,16 @@ function resolveStrikes(fighters, events, c, projectiles) {
   if (!hits.length) return;
 
   const mark = (h) => {
+    // Stale moves: the first landed hit (or shield hit) of a use, or each projectile, joins the queue.
+    if (h.projectile) {
+      if (!h.projectile.staleLanded) {
+        h.projectile.staleLanded = true;
+        recordStale(fighters.find((f) => f.id === h.projectile.owner), h.projectile.move, c);
+      }
+    } else if (!h.body && !h.attacker.staleLanded) {
+      h.attacker.staleLanded = true;
+      recordStale(h.attacker, h.attacker.moveId, c);
+    }
     if (h.projectile) {
       h.projectile.hitIds.push(h.victim.id);
       if (!h.projectile.pierce) h.projectile.dead = true;
@@ -277,6 +311,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
       momentum: h.momentum,
       rally: h.rally,
       rallyMul: h.rallyMul,
+      ...(h.stale < 1 && { stale: h.stale }),
       ...(h.splatted && { splatted: true }),
     });
   }

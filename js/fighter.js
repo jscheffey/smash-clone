@@ -1,4 +1,4 @@
-import { boxRect, moveFrames, normaliseMoves } from './combat.js';
+import { boxRect, moveFrames, normaliseMoves, staleMultiplier } from './combat.js';
 import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, MECHANICS } from './config.js';
 import { surfaceTop } from './stage.js';
 
@@ -141,6 +141,16 @@ export class Fighter {
     this.bodyHit = null;
     // Signature mechanics (see MECHANICS in config.js).
     this.attackSeq = 0; // counts move uses; `${id}:${attackSeq}` names one attack for rally
+    // Anti-spam (COMBAT.stale*; docs/combat.md "Stale moves and cooldowns"). `staleMoves` lists
+    // the moves whose hits landed most recently (newest last, at most COMBAT.staleQueue);
+    // `moveStale` is the current move's damage and launch multiplier, fixed when it starts, and
+    // `staleLanded` whether this use has joined the queue yet. `cooldowns` maps a move id to the
+    // frames left before it can start again (a move's `cooldown`), and `ground:<id>` to the frames
+    // left before it can start again from the ground (`groundCooldown`).
+    this.staleMoves = [];
+    this.moveStale = 1;
+    this.staleLanded = false;
+    this.cooldowns = {};
     this.rally = 0; // distinct attacks that hit it since it last had control (combo heat)
     this.rallyLast = null; // the attack that raised `rally` last (a multi-hit move counts once)
     this.rallyFree = 0; // unfrozen steps out of hitstun since the last hit; rally resets at the grace
@@ -239,6 +249,7 @@ export class Fighter {
     this.juiceLeft = this.p.juice?.perStock ?? 0;
     this.lastHitBy = null;
     this.lastHitJuiced = false;
+    this.cooldowns = {};
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
     this.invincible = invincibleFrames;
@@ -270,6 +281,7 @@ export class Fighter {
     }
 
     this.flailDir.x = this.flailDir.y = 0;
+    for (const id in this.cooldowns) if (--this.cooldowns[id] <= 0) delete this.cooldowns[id];
     if (this.escapeInvuln > 0) this.escapeInvuln--;
     if (this.powerFrames > 0) this.powerFrames--;
     if (this.juiceFrames > 0 && --this.juiceFrames === 0) {
@@ -657,6 +669,8 @@ export class Fighter {
         if (s.frame !== this.stateFrame) continue;
         this.spawns.push({
           kind: s.projectile,
+          move: this.moveId,
+          ...(this.moveStale !== 1 && { stale: this.moveStale }),
           x: this.x + this.facing * (s.x ?? 0),
           y: this.y + (s.y ?? 0),
           vx: this.facing * (s.vx ?? 0) * mul,
@@ -915,6 +929,10 @@ export class Fighter {
     const id = this.moveIdFor(slot === 'ground' ? 'jab' : slot === 'air' ? 'nair' : slot);
     if (!id) return false;
     if (this.moves[id].juice !== undefined && !this.canJuice) return false; // none left: the press is eaten
+    if (this.cooldowns[id] > 0 || (this.grounded && this.cooldowns[`ground:${id}`] > 0)) {
+      this.emit('cooldown', { move: id }); // still cooling down: the press is eaten (a dud click)
+      return false;
+    }
     this.attackButton = button;
     this.startMove(id);
     return true;
@@ -929,6 +947,12 @@ export class Fighter {
     this.charge = 0;
     this.charging = false;
     this.attackAerial = !this.grounded;
+    const move = this.moves[id];
+    if (move.cooldown > 0) this.cooldowns[id] = move.cooldown;
+    // A ground cooldown blocks only ground starts, so a recovery in the air always works.
+    if (move.groundCooldown > 0 && this.grounded) this.cooldowns[`ground:${id}`] = move.groundCooldown;
+    this.moveStale = staleMultiplier(this.staleMoves, id, this.combat);
+    this.staleLanded = false;
     this.setState('attack');
     this.emit('attack', { move: id });
   }

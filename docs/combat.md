@@ -15,7 +15,9 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
   1. `percent += damage × chargeMul`.
   2. `speed = (baseKnockback + percent × knockbackGrowth × COMBAT.growthScale) × chargeMul ×
      weightFactor`, using the percent after this hit (`launchSpeed(hit, percent, { weight, mul, c })`).
-     `growthScale` (1.4; 1.15 before Sprint 1) is the one knob for how early things KO (see below).
+     `growthScale` (1.45; 1.15 before Sprint 1, 1.4 until the anti-spam pass) is the one knob for
+     how early things KO (see below). `chargeMul` here includes the stale-move multiplier (see
+     "Stale moves and cooldowns").
   3. The victim's velocity becomes `(dir × speed × cos angle, −speed × sin angle)`. From there its
      normal gravity and air friction take over. An upward launch lifts a grounded victim off the
      ground; a flat or downward one makes it skid.
@@ -28,38 +30,41 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
   The knobs in steps 4 and 5 are in `COMBAT`.
 - **What the defaults give** (`node tools/numbers.js`; victim at mid-stage, no DI, KO = leaves the
   blast zone while still in hitstun; `tests/tuning.test.js` keeps these in range):
-  - Brawler vs brawler: side strong KOs at 78% uncharged, 50% fully charged (charge × 1.25). Up
-    strong 94% / 62%, down strong 85% / 56%. Bair 72%, fair 99%, nair 191%, sspecial 104%. Jab
-    and uair never before ~290%. Back throw 126% (95% near the edge), forward throw 212%; up and
-    down throws never KO.
-  - Combos: uair is +6 frames on hit at 0%, +12 at 30%; fair/bair/nair turn plus from ~30%; up
+  - Brawler vs brawler: side strong KOs at 75% uncharged, 48% fully charged (charge × 1.25). Up
+    strong 90% / 60%, down strong 82% / 54%. Bair 69%, fair 95%, nair 184%, sspecial 100%. Jab
+    and uair never before ~280%. Back throw 121% (91% near the edge), forward throw 205%; up and
+    down throws never KO. (All fresh moves; a stale one KOs later.)
+  - Combos: uair is +6 frames on hit at 0%, +14 at 30%; fair/bair/nair turn plus from ~30%; up
     and down throws are +10 / +13 at 0%.
   - Every character (attacker → victim, mid-stage KO %; `full` = fully charged side strong,
     `x3` = the side strong as a rally x3 finisher):
 
     | attacker → victim | side | full | up | down | fair | bair | bthrow | x3 side |
     |---|---|---|---|---|---|---|---|---|
-    | brawler → brawler | 78 | 50 | 94 | 85 | 99 | 72 | 126 | 63 |
-    | brawler → kettle | 106 | 72 | 143 | 115 | 131 | 98 | 165 | 88 |
-    | brawler → pip | 65 | 39 | 76 | 71 | 84 | 59 | 106 | 51 |
-    | kettle → brawler | 55 | 34 | 83 | 67 | 81 | 64 | 92 | 43 |
-    | kettle → kettle | 79 | 54 | 129 | 93 | 111 | 90 | 124 | 64 |
-    | kettle → pip | 44 | 24 | 62 | 53 | 67 | 51 | 76 | 32 |
-    | pip → brawler | 111 | 74 | 151 | 147 | 169 | 107 | 249 | 91 |
-    | pip → kettle | 148 | 104 | 221 | 191 | 219 | 141 | >300 | 123 |
-    | pip → pip | 92 | 60 | 119 | 125 | 145 | 90 | 212 | 75 |
+    | brawler → brawler | 75 | 48 | 90 | 82 | 95 | 69 | 121 | 61 |
+    | brawler → kettle | 102 | 69 | 137 | 110 | 126 | 95 | 159 | 85 |
+    | brawler → pip | 62 | 37 | 73 | 68 | 80 | 57 | 102 | 49 |
+    | kettle → brawler | 53 | 32 | 80 | 64 | 78 | 61 | 88 | 41 |
+    | kettle → kettle | 76 | 51 | 124 | 90 | 107 | 87 | 120 | 61 |
+    | kettle → pip | 41 | 22 | 60 | 51 | 64 | 49 | 73 | 31 |
+    | pip → brawler | 106 | 71 | 146 | 141 | 163 | 103 | 240 | 87 |
+    | pip → kettle | 142 | 100 | 214 | 184 | 211 | 136 | >300 | 119 |
+    | pip → pip | 89 | 57 | 115 | 120 | 140 | 87 | 205 | 72 |
+    | slugger → brawler | 70 | 36 | 101 | 84 | 95 | 72 | 105 | 55 |
 
     The heavy dies ~35% later and the small one ~16% earlier than the brawler; Kettle hits ~30%
     harder. Pip's side strong is its finisher (the toe sweet spot, ~110% on the brawler); the rest
     of its kit is weak and fast (it wins on rally chains, projectiles and its two air jumps).
-    Kettle's armored side strong KOs Pip at 44% (24% charged): watch this in playtests.
+    Kettle's armored side strong KOs Pip at 41% (22% charged): watch this in playtests.
   - **Match length** (`node tools/matchlength.js 30 1 roster`, normal CPU vs normal CPU, 2 stocks,
-    every pairing, overtime from 48 s): mean ~53 s, p90 ~63 s, max ~81 s; 57% of KOs come before
-    overtime (Sprint 1 baseline: mean 66 s, p90 99 s, 13%). Pip mirror ~63 s (the longest; Kettle
-    mirror ~46 s, the shortest). Hard vs hard ~50 s (64% before overtime); easy vs easy ~67 s.
+    every pairing, overtime from 48 s): mean ~54 s, p90 ~63 s, max ~74 s; 54% of KOs come before
+    overtime (51%, mean ~54 s on the Construction Site). Sprint 1 baseline: mean 66 s, p90 99 s,
+    13%; before the anti-spam pass: mean ~53 s, 57%. Pip mirror ~61 s (the longest; Kettle
+    mirror ~48 s, the shortest). Stale moves slow matches down (spammed moves hit softer);
+    growthScale 1.4 → 1.45 and the CPU preferring fresh moves won most of it back. Hard vs hard ~50 s (64% before overtime); easy vs easy ~67 s.
     `tests/pace.test.js` keeps the goals (≥ 50% before overtime, mean ≤ 55 s, p90 ≤ 75 s, Pip
     mirror ≤ 70 s) on 10 seeds per pairing. What moved it: the CPU's follow-ups, edge-guards and
-    aim (see [cpu.md](cpu.md)), growthScale 1.15 → 1.4, overtime 40 s / 12 s → 48 s / 9 s, Pip's
+    aim (see [cpu.md](cpu.md)), growthScale 1.15 → 1.4 (→ 1.45 with stale moves), overtime 40 s / 12 s → 48 s / 9 s, Pip's
     finisher and ~20% more damage on Pip's normals.
 - **Projectiles** (js/projectile.js, kinds in `PROJECTILES` in config.js, data only: `w, h, gravity,
   maxFall, lifetime, bounces, restitution, bounceKeep, pierce`, hit data, `radius`, `color`).
@@ -81,6 +86,34 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
   sideways ones, and launches under ~35° are flat skids.
 - **Determinism.** `angleVector` rounds cos and sin to 1e-6 so V8 and JavaScriptCore agree. Round
   any new trig in the simulation the same way.
+
+## Stale moves and cooldowns (anti-spam)
+
+John's first playtest (2026-12-20): Pip's seeds and the up specials were too easy to spam. Three
+rules, all plain data on the fighter (snapshot-safe for rollback):
+- **Stale moves** (`COMBAT.staleQueue` 8, `staleStep` 0.08, `staleFloor` 0.45). `fighter.staleMoves`
+  lists the moves that landed last (a hit or a shield hit; a multi-hit move once per use, each
+  projectile once, newest last). A move in it n times hits at `max(staleFloor, 1 − staleStep × n)`
+  (`staleMultiplier` in combat.js): damage, launch and shield damage, and so hitstun too, so a
+  spammed move also stops combo'ing. Four in a row: × 0.68; the floor after seven. The multiplier
+  is fixed when the move starts (`fighter.moveStale`), so a multi-hit move's own first hit doesn't
+  weaken its later ones; a projectile keeps its owner's at the throw (`projectile.stale`, and
+  `projectile.move` for the queue). Throws, pummels, body hits and items aren't staled. The `hit`
+  event carries `stale` when it is below 1. Other moves push a stale one out of the queue, so
+  mixing up keeps everything fresh.
+- **Cooldowns** (move fields): `cooldown` (frames from the start before the move can start
+  again) and `groundCooldown` (the same, but set only by a ground start and blocking only ground
+  starts, so recovery in the air always works). A press during one is eaten with a `cooldown`
+  event (a dud click). `fighter.cooldowns` maps the move id (or `ground:<id>`) to frames left;
+  respawn clears it. Pip's seed: `cooldown` 40 (24-frame move) and `PROJECTILES.seed.limit` 2.
+  Every up special: `groundCooldown` 150 (2.5 s; the whole hop from the ground takes ~77 frames).
+- **The CPU** prefers fresh moves (see [cpu.md](cpu.md)) and doesn't press a special that is
+  cooling down.
+- **Proof**: `tools/spambot.js` plays a bot that only spams one move (seed, copter, corkscrew,
+  rocket, jab) against the normal CPU; `tests/spam.test.js` needs the CPU to win at least 9 of 10
+  for each. Before: Kettle's rocket spam won 6/20 (7/20 on the Construction Site), the corkscrew
+  4/20 there, and seed spam chipped ~2,100% in 20 matches. After (20 seeds each, both stages):
+  0–2 wins for any spam bot, seed spam ~800–1,200%.
 
 ## Signature mechanics
 
@@ -125,14 +158,14 @@ the strongest-hit choice, hit-pause and the `hit` event's `strength` use the fin
   Event `wriggle`; Game shoves everyone within `escapePushRadius` away (no damage,
   `escapePushStun` hitstun, event `shoved`). The HUD card shows a green dot while it's available;
   a human in a combo with one left gets a blinking "SHIELD: BREAK FREE!" prompt.
-- **Renderer** (cosmetic): momentum ≥ `momentumBig` → speed lines and a bigger `MOMENTUM_WORDS`
-  word; rally ≥ 2 → flames behind the fighter and an "xN RALLY!" counter that pops and heats up
-  (yellow → orange → red → pink → violet); splat → flattened body against the surface, "SPLAT!",
-  a crack decal, a peel puff. Sounds: `splat`, `unsplat`, a rising ping per rally hit, a whoosh
+- **Renderer** (cosmetic): momentum ≥ `momentumBig` → speed lines; rally ≥ 2 → flames behind the
+  fighter and an "xN RALLY!" counter that pops and heats up (yellow → orange → red → pink →
+  violet); splat → flattened body against the surface, a crack decal, a peel puff. No comic
+  words (removed after John's playtest). Sounds: `splat`, `unsplat`, a rising ping per rally hit, a whoosh
   on momentum hits.
-- **Numbers** (`node tools/numbers.js`, mid-stage, brawler vs brawler): side strong standing 78%,
-  running 72%, as a rally x3 finisher 63% (~18% earlier), running + x3 59%; bair x3 58% (72%
-  alone); on a splatted victim fair 79% (99%), side 61%, side + x3 49%. `kos()` in
+- **Numbers** (`node tools/numbers.js`, mid-stage, brawler vs brawler): side strong standing 75%,
+  running 69%, as a rally x3 finisher 61% (~18% earlier), running + x3 57%; bair x3 56% (69%
+  alone); on a splatted victim fair 76% (95%), side 59%, side + x3 47%. `kos()` in
   tools/measure.js takes `vx`, `rally`, `splat`.
 
 ## Defence: shield, roll, air dodge

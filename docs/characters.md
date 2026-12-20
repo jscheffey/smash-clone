@@ -36,7 +36,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     "Slugger"); `prop: { len: 50 }` is the bat: in a swing pose the hand stops `len` short of the
     hitbox and bobble.js draws the bat along the forearm to it. Moves: jab bat poke; `side` Home Run
     Swing (chargeable, tip sweet spot x 84, sour handle; KOs the brawler mid-stage at ~73%, ~38%
-    charged; its hits show the move's `word`, CRACK!); `up` Pop-Up (overhead arc, anti-air);
+    charged); `up` Pop-Up (overhead arc, anti-air);
     `down` Grounder (front then back); `nair` Batting Circle; `fair` Chop Swing (tip spikes −60°);
     `bair` Backhand; `uair` Can of Corn; `dair` Cleats (sole spike). Specials: `nspecial` Fungo
     (projectile `baseball`, flat with a little drop, one bounce; hold special to charge: a charged

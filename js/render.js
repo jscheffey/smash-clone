@@ -101,6 +101,7 @@ const EFFECTS = {
   hit: { frames: 14, front: true },
   bounce: { frames: 16 },
   ko: { frames: 50, front: true },
+  impact: { frames: 20, front: true }, // a KO hit's shockwave ring
   word: { frames: 36, front: true },
   shieldhit: { frames: 10, front: true },
   shieldbreak: { frames: 30, front: true },
@@ -123,18 +124,9 @@ const EFFECTS = {
   unsplat: { frames: 18 },
 };
 
-// Grabs: small comic words for a catch, each pummel, a throw and an escape.
-const GRAB_WORDS = ['GOTCHA!', 'YOINK!', 'GRAB!'];
-const PUMMEL_WORDS = ['bop!', 'donk!', 'thud!', 'bonk!'];
-const THROW_WORDS = ['HEAVE!', 'YEET!', 'HUP!', 'FLING!'];
-const ESCAPE_WORDS = ['WRIGGLE!', 'SQUIRM!'];
-const pick = (words, frame, x) => words[Math.abs(Math.floor(frame + x)) % words.length];
-
-// Comic words for big hits and bounces. Picked by frame, so a replay shows the same ones.
-const HIT_WORDS = ['BONK!', 'WHAP!', 'POW!', 'THWACK!', 'BAM!', 'SMACK!'];
-const BOUNCE_WORDS = ['BOING!', 'BOINK!', 'SPROING!'];
-const WORD_MIN_HIT = 7; // launch speed (wu/frame) from which a hit gets a word
-const WORD_MIN_BOUNCE = 8;
+// Words pop up only to tell the player something (a hazard warning, a power-up, the Juice);
+// hits, bounces, splats, grabs and throws speak through sparks, shake and sound instead
+// (John's playtest, 2026-12-20: per-hit comic words were too cheesy).
 const WORD_COLORS = ['#ffd84a', '#ff7aa2', '#7fe7ff', '#b6ff6a'];
 
 // Particles: debris flung from hits, smoke and sparks trailing a launched fighter, dust from
@@ -165,16 +157,25 @@ export const CAMERA = {
   zoomOut: 0.16,
 };
 
-// KO punch-in: a hit that will KO (forecast by flying a copy of the victim, see koForecast) freezes
-// the game for `hold` steps while the camera snaps in on the victim and a big word pops, then the
-// camera eases back out as the victim flies.
+// KO hits: a hit that will KO (forecast by flying a copy of the victim, see koForecast) gets a
+// sharp white flash, a shockwave ring, a camera kick along the launch and a heavy boom, all during
+// the hit's own hit-pause (the simulation's hit-stop, which already grows with the hit's strength,
+// COMBAT.hitpause*): no extra freeze. Only the match-winning hit (`final`) holds the game a further
+// `hold` steps, zooms in on the victim while it is frozen, draws action lines and plays in slow
+// motion until the match is over. Short on purpose: big hits feel big without stopping play.
 export const PUNCH = {
   minStrength: 7, // launch speed (wu/frame) below which a hit isn't even checked
   lookahead: 180, // steps the forecast flies the victim for
-  hold: 18, // steps the game stands still
-  width: 440, // view width (wu) while punched in
-  snap: 0.4, // share of the gap to the punched-in view closed per held step
-  linger: 30, // steps the word stays up after the game moves again
+  hold: 4, // final hit only: steps the game stands still on top of the hit-pause (< 0.1 s)
+  flash: 3, // steps of the white flash
+  kick: 26, // camera kick (CSS px) along the launch on a KO hit...
+  kickBig: 9, // ...and on a strong hit that doesn't KO (launch speed ≥ kickMin)
+  kickMin: 12,
+  kickFrames: 12, // the kick springs back over this many steps
+  width: 440, // final hit: view width (wu) while punched in
+  snap: 0.4, // final hit: share of the gap to the punched-in view closed per held step
+  slowFrames: 90, // final hit: at most this many steps in slow motion before the KO (main.js)
+  linger: 30, // steps the action lines fade after the game moves again
 };
 // Instant replay of the final KO: the renderer keeps the last `keep` steps of what it drew, and
 // at the end of a match plays the stretch from `before` steps ahead of the KO to `after` steps past
@@ -183,7 +184,15 @@ export const REPLAY = { keep: 150, before: 60, after: 24, slow: 2 };
 
 /** A shallow copy that keeps the prototype (so getters and methods still work). */
 const shallow = (o) => Object.assign(Object.create(Object.getPrototypeOf(o)), o);
-const PUNCH_WORDS = ['SMAAASH!', 'KA-BLAMMO!', 'SEE YA!', 'BYE BYE!', 'YOINK-O!', 'KERSPLAT!'];
+
+/**
+ * Would KO-ing fighter `id` end the match? Its last stock, and only one other fighter left in.
+ */
+export function isMatchPoint(game, id) {
+  const v = game.fighters.find((f) => f.id === id);
+  if (!v || v.stocks === null || v.stocks === undefined || v.stocks > 1) return false;
+  return game.fighters.filter((f) => f !== v && !f.out).length === 1;
+}
 
 /**
  * Will this hit KO? Flies a copy of the just-hit fighter `id` with nothing pressed (no flail, no
@@ -322,7 +331,10 @@ export class Renderer {
     this.allowHold = true; // a KO punch-in may freeze the game (off online: the other side can't wait)
     this.cam = null; // { x, y, w }: the shot after the last step (centre and view width, wu)
     this.prevCam = null; // ...and the one before, for interpolation
-    this.punch = null; // KO punch-in: { id, x, y, dir, word, frame, held } (see PUNCH)
+    this.punch = null; // KO hold / punch-in: { id, x, y, dir, final, frame, held } (see PUNCH)
+    this.finalAt = null; // frame of the match-winning hit (slow motion from there; main.js)
+    this.kick = null; // camera kick: { ux, uy, mag, at }
+    this.cues = []; // sound cues for main.js (takeCues)
     this.history = []; // the last REPLAY.keep steps: { frame, clock, events, fighters, projectiles, items, blastZone }
     this.replay = null; // playing: { steps, i, sub, view, hud }
     this.reduceMotion =
@@ -344,6 +356,9 @@ export class Renderer {
     this.rallyPop.clear();
     this.cam = this.prevCam = null;
     this.punch = null;
+    this.finalAt = null;
+    this.kick = null;
+    this.cues = [];
     this.history.length = 0;
     if (this.replay) this.hud = this.replay.hud;
     this.replay = null;
@@ -421,9 +436,9 @@ export class Renderer {
     return fullView(game.stage.camera, this.w, this.h);
   }
 
-  /** Is a KO punch-in holding the game still? main.js then calls holdStep instead of stepping. */
+  /** Is the match-winning hit holding the game still? main.js then calls holdStep instead of stepping. */
   get holding() {
-    return this.allowHold && !!this.punch && this.punch.held < PUNCH.hold;
+    return this.allowHold && !!this.punch?.final && this.punch.held < PUNCH.hold;
   }
 
   /** One step of the punch-in freeze: the game stands still, the camera keeps snapping in. */
@@ -440,7 +455,9 @@ export class Renderer {
       ? frameFighters(game.fighters, view, aspect, heightOf)
       : clampShot({ x: 0, y: 0, w: Infinity }, view, aspect);
     const p = this.punch;
-    const punching = p && this.holding && !this.reduceMotion;
+    // The match-winning hit: zoomed in while held and while the victim is frozen in its hit-pause.
+    const frozen = p?.final && (this.holding || (game.fighters.find((f) => f.id === p.id)?.hitpause ?? 0) > 0);
+    const punching = frozen && !this.reduceMotion;
     const shot = punching ? clampShot({ x: p.x, y: p.y, w: PUNCH.width }, view, aspect) : target;
     if (!this.cam || !this.followCam) {
       this.cam = this.prevCam = shot;
@@ -463,21 +480,57 @@ export class Renderer {
     };
   }
 
-  /** A hit that will KO starts a punch-in (one at a time). */
+  /** A hit that will KO starts a KO hold (one at a time); the match-winning one a punch-in. */
   maybePunch(e, frame, game) {
     if (!game || this.punch || e.strength < PUNCH.minStrength || !koForecast(game, e.id)) return;
     const v = game.fighters.find((f) => f.id === e.id);
     const c = sizeOf(game, e.id).c;
+    const final = isMatchPoint(game, e.id);
     this.punch = {
       id: e.id,
       // Between the hit and the victim's middle, so both the blow and the face are in shot.
       x: (e.x + v.x) / 2,
       y: (e.y + v.y + c) / 2,
       dir: e.dir || 1,
-      word: pick(PUNCH_WORDS, frame, e.x),
+      final,
       frame,
       held: 0,
     };
+    if (final) this.finalAt = frame;
+    this.cues.push({ type: 'smash', final, strength: e.strength });
+    this.effects.push({ type: 'impact', x: e.x, y: e.y, strength: e.strength, final, frame });
+  }
+
+  /**
+   * Should this step run in slow motion? From the end of the match-winning hit's hit-pause (the
+   * freeze stays short) for at most PUNCH.slowFrames steps while the match is on. main.js also
+   * slows MATCH.slowMoFrames after the KO.
+   */
+  slowMotion(game) {
+    if (this.finalAt === null || game.phase !== 'play' || game.frame - this.finalAt >= PUNCH.slowFrames) return false;
+    const v = this.punch?.final ? game.fighters.find((f) => f.id === this.punch.id) : null;
+    return !(v && v.hitpause > 0);
+  }
+
+  /** A jolt of the camera along a launch: `ux, uy` the launch direction, `mag` in CSS px. */
+  addKick(ux, uy, mag, frame) {
+    const left = this.kick ? this.kick.mag * clamp01(1 - (frame - this.kick.at) / PUNCH.kickFrames) : 0;
+    if (mag < left) return; // a stronger kick is still running
+    this.kick = { ux, uy, mag, at: frame };
+  }
+
+  /** The camera kick for a hit or throw event: hard on a KO hit, light on a strong one. */
+  kickFor(e, ko, frame) {
+    if (!ko && e.strength < PUNCH.kickMin) return;
+    const a = ((e.angle ?? 45) * Math.PI) / 180;
+    this.addKick((e.dir || 1) * Math.cos(a), -Math.sin(a), ko ? PUNCH.kick : PUNCH.kickBig, frame);
+  }
+
+  /** Cosmetic sound cues from the last addEvents (a KO hit's boom); main.js plays them. */
+  takeCues() {
+    const out = this.cues;
+    this.cues = [];
+    return out;
   }
 
   ragdollOf(id) {
@@ -748,93 +801,63 @@ export class Renderer {
       if (EFFECTS[e.type]) this.effects.push({ ...e, frame, size: sizeOf(game, e.id), ...(view && { view }) });
       if (e.type === 'hit') {
         this.addShake(e.strength * SHAKE.perHit, frame);
-        // A KO hit gets the punch-in's big word instead of a small one.
+        // A KO hit: a short hold, flash, shockwave, boom and a hard camera kick (see PUNCH).
         const punched = !this.punch && (this.maybePunch(e, frame, game), !!this.punch);
-        const big = (e.momentum ?? 0) >= MECHANICS.momentumBig;
-        if (big) {
-          this.effects.push({ ...e, type: 'momentum', frame });
-          const word = MOMENTUM_WORDS[Math.abs(Math.floor(frame + e.x)) % MOMENTUM_WORDS.length];
-          this.addWord({ word, id: e.id, x: e.x, y: e.y - 120, dir: e.dir, size: e.strength + e.momentum * 4, frame });
-        } else if (e.strength >= WORD_MIN_HIT && e.item !== 'bomb' && !punched) {
-          // A move with its own word (the Slugger's home-run swing: CRACK!) uses it.
-          const by = !e.projectile && !e.body ? game?.fighters.find((f) => f.id === e.by) : null;
-          const word = by?.move?.word ?? HIT_WORDS[Math.abs(Math.floor(frame + e.x)) % HIT_WORDS.length];
-          this.addWord({ word, id: e.id, x: e.x, y: e.y - 110, dir: e.dir, size: e.strength, frame });
-        }
+        this.kickFor(e, punched, frame);
+        if ((e.momentum ?? 0) >= MECHANICS.momentumBig) this.effects.push({ ...e, type: 'momentum', frame });
         if ((e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
       } else if (e.type === 'bounce') {
         this.addShake(e.strength * SHAKE.perBounce, frame);
-        if (e.strength >= WORD_MIN_BOUNCE) {
-          const word = BOUNCE_WORDS[Math.abs(Math.floor(frame + e.x)) % BOUNCE_WORDS.length];
-          this.addWord({ word, id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 72, dir: e.nx || 1, size: e.strength, frame });
-        }
         this.ragdolls.get(e.id)?.bounce(e.strength);
       } else if (e.type === 'ko') {
         this.addShake(SHAKE.ko, frame);
       } else if (e.type === 'shieldbreak') {
         this.addShake(SHAKE.shieldBreak, frame);
-        this.addWord({ word: 'CRASH!', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 52, dir: e.facing || 1, size: 12, frame });
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, -victim.facing, 10);
       } else if (e.type === 'splat') {
         this.addShake(Math.min(SHAKE.max, 6 + e.strength * 0.5), frame);
         this.effects.push({ ...splatContact(e, game), type: 'crack', frame });
-        this.addWord({ word: 'SPLAT!', id: e.id, x: e.x + e.nx * 90, y: e.y + (e.ny > 0 ? 40 : -110), dir: e.nx || 1, size: 14 + e.strength, frame });
       } else if (e.type === 'respawn') {
         const r = this.ragdolls.get(e.id);
         if (r) r.active = false;
       } else if (e.type === 'throw') {
-        // Launched like a hit: shake, a word, and the thrown body ragdolls.
+        // Launched like a hit: shake, a kick, and the thrown body ragdolls.
         this.addShake(e.strength * SHAKE.perHit, frame);
         const punched = !this.punch && (this.maybePunch(e, frame, game), !!this.punch);
-        if (!punched) this.addWord({ word: pick(THROW_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 80, dir: e.dir, size: Math.max(8, e.strength), frame });
+        this.kickFor(e, punched, frame);
         if ((e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
       } else if (e.type === 'pummel') {
         this.addShake(2, frame);
-        this.addWord({ word: pick(PUMMEL_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 30, dir: e.facing || 1, size: 2, frame });
-      } else if (e.type === 'grab') {
-        this.addWord({ word: pick(GRAB_WORDS, frame, e.x), id: e.by, x: e.x, y: e.y - 70, dir: e.facing || 1, size: 4, frame });
       } else if (e.type === 'wriggle') {
         this.addShake(6, frame);
-        this.addWord({ word: 'WRIGGLE FREE!', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 60, dir: e.facing || 1, size: 12, frame });
       } else if (e.type === 'shoved') {
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, -e.facing || 1, 7);
       } else if (e.type === 'boom') {
         this.addShake(SHAKE.max, frame);
-        this.addWord({ word: 'KABOOM!', id: e.id, x: e.x, y: e.y - 90, dir: 1, size: 22, frame });
       } else if (e.type === 'slip') {
         if (!e.item) continue; // the fighter's own copy; the item's one draws
-        this.addWord({ word: 'WHOOPS!', id: e.id, x: e.x, y: e.y - 90, dir: e.facing || 1, size: 8, frame });
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, e.facing || 1, 8);
-      } else if (e.type === 'spring') {
-        this.addWord({ word: 'BOING!', id: e.id, x: e.x, y: e.y - 60, dir: 1, size: 10, frame });
       } else if (e.type === 'clang') {
         this.addShake(10, frame);
-        this.addWord({ word: 'CLANG!', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 14, frame });
       } else if (e.type === 'powerup') {
-        this.addWord({ word: 'POWER GLOVE!', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 10, frame });
+        this.addWord({ word: 'POWER GLOVE', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 8, frame });
       } else if (e.type === 'juice') {
         this.addShake(6, frame);
-        this.addWord({ word: 'OOF! JUICED!', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 70, dir: e.facing || 1, size: 14, frame });
-      } else if (e.type === 'crash') {
-        this.addWord({ word: 'WOOZY...', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 50, dir: e.facing || 1, size: 8, frame });
+        this.addWord({ word: 'JUICED', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 70, dir: e.facing || 1, size: 10, frame });
       } else if (e.type === 'ballwarn') {
         this.addWord({ word: 'LOOK OUT!', id: null, x: game?.stage.wreckingBall?.pivotX ?? 0, y: -330, dir: -e.side, size: 12, frame });
       } else if (e.type === 'seesaw') {
         this.addShake(Math.min(SHAKE.max, 4 + e.strength * 0.6), frame);
-        this.addWord({ word: 'WHAM!', id: e.id, x: e.x, y: e.y - 60, dir: e.side, size: 10, frame });
       } else if (e.type === 'catapult') {
-        this.addWord({ word: 'YEET!', id: e.id, x: e.x, y: e.y - 120, dir: e.dir || 1, size: e.strength, frame });
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, e.dir || 1, e.strength * 0.6);
-      } else if (e.type === 'grabescape') {
-        this.addWord({ word: pick(ESCAPE_WORDS, frame, e.x), id: e.id, x: e.x, y: e.y - 70, dir: e.facing || 1, size: 3, frame });
       }
     }
     this.stepParticles();
@@ -875,6 +898,13 @@ export class Renderer {
       this.ox += Math.sin(t * 2.9) * m;
       this.oy += Math.cos(t * 3.7) * m * 0.7;
     }
+    // Camera kick: the world jolts along the launch and springs back (holds while frozen).
+    const kickLeft = this.kick ? clamp01(1 - (t - this.kick.at) / PUNCH.kickFrames) : 0;
+    if (kickLeft > 0 && !this.reduceMotion) {
+      const m = this.kick.mag * kickLeft * kickLeft * kickLeft;
+      this.ox += this.kick.ux * m;
+      this.oy += this.kick.uy * m;
+    }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.stageKey = game.stage.key;
@@ -884,8 +914,13 @@ export class Renderer {
     if (game.stage.key === 'construction') drawSite(ctx, game.stage, game.hazards, t);
     else drawStage(ctx, game.stage, t);
     if (game.squeezing) this.drawSqueeze(game, t);
-    this.effects = this.effects.filter((e) => t - e.frame < EFFECTS[e.type].frames);
-    for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
+    // The KO hit's own effects (its spark and shockwave) keep playing through the hold, which
+    // stops game time: they age by the hold's steps too.
+    const p = this.punch;
+    const held = p ? p.held + (this.holding ? alpha : 0) : 0;
+    const ageOf = (e) => t - e.frame + (p && e.frame === p.frame ? held : 0);
+    this.effects = this.effects.filter((e) => ageOf(e) < EFFECTS[e.type].frames);
+    for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, ageOf(e), game.stage);
     drawParticles(ctx, this.particles, alpha, (p) => p.kind === 'puff');
     // Back to front, so the player (fighters[0]) is drawn on top; a held fighter goes over its
     // holder, so a big grabber can't hide a small catch.
@@ -913,7 +948,7 @@ export class Renderer {
       if (f.state === 'hitstun' && !f.grounded && (f.flailDir.x || f.flailDir.y)) drawFlail(ctx, f, alpha, t);
     }
     drawParticles(ctx, this.particles, alpha, (p) => p.kind !== 'puff');
-    for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, t - e.frame, game.stage);
+    for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, ageOf(e), game.stage);
     for (const f of game.fighters) if (!f.out && f.rally >= 2) drawRallyCounter(ctx, f, alpha, t, t - (this.rallyPop.get(f.id) ?? -Infinity));
     if (this.showBoxes) drawBoxes(ctx, game.fighters, alpha, 1 / this.scale);
 
@@ -962,29 +997,28 @@ export class Renderer {
   }
 
   /**
-   * The KO punch-in, screen space: a white impact flash, comic action lines bursting from the
-   * victim, and a big word, all timed by the freeze's own steps (game time stands still).
+   * A KO hit, screen space: a sharp white flash for the first PUNCH.flash steps of the hold; for
+   * the match-winning hit also action lines bursting toward the victim, which fade as play goes on.
    */
   drawPunch(game, alpha) {
     const p = this.punch;
     const ctx = this.ctx;
-    const k = p.held + (this.holding ? alpha : 0); // steps into the freeze
+    const k = p.held + game.frame - p.frame + alpha; // steps since the hit, the hold included
+    ctx.save();
+    if (k < PUNCH.flash) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${(p.final ? 0.6 : 0.42) * (1 - k / PUNCH.flash)})`;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
+    if (!p.final) return ctx.restore();
     const after = this.holding ? 0 : Math.max(0, game.frame - p.frame - 1 + alpha); // steps since it let go
     const fade = clamp01(1 - after / PUNCH.linger);
-    if (fade <= 0) return;
     const v = game.fighters.find((f) => f.id === p.id);
     const cx = this.ox + (v ? lerp(v.prevX, v.x, alpha) : p.x) * this.scale;
     const cy = this.oy + (v ? lerp(v.prevY, v.y, alpha) + sizeOf(game, p.id).c : p.y) * this.scale;
-    ctx.save();
-    // Impact flash: the first few steps of the freeze.
-    if (k < 4) {
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.55 * (1 - k / 4)})`;
-      ctx.fillRect(0, 0, this.w, this.h);
-    }
     // Action lines: wedges from the screen's edge toward the victim, leaving a clear ring round it.
     const r0 = Math.min(this.w, this.h) * 0.2;
-    const r1 = Math.hypot(this.w, this.h);
-    ctx.fillStyle = `rgba(255, 251, 230, ${0.32 * fade})`;
+    const r1 = Math.sqrt(this.w * this.w + this.h * this.h);
+    ctx.fillStyle = `rgba(255, 251, 230, ${0.3 * fade})`;
     ctx.beginPath();
     for (let i = 0; i < 28; i++) {
       // Fixed jitter per line, so the burst holds still while the game does.
@@ -998,25 +1032,6 @@ export class Renderer {
       ctx.closePath();
     }
     ctx.fill();
-    // The word: pops in big over the victim, shakes while frozen, then drifts and fades.
-    const pop = k < 5 ? 0.5 + 0.13 * k : 1 + 0.06 * Math.sin(k * 0.9);
-    const px = Math.round(Math.max(34, Math.min(110, this.h * 0.13)) * pop);
-    const shakeX = this.holding && !this.reduceMotion ? (Math.floor(k) % 2 ? 3 : -3) : 0;
-    ctx.translate(cx + shakeX + p.dir * after * 2, Math.max(px, cy - this.h * 0.2) - after * 1.5);
-    ctx.rotate(-0.12 * p.dir);
-    ctx.globalAlpha = fade;
-    ctx.font = `900 ${px}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(6, px * 0.22);
-    ctx.strokeStyle = COLORS.ink;
-    ctx.strokeText(p.word, 0, 0);
-    ctx.fillStyle = '#ffd84a';
-    ctx.fillText(p.word, 0, 0);
-    ctx.lineWidth = Math.max(2, px * 0.05);
-    ctx.strokeStyle = '#ff4f6d';
-    ctx.strokeText(p.word, 0, 0);
     ctx.restore();
   }
 
@@ -2145,6 +2160,24 @@ function drawEffect(ctx, e, age, stage) {
       break;
     }
     case 'throw':
+    case 'impact': {
+      // A KO hit: a thick white shockwave ring racing out from the blow, and a spark ring inside it.
+      const s = Math.max(1, Math.min(2.4, e.strength / 10)) * (e.final ? 1.3 : 1);
+      const ease = 1 - (1 - k) * (1 - k);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.95 * (1 - k)})`;
+      ctx.lineWidth = (10 * (1 - k) + 1) * s;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, (14 + 110 * ease) * s, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(${COLORS.spark}, ${0.8 * (1 - k)})`;
+      ctx.lineWidth = 3 * s * (1 - k) + 0.5;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, (8 + 70 * ease) * s, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
     case 'hit': {
       // A flash, spikes flying out, and a streak along the launch direction. Bigger for
       // stronger hits.
@@ -2575,7 +2608,6 @@ function drawWord(ctx, e, age, frames, color) {
 // ---------------------------------------------------------------------------------------------
 // Signature mechanics (momentum hits, rally heat, wall splats): cosmetic only.
 
-const MOMENTUM_WORDS = ['WHAM!!', 'KA-POW!!', 'WALLOP!!', 'KABLAM!!'];
 // Rally counter colours by count: 2 yellow, 3 orange, 4 red, 5 hot pink, 6+ violet.
 const RALLY_COLORS = ['#ffd84a', '#ffd84a', '#ffd84a', '#ff9f2e', '#ff4d2e', '#ff3a8c', '#c45bff'];
 const rallyColor = (n) => RALLY_COLORS[Math.min(n, RALLY_COLORS.length - 1)];

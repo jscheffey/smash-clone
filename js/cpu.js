@@ -4,6 +4,7 @@
 // Pure: no DOM, timers or Math.random. Its few coin flips come from a seeded generator, so the
 // same game state and seed always give the same frames.
 import { CPU, MECHANICS } from './config.js';
+import { staleMultiplier } from './combat.js';
 import { attackSlot, specialSlot } from './fighter.js';
 import { ballAhead } from './hazards.js';
 
@@ -529,15 +530,22 @@ export class CpuController {
     if (armored.length && this.random('specialRngState') < this.p.armorChance) {
       return armored[Math.floor(this.random('specialRngState') * armored.length)];
     }
+    // Stale moves hit softer (COMBAT.stale*), so like a player it mixes its finishers and
+    // follow-ups: of the options that reach, only the freshest are picked from.
+    const freshest = (pool) => {
+      const fresh = pool.map((o) => staleMultiplier(self.staleMoves, self.moveIdFor(attackSlot(self.grounded, self.facing, o.dirX, o.dirY)), self.combat));
+      const best = Math.max(...fresh);
+      return pool.filter((o, i) => fresh[i] === best);
+    };
     // A damaged target: finish with a strong that reaches.
     if (self.grounded && (target.percent ?? 0) >= this.p.finisherPercent) {
-      const strongs = reach.filter((o) => o.dirX !== 0 || o.dirY !== 0);
+      const strongs = freshest(reach.filter((o) => o.dirX !== 0 || o.dirY !== 0));
       if (strongs.length) return strongs[Math.floor(this.random('defRngState') * strongs.length)];
     }
     // Pressing an advantage (a follow-up or an edge-guard): whatever reaches, a strong first.
     if (eager) {
       const strongs = self.grounded ? reach.filter((o) => o.dirX !== 0 || o.dirY !== 0) : [];
-      const pool = strongs.length ? strongs : reach;
+      const pool = freshest(strongs.length ? strongs : reach);
       return pool[Math.floor(this.random('pressRngState') * pool.length)];
     }
     // On the ground, wait until the quick first option (the jab, or the side move that turns
@@ -546,6 +554,9 @@ export class CpuController {
     // Usually the first (the jab, or the side move that turns to face the target); sometimes
     // another move that reaches.
     if (reach.length > 1 && this.random() < this.p.moveMixChance) return reach[1 + Math.floor(this.random() * (reach.length - 1))];
+    // The first option has gone stale and a fresher one reaches: use that instead.
+    const fresh = freshest(reach);
+    if (!fresh.includes(reach[0])) return fresh[0];
     return reach[0];
   }
 
@@ -569,7 +580,8 @@ export class CpuController {
     const r = () => this.random('specialRngState');
     const moveFor = (slot) => {
       const id = self.moveIdFor(specialSlot(self.grounded, slot === 'sspecial' ? dir : 0, slot === 'dspecial' ? 1 : 0));
-      return id ? self.moves[id] : null;
+      // A special still cooling down (its `cooldown`) would only eat the press.
+      return id && !(self.cooldowns[id] > 0) ? self.moves[id] : null;
     };
     const ns = moveFor('nspecial');
     const ss = moveFor('sspecial');

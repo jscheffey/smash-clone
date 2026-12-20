@@ -28,7 +28,10 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     below; helpless grabs either way); no aerials past the edge without a double jump, and the
     down aerial only well over the stage at a target not below it; attack when a move reaches the target's hurtbox (`chooseAttack`: on the ground
     the jab, or the side strong to turn around, and with chance `moveMixChance` an up/down/side
-    strong that also reaches; in the air any aerial by direction); otherwise
+    strong that also reaches; in the air any aerial by direction; finishers, follow-ups and a
+    stale first choice go to the freshest moves that reach, by `staleMultiplier`, so it mixes
+    up like a player under the stale-move rule, see [combat.md](combat.md); a special still
+    cooling down is never pressed); otherwise
     walk toward the target without walking off the main platform, full hop onto a platform the
     target stands on, drop through a platform to reach a target below.
   - It sees the target `CPU.reactionFrames` (8) steps late, and guesses where it has got to since:

@@ -72,15 +72,16 @@ renderer.addEvents(events, peer.game.frame, peer.game);         // each event on
   is further ahead (smoothed, `syncSmoothing`) skips a step at most every `syncEvery` steps, so a
   late joiner or a clock hiccup doesn't leave one side rolling back the whole match.
 - **Effects once:** a rollback re-runs frames and their events. `EventDedupe` hands each event
-  out once per frame (keyed by type and ids, not position), so a hit's sound and word play once.
+  out once per frame (keyed by type and ids, not position), so a hit's sound and effects play once.
   An event that a rollback undoes has already been shown; it can't be taken back. Ragdolls are
   renderer-side and may pop a little when a rollback moves a fighter.
 - `peer.stats`: steps, rollbacks, rolledFrames, maxRollback, depths (histogram), stalls, waits,
   checks, desyncs, resyncs. `peer.log` (with `log: true`): every settled frame's inputs, for replays.
 - Numbers live in `NETPLAY` in config.js.
 
-The page side: a KO punch-in can't freeze an online match (`renderer.allowHold = false`) and the
-final slow motion is skipped, because the other side won't wait.
+The page side: the match-winning hit can't hold an online match (`renderer.allowHold = false`)
+and its slow motion is skipped, because the other side won't wait. Stale-move queues and move
+cooldowns are plain fighter fields, so snapshots carry them.
 
 ## Fake network and harness
 

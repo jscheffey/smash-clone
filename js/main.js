@@ -705,7 +705,7 @@ const loop = startLoop({
     if (screen === 'match' && renderer.replay) {
       const skip = inputs.map((s) => s.sample()).some((f) => f.attackPressed || f.jumpPressed);
       const events = skip ? null : renderer.replayStep();
-      if (events) sound.playEvents(events, game.frame + renderer.replay.i);
+      if (events) sound.playEvents([...renderer.takeCues(), ...events], game.frame + renderer.replay.i);
       else {
         renderer.endReplay();
         showResults();
@@ -718,9 +718,12 @@ const loop = startLoop({
     const sampled = inputs.map((s) => s.sample());
     const frames = game.fighters.map((f, i) => (f.kind === 'player' ? sampled[i] : undefined));
     if (screen === 'menu' || screen === 'select') return; // the title's backdrop stands still
-    // The final KO plays in slow motion: only every other step runs, for MATCH.slowMoFrames.
-    // (Not online: both sides keep the same pace.)
-    if (!net && game.phase === 'over' && game.frame - game.overFrame < MATCH.slowMoFrames && slowTick++ % 2) return;
+    // The match-winning hit plays in slow motion: only every other step runs, from the end of its
+    // hit-pause (at most PUNCH.slowFrames steps, in case flail saves it) until MATCH.slowMoFrames
+    // after the KO. (Not online: both sides keep the same pace.)
+    const finalHit = renderer.slowMotion(game);
+    const afterKo = game.phase === 'over' && game.frame - game.overFrame < MATCH.slowMoFrames;
+    if (!net && (finalHit || afterKo) && slowTick++ % 2) return;
     // Online (?netsim), the peers step the game, maybe re-running frames, and hand out each event once.
     const events = net && screen !== 'results' ? stepNetsim(sampled[0]) : (game.step(frames), game.events);
     if (stats) {
@@ -741,7 +744,7 @@ const loop = startLoop({
       return;
     }
     renderer.addEvents(events, game.frame, game); // effects, particles, a step of the ragdolls
-    sound.playEvents(events, game.frame);
+    sound.playEvents([...renderer.takeCues(), ...events], game.frame); // a KO hit's boom first
     debug.onStep(frames);
   },
   render(alpha, now) {

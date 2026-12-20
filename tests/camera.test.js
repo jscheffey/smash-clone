@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
-import { CAMERA, PUNCH, REPLAY, Renderer, clampShot, frameFighters, fullView, koForecast } from '../js/render.js';
+import { CAMERA, PUNCH, REPLAY, Renderer, clampShot, frameFighters, fullView, isMatchPoint, koForecast } from '../js/render.js';
 
 const stubCanvas = () => ({ width: 0, height: 0, getContext: () => ({}) });
 function renderer(w = 1600, h = 900) {
@@ -15,8 +15,8 @@ function renderer(w = 1600, h = 900) {
 }
 
 /** Brawler side-strongs the other at `percent`; calls onHit(game) on the hit step. Returns whether it KO'd. */
-function sideStrong(percent, onHit = () => {}) {
-  const game = new Game({ characters: ['brawler', 'brawler'] });
+function sideStrong(percent, onHit = () => {}, options = {}) {
+  const game = new Game({ characters: ['brawler', 'brawler'], ...options });
   const [a, d] = game.fighters;
   const main = game.stage.byId.main;
   d.placeOnGround(200, main);
@@ -93,32 +93,83 @@ test('the camera follows a fighter smoothly and frames nobody as the full view',
   assert.ok(Math.abs(r.cam.w - (v.right - v.left)) < 1);
 });
 
-test('a KO hit punches in: the renderer holds the game, snaps the camera in, then lets go', () => {
+test('a KO hit: flash, shockwave, kick and boom in its own hit-pause; only the match-winning one holds, zooms and slows', () => {
+  assert.ok(PUNCH.hold <= 6, 'the extra hold is 0.1 s or less');
+  // An ordinary KO (endless training: never match point): no extra hold, no zoom.
   const r = renderer();
-  let punched = false;
+  let seen = false;
   sideStrong(200, (game) => {
     r.stepCamera(game); // the shot before the hit
     r.addEvents(game.events, game.frame, game);
-    assert.ok(r.punch && r.holding, 'punch-in started');
-    const before = JSON.stringify(game);
+    assert.ok(r.punch, 'a KO hit');
+    assert.equal(r.punch.final, false);
+    assert.equal(r.holding, false, 'no freeze beyond the hit-pause');
+    assert.ok(r.kick && r.kick.mag === PUNCH.kick && r.kick.ux > 0, 'a camera kick along the launch');
+    assert.ok(r.effects.some((e) => e.type === 'impact'), 'a shockwave ring');
+    assert.deepEqual(r.takeCues().map((c) => [c.type, c.final]), [['smash', false]], 'a boom');
     const w0 = r.cam.w;
-    let steps = 0;
-    while (r.holding) {
-      r.holdStep(game);
-      steps++;
+    for (let i = 0; i < 5; i++) {
+      game.step([NO_INPUT, NO_INPUT]);
+      r.addEvents(game.events, game.frame, game);
     }
-    assert.equal(steps, PUNCH.hold);
-    assert.ok(r.cam.w < w0 && Math.abs(r.cam.w - PUNCH.width) < 30, 'zoomed in on the victim');
-    assert.equal(JSON.stringify(game), before, 'the freeze changes nothing in the game');
-    punched = true;
+    assert.ok(Math.abs(r.cam.w - w0) < 40, 'no zoom for an ordinary KO');
+    assert.equal(r.finalAt, null);
+    assert.equal(r.slowMotion(game), false);
+    seen = true;
   });
+  assert.ok(seen);
+  // The match-winning hit (last stock, one opponent left): a short hold, the camera snaps in, then
+  // slow motion once the hit-pause is over.
+  const r3 = renderer();
+  let punched = false;
+  sideStrong(
+    200,
+    (game, d) => {
+      r3.stepCamera(game);
+      r3.addEvents(game.events, game.frame, game);
+      assert.ok(r3.punch?.final, 'match point');
+      assert.equal(r3.finalAt, game.frame);
+      const w0 = r3.cam.w;
+      const before = JSON.stringify(game);
+      let steps = 0;
+      while (r3.holding) {
+        r3.holdStep(game);
+        steps++;
+      }
+      assert.equal(steps, PUNCH.hold);
+      assert.equal(JSON.stringify(game), before, 'the hold changes nothing in the game');
+      assert.equal(r3.slowMotion(game), false, 'not slowed while frozen');
+      while (d.hitpause > 0) {
+        game.step([NO_INPUT, NO_INPUT]);
+        r3.addEvents(game.events, game.frame, game);
+      }
+      assert.ok(r3.cam.w < w0 && Math.abs(r3.cam.w - PUNCH.width) < 60, `zoomed in on the victim (${r3.cam.w})`);
+      assert.equal(r3.slowMotion(game), true, 'slow motion once it flies');
+      punched = true;
+    },
+    { stocks: 1 },
+  );
   assert.ok(punched);
-  // A hit that won't KO doesn't.
+  // A hit that won't KO gets nothing of it.
   const r2 = renderer();
   sideStrong(0, (game) => {
     r2.addEvents(game.events, game.frame, game);
     assert.equal(r2.punch, null);
   });
+});
+
+test('isMatchPoint: last stock and one other fighter left', () => {
+  const g = new Game({ characters: ['brawler', 'brawler'], stocks: 2 });
+  const [a, d] = g.fighters;
+  assert.equal(isMatchPoint(g, d.id), false, 'two stocks left');
+  d.stocks = 1;
+  assert.equal(isMatchPoint(g, d.id), true);
+  assert.equal(isMatchPoint(new Game(), 'dummy'), false, 'endless: never');
+  const ffa = new Game({ lineup: [{ kind: 'player' }, { kind: 'cpu' }, { kind: 'cpu' }], stocks: 1 });
+  assert.equal(isMatchPoint(ffa, ffa.fighters[1].id), false, 'two others still in');
+  ffa.fighters[2].out = true;
+  assert.equal(isMatchPoint(ffa, ffa.fighters[1].id), true);
+  assert.ok(a);
 });
 
 test('instant replay: plays the recorded KO (punch-in included) without touching the game', () => {
@@ -148,10 +199,30 @@ test('instant replay: plays the recorded KO (punch-in included) without touching
   let punched = false;
   while (r.replayStep() !== null && steps < 2000) {
     steps++;
-    if (r.holding) punched = true;
+    if (r.punch) punched = true;
   }
-  assert.ok(punched, 'the punch-in plays again in the replay');
+  assert.ok(punched, 'the KO hit plays again in the replay');
   assert.equal(r.replay, null);
   assert.equal(JSON.stringify(g), before);
   assert.ok(steps > REPLAY.slow * 20);
+});
+
+test('no comic words on hits, bounces, splats, grabs or throws: only warnings and power-ups say anything', () => {
+  const r = renderer();
+  const g = new Game({ players: 0, cpuSeed: 3, stocks: 2, characters: ['kettle', 'pip'] });
+  const seen = new Set();
+  const words = new Set();
+  for (let i = 0; i < 3600 && g.phase !== 'over'; i++) {
+    if (r.holding) {
+      r.holdStep(g);
+      continue;
+    }
+    g.step([]);
+    for (const e of g.events) seen.add(e.type);
+    r.addEvents(g.events, g.frame, g);
+    r.takeCues();
+    for (const e of r.effects) if (e.type === 'word') words.add(e.word);
+  }
+  assert.ok(seen.has('hit') && seen.has('bounce'), `a real fight (${[...seen].join(', ')})`);
+  assert.deepEqual([...words].filter((w) => !['LOOK OUT!', 'POWER GLOVE', 'JUICED'].includes(w)), []);
 });

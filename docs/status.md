@@ -16,7 +16,7 @@ simulation; keyboard and touch controls; debug overlay; tests.
 - Tests.
 
 **Slapstick pass (done):** bouncing launches off floors, platforms, walls and ceilings; faster KO
-tuning; cosmetic ragdoll tumbling with floppy limbs; comic hit and bounce words; screen shake; KO
+tuning; cosmetic ragdoll tumbling with floppy limbs; comic hit and bounce words (removed in Sprint 2 G); screen shake; KO
 flare and `ko` event; tests.
 
 **Local two players (done):** P1 and P2 on one keyboard (2 key or `?players=2`), per-player
@@ -114,6 +114,19 @@ vs Pip.
 - Needs a human playtest: whether the Juice is a good joke or a must-use buff (if he wins by
   juicing straight away, drop `launchMul` to 1.2), whether the 3 s crash is enough punishment,
   and whether the bat reads at phone size.
+
+**Big hits and anti-spam (Sprint 2 workstream G, from John's first playtest):** stale moves
+(the same move landing again hits softer, down to × 0.45), cooldowns on Pip's seed (40 frames,
+at most 2 out) and on every up special from the ground (2.5 s; the air one always works), the
+CPU mixing fresh moves; growthScale 1.4 → 1.45 to keep the pace. Per-hit comic words are gone.
+KO hits get a flash, shockwave, camera kick and heavy boom inside their own hit-pause; only the
+match-winning hit adds a 4-step hold, zoom and slow motion. See [combat.md](combat.md) and
+[presentation.md](presentation.md). Pace (`matchlength 30 1 roster`): Hover Deck mean 54.3 s,
+54% of KOs before overtime; Construction Site 54.3 s, 51%. Spam bots win 0–2 of 20 against the
+normal CPU (Kettle's rocket spam won 6–7 of 20 before).
+- Needs a human playtest: is stale decay noticeable but not punishing, is 2.5 s on a grounded up
+  special too long, are KOs loud enough now that the words are gone, is the winning hit's slow
+  motion too long.
 
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.

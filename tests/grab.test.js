@@ -376,7 +376,7 @@ function trio() {
 
 test('a thrown body hits a third fighter (credited to the thrower), never the thrower, then stops being one', () => {
   const { a, b, c, events, step } = trio();
-  b.percent = 60;
+  b.percent = 50; // fast enough to be a body-hit, slow enough not to pass over c in one step
   startGrabHold(a, b, []);
   step([RIGHT]);
   let throwAt = null;

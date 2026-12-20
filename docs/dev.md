@@ -68,7 +68,8 @@ tests/roster.test.js   every move of every character vs every character, deriveB
 tests/ledge.test.js    ledge grab/hang/climb/getup attack/ledge jump/let go, regrab rules, one per ledge, grab box scaling
 tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery, the Sprint 1 pace goals on every stage
 tests/escape.test.js   wriggle free (escape), flail that never speeds a rise
-tests/camera.test.js  camera framing, KO forecast (matches the real outcome, never changes the game), punch-in hold, instant replay
+tests/camera.test.js  camera framing, KO forecast (matches the real outcome, never changes the game), KO-hit effects, match-point hold/zoom/slow motion, instant replay, no comic words
+tests/spam.test.js     stale moves (multiplier, queue, multi-hit, projectiles), Pip's seed cooldown/limit, up-special ground cooldowns, snapshots, spam bots lose to the CPU
 tests/cpulevels.test.js  CPU levels, shielding, spacing, finishers, CPU wriggling, free-for-all targeting
 tests/party.test.js    free-for-all lineups, items (each kind, drops, determinism), mutators
 tests/gamepad.test.js  standard mapping, pad → player, menu edges
@@ -85,6 +86,7 @@ tests/determinism.test.js lint of the pure modules: no Math.hypot, **, unrounded
 tests/netplay.test.js  input encoding, prediction, event dedupe, perfect link, seeded matches over a bad fake network, rollback depth at 100 ms, desync → resync, KOs shown once
 tools/netsim.js        `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]`: n online CPU-vs-CPU matches over a fake network; identical end state, rollback/stall stats
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
+tools/spambot.js       `node tools/spambot.js [n] [seed] [kind|all] [stage]`: a bot that spams one move vs the normal CPU (anti-spam proof)
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
 tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`: n CPU-vs-CPU matches under MATCH; length, KO-percent stats and the share of KOs before overtime
                        (tools/ is served by Pages too; harmless: the page never loads it)

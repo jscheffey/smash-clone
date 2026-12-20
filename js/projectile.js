@@ -8,7 +8,7 @@ export class Projectile {
    * `kind` is a key of PROJECTILES (or pass `def`, a kind object). `owner` is the throwing
    * fighter's id: it is never hit by its own projectile. `facing` is the thrower's facing.
    */
-  constructor({ id, kind, owner, x, y, vx = 0, vy = 0, facing = 1, mul = 1, def = PROJECTILES[kind] }) {
+  constructor({ id, kind, owner, move = null, stale = 1, x, y, vx = 0, vy = 0, facing = 1, mul = 1, def = PROJECTILES[kind] }) {
     if (!def) throw new RangeError(`unknown projectile ${kind}`);
     this.id = id; // unique in a game: 'proj0', 'proj1', ...
     this.kind = kind;
@@ -43,6 +43,9 @@ export class Projectile {
     this.hitstunMul = def.hitstunMul ?? 1;
     this.group = 0;
     this.mul = mul; // damage and launch × this (a charged throw)
+    this.move = move; // the owner's move that fired it: its stale-queue entry when it lands
+    this.stale = stale; // the stale-move multiplier when it was fired (damage and launch × this)
+    this.staleLanded = false; // it has joined its owner's stale queue
     this.hitIds = []; // fighters it has hit (pierce)
     this.age = 0;
     this.dead = false; // set when it hits, is blocked, clanks, runs out or leaves; Game removes it

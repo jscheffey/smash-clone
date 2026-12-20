@@ -9,6 +9,7 @@ import {
   launchSpeed,
   moveFrames,
   normaliseMove,
+  staleMultiplier,
 } from '../js/combat.js';
 import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, FIGHTER, MECHANICS, MOVES, PROJECTILES } from '../js/config.js';
 import { Fighter } from '../js/fighter.js';
@@ -120,12 +121,12 @@ test('a jab hits the dummy once per use: damage added, then launched by the form
   assert.equal(more, 0);
   assert.equal(d.percent, jab.damage);
 
-  // A second jab is a new use and hits again.
+  // A second jab is a new use and hits again (a little stale: see the stale-move tests).
   stepUntil(game, () => d.state === 'idle');
   p.placeOnGround(d.x - 50, game.stage.byId.main);
   game.step(ATTACK);
   stepUntil(game, hitEvent(game));
-  assert.equal(d.percent, 2 * jab.damage);
+  near(d.percent, jab.damage * (1 + staleMultiplier(['jab'], 'jab')), 'second jab');
 });
 
 test('hit-pause freezes attacker and victim for exactly its length, longer for stronger hits', () => {
