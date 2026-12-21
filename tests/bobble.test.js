@@ -100,3 +100,23 @@ test('?art=classic falls back to the rig drawing', () => {
     setArt('bobble');
   }
 });
+
+test("Chud's hip thrust draws the buckle glint only while the hit is out", () => {
+  const game = new Game({ characters: ['brawler', 'pip'] });
+  const f = game.fighters[0];
+  f.respawn(0, -200);
+  f.startAttack('fair', 'attack');
+  const [start, end] = f.move.hitboxes[0].frames;
+  const L = layoutOf(f);
+  const ops = () => {
+    const ctx = fakeContext();
+    drawFigure(ctx, f, L, poseFigure(f, L, 0), { pal: L.palette, rim: '#ff4f6d' }, 0);
+    assert.equal(ctx.stats.depth, 0, 'save/restore balanced');
+    return ctx.stats.fills;
+  };
+  while (f.stateFrame < start - 2) game.step([]);
+  const before = ops();
+  while (f.stateFrame < start) game.step([]);
+  assert.ok(f.stateFrame < end);
+  assert.ok(ops() > before, 'the glint adds a fill while the belt hitbox is live');
+});

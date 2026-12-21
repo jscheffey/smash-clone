@@ -82,7 +82,7 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
 
 John picked this look (2026-12-19, desktop first) from five style explorations
 (/mnt/project-files/art-styles/ in the project, not in the repo). Huge caricature heads on small
-springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whose spout is his nose
+springy bodies: Kettle a grumpy old walrus whose spout is his nose
 (the lid flies off when hit), Pip a buck-toothed eager sprout.
 - figure.js still computes every pose (`poseFigure`); `drawFigure` / `drawRagdollFigure` hand any
   fighter whose character has art (`bobbleKey`: `character.art` or its lower-cased name) to
@@ -96,6 +96,16 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
 - The slot colour is a halo: a first pass strokes every outlined shape wider in the rim colour,
   then the figure draws on top (skipped when see-through). The hit flash paints the fills white.
 - Hurtboxes, ECBs and the simulation are unchanged. About +0.5 ms per fighter per frame on desktop.
+- **Chud** (2026-12-21 redesign, after John said the bobblehead Chud "looks dumb", his eyes were
+  weird and his limbs hid the hip thrust): the roster's straight man, an ordinary-built stuntman
+  about 4.5 heads tall (`headChud`, drawn at radius 10 and scaled by `CHARS.brawler.headScale`;
+  outlines are divided by the scale so they match everyone else's). Level eyes of one size that
+  look where he's going, real brows and nose, short sleeves over bare forearms, a stunt stripe, and
+  a belt with a big buckle (`torsoChud`, placed by `CHARS.brawler.chud`). The hip thrust
+  (`pose: 'thrust'`): both legs trail behind and both arms are thrown back and drawn behind the
+  torso, so the belt is his front; the buckle swells and glints while the hitbox is out
+  (`thrustOf`). `brawlerB` is a ~3-head toned-down bobblehead of the same design, kept only while
+  John picks between the two.
 - **Slugger** (the joke in reverse: a tiny capped head on an enormous V-torso, biceps the size of
   his head). A character `prop` (his bat) is drawn from the front hand (`propsFor`): along the
   forearm during a swing, resting up and forward otherwise. During the Juice's wind-up the hand

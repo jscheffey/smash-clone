@@ -483,11 +483,12 @@ function poseAttack(f, L, t, pose, move, plant) {
       // the legs swept back under him.
       const k = reach > 0 ? reach : smooth(pre) * 0.35;
       const wind = fr < tm.startup ? smooth(pre) : 0;
-      pose.lean = lerp(0.2 * wind, -0.55, k);
-      pose.fa = [lerp(DOWN - 0.3, PI - 0.15, k), armSeg * lerp(1, 1.3, k)];
-      pose.ba = [lerp(DOWN + 0.3, PI + 0.25, k), armSeg * lerp(1, 1.3, k)];
-      pose.fl = [lerp(DOWN, DOWN - 0.35, k), legSeg * lerp(1, 1.05, k)];
-      pose.bl = [lerp(DOWN, DOWN + 0.7, k), legSeg * lerp(1, 1.15, k)];
+      // Both legs trail behind, so the belt is the front of him.
+      pose.lean = lerp(0.2 * wind, -0.7, k);
+      pose.fa = [lerp(DOWN - 0.3, PI + 0.2, k), armSeg * lerp(1, 1.3, k)];
+      pose.ba = [lerp(DOWN + 0.3, PI + 0.5, k), armSeg * lerp(1, 1.3, k)];
+      pose.fl = [lerp(DOWN, DOWN + 0.85, k), legSeg * lerp(1, 0.85, k)];
+      pose.bl = [lerp(DOWN, DOWN + 1.25, k), legSeg * lerp(1, 0.9, k)];
       if (active) pose.fx = { type: 'arc', cx: 0, cy: L.hipFront[1], r: 34, a: -0.1, k: activeK };
       break;
     }
