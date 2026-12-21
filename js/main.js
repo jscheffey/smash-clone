@@ -67,7 +67,11 @@ if (params.get('art') === 'classic') setArt('classic');
 const canvas = document.getElementById('game');
 const inputs = [new InputState(), new InputState(), new InputState(), new InputState()]; // one per slot
 const input = inputs[0]; // player 1 (online: this person): keyboard and touch
-const renderer = new Renderer(canvas);
+// ?render=3d: the experimental Three.js renderer (js/render3d.js + js/vendor/three.module.js),
+// imported only then, so the default Canvas 2D page never downloads it.
+const renderer = params.get('render') === '3d'
+  ? new (await import('./render3d.js')).Renderer3D(canvas)
+  : new Renderer(canvas);
 // ?camera=0 keeps the whole stage in view instead of framing the fighters.
 renderer.followCam = flag('camera') !== false;
 const debug = new DebugOverlay(document.getElementById('debug'), { enabled: flag('debug') === true });
