@@ -145,3 +145,28 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
   ×1.3 as the blast zone closes, and hats fill every off-step. N turns the music alone off and on
   (remembered, `platform-fighter-music`); `?music=0` starts with it off. Cosmetic: never read by
   the simulation, so online and rollback are unaffected.
+
+## 3D renderer prototype (js/render3d.js, `?render=3d`; cosmetic, experimental)
+
+A Three.js WebGL renderer that draws the same simulation as toy-like lit 3D models. It started as an
+outside (Gemini) patch, fixed and merged behind the flag; the default page is the Canvas 2D renderer
+and never downloads it (main.js `await import`s render3d.js only when `?render=3d` is set).
+
+- **Three.js** is vendored as `js/vendor/three.module.js` (r170, one self-contained ES module, MIT,
+  ~1.3 MB) and loaded with a dynamic import; `renderer.ready` turns true once it has loaded. No CDN.
+- **Interface:** same methods main.js and screens.js use on `Renderer` (`draw`, `addEvents`, `reset`,
+  `resize`, `hud`, `followCam`, `showBoxes`, `allowHold`, …). `hud` is the boolean screens.js sets;
+  the percent/stock cards are an HTML overlay (`hudEl`) because the canvas holds a WebGL context.
+- **Rigs:** one per fighter, built from primitives in `buildFighterRig` (key from `bobbleKey`), posed
+  from figure.js's `poseFigure` (body rot/lean/squash and the four limb angles only: no elbows,
+  knees, ragdoll or grab grips yet). Chud has his own head/jacket/scarf builder; Juice Boy's juice
+  sphere scales with `f.jug`.
+- **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
+- **Effects:** particles and shockwave rings on hit/shieldhit/ko/explode, stepped once per simulation
+  step in `addEvents` (`stepEffects`); hit-pause jitter and white flash; camera shake; swing arcs while
+  hitboxes are active; `?boxes` wireframes.
+- **Not built in 3D:** KO punch-in, slow motion, instant replay and so the KO clip (`startReplay`
+  returns false, so the match goes straight to results), ragdolls, comic/KO effects of render.js,
+  name tags, countdown/GAME! banner, off-screen markers, respawn bubble, clock, item art beyond
+  spheres/boxes, Pip's leafrang look. The HUD cards sit at the bottom and overlap the keyboard hint.
+

@@ -29,6 +29,9 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
   `__game.showSelect(mode)`, `__game.showMenu()`; `__game.setPlayers(n)` still works.
 - `?art=classic` draws the fighters with the original rig art instead of the bobbleheads (`setArt` in figure.js).
 - `?camera=0` keeps the whole camera box in view instead of framing the fighters.
+- `?render=3d` draws with the experimental Three.js renderer (js/render3d.js); see docs/presentation.md.
+  Headless Chromium needs `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader` for
+  WebGL; wait for `__game.renderer.ready` (Three.js loads asynchronously) before stepping or drawing.
 - `?netsim=120` turns VS CPU into an online match over a fake link with a 120 ms round trip
   (`&jitter=<ms>&loss=<0–1>` add jitter and loss): rollback netcode against a local copy, with a
   readout of rollbacks, stalls and desyncs at the top left. `__game.net` holds the peers. See
@@ -63,6 +66,7 @@ tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash
 tests/chud-juiceboy.test.js  Chud's Tackle and hip thrust, Juice Boy's jug (fill, Gusher, overflow, CPU pours before overflowing)
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
+tests/render3d.test.js  the ?render=3d prototype: no remote imports, main.js loads it only behind the flag, vendored Three.js
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
 tests/characters.test.js  data-driven characters, self-hits, same-frame hits on one victim
 tests/match.test.js    stocks, four-sided blast zone, respawn invincibility, countdown, winner, draw

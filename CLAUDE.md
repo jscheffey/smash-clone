@@ -50,7 +50,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Gauntlet: `node tools/gauntlet.js [runs] [seed] [pilot]` (clear rate and run length).
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
-  `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`,
+  `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
   `?gauntlet` (`=6`: from the boss), `?netsim=120` (VS CPU as an online match over a fake 120 ms link), `?server=http://127.0.0.1:8787` (a local room server), `?room=CODE`, `?rtc=0`.
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
@@ -81,6 +81,8 @@ js/render.js   Renderer: camera that frames the fighters, KO punch-in (koForecas
                effects (sparks, comic words, bounce puffs, KO flare, rally flames, splats, speed
                lines), box view, name tags, HUD cards, match clock, overtime frame,
                countdown/GAME! banner, respawn bubble, off-screen marker; reset() per match
+js/render3d.js Renderer3D: experimental Three.js renderer behind ?render=3d (imported only then); same interface as Renderer
+js/vendor/three.module.js  Three.js r170 (MIT), vendored as one file: no CDN, no build step; loaded only by render3d.js
 js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles, incl. ledge hang/climb and
                grab/hold/pummel/throw via its `extra` { hand, grip }), drawFigure, drawRagdollFigure
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
