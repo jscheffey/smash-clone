@@ -45,3 +45,7 @@ URL flags:
 
 Moves and combat rules are plain numbers in `js/config.js` (`MOVES`, `COMBAT`). See
 [CLAUDE.md](CLAUDE.md) and [docs/](docs/) for the architecture and conventions.
+
+## Credits
+
+Chud's 3D model was made with [Meshy](https://www.meshy.ai) (CC BY 4.0), modified. See [CREDITS.md](CREDITS.md).

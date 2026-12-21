@@ -7,6 +7,9 @@
 // `?render=3d` is set, so the default Canvas 2D page never downloads either.
 import { bobbleKey } from './bobble.js';
 import { layoutOf, poseFigure } from './figure.js';
+import { ChudModel, loadChud } from './chudmodel.js';
+import { Ragdoll } from './ragdoll.js';
+import { ledgeCorner, surfaceBelow } from './render.js';
 import { surfaceTop } from './stage.js';
 
 const THREE_URL = './vendor/three.module.js'; // Three.js r170, MIT, vendored: no CDN, no build step
@@ -133,7 +136,7 @@ function makeStarMesh(THREE, outerR, innerR, depth, mat) {
   return mesh;
 }
 
-/** Build Chud's "classic buff quiff action-hero" head, torso, and scarf. */
+/** Chud from primitives: only the fallback for when his model (chudmodel.js) didn't load. Builds his "classic buff quiff action-hero" head, torso, and scarf. */
 function buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras) {
   // High-contrast action-hero palette:
   // P1: warm golden skin, deep crimson bomber jacket, crisp white tee, dark navy pants, gold buckle, sky-cyan shades.
@@ -364,8 +367,9 @@ function buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras) 
  * Build a chunky 3D fighter rig.
  * Pivot hierarchy (facing +X, origin at feet, +Y up):
  *   root -> facing -> bodyPivot -> torsoGroup, headGroup, limbs, swingArc
+ * With `chudGlb` (his loaded model), Chud is a skinned ChudModel in `facing` instead (rig.model).
  */
-function buildFighterRig(THREE, fighter) {
+function buildFighterRig(THREE, fighter, chudGlb = null) {
   const L = layoutOf(fighter);
   const s = L.scale;
   const key = bobbleKey(fighter) ?? fighter.p?.art ?? 'brawler';
@@ -396,8 +400,13 @@ function buildFighterRig(THREE, fighter) {
   const flashMats = [];
   const extras = {};
 
+  const model = key === 'brawler' && chudGlb ? new ChudModel(THREE, chudGlb, { alt, height: L.height }) : null;
+  if (model) facing.add(model.object);
+
   let limbStyle;
-  if (key === 'brawler') {
+  if (model) {
+    limbStyle = null; // the model has its own limbs
+  } else if (key === 'brawler') {
     limbStyle = buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras);
   } else {
     const skinColor = key === 'pip' ? 0x62d94e : 0xffbd86;
@@ -584,10 +593,10 @@ function buildFighterRig(THREE, fighter) {
     return pivot;
   };
 
-  const frontArm = makeArm(key === 'brawler' ? 13.5 : 11);
-  const backArm = makeArm(key === 'brawler' ? -13.5 : -11);
-  const frontLeg = makeLeg(6.4);
-  const backLeg = makeLeg(-6.4);
+  const frontArm = model ? null : makeArm(key === 'brawler' ? 13.5 : 11);
+  const backArm = model ? null : makeArm(key === 'brawler' ? -13.5 : -11);
+  const frontLeg = model ? null : makeLeg(6.4);
+  const backLeg = model ? null : makeLeg(-6.4);
 
   // Glossy translucent swing-smear arc (flashes during active attack frames).
   const swingArc = new THREE.Mesh(
@@ -618,6 +627,7 @@ function buildFighterRig(THREE, fighter) {
   root.add(hurtWire);
 
   return {
+    model,
     root,
     facing,
     bodyPivot,
@@ -764,6 +774,8 @@ export class Renderer3D {
     this.camera = null;
     this.stageObj = null;
     this.fighters = new Map();
+    this.ragdolls = new Map(); // fighter id → Ragdoll, for fighters with a skinned model
+    this.chudGlb = null;
     this.projectiles = new Map();
     this.items = new Map();
     this.particles = [];
@@ -792,7 +804,14 @@ export class Renderer3D {
 
   async init() {
     try {
-      const THREE = await import(THREE_URL);
+      const [THREE, chudGlb] = await Promise.all([
+        import(THREE_URL),
+        loadChud().catch((err) => {
+          console.error('Chud model failed to load, using the primitive one:', err);
+          return null;
+        }),
+      ]);
+      this.chudGlb = chudGlb;
       this.THREE = THREE;
       const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false });
       renderer.shadowMap.enabled = true;
@@ -834,7 +853,8 @@ export class Renderer3D {
       this.rimLight = rim;
 
       this.ready = true;
-      this.banner.textContent = '3D PROTOTYPE (Three.js)';
+      // The credit is a licence condition of the model (CC BY 4.0, see CREDITS.md): keep it on screen.
+      this.banner.textContent = `3D PROTOTYPE (Three.js)${chudGlb ? ' · Chud model made with Meshy (CC BY 4.0), modified' : ''}`;
     } catch (err) {
       this.failed = true;
       this.banner.textContent = '3D load failed (check network) — use default URL for 2D';
@@ -866,6 +886,7 @@ export class Renderer3D {
       disposeObject(r.root);
     }
     this.fighters.clear();
+    this.ragdolls.clear();
     for (const m of this.projectiles.values()) {
       this.scene.remove(m);
       disposeObject(m);
@@ -896,9 +917,10 @@ export class Renderer3D {
     this.replay = null;
   }
 
-  addEvents(events) {
+  addEvents(events, frame, game = null) {
     if (!this.ready) return;
     this.stepEffects(); // once per simulation step, so effects run at 60 Hz whatever the display rate
+    if (game) this.stepRagdolls(events ?? [], game);
     if (!events?.length) return;
     const THREE = this.THREE;
     for (const e of events) {
@@ -942,6 +964,46 @@ export class Renderer3D {
         }
       }
     }
+  }
+
+  /** Launches start (or kick) the ragdoll of a fighter with a skinned model, as in render.js. */
+  stepRagdolls(events, game) {
+    for (const e of events) {
+      const f = game.fighters.find((g) => g.id === e.id);
+      if (!f || !this.fighters.get(f.id)?.model) continue;
+      if (!this.ragdolls.has(f.id)) this.ragdolls.set(f.id, new Ragdoll(f.p.body));
+      const r = this.ragdolls.get(f.id);
+      if (e.type === 'hit' || e.type === 'throw') r.hit(f, e.dir, e.strength);
+      else if (e.type === 'bounce') r.bounce(e.strength);
+      else if (e.type === 'shieldbreak') r.hit(f, -f.facing, 10);
+      else if (e.type === 'shoved') r.hit(f, -e.facing || 1, 7);
+      else if (e.type === 'slip' && e.item) r.hit(f, e.facing || 1, 8);
+      else if (e.type === 'catapult') r.hit(f, e.dir || 1, e.strength * 0.6);
+      else if (e.type === 'respawn') r.active = false;
+    }
+    const floorAt = (x, y) => surfaceBelow(game.stage, x, y);
+    for (const f of game.fighters) this.ragdolls.get(f.id)?.step(f, floorAt);
+  }
+
+  /** Pose a skinned model: ledge and grab hands, the roll's cartwheel, the ragdoll when launched. */
+  poseModel(rig, f, game, x, y, t, alpha) {
+    const L = layoutOf(f);
+    const corner = ledgeCorner(f, game.stage);
+    const held = f.holding ? game.fighters.find((v) => v.id === f.holding) : null;
+    let extra = null;
+    if (corner) extra = { hand: [corner.x - x + f.facing * 10 * L.scale, corner.y - y - 4] };
+    else if (held) {
+      extra = { grip: [lerp(held.prevX, held.x, alpha) - x, lerp(held.prevY, held.y, alpha) - y + layoutOf(held).centreY] };
+    }
+    let roll = 0;
+    if (f.state === 'roll') {
+      const k = clamp((f.stateFrame + alpha) / f.p.rollIntangible[1], 0, 1);
+      roll = f.dodgeDir * f.facing * (1 - (1 - k) * (1 - k)) * Math.PI * 2;
+    }
+    const ragdoll = this.ragdolls.get(f.id);
+    const rag = ragdoll?.active ? ragdoll.pose(alpha) : null;
+    rig.model.pose(f, L, poseFigure(f, L, t, alpha, extra), t, { rag, roll });
+    rig.model.flash(f.hitpause > 0);
   }
 
   /** Particles and shockwave rings advance one step. */
@@ -1065,7 +1127,7 @@ export class Renderer3D {
       liveIds.add(f.id);
       let rig = this.fighters.get(f.id);
       if (!rig) {
-        rig = buildFighterRig(THREE, f);
+        rig = buildFighterRig(THREE, f, this.chudGlb);
         this.fighters.set(f.id, rig);
         this.scene.add(rig.root);
       }
@@ -1078,22 +1140,25 @@ export class Renderer3D {
       rig.root.position.set(x + hitJitter, toY(y), 0);
       rig.facing.scale.x = f.facing >= 0 ? 1 : -1;
 
-      const L = layoutOf(f);
-      const pose = poseFigure(f, L, t, alpha);
-      rig.bodyPivot.rotation.z = -(pose.rot + pose.lean);
-      rig.bodyPivot.scale.set(pose.sx, pose.sy, 1);
-      rig.bodyPivot.position.y = -pose.dy * rig.scale;
+      if (rig.model) this.poseModel(rig, f, game, x, y, t, alpha);
+      else {
+        const L = layoutOf(f);
+        const pose = poseFigure(f, L, t, alpha);
+        rig.bodyPivot.rotation.z = -(pose.rot + pose.lean);
+        rig.bodyPivot.scale.set(pose.sx, pose.sy, 1);
+        rig.bodyPivot.position.y = -pose.dy * rig.scale;
 
-      // Map figure.js limb angles (0 = right, +PI/2 = down) to pivot rotation around Z (0 = straight down).
-      const mapLimb = (ang) => (Math.PI / 2 - ang);
-      rig.frontArm.rotation.z = mapLimb(pose.fa[0]);
-      rig.backArm.rotation.z = mapLimb(pose.ba[0]);
-      rig.frontLeg.rotation.z = mapLimb(pose.fl[0]);
-      rig.backLeg.rotation.z = mapLimb(pose.bl[0]);
+        // Map figure.js limb angles (0 = right, +PI/2 = down) to pivot rotation around Z (0 = straight down).
+        const mapLimb = (ang) => (Math.PI / 2 - ang);
+        rig.frontArm.rotation.z = mapLimb(pose.fa[0]);
+        rig.backArm.rotation.z = mapLimb(pose.ba[0]);
+        rig.frontLeg.rotation.z = mapLimb(pose.fl[0]);
+        rig.backLeg.rotation.z = mapLimb(pose.bl[0]);
+      }
 
       // Swing-smear arc during active attack hitboxes.
       const hitboxes = f.activeHitboxes();
-      rig.swingArc.visible = hitboxes.length > 0 && !f.frozen;
+      rig.swingArc.visible = hitboxes.length > 0 && !f.frozen && !rig.model; // the model's own limbs show the reach
       if (rig.swingArc.visible) {
         rig.swingArc.rotation.z = Math.sin(t * 0.9) * 0.5;
       }

@@ -159,14 +159,22 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   the percent/stock cards are an HTML overlay (`hudEl`) because the canvas holds a WebGL context.
 - **Rigs:** one per fighter, built from primitives in `buildFighterRig` (key from `bobbleKey`), posed
   from figure.js's `poseFigure` (body rot/lean/squash and the four limb angles only: no elbows,
-  knees, ragdoll or grab grips yet). Chud has his own head/jacket/scarf builder; Juice Boy's juice
-  sphere scales with `f.jug`.
+  knees, ragdoll or grab grips yet). Juice Boy's juice sphere scales with `f.jug`.
+- **Chud's model** (js/chudmodel.js, `assets/chud.glb`, ~860 KB, 24k triangles): John's Meshy sculpt
+  (CC BY 4.0: the credit in CREDITS.md, the file and the on-screen banner must stay), decimated, painted as
+  vertex colours and skinned to 19 joints. No clips: `ChudModel.pose` turns each pose limb (angle and length) into
+  a two-bone arm or leg, where a short limb folds the elbow or knee and a long one grows a little; the
+  hips drop until the lower sole touches the floor; he turns part-way to the camera at rest. Ledge
+  and grab grips and the roll come through `poseModel`; launches use the 2D game's `Ragdoll`
+  (`stepRagdolls`). The second slot recolours by region (`ALT_COLORS`, the file's `_REGION`
+  attribute). If the file doesn't load, the primitive Chud (`buildChudHero`) is used. The
+  conversion scripts and the original sculpt are in the project's shared files, not the repo.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
 - **Effects:** particles and shockwave rings on hit/shieldhit/ko/explode, stepped once per simulation
   step in `addEvents` (`stepEffects`); hit-pause jitter and white flash; camera shake; swing arcs while
   hitboxes are active; `?boxes` wireframes.
 - **Not built in 3D:** KO punch-in, slow motion, instant replay and so the KO clip (`startReplay`
-  returns false, so the match goes straight to results), ragdolls, comic/KO effects of render.js,
+  returns false, so the match goes straight to results), ragdolls (except Chud), comic/KO effects of render.js,
   name tags, countdown/GAME! banner, off-screen markers, respawn bubble, clock, item art beyond
   spheres/boxes, Pip's leafrang look. The HUD cards sit at the bottom and overlap the keyboard hint.
 

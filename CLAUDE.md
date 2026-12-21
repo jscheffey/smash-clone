@@ -13,7 +13,8 @@ Hard rules:
 - **Keep `.nojekyll`**: it makes Pages serve the files as-is.
 - **Original content only.** Characters, stages, names, art and sound must be our own. Don't copy or
   imitate another game's characters, stages, logos, music or look. All art is currently drawn
-  from canvas primitives; there are no image assets.
+  from canvas primitives; there are no image assets. The one exception is Chud's 3D model
+  (`assets/chud.glb`, only for `?render=3d`), made with Meshy under CC BY 4.0: keep its credit (CREDITS.md).
 
 **Design direction:** fun, arcade-like play with ragdoll, slapstick physics. It is not trying to
 copy Smash or be realistic. Prefer big launches, bounces, floppy bodies and comic hit effects over
@@ -82,6 +83,7 @@ js/render.js   Renderer: camera that frames the fighters, KO punch-in (koForecas
                lines), box view, name tags, HUD cards, match clock, overtime frame,
                countdown/GAME! banner, respawn bubble, off-screen marker; reset() per match
 js/render3d.js Renderer3D: experimental Three.js renderer behind ?render=3d (imported only then); same interface as Renderer
+js/chudmodel.js  ChudModel: loads assets/chud.glb (skinned, vertex-coloured) and poses it from figure.js or the Ragdoll; render3d.js only
 js/vendor/three.module.js  Three.js r170 (MIT), vendored as one file: no CDN, no build step; loaded only by render3d.js
 js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles, incl. ledge hang/climb and
                grab/hold/pummel/throw via its `extra` { hand, grip }), drawFigure, drawRagdollFigure
