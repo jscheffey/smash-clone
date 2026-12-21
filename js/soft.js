@@ -102,32 +102,35 @@ function leg(ctx, S, C, pts, pants, shoe) {
   const cs = Math.cos(rot), sn = Math.sin(rot);
   const at = (x, y) => [a[0] + x * cs - y * sn, a[1] + x * sn + y * cs];
   const p = new Path2D();
-  const pts2 = [at(-3.4, -3), at(3, -3.4), at(9.4, 0.2), at(9.8, 3.6), at(-3.8, 3.6)];
+  const pts2 = [at(-3.6, -5.6), at(3, -5.4), at(9.6, 0.4), at(10, 4), at(-4, 4)];
   p.moveTo(...pts2[0]);
-  p.quadraticCurveTo(...at(0, -4.6), ...pts2[1]);
-  p.quadraticCurveTo(...at(8, -2.4), ...pts2[2]);
-  p.quadraticCurveTo(...at(10.8, 1.6), ...pts2[3]);
+  p.quadraticCurveTo(...at(0, -6.6), ...pts2[1]);
+  p.quadraticCurveTo(...at(4, 0.4), ...pts2[2]);
+  p.quadraticCurveTo(...at(11.2, 1.8), ...pts2[3]);
   p.lineTo(...pts2[4]);
-  p.quadraticCurveTo(...at(-5.2, 0.6), ...pts2[0]);
+  p.quadraticCurveTo(...at(-5.4, 0), ...pts2[0]);
   p.closePath();
   body(ctx, S, p, shoe, a[0] - 4, a[1] - 3, a[0] + 9, a[1] + 3);
-  if (!S.rimPass) stroke(ctx, S, [...at(-3.6, 2.4), ...at(9.4, 2.4)], 1.1, shoe.light);
+  if (!S.rimPass) stroke(ctx, S, [...at(-3.8, 2.8), ...at(9.6, 2.8)], 1.3, shoe.light);
 }
 
-function arm(ctx, S, C, pts, sleeve, skin, big) {
+function arm(ctx, S, C, pts, sleeve, glove, cuff, big) {
   const [s, e, h] = pts;
   const L = C.soft;
-  segment(ctx, S, e, h, L.elbow, L.wrist, skin);
-  const mid = [s[0] + (e[0] - s[0]) * 0.55, s[1] + (e[1] - s[1]) * 0.55];
-  segment(ctx, S, s, e, L.upper, L.elbow, skin);
-  segment(ctx, S, s, mid, L.upper + 0.6, L.upper + 0.3, sleeve);
-  // a mitten hand along the forearm, a fist when punching
+  segment(ctx, S, e, h, L.elbow, L.wrist, sleeve);
+  segment(ctx, S, s, e, L.upper, L.elbow, sleeve);
+  // racing stripe down the sleeve
+  if (!S.rimPass && !S.flash) stroke(ctx, S, [...lerp2(s, e, 0.15), ...lerp2(s, e, 0.95)], 1.1, cuff.base);
+  // a cuff at the wrist, then a riding glove: a fist when punching
   const a = Math.atan2(h[1] - e[1], h[0] - e[0]);
+  segment(ctx, S, lerp2(e, h, 0.86), h, L.wrist + 0.5, L.wrist + 0.4, cuff);
   const r = L.hand * (big ? 1.2 : 1);
   const hand = new Path2D();
-  hand.ellipse(h[0] + Math.cos(a) * r * 0.5, h[1] + Math.sin(a) * r * 0.5, r * 1.1, r * 0.85, a, 0, Math.PI * 2);
-  body(ctx, S, hand, skin, h[0] - r, h[1] - r, h[0] + r, h[1] + r);
+  hand.ellipse(h[0] + Math.cos(a) * r * 0.6, h[1] + Math.sin(a) * r * 0.6, r * 1.1, r * 0.9, a, 0, Math.PI * 2);
+  body(ctx, S, hand, glove, h[0] - r, h[1] - r, h[0] + r, h[1] + r);
 }
+
+const lerp2 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
 
 /** The torso in profile, facing right: chest out front, a flat back, the belt and the seat. */
 function torso(ctx, S, C, m, P) {
@@ -141,7 +144,8 @@ function torso(ctx, S, C, m, P) {
   pv.quadraticCurveTo(T.back - 2.6, hip - 1, T.back + 0.2, belt);
   pv.closePath();
   body(ctx, S, pv, m.pants, T.back - 2, belt, T.front + 1, hip + 6);
-  // shirt: chest forward, a straight back
+  // the stunt jacket: chest forward, a straight back, a stand-up collar; open at the front over
+  // a plain tee, with two racing stripes down the chest
   const sh = new Path2D();
   sh.moveTo(T.back + 0.6, belt + 1);
   sh.quadraticCurveTo(T.back - 1.8, (top + belt) / 2, T.back + 0.6, top + 2.4);
@@ -152,13 +156,29 @@ function torso(ctx, S, C, m, P) {
   sh.closePath();
   body(ctx, S, sh, m.body, T.back - 2, top - 2, T.front + 2, belt);
   if (!S.rimPass) {
-    // the shirt's stunt stripe down the side, and a fold over the belly
     ctx.save(); ctx.clip(sh);
-    ctx.fillStyle = S.flash ? '#ffffff' : m.stripe.base; ctx.globalAlpha *= 0.9;
-    ctx.fillRect(-1.2, top - 2, 2.2, belt - top + 4);
+    // the tee showing in the open front
+    const tee = new Path2D();
+    tee.moveTo(T.front - 2.6, top + 1); tee.quadraticCurveTo(T.front + 3, top + 10, T.front + 1, belt + 1);
+    tee.lineTo(T.front - 1.4, belt + 1); tee.quadraticCurveTo(T.front - 0.6, top + 9, T.front - 4.2, top + 1); tee.closePath();
+    ctx.fillStyle = S.flash ? '#ffffff' : m.shirt.base; ctx.fill(tee);
+    ctx.lineWidth = 0.8; ctx.strokeStyle = m.body.line; ctx.stroke(tee);
+    if (!S.flash) {
+      ctx.fillStyle = m.stripe.base;
+      for (const dx of [-3.2, 0]) {
+        ctx.beginPath(); ctx.moveTo(T.front - 6 + dx, top - 2); ctx.lineTo(T.front - 4.4 + dx, top - 2);
+        ctx.lineTo(T.front - 2.4 + dx, belt + 2); ctx.lineTo(T.front - 4 + dx, belt + 2); ctx.closePath(); ctx.fill();
+      }
+      // hem shadow above the belt and a crease at the back
+      stroke(ctx, S, [T.back + 1, belt - 1.2, T.front - 3, belt - 1.2], 1, m.body.shade);
+      stroke(ctx, S, [T.back + 2, top + 6, T.back + 3.4, top + 12], 0.8, m.body.shade);
+    }
     ctx.restore();
-    stroke(ctx, S, [T.front - 4, belt - 6, T.front - 1, belt - 5], 0.8, m.body.shade);
   }
+  // stand-up collar
+  const col = new Path2D();
+  col.moveTo(-3.6, top - 0.4); col.quadraticCurveTo(-1, top - 3.6, 4.6, top - 2.6); col.lineTo(5.4, top + 0.6); col.quadraticCurveTo(0, top, -3.6, top - 0.4); col.closePath();
+  body(ctx, S, col, m.body, -4, top - 4, 6, top + 1);
   // belt and a big buckle at the front: what the hip thrust leads with
   const b = new Path2D();
   b.moveTo(T.back - 0.4, belt - 1.6); b.lineTo(T.front + 0.2, belt - 2); b.lineTo(T.front + 0.4, belt + 1.8); b.lineTo(T.back - 0.2, belt + 2.2); b.closePath();
@@ -275,21 +295,23 @@ export function drawSoft(ctx, C, c, B, t, S) {
   };
   leg(ctx, S, C, B.legB, m.Bpants, m.Bshoe);
   ctx.save(); upper();
-  arm(ctx, S, C, B.armB, m.Bbody, m.Bskin, false);
+  arm(ctx, S, C, B.armB, m.Bbody, m.Bglove, m.Bstripe, false);
   ctx.restore();
   leg(ctx, S, C, B.legF, m.pants, m.shoe);
   ctx.save(); upper();
   // Hip thrusting, the near arm goes behind him too, so nothing hides the belt.
   const armBehind = B.thrust > 0;
-  if (armBehind) arm(ctx, S, C, B.armF, m.body, m.skin, false);
+  if (armBehind) arm(ctx, S, C, B.armF, m.body, m.glove, m.stripe, false);
   torso(ctx, S, C, m, B);
   segment(ctx, S, [0, C.soft.neck + 2], [C.head[0] - 0.6, C.head[1] + 5], 2.8, 2.6, m.skin);
   scarf(ctx, S, C, m, B, t);
   ctx.save();
   ctx.translate(C.head[0] + B.headLag[0] * 0.6, C.head[1] + B.headLag[1] * 0.6);
   ctx.rotate(B.headTilt * 0.7);
+  const hs = C.headScale ?? 1;
+  ctx.scale(hs, hs);
   head(ctx, S, m, B.face);
   ctx.restore();
-  if (!armBehind) arm(ctx, S, C, B.armF, m.body, m.skin, B.big);
+  if (!armBehind) arm(ctx, S, C, B.armF, m.body, m.glove, m.stripe, B.big);
   ctx.restore();
 }

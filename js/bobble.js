@@ -32,14 +32,15 @@ const CHARS = {
   // Chud in the soft style (soft.js): a believable stuntman about 5.5 heads tall, in profile.
   // `soft` holds his limb radii and where his torso, belt and neck sit.
   brawler: {
-    legLen: 36.4, footH: 3.6, hipW: 1.5, footL: 7, legW: 9,
-    armU: 14, armF: 13, armW: 6, handR: 2.6,
-    shoulderF: [1.5, -61], shoulderB: [-2.5, -62],
-    head: [1.6, -77],
-    soft: { thigh: 6.4, knee: 4.6, ankle: 3.3, upper: 4.3, elbow: 3.7, wrist: 2.9, hand: 3.1, front: 10, back: -9.5, shoulder: -64, belt: -45, neck: -67 },
+    legLen: 35.4, footH: 4, hipW: 2, footL: 7, legW: 9,
+    armU: 14, armF: 13, armW: 6, handR: 3,
+    shoulderF: [2, -60.5], shoulderB: [-3, -61.5],
+    head: [1.8, -77.5], headScale: 1.12,
+    soft: { thigh: 7, knee: 5, ankle: 3.6, upper: 4.9, elbow: 4.1, wrist: 3.4, hand: 3.4, front: 11, back: -10.5, shoulder: -64, belt: -45, neck: -67 },
+    // body = the stunt jacket, stripe = its racing stripes, glove = riding gloves
     pal: [
-      { body: '#f0873a', skin: '#e3ae88', hair: '#3b2b2a', scarf: '#d9487a', pants: '#474c86', shoe: '#2c2731', belt: '#2b2226', buckle: '#e7c04a', stripe: '#f6eadb' },
-      { body: '#4f97dc', skin: '#c58a63', hair: '#1f1a24', scarf: '#efc23c', pants: '#3a3f52', shoe: '#e9e2d6', belt: '#1c1a22', buckle: '#d9d9e6', stripe: '#f6eadb' },
+      { body: '#e8722c', skin: '#e3ae88', hair: '#3b2b2a', scarf: '#d9487a', pants: '#3f456f', shoe: '#3a2a24', belt: '#2b2226', buckle: '#e7c04a', stripe: '#f6eadb', glove: '#4a3329', shirt: '#f2ece2' },
+      { body: '#3f86d0', skin: '#c58a63', hair: '#1f1a24', scarf: '#efc23c', pants: '#34394c', shoe: '#2a2a32', belt: '#1c1a22', buckle: '#d9d9e6', stripe: '#f6eadb', glove: '#2a2a32', shirt: '#2a2a32' },
     ],
   },
   kettle: {
@@ -662,6 +663,13 @@ function solve(key, f, L, pose) {
   const shF = C.shoulderF, shB = C.shoulderB;
   const aF = reachPoint(shF, pose.fa, L.armSeg, armReach, s);
   const aB = reachPoint(shB, pose.ba, L.armSeg, armReach, s);
+  if (C.soft && (f.state === 'idle' || f.state === 'run') && f.grounded) {
+    // A person at rest doesn't hang his arms dead straight: elbows soft, hands a little forward.
+    for (const [a, sh] of [[aF, shF], [aB, shB]]) {
+      a[0] += (sh[0] - a[0]) * 0.14 + 3;
+      a[1] += (sh[1] - a[1]) * 0.14;
+    }
+  }
   const armF = ik(shF, aF, C.armU, C.armF, 1);
   const armB = ik(shB, aB, C.armU, C.armF, 1);
   const face = FACES[pose.eye] ?? 'idle';
