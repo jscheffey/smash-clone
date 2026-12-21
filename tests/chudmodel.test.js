@@ -3,7 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ChudModel, readGlb, elbowBend, kneeBend } from '../js/chudmodel.js';
+import { ChudModel, readGlb } from '../js/chudmodel.js';
+import { ChudAnimator, elbowBend, kneeBend, gait } from '../js/chudanim.js';
+import { NO_INPUT } from '../js/input.js';
 import * as THREE from '../js/vendor/three.module.js';
 import { Game } from '../js/game.js';
 import { layoutOf, poseFigure } from '../js/figure.js';
@@ -39,14 +41,61 @@ test('limbs fold as the pose shortens them', () => {
   assert.ok(kneeBend(4, 9) > kneeBend(9, 9));
 });
 
-test('posing gives finite bones and puts a standing Chud on the floor', () => {
+const at = (m, n) => new THREE.Vector3().setFromMatrixPosition(m.bones[n].matrixWorld);
+
+test('posing gives finite bones and stands him upright with both feet on the floor', () => {
   const f = new Game().fighters[0];
   const L = layoutOf(f);
   const m = new ChudModel(THREE, load(), { height: L.height });
-  m.pose(f, L, poseFigure(f, L, 10), 10);
+  for (let t = 0; t < 40; t++) m.step(f, L, t, {});
+  m.pose(f, L, 0.5);
   m.object.updateMatrixWorld(true);
   for (const b of Object.values(m.bones)) assert.ok(b.matrixWorld.elements.every(Number.isFinite), b.name);
-  assert.ok(Math.abs(m.lowestSole()) < 1e-6);
-  const y = (n) => new THREE.Vector3().setFromMatrixPosition(m.bones[n].matrixWorld).y;
-  assert.ok(y('head') > y('hips') && y('hips') > y('shinR') && y('shinR') > y('footR') && y('footR') > 0);
+  const y = (n) => at(m, n).y;
+  assert.ok(y('head') > y('hips') && y('hips') > y('shinR') && y('shinR') > y('footR'));
+  // The foot joint sits an ankle's height (0.2 model units) above the floor.
+  for (const n of ['footR', 'footL']) assert.ok(Math.abs(y(n) - 0.2 * m.unit) < 1, `${n} at ${y(n)}`);
+});
+
+test('the run plants each foot in turn and lifts it on the way forward', () => {
+  assert.equal(gait(0.1, 0.4)[1], 0);
+  assert.ok(gait(0.1, 0.4)[0] > gait(0.3, 0.4)[0], 'a planted foot travels back');
+  assert.ok(gait(0.7, 0.4)[1] > 0.1, 'a swinging foot is off the floor');
+});
+
+test('movement flows: no joint channel jumps from idle into a run, a punch or a turn', () => {
+  const game = new Game();
+  const f = game.fighters[0];
+  const L = layoutOf(f);
+  const anim = new ChudAnimator();
+  const script = [[{}, 30], [{ dirX: 1 }, 30], [{ dirX: -1 }, 20], [{}, 20]];
+  let last = null;
+  for (const [input, n] of script) {
+    for (let i = 0; i < n; i++) {
+      game.step({ ...NO_INPUT, ...input });
+      const before = f.facing;
+      anim.step(f, L, game.frame);
+      const now = anim.sample(1);
+      for (const k in now) assert.ok(Number.isFinite(now[k]), k);
+      if (last && last.facing === before) {
+        for (const k of ['armN', 'armF', 'lean', 'hipY', 'twist']) {
+          assert.ok(Math.abs(now[k] - last[k]) < 1, `${k} jumped ${now[k] - last[k]} at frame ${game.frame}`);
+        }
+      }
+      last = { ...now, facing: f.facing };
+    }
+  }
+});
+
+test('hit-pause holds the pose', () => {
+  const f = new Game().fighters[0];
+  const L = layoutOf(f);
+  const anim = new ChudAnimator();
+  for (let t = 0; t < 30; t++) anim.step(f, L, t);
+  f.state = 'air';
+  anim.step(f, L, 30);
+  const moving = Math.abs(anim.vel.armF);
+  f.hitpause = 6;
+  for (let t = 31; t < 37; t++) anim.step(f, L, t);
+  assert.ok(Math.abs(anim.vel.armF) < moving / 4);
 });

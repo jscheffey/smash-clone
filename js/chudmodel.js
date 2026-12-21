@@ -1,18 +1,17 @@
 // Chud's 3D model for the ?render=3d renderer: loads assets/chud.glb (a sculpt made with Meshy, shrunk,
 // painted and given a skeleton; see docs/presentation.md) and poses that skeleton every frame from
-// figure.js's poses, or from a Ragdoll while he is launched. Cosmetic: only reads the simulation.
+// the joint channels of a ChudAnimator (chudanim.js). Cosmetic: only reads the simulation.
 //
 // Two spaces: "model" is the file's (metres-ish, +y up, he faces +z, his left is +x, feet at
 // FEET); "facing" is the game's side view (+x the way he faces, +y up, +z to the camera).
 // figure.js's front limbs are the ones nearer the camera: his right arm and leg.
+import { ChudAnimator, LEG } from './chudanim.js';
 import { timingOf } from './figure.js';
 
 export const CHUD_URL = new URL('../assets/chud.glb', import.meta.url);
 
 const FEET = -0.952; // model y of his soles
 const MODEL_HEIGHT = 1.905;
-const SOLE = [[0, -0.2, -0.1], [0.02, -0.2, 0.32]]; // heel and toe, from the foot joint
-const YAW = { rest: 0.62, move: 0.3 }; // how far he turns to the camera from a pure side view, radians
 const DOWN = Math.PI / 2;
 
 /** Second-slot (P2, P4) colours by region, as sRGB hex: a blue jacket so a mirror match reads. */
@@ -45,12 +44,7 @@ export async function loadChud(url = CHUD_URL) {
   return readGlb(await res.arrayBuffer());
 }
 
-/** How far an elbow folds (radians) for a pose limb drawn at `len` against its resting length. */
-export const elbowBend = (len, rest) => clamp((1.55 - len / rest) * 1.7, 0.08, 2.2);
-/** The same for a knee: a leg at its resting length is all but straight. */
-export const kneeBend = (len, rest) => clamp((1.06 - len / rest) * 2.4, 0.04, 2);
-
-/** One Chud: `object` to add to a scene (world units, origin at the feet) and `pose()`. */
+/** One Chud: `object` to add to a scene (world units, origin at the feet) `step()` once per simulation step, `pose()` per drawn frame. */
 export class ChudModel {
   constructor(THREE, glb, { alt = false, height = 78 } = {}) {
     this.THREE = THREE;
@@ -109,7 +103,7 @@ export class ChudModel {
       }
     }
     this.world = {}; // bone name → its orientation in facing space this frame
-    this.yaw = Math.PI / 2 - YAW.rest;
+    this.anim = new ChudAnimator();
   }
 
   altColors(accessor, json, prim) {
@@ -145,7 +139,7 @@ export class ChudModel {
     return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
   }
 
-  /** Turn a limb bone to screen angle `a` (figure.js's: 0 forward, π/2 down), `out` toward its side. */
+  /** Turn a limb bone to screen angle `a` (figure.js's: 0 forward, π/2 down), `out` toward the camera. */
   aim(name, a, out) {
     const THREE = this.THREE;
     const dir = new THREE.Vector3(Math.cos(a), -Math.sin(a), out);
@@ -153,81 +147,82 @@ export class ChudModel {
     this.world[name] = this.basis(dir, front).multiply(this.frames[name]);
   }
 
-  /**
-   * Pose him for this frame. `pose` is poseFigure's, `L` his bodyLayout, `rag` a Ragdoll pose
-   * (or null), `roll` the angle of a dodge roll's cartwheel.
-   */
-  pose(f, L, pose, t, { rag = null, roll = 0 } = {}) {
+  /** Bend a leg so the ankle reaches `to` from the hip joint `from`, knee forward (two-bone IK). */
+  reach(S, from, to) {
     const THREE = this.THREE;
-    const quat = (x, y, z, w) => new THREE.Quaternion(x, y, z, w);
-    const turnY = (a) => quat(0, Math.sin(a / 2), 0, Math.cos(a / 2));
-    const turnZ = (a) => quat(0, 0, Math.sin(a / 2), Math.cos(a / 2));
+    const d = to.clone().sub(from);
+    const full = LEG.thigh + LEG.shin;
+    const grow = clamp(d.length() / (full * 0.995), 1, 1.25); // a kick past his reach stretches a little
+    const [a, b] = [LEG.thigh * grow, LEG.shin * grow];
+    const len = clamp(d.length(), 0.12, (a + b) * 0.999);
+    d.normalize();
+    // Knee side: ahead of the leg, whichever way it points.
+    const front = new THREE.Vector3(-d.y, d.x, 0).normalize();
+    const cos = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
+    const knee = d.clone().multiplyScalar(a * cos).addScaledVector(front, a * Math.sqrt(1 - cos * cos));
+    const shin = d.multiplyScalar(len).sub(knee);
+    const ahead = (v) => new THREE.Vector3(-v.y, v.x, 0);
+    this.world[`thigh${S}`] = this.basis(knee, ahead(knee)).multiply(this.frames[`thigh${S}`]);
+    this.world[`shin${S}`] = this.basis(shin, ahead(shin)).multiply(this.frames[`shin${S}`]);
+    this.bones[`thigh${S}`].scale.setScalar(grow);
+  }
+
+  /** Advance the animation one simulation step (see ChudAnimator.step for `ctx`). */
+  step(f, L, t, ctx) {
+    this.anim.step(f, L, t, ctx);
+  }
+
+  /** Pose him `alpha` of the way between the last two steps. `lie` 0–1: flat on the floor. */
+  pose(f, L, alpha = 1, { lie = false, tremble = 0 } = {}) {
+    const THREE = this.THREE;
+    const turn = (x, y, z, a) => new THREE.Quaternion(x * Math.sin(a / 2), y * Math.sin(a / 2), z * Math.sin(a / 2), Math.cos(a / 2));
+    const turnY = (a) => turn(0, 1, 0, a);
+    const turnZ = (a) => turn(0, 0, 1, a);
+    const turnX = (a) => turn(1, 0, 0, a);
+    const c = this.anim.sample(alpha);
     const W = this.world;
     const centre = -L.centreY;
 
-    let limbs = { R: [pose.fa, pose.fl], L: [pose.ba, pose.bl] };
-    let lean = pose.lean;
-    let rot = pose.rot + roll;
-    if (rag) {
-      // Launched: the ragdoll's spin, and its trailing limbs with loose elbows and knees.
-      rot = rag.theta * rag.facing;
-      lean = 0;
-      const flop = (l, i, rest) => {
-        const [ax, ay] = l.anchor;
-        const c = Math.cos(rag.theta);
-        const s = Math.sin(rag.theta);
-        const x = rag.cx + ax * rag.facing * c - ay * s;
-        const y = rag.cy + ax * rag.facing * s + ay * c;
-        const a = Math.atan2(l.at[1] - y, (l.at[0] - x) * rag.facing) - rot;
-        return [a, rest * (i < 2 ? 1.2 : 0.8) + Math.sin(t * 0.35 + i * 1.9) * rest * 0.15];
-      };
-      const { frontArm, backArm, frontLeg, backLeg } = rag.limbs;
-      limbs = {
-        R: [flop(frontArm, 0, L.armSeg), flop(frontLeg, 2, L.legSeg)],
-        L: [flop(backArm, 1, L.armSeg), flop(backLeg, 3, L.legSeg)],
-      };
+    // A corkscrew (Rising move) really spins him.
+    let yaw = c.yaw;
+    if (f.move?.pose === 'rise') yaw += Math.max(0, f.stateFrame + alpha - timingOf(f.move).startup) * 0.7;
+    // The spine shares out the lean and the twist, bottom to top.
+    W.hips = turnX(c.sway).multiply(turnZ(-c.lean * 0.3)).multiply(turnY(yaw + c.hipTwist));
+    W.spine = turnZ(-c.lean * 0.7).multiply(turnY(yaw + (c.hipTwist + c.twist) * 0.5));
+    W.chest = turnX(-c.sway * 0.7).multiply(turnZ(-c.lean)).multiply(turnY(yaw + c.twist));
+    W.head = turnZ(-c.lean - c.nod).multiply(turnY(yaw - 0.1 + c.twist * 0.15)); // eyes stay on the other fighter
+    W.scarf = turnZ(-c.lean - c.scarf).multiply(turnY(yaw + c.twist));
+
+    for (const [S, side] of [['R', 'N'], ['L', 'F']]) {
+      const z = S === 'R' ? 1 : -1; // toward the camera, or away
+      const a = c[`arm${side}`] + c.lean; // figure.js's arms are in the leaning torso's frame
+      const bend = Math.max(0.03, c[`bend${side}`]);
+      const splay = z * c[`out${side}`] * (1 - 0.6 * Math.abs(Math.cos(a)));
+      this.aim(`upperArm${S}`, a + bend * 0.5, splay);
+      this.aim(`foreArm${S}`, a - bend * 0.5, splay * 0.3);
+      this.bones[`upperArm${S}`].scale.setScalar(Math.max(0.9, c[`grow${side}`]));
+      W[`hand${S}`] = turnZ(c[`wrist${side}`]).multiply(W[`foreArm${S}`]);
+      W[`fingers${S}`] = W[`hand${S}`].clone().multiply(turnZ(z * c.fist));
     }
 
-    // Body: turned part-way to the camera at rest, closer to side-on in motion; the shoulders
-    // twist after the hands; a corkscrew (spinX) really spins him.
-    const busy = !!f.move || Math.abs(f.vx) > 0.5 || !f.grounded;
-    const want = DOWN - (busy ? YAW.move : YAW.rest);
-    this.yaw += (want - this.yaw) * (1 - 0.8 ** clamp(t - (this.lastT ?? t), 0, 30)); // same speed at any frame rate
-    this.lastT = t;
-    let yaw = this.yaw;
-    if (pose.spinX !== 1 && f.move) yaw += Math.max(0, f.stateFrame - timingOf(f.move).startup) * 0.7;
-    const twist = rag ? 0 : 0.3 * (Math.cos(limbs.R[0][0]) - Math.cos(limbs.L[0][0]));
-    W.hips = turnZ(-lean * 0.35).multiply(turnY(yaw));
-    W.spine = turnZ(-lean * 0.7).multiply(turnY(yaw + twist * 0.5));
-    W.chest = turnZ(-lean).multiply(turnY(yaw + twist));
-    const nod = rag ? Math.sin(t * 0.3) * 0.35 : -lean * 0.45;
-    W.head = turnZ(nod).multiply(turnY(yaw - (rag ? 0 : 0.1)));
-    const sway = Math.sin(t * 0.22) * 0.08 + clamp(Math.abs(f.vx) * 0.07 + Math.max(0, f.vy) * 0.08, 0, 1.1);
-    W.scarf = turnZ(-lean - sway).multiply(turnY(yaw + twist));
-
-    const grounded = f.grounded && !rag && f.state !== 'ledge' && f.state !== 'ledgeclimb';
-    for (const S of ['R', 'L']) {
-      const side = S === 'R' ? 1 : -1; // toward the camera, or away
-      const [[armA, armLen], [legA, legLen]] = limbs[S];
-      const arm = elbowBend(armLen, L.armSeg);
-      // figure.js draws arms in the leaning torso's frame.
-      const splay = side * 0.22 * (1 - 0.6 * Math.abs(Math.cos(armA)));
-      this.aim(`upperArm${S}`, armA + lean + arm * 0.5, splay);
-      this.aim(`foreArm${S}`, armA + lean - arm * 0.5, splay * 0.3);
-      W[`hand${S}`] = W[`foreArm${S}`];
-      const fist = pose.palms ? 0 : f.move || f.shielding ? 1.15 : 0.45;
-      W[`fingers${S}`] = W[`foreArm${S}`].clone().multiply(turnZ(side * fist));
-      // An arm thrown past its real reach grows a little, fist and all.
-      this.bones[`upperArm${S}`].scale.setScalar(clamp(0.6 + 0.25 * (armLen / L.armSeg), 1, 1.3));
-
-      const leg = kneeBend(legLen, L.legSeg);
-      this.aim(`thigh${S}`, legA - leg * 0.5, side * 0.1);
-      this.aim(`shin${S}`, legA + leg * 0.5, side * 0.04);
-      this.bones[`thigh${S}`].scale.setScalar(clamp(0.55 + 0.35 * (legLen / L.legSeg), 1, 1.25));
-      // Planted feet stay flat, toes a little to the camera; a leg in the air carries its foot.
-      const flat = grounded && Math.abs(legA - DOWN) < 0.75;
-      W[`foot${S}`] = flat ? turnY(DOWN - 0.3) : W[`shin${S}`];
+    // Hips, no higher than the planted feet let the legs reach; then the legs down to the feet.
+    const hips = new THREE.Vector3(c.hipX, c.hipY, 0);
+    const joint = (S) => this.rest[`thigh${S}`].clone().sub(this.rest.hips).applyQuaternion(W.hips);
+    const foot = (S, side) => new THREE.Vector3(c[`foot${side}x`], c[`foot${side}y`] + LEG.ankle, (S === 'R' ? 1 : -1) * LEG.z * 1.15);
+    const legs = [['R', 'N'], ['L', 'F']].map(([S, side]) => [S, side, joint(S), foot(S, side)]);
+    if (f.grounded) {
+      const most = (LEG.thigh + LEG.shin) * 0.99;
+      for (const [, side, j, to] of legs) {
+        if (c[`foot${side}y`] > 0.03) continue;
+        const across = (to.x - hips.x - j.x) ** 2 + (to.z - j.z) ** 2;
+        hips.y = Math.min(hips.y, to.y - j.y + Math.sqrt(Math.max(0.01, most * most - across)));
+      }
     }
+    for (const [S, side, j, to] of legs) {
+      this.reach(S, j.add(hips), to);
+      W[`foot${S}`] = turnZ(c[`foot${side}p`]).multiply(turnY(DOWN - 0.3));
+    }
+    this.bones.hips.position.copy(hips);
 
     // Orientations are absolute; bones want them relative to their parent.
     for (const [name, bone] of Object.entries(this.bones)) {
@@ -236,31 +231,11 @@ export class ChudModel {
       if (parent) bone.quaternion.premultiply(parent.clone().invert());
     }
 
-    // Hips: at standing height, or wherever puts the lower foot on the floor.
-    const hips = this.bones.hips;
-    hips.position.set(0, this.rest.hips.y - FEET - pose.dy / this.unit, 0);
-    if (grounded) hips.position.y -= this.lowestSole();
-
-    this.object.scale.set(pose.sx, pose.sy, pose.sx);
-    this.spin.rotation.z = -rot;
+    this.object.scale.set(c.sx, c.sy, c.sx);
+    this.spin.rotation.z = -c.rot;
     // Lying flat, the middle of him is near the floor rather than half his height up.
-    const lie = rag && f.grounded ? Math.abs(Math.sin(rot)) * (centre - 0.3 * this.unit) : 0;
-    this.spin.position.set((pose.tremble ?? 0) + centre * -Math.sin(rot), centre * (1 - Math.cos(rot)) - lie, 0);
-  }
-
-  /** The lowest heel or toe, in model units above the hips' parent's origin. */
-  lowestSole() {
-    const THREE = this.THREE;
-    let low = Infinity;
-    for (const S of ['L', 'R']) {
-      const chain = [`foot${S}`, `shin${S}`, `thigh${S}`, 'hips'].map((n) => this.bones[n]);
-      for (const p of SOLE) {
-        const v = new THREE.Vector3(...p);
-        for (const b of chain) v.multiply(b.scale).applyQuaternion(b.quaternion).add(b.position);
-        low = Math.min(low, v.y);
-      }
-    }
-    return low;
+    const down = lie ? Math.abs(Math.sin(c.rot)) * (centre - 0.3 * this.unit) : 0;
+    this.spin.position.set(tremble + centre * -Math.sin(c.rot), centre * (1 - Math.cos(c.rot)) - down, 0);
   }
 
   flash(on) {

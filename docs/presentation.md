@@ -162,11 +162,15 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   knees, ragdoll or grab grips yet). Juice Boy's juice sphere scales with `f.jug`.
 - **Chud's model** (js/chudmodel.js, `assets/chud.glb`, ~860 KB, 24k triangles): John's Meshy sculpt
   (CC BY 4.0: the credit in CREDITS.md, the file and the on-screen banner must stay), decimated, painted as
-  vertex colours and skinned to 19 joints. No clips: `ChudModel.pose` turns each pose limb (angle and length) into
-  a two-bone arm or leg, where a short limb folds the elbow or knee and a long one grows a little; the
-  hips drop until the lower sole touches the floor; he turns part-way to the camera at rest. Ledge
-  and grab grips and the roll come through `poseModel`; launches use the 2D game's `Ragdoll`
-  (`stepRagdolls`). The second slot recolours by region (`ALT_COLORS`, the file's `_REGION`
+  vertex colours and skinned to 19 joints. No clips. js/chudanim.js (`ChudAnimator`, pure) takes
+  `poseFigure`'s limb angles as targets and moves every joint toward them with a spring, once per
+  simulation step (`SPRINGS`: strikes snap and overshoot, recoveries are loose, squash wobbles,
+  hit-pause holds). On top: a guard-stance idle, a run cycle (`gait`), shoulders and hips twisting into
+  punches, lean on speeding up and stopping, a dip on landing, lagging hands, and a swing through the
+  camera side on turning. `ChudModel.pose` interpolates between steps and solves each leg to its foot
+  point (knee forward), so planted feet stay on the floor. Ledge and grab grips come through
+  `poseModel`; launches use the 2D game's `Ragdoll` (`stepRagdolls`). The second slot recolours by
+  region (`ALT_COLORS`, the file's `_REGION`
   attribute). If the file doesn't load, the primitive Chud (`buildChudHero`) is used. The
   conversion scripts and the original sculpt are in the project's shared files, not the repo.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
