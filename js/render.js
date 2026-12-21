@@ -1496,7 +1496,7 @@ function drawStage(ctx, stage, t) {
 }
 
 /** Highest surface top at or below (x, y) under the fighter, for its shadow. */
-function surfaceBelow(stage, x, y) {
+export function surfaceBelow(stage, x, y) {
   let best = null;
   for (const s of [...stage.solids, ...stage.platforms]) {
     const top = surfaceTop(s, x);
@@ -1781,7 +1781,7 @@ function drawFighter(ctx, f, game, alpha, t, ragdollPose, held = null) {
 }
 
 /** The ledge corner a hanging or climbing fighter holds (world coordinates), or null. */
-function ledgeCorner(f, stage) {
+export function ledgeCorner(f, stage) {
   if (f.state === 'ledge') {
     const l = stage.ledges?.find((e) => e.id === f.ledgeId);
     return l ? { x: l.x, y: l.y } : null;

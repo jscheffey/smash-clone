@@ -66,6 +66,7 @@ tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash
 tests/chud-juiceboy.test.js  Chud's Tackle and hip thrust, Juice Boy's jug (fill, Gusher, overflow, CPU pours before overflowing)
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
+tests/chudmodel.test.js  Chud's 3D model: file size, skin weights, credit, posing
 tests/render3d.test.js  the ?render=3d prototype: no remote imports, main.js loads it only behind the flag, vendored Three.js
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
 tests/characters.test.js  data-driven characters, self-hits, same-frame hits on one victim
