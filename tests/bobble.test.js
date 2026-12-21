@@ -14,7 +14,7 @@ import { Ragdoll } from '../js/ragdoll.js';
 globalThis.Path2D ??= class {
   constructor() { this.n = 0; }
   moveTo() { this.n++; } lineTo() { this.n++; } quadraticCurveTo() { this.n++; } ellipse() { this.n++; }
-  arc() { this.n++; } rect() { this.n++; } closePath() {}
+  arc() { this.n++; } rect() { this.n++; } bezierCurveTo() { this.n++; } closePath() {}
 };
 
 /** A 2D context that counts fills/strokes and fails on any non-finite number. */
@@ -33,6 +33,7 @@ function fakeContext() {
         if (key === 'stroke') stats.strokes++;
         if (key === 'save') stats.depth++;
         if (key === 'restore') stats.depth--;
+        if (key === 'createLinearGradient' || key === 'createRadialGradient') return { addColorStop() {} };
       };
     },
     set(target, key, value) { target[key] = value; return true; },

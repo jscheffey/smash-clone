@@ -96,16 +96,17 @@ springy bodies: Kettle a grumpy old walrus whose spout is his nose
 - The slot colour is a halo: a first pass strokes every outlined shape wider in the rim colour,
   then the figure draws on top (skipped when see-through). The hit flash paints the fills white.
 - Hurtboxes, ECBs and the simulation are unchanged. About +0.5 ms per fighter per frame on desktop.
-- **Chud** (2026-12-21 redesign, after John said the bobblehead Chud "looks dumb", his eyes were
-  weird and his limbs hid the hip thrust): the roster's straight man, an ordinary-built stuntman
-  about 4.5 heads tall (`headChud`, drawn at radius 10 and scaled by `CHARS.brawler.headScale`;
-  outlines are divided by the scale so they match everyone else's). A true side profile: one eye
-  (John: two eyes on a profile look like a halibut), the ear mid-head, a real brow and nose, short sleeves over bare forearms, a stunt stripe, and
-  a belt with a big buckle (`torsoChud`, placed by `CHARS.brawler.chud`). The hip thrust
-  (`pose: 'thrust'`): both legs trail behind and both arms are thrown back and drawn behind the
-  torso, so the belt is his front; the buckle swells and glints while the hitbox is out
-  (`thrustOf`). `brawlerB` is a ~3-head toned-down bobblehead of the same design, kept only while
-  John picks between the two.
+- **Soft style (js/soft.js), Chud first** (2026-12-21): John found the cartoon look "too
+  cartoonish" and asked for characters that look believably human (not hyper-real). A `CHARS`
+  entry with `soft` is drawn by `drawSoft` instead of the bobblehead parts, from the same solved
+  pose and ragdoll. About 5.5 heads tall; tapered capsule limbs with knees and elbows, mitten
+  hands, shoes; volume shading lit from the upper front (gradients) with thin outlines in a darker
+  tone of each colour instead of black ink; back limbs a shade darker. The head is a true profile
+  with one eye (John: two eyes on a side view look "like a halibut"), ear mid-head, brow, nose,
+  stubble. The slot halo stays, thinner. Chud's hip thrust (`pose: 'thrust'`): both legs trail
+  behind and both arms go behind the torso, so the belt leads; the buckle swells and glints while
+  the hitbox is out (`thrustOf` in bobble.js). The rest of the roster is still bobblehead until
+  John signs off on the style.
 - **Slugger** (the joke in reverse: a tiny capped head on an enormous V-torso, biceps the size of
   his head). A character `prop` (his bat) is drawn from the front hand (`propsFor`): along the
   forearm during a swing, resting up and forward otherwise. During the Juice's wind-up the hand

@@ -13,6 +13,7 @@
 // outlined shape, then the figure itself on top. `M` holds the pass and the hit flash.
 
 import { ragdollRig } from './ragdoll.js';
+import { drawSoft } from './soft.js';
 
 const M = { rimPass: false, rim: null, flash: false };
 const RIMW = 5; // halo width beyond the ink outline, wu
@@ -20,8 +21,7 @@ const FLASH = '#ffffff';
 const FLASH_SHADE = '#e3dcff';
 
 const OL = '#1a0f2a';      // ink
-let OLW = 2.6;             // outline half-width in wu (stroked at 2x behind fills); a scaled head
-                           // divides it by its scale so every outline is as thick on screen
+const OLW = 2.6;           // outline half-width in wu (stroked at 2x behind fills)
 const D = Math.PI / 180;
 const WHITE = '#fffaf0';
 const MOUTH = '#4a0f22';
@@ -29,30 +29,17 @@ const TONGUE = '#ff6f8e';
 
 // ---------- per-character data ----------
 const CHARS = {
-  // Chud: an ordinary-built stuntman, about 4.5 heads tall (the rest of the roster are ~2-head
-  // bobbleheads). `chud` places his pelvis, belt, chest and neck; the head is drawn at radius 10
-  // and scaled by headScale.
+  // Chud in the soft style (soft.js): a believable stuntman about 5.5 heads tall, in profile.
+  // `soft` holds his limb radii and where his torso, belt and neck sit.
   brawler: {
-    legLen: 30, legW: 9, footL: 7, footH: 3.6, hipW: 5,
-    armU: 14, armF: 13, armW: 7, handR: 4.8,
-    shoulderF: [7, -56], shoulderB: [-8, -56],
-    head: [2, -71], headR: 9.5, headScale: 0.95,
-    chud: { belt: -40, shoulder: -59, chestW: 31, waistW: 20, neck: -63, scarfW: 8.5 },
+    legLen: 36.4, footH: 3.6, hipW: 1.5, footL: 7, legW: 9,
+    armU: 14, armF: 13, armW: 6, handR: 2.6,
+    shoulderF: [1.5, -61], shoulderB: [-2.5, -62],
+    head: [1.6, -77],
+    soft: { thigh: 6.4, knee: 4.6, ankle: 3.3, upper: 4.3, elbow: 3.7, wrist: 2.9, hand: 3.1, front: 10, back: -9.5, shoulder: -64, belt: -45, neck: -67 },
     pal: [
-      { body: '#ff9b3d', shade: '#d66a1c', skin: '#f6b98a', skinShade: '#d98d5e', hair: '#3a1f45', scarf: '#ff5f9e', scarfShade: '#cf3a78', pants: '#6c5ad6', pantsShade: '#4d3ca8', shoe: '#2a2140', hand: '#f6b98a', belt: '#2a2140', buckle: '#ffd34d', stripe: '#fff1d8' },
-      { body: '#7cc8ff', shade: '#4f95d8', skin: '#e9a77a', skinShade: '#c47c52', hair: '#24306e', scarf: '#ffd23f', scarfShade: '#d9a514', pants: '#3d6fd0', pantsShade: '#2a4fa0', shoe: '#1c2340', hand: '#e9a77a', belt: '#1c2340', buckle: '#ff7a9a', stripe: '#fff1d8' },
-    ],
-  },
-  // Option B (comparison only): the same Chud as a toned-down bobblehead, about 3 heads tall.
-  brawlerB: {
-    legLen: 21, legW: 7, footL: 6, footH: 3.6, hipW: 4.5,
-    armU: 11, armF: 10, armW: 5.6, handR: 5,
-    shoulderF: [6, -45], shoulderB: [-6, -45],
-    head: [2, -62], headR: 14, headScale: 1.4,
-    chud: { belt: -31, shoulder: -48, chestW: 22, waistW: 17, neck: -51, scarfW: 9 },
-    pal: [
-      { body: '#ff9b3d', shade: '#d66a1c', skin: '#f6b98a', skinShade: '#d98d5e', hair: '#3a1f45', scarf: '#ff5f9e', scarfShade: '#cf3a78', pants: '#6c5ad6', pantsShade: '#4d3ca8', shoe: '#2a2140', hand: '#f6b98a', belt: '#2a2140', buckle: '#ffd34d', stripe: '#fff1d8' },
-      { body: '#7cc8ff', shade: '#4f95d8', skin: '#e9a77a', skinShade: '#c47c52', hair: '#24306e', scarf: '#ffd23f', scarfShade: '#d9a514', pants: '#3d6fd0', pantsShade: '#2a4fa0', shoe: '#1c2340', hand: '#e9a77a', belt: '#1c2340', buckle: '#ff7a9a', stripe: '#fff1d8' },
+      { body: '#f0873a', skin: '#e3ae88', hair: '#3b2b2a', scarf: '#d9487a', pants: '#474c86', shoe: '#2c2731', belt: '#2b2226', buckle: '#e7c04a', stripe: '#f6eadb' },
+      { body: '#4f97dc', skin: '#c58a63', hair: '#1f1a24', scarf: '#efc23c', pants: '#3a3f52', shoe: '#e9e2d6', belt: '#1c1a22', buckle: '#d9d9e6', stripe: '#f6eadb' },
     ],
   },
   kettle: {
@@ -162,11 +149,11 @@ function eye(ctx, x, y, rx, ry, o) {
     const ly = y - ry + 2 * ry * o.lid, tl = Math.tan((o.tilt ?? 0) * D) * rx * 1.2;
     ctx.beginPath(); ctx.moveTo(x - rx - 1, ly - tl); ctx.lineTo(x + rx + 1, ly + tl); ctx.lineTo(x + rx + 1, y - ry - 1); ctx.lineTo(x - rx - 1, y - ry - 1); ctx.closePath();
     ctx.fillStyle = o.lidColor; ctx.fill();
-    ctx.lineWidth = o.lw ?? OLW * 0.9; ctx.strokeStyle = OL; ctx.beginPath(); ctx.moveTo(x - rx - 1, ly - tl); ctx.lineTo(x + rx + 1, ly + tl); ctx.stroke();
+    ctx.lineWidth = OLW * 0.9; ctx.strokeStyle = OL; ctx.beginPath(); ctx.moveTo(x - rx - 1, ly - tl); ctx.lineTo(x + rx + 1, ly + tl); ctx.stroke();
     ctx.restore();
   }
   ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.lineWidth = o.lw ?? OLW * 0.9; ctx.strokeStyle = OL; ctx.stroke();
+  ctx.lineWidth = OLW * 0.9; ctx.strokeStyle = OL; ctx.stroke();
 }
 
 /** Open mouth (yell/ouch/grin): a dark shape with a row of teeth along the top and a tongue. */
@@ -187,54 +174,6 @@ function openMouth(ctx, x0, y0, x1, y1, depth, o = {}) {
 }
 
 // ---------- heads (local coords: head centre at 0,0, facing right) ----------
-function headChud(ctx, P, c, face, t) {
-  // Drawn at radius ~10 (scaled by headScale), in true profile facing right: a squared-off jaw, a
-  // real nose, short swept hair, the ear mid-head and one eye (two eyes on a profile look like a
-  // flatfish's).
-  const p = new Path2D();
-  p.moveTo(-8, 2);
-  p.quadraticCurveTo(-10, -10, -1, -10.5);                      // crown
-  p.quadraticCurveTo(8, -11, 8.8, -3.2);                        // forehead
-  p.quadraticCurveTo(11.6, 0.6, 11.4, 1.6);                     // nose
-  p.lineTo(9.1, 2.8);
-  p.quadraticCurveTo(9.7, 5, 9.2, 6.2);                         // lip
-  p.quadraticCurveTo(10, 9.6, 7.6, 10.6);                       // chin
-  p.quadraticCurveTo(2, 11.6, -1.5, 8.6);                       // jaw line
-  p.quadraticCurveTo(-6, 7, -8, 2);
-  p.closePath();
-  blob(ctx, p, c.skin, c.skinShade, 1.2);
-  // hair: short, swept up and back, a little flick over the brow
-  const h = new Path2D();
-  h.moveTo(-8.6, 2); h.quadraticCurveTo(-11.5, -9, -4, -12.2); h.quadraticCurveTo(3, -14.6, 8, -11.6);
-  h.quadraticCurveTo(10.6, -10.6, 9.6, -7.8); h.quadraticCurveTo(6, -9.4, 2, -8.6);
-  h.quadraticCurveTo(-2.4, -8.2, -4.4, -5); h.quadraticCurveTo(-6, -2.6, -6.4, 0.6); h.closePath();
-  blob(ctx, h, c.hair, null);
-  // the ear, mid-head as in a true profile, then stubble along the jaw
-  disc(ctx, -2.6, 1.2, 2, 2.8, c.skin, 0, 0.9);
-  if (!M.rimPass) curve(ctx, -2.2, 0, -1.4, 1.4, -2.6, 2.6, 0.7, c.skinShade);
-  if (!M.rimPass) curve(ctx, -1, 8.6, 3, 10.6, 8.4, 9.6, 1.6, c.skinShade);
-  // One eye: he's in profile, facing where he's going.
-  const brow = (dy0, dy1) => line(ctx, [3.6, -5.6 + dy0, 8.6, -5.4 + dy1], 1.6, c.hair);
-  if (face === 'hit') {
-    eye(ctx, 6.4, -2.2, 2.4, 3, { lx: 0, pupil: 0.8, lw: 0.8 });
-    curve(ctx, 3.6, -6.6, 6, -8.2, 8.6, -6.8, 1.5, c.hair);
-    openMouth(ctx, 6.2, 5.8, 9.4, 5.4, 1.9, { teeth: 0.4, tongue: false });
-  } else {
-    const mad = face === 'attack';
-    const lid = face === 'blink' ? 1 : mad ? 0.28 : 0.08;
-    eye(ctx, 6.4, -1.9, 2, 2.6, { lid, tilt: mad ? 22 : 6, lidColor: c.skin, lx: 1, ly: face === 'air' ? -0.5 : 0.1, pupil: 1.25, lw: 0.8 });
-    if (mad) brow(-0.6, 1.4); else brow(0, -0.4);
-    if (mad || face === 'air') openMouth(ctx, 5.6, 5.6, 9.4, 5, mad ? 1.9 : 1.4, { teeth: 0.5, tongue: false });
-    else {
-      // a sure-of-himself grin: the corner hitched up, a flash of teeth at the front
-      const m = new Path2D();
-      m.moveTo(5.2, 5); m.quadraticCurveTo(6.6, 7.2, 9.3, 6); m.lineTo(9.2, 6.9); m.quadraticCurveTo(7, 7.9, 5.2, 5); m.closePath();
-      if (!M.rimPass) { ctx.fillStyle = WHITE; ctx.fill(m); ctx.lineWidth = OLW * 0.45; ctx.strokeStyle = OL; ctx.stroke(m); }
-    }
-  }
-  curve(ctx, 7, 10.2, 7.6, 9.6, 8.2, 10.2, 0.8);   // chin cleft
-}
-
 function headKettle(ctx, P, c, face, t) {
   // Juice Boy: a round glass jug of juice with a face, a pouring lip and a screw cap. The juice
   // level is his jug (P.jug, 0..1): it rises as he fills up, and full it sloshes and drips.
@@ -409,9 +348,7 @@ function headLooks(ctx, P, c, face, t) {
 
 // ---------- torsos (absolute standing coords) ----------
 function torso(ctx, key, c, P, t) {
-  if (CHARS[key].chud) {
-    torsoChud(ctx, c, CHARS[key], P);
-  } else if (key === 'kettle') {
+  if (key === 'kettle') {
     const p = new Path2D(); p.ellipse(0, -27, 23, 16, 0, 0, Math.PI * 2);
     blob(ctx, p, c.belly, c.shade, 3);
     const b = new Path2D(); b.moveTo(-22, -30); b.quadraticCurveTo(0, -24, 22, -30); b.lineTo(21, -24); b.quadraticCurveTo(0, -18, -21, -24); b.closePath();
@@ -447,65 +384,9 @@ function torso(ctx, key, c, P, t) {
   }
 }
 
-/**
- * Chud's middle (absolute standing coords): pants up to the belt, a V of a shirt with a stunt
- * stripe, then the belt with a big buckle at the front, which is what his hip thrust leads with.
- * While the thrust is out (P.thrust) the buckle swells and glints.
- */
-function torsoChud(ctx, c, C, P) {
-  const T = C.chud;
-  const hip = -(C.legLen + C.footH);
-  const ww = T.waistW / 2, cw = T.chestW / 2;
-  // neck, behind the shirt and scarf
-  limb(ctx, [[1, T.shoulder + 2], [C.head[0], T.neck - 3]], 7, c.skinShade);
-  const pv = new Path2D();
-  pv.moveTo(-ww - 1, T.belt); pv.lineTo(ww + 1.5, T.belt); pv.lineTo(ww + 1, hip + 2);
-  pv.quadraticCurveTo(0, hip + 6, -ww, hip + 2); pv.closePath();
-  blob(ctx, pv, c.pants, c.pantsShade, 1.5);
-  const mid = (T.belt + T.shoulder) / 2;
-  const sh = new Path2D();
-  sh.moveTo(-ww, T.belt + 1); sh.quadraticCurveTo(-cw - 1, mid + 4, -cw, T.shoulder + 3);
-  sh.quadraticCurveTo(-cw + 2, T.shoulder - 1, 0, T.shoulder - 1.5); sh.quadraticCurveTo(cw - 2, T.shoulder - 1, cw, T.shoulder + 3);
-  sh.quadraticCurveTo(cw + 1, mid + 4, ww + 1, T.belt + 1); sh.closePath();
-  blob(ctx, sh, c.body, c.shade, 2.2);
-  if (!M.rimPass) {
-    // a stunt stripe down the front, and the line of a pec
-    ctx.save(); ctx.clip(sh);
-    ctx.fillStyle = M.flash ? FLASH : c.stripe; ctx.fillRect(cw * 0.25, T.shoulder - 4, 3.2, T.belt - T.shoulder + 6);
-    ctx.restore();
-    curve(ctx, -cw + 5, mid - 1, 0, mid + 3, cw - 4, mid - 2, 1.2, c.shade);
-  }
-  const b = new Path2D(); b.rect(-ww - 1.5, T.belt - 2.2, T.waistW + 3.5, 4.4);
-  blob(ctx, b, c.belt, null);
-  const k = P.thrust ?? 0;
-  const bx = ww - 1.5 + 2 * k, by = T.belt;
-  disc(ctx, bx, by, 3.4 + 1.4 * k, 3 + 1.2 * k, c.buckle, 0, 1.6);
-  if (P.glint && !M.rimPass) {
-    // a four-point glint off the buckle
-    const r = 7 + 5 * P.glint;
-    ctx.fillStyle = '#fffbe0';
-    ctx.beginPath();
-    ctx.moveTo(bx + 1, by - r); ctx.lineTo(bx + 2, by - 1); ctx.lineTo(bx + 1 + r, by); ctx.lineTo(bx + 2, by + 1);
-    ctx.lineTo(bx + 1, by + r); ctx.lineTo(bx, by + 1); ctx.lineTo(bx + 1 - r, by); ctx.lineTo(bx, by - 1); ctx.closePath();
-    ctx.fill();
-  }
-}
-
-function scarf(ctx, c, P, t, y = -40, w = 12) {
-  // Chud's scarf: a wrap at the neck and a tail that streams behind
-  const wave = Math.sin(t * 0.25);
-  const run = P.face === 'run' || P.face === 'hit' || P.face === 'air' ? 1 : 0.35;
-  const s = new Path2D();
-  s.moveTo(-w * 0.6, y - 2); s.quadraticCurveTo(-18, y - 4 + wave * 3, -24 - 8 * run, y + wave * 4 - 6 * run);
-  s.lineTo(-22 - 8 * run, y + 7 + wave * 4 - 6 * run); s.quadraticCurveTo(-16, y + 2 - wave * 2, -w * 0.6, y + 3); s.closePath();
-  blob(ctx, s, c.scarf, c.scarfShade, 1.5);
-  const wr = new Path2D(); wr.ellipse(0, y, w, w * 0.42, 0, 0, Math.PI * 2);
-  blob(ctx, wr, c.scarf, c.scarfShade, 1.5);
-}
-
 // ---------- assembly ----------
 
-const HEADS = { brawler: headChud, brawlerB: headChud, kettle: headKettle, pip: headPip, slugger: headSlugger, looks: headLooks };
+const HEADS = { kettle: headKettle, pip: headPip, slugger: headSlugger, looks: headLooks };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** How full Juice Boy's jug is, 0..1 (0 for everyone else). */
 const jugOf = (f) => (f.p.jug ? (f.jug ?? 0) / f.p.jug.max : 0);
@@ -559,12 +440,6 @@ function drawLeg(ctx, C, c, key, pts) {
 }
 
 function drawArm(ctx, C, c, key, pts, front) {
-  if (C.chud) { // a short sleeve, then a bare forearm
-    const mid = [pts[0][0] + (pts[1][0] - pts[0][0]) * 0.5, pts[0][1] + (pts[1][1] - pts[0][1]) * 0.5];
-    limb(ctx, [mid, pts[1], pts[2]], C.armW * 0.9, front ? c.skin : c.skinShade);
-    limb(ctx, [pts[0], mid], C.armW + 0.6, front ? c.body : c.shade);
-    return;
-  }
   const col = key === 'slugger' ? (front ? c.skin : c.skinShade) : front ? c.body : c.shade;
   limb(ctx, pts, C.armW, col);
   if (key === 'slugger') { // biceps the size of his head
@@ -669,6 +544,7 @@ const FACES = { open: 'idle', blink: 'blink', narrow: 'attack', wide: 'air', x: 
  */
 function drawBody(ctx, key, c, B, t) {
   const C = CHARS[key];
+  if (C.soft) return drawSoft(ctx, C, c, B, t, M);
   const dy = B.hip[1] - -(C.legLen + C.footH);
   drawLeg(ctx, C, c, key, B.legB);
   ctx.save();
@@ -681,21 +557,12 @@ function drawBody(ctx, key, c, B, t) {
   ctx.save();
   ctx.translate(0, B.hip[1]); ctx.rotate(B.lean); ctx.translate(0, -B.hip[1]);
   ctx.translate(0, dy);
-  // Hip thrusting, Chud's arms are thrown back behind him so nothing hides the belt.
-  const armBehind = C.chud && B.thrust > 0;
-  if (armBehind) { drawArm(ctx, C, c, key, B.armF, true); drawHand(ctx, C, c, key, B.armF[2], true, false); }
   torso(ctx, key, c, B, t);
-  if (C.chud) scarf(ctx, c, { face: B.stream ? 'run' : 'idle' }, t, C.chud.neck + 3, C.chud.scarfW);
   ctx.save();
   ctx.translate(C.head[0] + B.headLag[0], C.head[1] + B.headLag[1]);
   ctx.rotate(B.headTilt);
-  const hs = C.headScale ?? 1;
-  ctx.scale(hs, hs);
-  OLW = 2.6 / hs;
   HEADS[key](ctx, B, c, B.face, t);
-  OLW = 2.6;
   ctx.restore();
-  if (armBehind) { ctx.restore(); return; }
   drawArm(ctx, C, c, key, B.armF, true);
   if (B.bat) drawBat(ctx, c, B.armF[2], B.bat, B.batLen);
   if (B.syringe) drawSyringe(ctx, B.armF[2], B.syringe);
