@@ -13,6 +13,7 @@
 // outlined shape, then the figure itself on top. `M` holds the pass and the hit flash.
 
 import { ragdollRig } from './ragdoll.js';
+import { drawSoft } from './soft.js';
 
 const M = { rimPass: false, rim: null, flash: false };
 const RIMW = 5; // halo width beyond the ink outline, wu
@@ -28,14 +29,17 @@ const TONGUE = '#ff6f8e';
 
 // ---------- per-character data ----------
 const CHARS = {
+  // Chud in the soft style (soft.js): a believable stuntman about 5.5 heads tall, in profile.
+  // `soft` holds his limb radii and where his torso, belt and neck sit.
   brawler: {
-    legLen: 13, legW: 7, footL: 6, footH: 3.6, hipW: 5,
-    armU: 10, armF: 9, armW: 6, handR: 6.5,
-    shoulderF: [7, -37], shoulderB: [-7, -37],
-    head: [1, -60], headR: 20,
+    legLen: 36.4, footH: 3.6, hipW: 1.5, footL: 7, legW: 9,
+    armU: 14, armF: 13, armW: 6, handR: 2.6,
+    shoulderF: [1.5, -61], shoulderB: [-2.5, -62],
+    head: [1.6, -77],
+    soft: { thigh: 6.4, knee: 4.6, ankle: 3.3, upper: 4.3, elbow: 3.7, wrist: 2.9, hand: 3.1, front: 10, back: -9.5, shoulder: -64, belt: -45, neck: -67 },
     pal: [
-      { body: '#ff9b3d', shade: '#d66a1c', skin: '#ffb067', skinShade: '#e07f35', hair: '#3a1f45', scarf: '#ff5f9e', scarfShade: '#cf3a78', pants: '#6c5ad6', shoe: '#2a2140', hand: '#fff1d8', belt: '#2a2140', buckle: '#ffd34d' },
-      { body: '#7cc8ff', shade: '#4f95d8', skin: '#9bd6ff', skinShade: '#62a6e0', hair: '#24306e', scarf: '#ffd23f', scarfShade: '#d9a514', pants: '#3d6fd0', shoe: '#1c2340', hand: '#fff1d8', belt: '#1c2340', buckle: '#ff7a9a' },
+      { body: '#f0873a', skin: '#e3ae88', hair: '#3b2b2a', scarf: '#d9487a', pants: '#474c86', shoe: '#2c2731', belt: '#2b2226', buckle: '#e7c04a', stripe: '#f6eadb' },
+      { body: '#4f97dc', skin: '#c58a63', hair: '#1f1a24', scarf: '#efc23c', pants: '#3a3f52', shoe: '#e9e2d6', belt: '#1c1a22', buckle: '#d9d9e6', stripe: '#f6eadb' },
     ],
   },
   kettle: {
@@ -170,49 +174,6 @@ function openMouth(ctx, x0, y0, x1, y1, depth, o = {}) {
 }
 
 // ---------- heads (local coords: head centre at 0,0, facing right) ----------
-function headBrawler(ctx, P, c, face, t) {
-  const p = new Path2D();
-  p.ellipse(-1, -3, 19, 18, 0, 0, Math.PI * 2);
-  p.ellipse(7, 9, 15.5, 11, -0.18, 0, Math.PI * 2);      // the jaw
-  p.ellipse(20.5, 1, 6.2, 5.6, 0, 0, Math.PI * 2);        // the nose
-  // ear at the back
-  disc(ctx, -17, 1, 4.5, 6, c.skinShade, 0);
-  blob(ctx, p, c.skin, c.skinShade, 3.2);
-  // hair: a cocky quiff swept forward
-  const h = new Path2D();
-  h.moveTo(-19, -2); h.quadraticCurveTo(-22, -18, -10, -22); h.lineTo(-8, -28); h.lineTo(-1, -22);
-  h.lineTo(6, -30); h.lineTo(9, -21); h.quadraticCurveTo(20, -26, 24, -15); h.quadraticCurveTo(14, -18, 4, -14);
-  h.quadraticCurveTo(-8, -14, -13, -6); h.closePath();
-  blob(ctx, h, c.hair, null);
-  const blink = face === 'blink';
-  if (face === 'hit') {
-    eye(ctx, 4, -5, 6.5, 8, { lx: -0.8, ly: -0.6, pupil: 1.8 });
-    eye(ctx, 16, -4, 7.5, 9, { lx: 0.6, ly: 0.7, pupil: 1.8 });
-    curve(ctx, -2, -15, 3, -19, 9, -16, 2.6); curve(ctx, 11, -16, 17, -21, 23, -15, 2.6);
-    openMouth(ctx, 4, 12, 22, 9, 5.5, { skew: -2 });
-    return;
-  }
-  const lid = blink ? 1 : face === 'attack' ? 0.38 : face === 'air' ? 0.1 : 0.48;
-  const tiltF = face === 'attack' ? 24 : -8;
-  eye(ctx, 4, -5, 5.2, 6.4, { lid, tilt: face === 'attack' ? 22 : 6, lidColor: c.skin, lx: 1, pupil: 2.8 });
-  eye(ctx, 14.5, -5, 6, 7, { lid: blink ? 1 : face === 'attack' ? 0.38 : face === 'air' ? 0.05 : 0.3, tilt: tiltF, lidColor: c.skin, lx: 1, pupil: 3 });
-  if (face === 'attack') { line(ctx, [-1, -15, 9, -11], 3.2); line(ctx, [11, -12, 21, -16], 3.2); }
-  else { line(ctx, [-1, -12, 9, -12.5], 3.2); curve(ctx, 9.5, -14, 15, -22, 22, -15.5, 3.2); }
-  // nose shine
-  disc(ctx, 22, -1, 1.6, 1.3, 'rgba(255,255,255,0.7)', 0, 0);
-  if (face === 'attack') openMouth(ctx, 5, 11, 22, 9, 5, { skew: 3 });
-  else if (face === 'air') openMouth(ctx, 5, 10, 21, 7, 3.6, { teeth: 2 });
-  else {
-    // the cocky smirk: one side hitched up, teeth flashing
-    const m = new Path2D();
-    m.moveTo(6, 12.5); m.quadraticCurveTo(14, 14.5, 21.5, 6.5); m.quadraticCurveTo(18, 15.5, 9, 15); m.closePath();
-    if (!M.rimPass) { ctx.fillStyle = WHITE; ctx.fill(m); ctx.lineWidth = OLW * 0.9; ctx.strokeStyle = OL; ctx.stroke(m); }
-    line(ctx, [15.5, 11.5, 15, 15], 1.2);
-    curve(ctx, 4.5, 11, 5.5, 13.5, 7.5, 13.2, 1.6);
-  }
-  curve(ctx, 13, 18.6, 14.5, 17.6, 16, 18.4, 1.4);   // chin cleft
-}
-
 function headKettle(ctx, P, c, face, t) {
   // Juice Boy: a round glass jug of juice with a face, a pouring lip and a screw cap. The juice
   // level is his jug (P.jug, 0..1): it rises as he fills up, and full it sloshes and drips.
@@ -387,13 +348,7 @@ function headLooks(ctx, P, c, face, t) {
 
 // ---------- torsos (absolute standing coords) ----------
 function torso(ctx, key, c, P, t) {
-  if (key === 'brawler') {
-    const p = new Path2D();
-    p.moveTo(-10, -16); p.quadraticCurveTo(-13, -30, -9, -38); p.quadraticCurveTo(0, -42, 9, -38); p.quadraticCurveTo(14, -30, 10, -16); p.closePath();
-    blob(ctx, p, c.body, c.shade, 2.5);
-    const b = new Path2D(); b.rect(-11, -22, 22, 5); blob(ctx, b, c.belt, null);
-    disc(ctx, 5, -19.5, 3.2, 3, c.buckle, 0, 1.6);
-  } else if (key === 'kettle') {
+  if (key === 'kettle') {
     const p = new Path2D(); p.ellipse(0, -27, 23, 16, 0, 0, Math.PI * 2);
     blob(ctx, p, c.belly, c.shade, 3);
     const b = new Path2D(); b.moveTo(-22, -30); b.quadraticCurveTo(0, -24, 22, -30); b.lineTo(21, -24); b.quadraticCurveTo(0, -18, -21, -24); b.closePath();
@@ -429,21 +384,9 @@ function torso(ctx, key, c, P, t) {
   }
 }
 
-function scarf(ctx, c, P, t) {
-  // brawler's scarf: a wrap at the neck and a tail that streams behind
-  const wave = Math.sin(t * 0.25);
-  const run = P.face === 'run' || P.face === 'hit' || P.face === 'air' ? 1 : 0.35;
-  const s = new Path2D();
-  s.moveTo(-7, -42); s.quadraticCurveTo(-18, -44 + wave * 3, -24 - 8 * run, -40 + wave * 4 - 6 * run);
-  s.lineTo(-22 - 8 * run, -33 + wave * 4 - 6 * run); s.quadraticCurveTo(-16, -38 - wave * 2, -7, -36); s.closePath();
-  blob(ctx, s, c.scarf, c.scarfShade, 1.5);
-  const w = new Path2D(); w.ellipse(0, -40, 12, 5, 0, 0, Math.PI * 2);
-  blob(ctx, w, c.scarf, c.scarfShade, 1.5);
-}
-
 // ---------- assembly ----------
 
-const HEADS = { brawler: headBrawler, kettle: headKettle, pip: headPip, slugger: headSlugger, looks: headLooks };
+const HEADS = { kettle: headKettle, pip: headPip, slugger: headSlugger, looks: headLooks };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** How full Juice Boy's jug is, 0..1 (0 for everyone else). */
 const jugOf = (f) => (f.p.jug ? (f.jug ?? 0) / f.p.jug.max : 0);
@@ -601,6 +544,7 @@ const FACES = { open: 'idle', blink: 'blink', narrow: 'attack', wide: 'air', x: 
  */
 function drawBody(ctx, key, c, B, t) {
   const C = CHARS[key];
+  if (C.soft) return drawSoft(ctx, C, c, B, t, M);
   const dy = B.hip[1] - -(C.legLen + C.footH);
   drawLeg(ctx, C, c, key, B.legB);
   ctx.save();
@@ -613,7 +557,6 @@ function drawBody(ctx, key, c, B, t) {
   ctx.save();
   ctx.translate(0, B.hip[1]); ctx.rotate(B.lean); ctx.translate(0, -B.hip[1]);
   ctx.translate(0, dy);
-  if (key === 'brawler') scarf(ctx, c, { face: B.stream ? 'run' : 'idle' }, t);
   torso(ctx, key, c, B, t);
   ctx.save();
   ctx.translate(C.head[0] + B.headLag[0], C.head[1] + B.headLag[1]);
@@ -735,7 +678,19 @@ function solve(key, f, L, pose) {
     big: f.state === 'attack' && pose.fa[1] > L.armSeg * 1.25 && !pose.palms,
     stream: fast,
     jug: jugOf(f),
+    ...thrustOf(f),
   };
+}
+
+/** Chud's hip thrust: how far out it is (0..1) and the buckle's glint while it can hit. */
+function thrustOf(f) {
+  const move = f.state === 'attack' ? f.move : null;
+  if (move?.pose !== 'thrust') return {};
+  const fr = f.stateFrame;
+  const hb = move.hitboxes[0];
+  const k = clamp((fr - hb.frames[0] + 4) / 4, 0, 1);
+  const glint = fr >= hb.frames[0] && fr < hb.frames[1] ? 1 - (fr - hb.frames[0]) / Math.max(1, hb.frames[1] - hb.frames[0]) : 0;
+  return { thrust: fr < hb.frames[1] + 6 ? k : 0, glint };
 }
 
 /** The upright fighter: figure.js's transforms (rot, squash, spin, tremble), then the bobblehead. */

@@ -82,7 +82,7 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
 
 John picked this look (2026-12-19, desktop first) from five style explorations
 (/mnt/project-files/art-styles/ in the project, not in the repo). Huge caricature heads on small
-springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whose spout is his nose
+springy bodies: Kettle a grumpy old walrus whose spout is his nose
 (the lid flies off when hit), Pip a buck-toothed eager sprout.
 - figure.js still computes every pose (`poseFigure`); `drawFigure` / `drawRagdollFigure` hand any
   fighter whose character has art (`bobbleKey`: `character.art` or its lower-cased name) to
@@ -96,6 +96,17 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
 - The slot colour is a halo: a first pass strokes every outlined shape wider in the rim colour,
   then the figure draws on top (skipped when see-through). The hit flash paints the fills white.
 - Hurtboxes, ECBs and the simulation are unchanged. About +0.5 ms per fighter per frame on desktop.
+- **Soft style (js/soft.js), Chud first** (2026-12-21): John found the cartoon look "too
+  cartoonish" and asked for characters that look believably human (not hyper-real). A `CHARS`
+  entry with `soft` is drawn by `drawSoft` instead of the bobblehead parts, from the same solved
+  pose and ragdoll. About 5.5 heads tall; tapered capsule limbs with knees and elbows, mitten
+  hands, shoes; volume shading lit from the upper front (gradients) with thin outlines in a darker
+  tone of each colour instead of black ink; back limbs a shade darker. The head is a true profile
+  with one eye (John: two eyes on a side view look "like a halibut"), ear mid-head, brow, nose,
+  stubble. The slot halo stays, thinner. Chud's hip thrust (`pose: 'thrust'`): both legs trail
+  behind and both arms go behind the torso, so the belt leads; the buckle swells and glints while
+  the hitbox is out (`thrustOf` in bobble.js). The rest of the roster is still bobblehead until
+  John signs off on the style.
 - **Slugger** (the joke in reverse: a tiny capped head on an enormous V-torso, biceps the size of
   his head). A character `prop` (his bat) is drawn from the front hand (`propsFor`): along the
   forearm during a swing, resting up and forward otherwise. During the Juice's wind-up the hand

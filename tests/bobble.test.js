@@ -14,7 +14,7 @@ import { Ragdoll } from '../js/ragdoll.js';
 globalThis.Path2D ??= class {
   constructor() { this.n = 0; }
   moveTo() { this.n++; } lineTo() { this.n++; } quadraticCurveTo() { this.n++; } ellipse() { this.n++; }
-  arc() { this.n++; } rect() { this.n++; } closePath() {}
+  arc() { this.n++; } rect() { this.n++; } bezierCurveTo() { this.n++; } closePath() {}
 };
 
 /** A 2D context that counts fills/strokes and fails on any non-finite number. */
@@ -33,6 +33,7 @@ function fakeContext() {
         if (key === 'stroke') stats.strokes++;
         if (key === 'save') stats.depth++;
         if (key === 'restore') stats.depth--;
+        if (key === 'createLinearGradient' || key === 'createRadialGradient') return { addColorStop() {} };
       };
     },
     set(target, key, value) { target[key] = value; return true; },
@@ -99,4 +100,24 @@ test('?art=classic falls back to the rig drawing', () => {
   } finally {
     setArt('bobble');
   }
+});
+
+test("Chud's hip thrust draws the buckle glint only while the hit is out", () => {
+  const game = new Game({ characters: ['brawler', 'pip'] });
+  const f = game.fighters[0];
+  f.respawn(0, -200);
+  f.startAttack('fair', 'attack');
+  const [start, end] = f.move.hitboxes[0].frames;
+  const L = layoutOf(f);
+  const ops = () => {
+    const ctx = fakeContext();
+    drawFigure(ctx, f, L, poseFigure(f, L, 0), { pal: L.palette, rim: '#ff4f6d' }, 0);
+    assert.equal(ctx.stats.depth, 0, 'save/restore balanced');
+    return ctx.stats.fills;
+  };
+  while (f.stateFrame < start - 2) game.step([]);
+  const before = ops();
+  while (f.stateFrame < start) game.step([]);
+  assert.ok(f.stateFrame < end);
+  assert.ok(ops() > before, 'the glint adds a fill while the belt hitbox is live');
 });
