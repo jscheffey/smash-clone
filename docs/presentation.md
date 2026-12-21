@@ -162,7 +162,11 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   knees, ragdoll or grab grips yet). Juice Boy's juice sphere scales with `f.jug`.
 - **Chud's model** (js/chudmodel.js, `assets/chud.glb`, ~860 KB, 24k triangles): John's Meshy sculpt
   (CC BY 4.0: the credit in CREDITS.md, the file and the on-screen banner must stay), decimated, painted as
-  vertex colours and skinned to 19 joints. No clips. js/chudanim.js (`ChudAnimator`, pure) takes
+  vertex colours and skinned to 19 joints, with the legs stretched ×1.28 and the head scaled 0.86 so he
+  reads as a person rather than a figurine. His attacks are hand-set key poses (js/chudmoves.js, `TRACKS`
+  by move id: phases 'w'/'a'/'r' of the move's own startup/active/recovery, so the strike lands with the
+  hitbox; change a Chud move's feel there). Moves without a track (throws, holds, uair, ledge attack) use
+  the generic poses. No clips. js/chudanim.js (`ChudAnimator`, pure) takes
   `poseFigure`'s limb angles as targets and moves every joint toward them with a spring, once per
   simulation step (`SPRINGS`: strikes snap and overshoot, recoveries are loose, squash wobbles,
   hit-pause holds). On top: a guard-stance idle, a run cycle (`gait`), shoulders and hips twisting into

@@ -11,7 +11,7 @@ import { timingOf } from './figure.js';
 export const CHUD_URL = new URL('../assets/chud.glb', import.meta.url);
 
 const FEET = -0.952; // model y of his soles
-const MODEL_HEIGHT = 1.905;
+const MODEL_HEIGHT = 2.0;
 const DOWN = Math.PI / 2;
 
 /** Second-slot (P2, P4) colours by region, as sRGB hex: a blue jacket so a mirror match reads. */
@@ -85,6 +85,7 @@ export class ChudModel {
     root.updateMatrixWorld(true);
     for (const b of list) this.rest[b.name] = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
     this.mesh.add(root);
+    this.bones.head.scale.setScalar(0.86); // the sculpt's head is big for a body that should read as a person
     this.mesh.bind(new THREE.Skeleton(list));
 
     // object (squash, at the feet) → spin (about the body centre) → the skinned mesh.

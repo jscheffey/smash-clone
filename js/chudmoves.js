@@ -1,0 +1,174 @@
+// Hand-set key poses for Chud's 3D moves (chudanim.js plays them; ?render=3d only). Each move is a short
+// timeline: wind up against the strike, drive the whole body through it, hold the extension, follow
+// through and settle back to guard. Times are placed on the move's own startup / active / recovery,
+// so the strike always lands on the frame the hitbox does. Pure data and pure functions.
+//
+// Channels are ChudAnimator's. Arm angles here are on screen (0 forward, π/2 down, −π/2 up, π back).
+const PI = Math.PI;
+const F = 0;
+const D = PI / 2;
+const U = -PI / 2;
+const B = PI;
+
+const GUARD = {
+  armN: D - 0.4, bendN: 2.15, armF: D - 0.75, bendF: 2.2, growN: 1, growF: 1, outN: 0.2, outF: 0.2,
+  fist: 1.1, yaw: D - 0.35, lean: 0.08, twist: -0.1, hipTwist: 0, sway: 0, nod: 0, hipX: 0, hipY: 0.86,
+  footNx: 0.22, footNy: 0, footNp: 0, footFx: -0.26, footFy: 0, footFp: 0,
+};
+const AIR = { ...GUARD, hipY: 0.906, footNx: 0.18, footNy: 0.18, footFx: -0.2, footFy: 0.1, footNp: -0.2, footFp: -0.4 };
+
+// Each key: [phase, at, channels]. phase 'w' wind-up, 'a' active, 'r' recovery; `at` 0–1 within it.
+// A key keeps whatever the one before it set. 'w' 1 is the frame the hit comes out.
+const jab = [
+  ['w', 0, {}],
+  ['w', 0.6, { armN: D + 0.45, bendN: 2.15, twist: -0.4, hipX: -0.05, hipY: 0.83 }],
+  ['w', 1, { armN: F - 0.03, bendN: 0.05, growN: 1.2, outN: 0.18, twist: 0.45, lean: 0.2, hipX: 0.14, armF: D + 0.1, bendF: 2.2, footFp: -0.45, footNx: 0.32 }],
+  ['a', 1, {}],
+  ['r', 0.35, { armN: 0.25, bendN: 0.6, growN: 1, twist: 0.45 }],
+  ['r', 1, { ...GUARD }],
+];
+
+export const TRACKS = {
+  jab,
+  // The haymaker: sinks and coils away, then everything unwinds into one long arm.
+  side: [
+    ['w', 0, {}],
+    ['w', 0.4, { hipY: 0.77, hipX: -0.14, twist: -0.85, lean: -0.05, armN: D + 0.9, bendN: 1.3, outN: 0.45, armF: 0.1, bendF: 0.55, growF: 1.05, footNx: 0.12, footFx: -0.46 }],
+    ['w', 0.8, { hipY: 0.73, hipX: -0.2, twist: -1.15, armN: B - 0.15, bendN: 1.25, nod: 0.08 }],
+    ['w', 1, { armN: F, bendN: 0.02, growN: 1.3, outN: 0.2, twist: 0.55, hipTwist: 0.3, lean: 0.45, hipX: 0.28, hipY: 0.75, armF: B - 0.45, bendF: 0.9, outF: 0.6, footNx: 0.5, footFx: -0.36, footFp: -0.7, nod: -0.05 }],
+    ['a', 1, { lean: 0.52, hipX: 0.3 }],
+    ['r', 0.3, { armN: 0.85, bendN: 0.55, growN: 1.05, twist: 0.8, lean: 0.55, armF: B - 0.2 }],
+    ['r', 0.65, { armN: D - 0.4, bendN: 1.2, growN: 1, twist: 0.45, hipTwist: 0.15, lean: 0.25, hipY: 0.8, footNx: 0.45, footFp: -0.2 }],
+    ['r', 1, { ...GUARD }],
+  ],
+  // The uppercut: drops under it, then drives up off the back toe.
+  up: [
+    ['w', 0, {}],
+    ['w', 0.5, { hipY: 0.68, lean: 0.35, twist: -0.6, armN: D + 0.35, bendN: 1.2, hipX: -0.06, armF: D - 0.9, footNx: 0.34, footFx: -0.34, nod: 0.12 }],
+    ['w', 0.82, { hipY: 0.64, armN: D + 0.3, bendN: 1.5, twist: -0.75 }],
+    ['w', 1, { armN: U + 0.2, bendN: 0.2, growN: 1.3, outN: 0.25, hipY: 0.93, hipX: 0.12, lean: -0.2, twist: 0.4, armF: D + 0.6, bendF: 1.4, footFp: -0.9, footFy: 0.04, nod: -0.3 }],
+    ['a', 1, { armN: U - 0.2, lean: -0.32 }],
+    ['r', 0.35, { armN: U + 0.8, bendN: 0.9, growN: 1.05, lean: -0.15, hipY: 0.88, twist: 0.45 }],
+    ['r', 0.65, { armN: F + 0.5, bendN: 1.6, growN: 1, hipY: 0.8, lean: 0.15, footFy: 0, footFp: 0 }],
+    ['r', 1, { ...GUARD }],
+  ],
+  // The sweep: one long low leg out front, then the other out behind.
+  down: [
+    ['w', 0, {}],
+    ['w', 0.65, { hipY: 0.55, lean: 0.35, twist: 0.5, armN: D + 0.6, bendN: 1.0, footNx: 0.15, footNy: 0.12 }],
+    ['w', 1, { hipY: 0.47, hipX: -0.14, lean: -0.1, twist: -0.6, footNx: 0.82, footNy: 0.04, footNp: 0.15, footFx: -0.3, armF: D - 0.15, bendF: 0.2, growF: 1.2, armN: B - 0.5, bendN: 0.5, outN: 0.6 }],
+    ['a', 0.38, {}],
+    ['a', 0.85, { footNx: 0.16, footNy: 0, footNp: 0, footFx: -0.86, footFy: 0.04, footFp: -0.5, hipX: 0.14, lean: 0.4, twist: 0.9, armN: F + 0.3, bendN: 0.4, armF: B - 0.6, growF: 1 }],
+    ['r', 0.25, { footFx: -0.7 }],
+    ['r', 0.65, { hipY: 0.72, hipX: 0.02, footFx: -0.34, footFy: 0, footFp: 0, lean: 0.18, twist: 0.2 }],
+    ['r', 1, { ...GUARD }],
+  ],
+  nspecial: [
+    ['w', 0, {}],
+    ['w', 0.75, { armN: D + 0.9, bendN: 2.1, armF: D + 0.75, bendF: 2.1, twist: -0.6, hipX: -0.14, hipY: 0.77, lean: -0.12, footFx: -0.4 }],
+    ['w', 1, { armN: F - 0.05, bendN: 0.12, growN: 1.2, armF: F + 0.08, bendF: 0.18, growF: 1.2, outN: 0.02, outF: 0.02, twist: 0.1, hipX: 0.2, hipY: 0.79, lean: 0.3, footNx: 0.52, footFp: -0.6 }],
+    ['a', 1, {}],
+    ['r', 0.25, { lean: 0.02, hipX: 0.04, armN: 0.3, bendN: 0.6, armF: 0.45, bendF: 0.7, growN: 1, growF: 1 }],
+    ['r', 1, { ...GUARD }],
+  ],
+  grab: [
+    ['w', 0, {}],
+    ['w', 0.6, { armN: D + 0.3, bendN: 1.6, armF: D + 0.1, bendF: 1.6, hipX: -0.1, lean: -0.08, twist: 0 }],
+    ['w', 1, { armN: F - 0.1, bendN: 0.25, armF: F + 0.15, bendF: 0.35, growN: 1.15, growF: 1.15, fist: 0.1, lean: 0.38, hipX: 0.24, hipY: 0.78, footNx: 0.48, footFp: -0.5 }],
+    ['a', 1, {}],
+    ['r', 0.4, { armN: 0.5, armF: 0.7, lean: 0.25 }],
+    ['r', 1, { ...GUARD }],
+  ],
+  // The tackle keeps the running legs: only the upper body is set.
+  sspecial: [
+    ['w', 0, { lean: 0.1 }],
+    ['w', 0.6, { lean: -0.2, hipX: -0.16, twist: -0.6, armN: D + 0.9, bendN: 1.6, armF: F + 0.2, bendF: 0.8 }],
+    ['w', 1, { lean: 0.72, hipX: 0.18, twist: 0.85, armN: D + 0.3, bendN: 2.2, armF: B - 0.5, bendF: 0.6, outF: 0.6, nod: -0.15 }],
+    ['a', 1, { lean: 0.8 }],
+    ['r', 0.45, { lean: 0.35, twist: 0.3, armN: D - 0.3, bendN: 1.4, armF: D + 0.6, bendF: 1.2, nod: 0.1 }],
+    ['r', 1, { lean: 0.1, hipX: 0, twist: -0.1, armN: GUARD.armN, bendN: GUARD.bendN, armF: GUARD.armF, bendF: GUARD.bendF }],
+  ],
+  // Rising spin: coil low, then one fist leads the whole body up.
+  uspecial: [
+    ['w', 0, {}],
+    ['w', 0.8, { hipY: 0.62, lean: 0.3, armN: D + 0.3, bendN: 1.3, armF: D - 0.8, bendF: 1.8, twist: -0.8, footNy: 0 }],
+    ['w', 1, { hipY: 0.93, lean: -0.08, armN: U + 0.06, bendN: 0.05, growN: 1.3, outN: 0.05, armF: D + 0.35, bendF: 1.0, twist: 0.5, footNx: 0.14, footNy: 0.26, footNp: -0.7, footFx: -0.12, footFy: -0.06, footFp: -1.0, nod: -0.25 }],
+    ['a', 1, {}],
+    ['r', 0.5, { armN: U + 1.2, bendN: 0.9, growN: 1, armF: D - 0.5, twist: 0, nod: 0, footNy: 0.2, footFy: 0.05 }],
+    ['r', 1, { ...AIR }],
+  ],
+};
+TRACKS.shoulderDash = TRACKS.sspecial;
+
+// Aerials start from and settle back to a loose tuck.
+const air = (keys) => [['w', 0, { ...AIR }], ...keys, ['r', 1, { ...AIR }]];
+Object.assign(TRACKS, {
+  nair: air([
+    ['w', 1, { armN: F, bendN: 0.15, growN: 1.2, outN: 0.9, armF: B, bendF: 0.15, growF: 1.2, outF: 0.9, footNx: 0.55, footNy: 0.3, footFx: -0.55, footFy: 0.2 }],
+    ['a', 1, {}],
+  ]),
+  // The hip thrust: curls up, then hips and belt fire forward with everything else left behind.
+  fair: air([
+    ['w', 0.65, { hipX: -0.18, lean: 0.45, armN: F + 0.3, bendN: 0.8, armF: F + 0.5, bendF: 0.9, footNx: 0.3, footNy: 0.5, footFx: 0.1, footFy: 0.45, nod: -0.1 }],
+    ['w', 1, { hipX: 0.3, lean: -0.62, twist: 0, armN: B - 0.35, bendN: 0.2, growN: 1.2, armF: B + 0.1, bendF: 0.3, growF: 1.2, footNx: -0.25, footNy: 0.22, footNp: -1.1, footFx: -0.5, footFy: 0.42, footFp: -1.2, nod: 0.35 }],
+    ['a', 1, { lean: -0.7 }],
+    ['r', 0.4, { hipX: 0.1, lean: -0.3, armN: D + 0.6, armF: D + 1.0, growN: 1, growF: 1, nod: 0.1 }],
+  ]),
+  bair: air([
+    ['w', 0.7, { lean: 0.15, twist: -0.5, footFx: 0.05, footFy: 0.55, footNy: 0.4, armN: D + 0.3, armF: F + 0.4 }],
+    ['w', 1, { lean: 0.78, twist: 0.5, hipX: 0.08, footFx: -0.86, footFy: 0.62, footFp: -1.3, footNx: 0.2, footNy: 0.34, armN: F + 0.2, bendN: 0.5, armF: F - 0.4, bendF: 0.4, nod: -0.1 }],
+    ['a', 1, {}],
+    ['r', 0.45, { lean: 0.3, footFx: -0.35, footFy: 0.35, footFp: -0.6, twist: 0.1 }],
+  ]),
+  dair: air([
+    ['w', 0.8, { footNx: 0.22, footNy: 0.62, footFx: -0.1, footFy: 0.55, armN: U + 0.5, bendN: 0.8, armF: U - 0.3, bendF: 0.8, lean: 0.2 }],
+    ['w', 1, { footNx: 0.1, footNy: -0.24, footNp: 0, footFx: -0.08, footFy: -0.22, footFp: 0, hipY: 0.95, armN: U + 0.75, bendN: 0.2, armF: U - 0.75, bendF: 0.2, outN: 0.6, outF: 0.6, lean: -0.05 }],
+    ['a', 1, {}],
+  ]),
+  // Ground pound: ball up, then fists first.
+  dspecial: air([
+    ['w', 0.6, { lean: 0.5, footNx: 0.3, footNy: 0.55, footFx: 0.05, footFy: 0.5, armN: U + 0.2, bendN: 1.0, armF: U - 0.2, bendF: 1.0 }],
+    ['w', 1, { lean: 0.35, armN: D - 0.15, bendN: 0.15, growN: 1.25, armF: D + 0.2, bendF: 0.15, growF: 1.25, footNx: 0.05, footNy: 0.38, footFx: -0.3, footFy: 0.45, nod: -0.2 }],
+    ['a', 1, {}],
+  ]),
+});
+TRACKS.dspecialLand = [
+  ['w', 0, { ...GUARD, hipY: 0.56, lean: 0.55, armN: D - 0.3, bendN: 0.3, armF: D + 0.2, bendF: 0.3, footNx: 0.46, footFx: -0.46, nod: -0.15 }],
+  ['r', 0.3, { hipY: 0.6 }],
+  ['r', 0.7, { hipY: 0.8, lean: 0.2, armN: GUARD.armN, bendN: GUARD.bendN, armF: GUARD.armF, bendF: GUARD.bendF, footNx: 0.3, footFx: -0.34, nod: 0 }],
+  ['r', 1, { ...GUARD }],
+];
+
+const smooth = (k) => k * k * (3 - 2 * k);
+const resolved = new WeakMap();
+
+/** A track with every key carrying every channel the track ever sets. */
+function fill(track) {
+  let out = resolved.get(track);
+  if (out) return out;
+  const used = new Set(track.flatMap(([, , c]) => Object.keys(c)));
+  let now = Object.fromEntries([...used].map((k) => [k, GUARD[k]]));
+  out = track.map(([phase, at, c]) => [phase, at, (now = { ...now, ...c })]);
+  resolved.set(track, out);
+  return out;
+}
+
+/** The channels of move `id` at frame `fr`, given its `timing` (figure.js's timingOf), or null. */
+export function movePose(id, timing, fr) {
+  const track = TRACKS[id];
+  if (!track) return null;
+  const { startup, active, recovery } = timing;
+  const when = ([phase, at]) => (phase === 'w' ? at * startup : phase === 'a' ? startup + at * active : startup + active + at * recovery);
+  const keys = fill(track);
+  let i = 0;
+  while (i < keys.length - 1 && when(keys[i + 1]) <= fr) i++;
+  const from = keys[i];
+  const to = keys[Math.min(i + 1, keys.length - 1)];
+  const span = when(to) - when(from);
+  let k = span > 0 ? Math.min(1, Math.max(0, (fr - when(from)) / span)) : 0;
+  // Into the hit: slow to start and fastest at contact. Everything else eases both ways.
+  k = to[0] === 'w' && to[1] === 1 ? k * k * k : smooth(k);
+  const out = {};
+  for (const c in to[2]) out[c] = from[2][c] + (to[2][c] - from[2][c]) * k;
+  return out;
+}

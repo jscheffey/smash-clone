@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import { ChudModel, readGlb } from '../js/chudmodel.js';
 import { ChudAnimator, elbowBend, kneeBend, gait } from '../js/chudanim.js';
 import { NO_INPUT } from '../js/input.js';
+import { movePose, TRACKS } from '../js/chudmoves.js';
+import { timingOf } from '../js/figure.js';
 import * as THREE from '../js/vendor/three.module.js';
 import { Game } from '../js/game.js';
 import { layoutOf, poseFigure } from '../js/figure.js';
@@ -98,4 +100,26 @@ test('hit-pause holds the pose', () => {
   f.hitpause = 6;
   for (let t = 31; t < 37; t++) anim.step(f, L, t);
   assert.ok(Math.abs(anim.vel.armF) < moving / 4);
+});
+
+test("Chud's key poses belong to real moves and put the strike on the hit frame", () => {
+  const { moves } = new Game().fighters[0];
+  for (const id of Object.keys(TRACKS)) assert.ok(moves[id], `no move called ${id}`);
+  for (const id of ['jab', 'side', 'up']) {
+    const timing = timingOf(moves[id]);
+    const bend = (fr) => movePose(id, timing, fr).bendN;
+    assert.ok(bend(timing.startup) < 0.3, `${id}: arm out as the hitbox appears`);
+    assert.ok(bend(Math.floor(timing.startup * 0.6)) > 1, `${id}: arm cocked during the wind-up`);
+    const end = timing.startup + timing.active + timing.recovery;
+    assert.ok(bend(end) > 1.5, `${id}: settled back to guard`);
+  }
+});
+
+test('a wind-up moves against the strike before driving through it', () => {
+  const timing = timingOf(new Game().fighters[0].moves.side);
+  const at = (fr) => movePose('side', timing, fr);
+  const coil = at(Math.floor(timing.startup * 0.8));
+  const hit = at(timing.startup);
+  assert.ok(coil.hipX < 0 && hit.hipX > 0.2, 'weight goes back, then forward');
+  assert.ok(coil.twist < -0.8 && hit.twist > 0.4, 'shoulders coil, then unwind');
 });
