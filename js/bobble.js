@@ -188,9 +188,9 @@ function openMouth(ctx, x0, y0, x1, y1, depth, o = {}) {
 
 // ---------- heads (local coords: head centre at 0,0, facing right) ----------
 function headChud(ctx, P, c, face, t) {
-  // Drawn at radius ~10 (scaled by headScale), three-quarter view facing right: a squared-off
-  // jaw, a real nose, short swept hair, and level eyes of one size that look where he's going.
-  disc(ctx, -4.5, 1.5, 2.2, 3, c.skinShade, 0);                 // ear
+  // Drawn at radius ~10 (scaled by headScale), in true profile facing right: a squared-off jaw, a
+  // real nose, short swept hair, the ear mid-head and one eye (two eyes on a profile look like a
+  // flatfish's).
   const p = new Path2D();
   p.moveTo(-8, 2);
   p.quadraticCurveTo(-10, -10, -1, -10.5);                      // crown
@@ -203,36 +203,34 @@ function headChud(ctx, P, c, face, t) {
   p.quadraticCurveTo(-6, 7, -8, 2);
   p.closePath();
   blob(ctx, p, c.skin, c.skinShade, 1.2);
-  disc(ctx, -4.5, 1.6, 1, 1.6, c.skinShade, 0, 0);              // inner ear
   // hair: short, swept up and back, a little flick over the brow
   const h = new Path2D();
   h.moveTo(-8.6, 2); h.quadraticCurveTo(-11.5, -9, -4, -12.2); h.quadraticCurveTo(3, -14.6, 8, -11.6);
   h.quadraticCurveTo(10.6, -10.6, 9.6, -7.8); h.quadraticCurveTo(6, -9.4, 2, -8.6);
   h.quadraticCurveTo(-2.4, -8.2, -4.4, -5); h.quadraticCurveTo(-6, -2.6, -6.4, 0.6); h.closePath();
   blob(ctx, h, c.hair, null);
-  // stubble along the jaw
-  if (!M.rimPass) curve(ctx, -2, 8.2, 3, 10.6, 8.4, 9.6, 1.6, c.skinShade);
+  // the ear, mid-head as in a true profile, then stubble along the jaw
+  disc(ctx, -2.6, 1.2, 2, 2.8, c.skin, 0, 0.9);
+  if (!M.rimPass) curve(ctx, -2.2, 0, -1.4, 1.4, -2.6, 2.6, 0.7, c.skinShade);
+  if (!M.rimPass) curve(ctx, -1, 8.6, 3, 10.6, 8.4, 9.6, 1.6, c.skinShade);
+  // One eye: he's in profile, facing where he's going.
+  const brow = (dy0, dy1) => line(ctx, [3.6, -5.6 + dy0, 8.6, -5.4 + dy1], 1.6, c.hair);
   if (face === 'hit') {
-    eye(ctx, 2.8, -2.2, 2.4, 2.9, { lx: 0, pupil: 0.8, lw: 0.8 });
-    eye(ctx, 7.4, -2.2, 2.4, 2.9, { lx: 0, pupil: 0.8, lw: 0.8 });
-    curve(ctx, 1, -6.4, 3, -7.6, 5, -6.6, 1.3); curve(ctx, 5.8, -6.6, 7.6, -7.8, 9.4, -6.4, 1.3);
-    openMouth(ctx, 5, 6.4, 8.8, 6.4, 1.8, { teeth: 0.4, tongue: false });
-    return;
-  }
-  const blink = face === 'blink';
-  const mad = face === 'attack';
-  const lid = blink ? 1 : mad ? 0.3 : 0;
-  const look = { lid, lidColor: c.skin, lx: 0.9, ly: face === 'air' ? -0.5 : 0.1, pupil: 1.25, lw: 0.8 };
-  eye(ctx, 2.8, -2, 2.1, 2.6, { ...look, tilt: mad ? -20 : 0 });
-  eye(ctx, 7.3, -2, 2.1, 2.6, { ...look, tilt: mad ? 20 : 0 });
-  if (mad) { line(ctx, [1.2, -6, 4.6, -4.6], 1.4, c.hair); line(ctx, [5.6, -4.6, 9.2, -6.2], 1.4, c.hair); }
-  else { line(ctx, [1.2, -5.4, 4.6, -5.8], 1.4, c.hair); line(ctx, [5.8, -5.8, 9.2, -5.6], 1.4, c.hair); }
-  if (mad || face === 'air') openMouth(ctx, 4.4, 6, 9, 5.6, mad ? 1.9 : 1.4, { teeth: 0.5, tongue: false });
-  else {
-    // a sure-of-himself grin, hitched up at the front
-    const m = new Path2D();
-    m.moveTo(4.4, 6.4); m.quadraticCurveTo(6.8, 7.4, 9.2, 5.2); m.quadraticCurveTo(8.4, 8.4, 5.4, 7.8); m.closePath();
-    if (!M.rimPass) { ctx.fillStyle = WHITE; ctx.fill(m); ctx.lineWidth = OLW * 0.5; ctx.strokeStyle = OL; ctx.stroke(m); }
+    eye(ctx, 6.4, -2.2, 2.4, 3, { lx: 0, pupil: 0.8, lw: 0.8 });
+    curve(ctx, 3.6, -6.6, 6, -8.2, 8.6, -6.8, 1.5, c.hair);
+    openMouth(ctx, 6.2, 5.8, 9.4, 5.4, 1.9, { teeth: 0.4, tongue: false });
+  } else {
+    const mad = face === 'attack';
+    const lid = face === 'blink' ? 1 : mad ? 0.28 : 0.08;
+    eye(ctx, 6.4, -1.9, 2, 2.6, { lid, tilt: mad ? 22 : 6, lidColor: c.skin, lx: 1, ly: face === 'air' ? -0.5 : 0.1, pupil: 1.25, lw: 0.8 });
+    if (mad) brow(-0.6, 1.4); else brow(0, -0.4);
+    if (mad || face === 'air') openMouth(ctx, 5.6, 5.6, 9.4, 5, mad ? 1.9 : 1.4, { teeth: 0.5, tongue: false });
+    else {
+      // a sure-of-himself grin: the corner hitched up, a flash of teeth at the front
+      const m = new Path2D();
+      m.moveTo(5.2, 5); m.quadraticCurveTo(6.6, 7.2, 9.3, 6); m.lineTo(9.2, 6.9); m.quadraticCurveTo(7, 7.9, 5.2, 5); m.closePath();
+      if (!M.rimPass) { ctx.fillStyle = WHITE; ctx.fill(m); ctx.lineWidth = OLW * 0.45; ctx.strokeStyle = OL; ctx.stroke(m); }
+    }
   }
   curve(ctx, 7, 10.2, 7.6, 9.6, 8.2, 10.2, 0.8);   // chin cleft
 }

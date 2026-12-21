@@ -99,8 +99,8 @@ springy bodies: Kettle a grumpy old walrus whose spout is his nose
 - **Chud** (2026-12-21 redesign, after John said the bobblehead Chud "looks dumb", his eyes were
   weird and his limbs hid the hip thrust): the roster's straight man, an ordinary-built stuntman
   about 4.5 heads tall (`headChud`, drawn at radius 10 and scaled by `CHARS.brawler.headScale`;
-  outlines are divided by the scale so they match everyone else's). Level eyes of one size that
-  look where he's going, real brows and nose, short sleeves over bare forearms, a stunt stripe, and
+  outlines are divided by the scale so they match everyone else's). A true side profile: one eye
+  (John: two eyes on a profile look like a halibut), the ear mid-head, a real brow and nose, short sleeves over bare forearms, a stunt stripe, and
   a belt with a big buckle (`torsoChud`, placed by `CHARS.brawler.chud`). The hip thrust
   (`pose: 'thrust'`): both legs trail behind and both arms are thrown back and drawn behind the
   torso, so the belt is his front; the buckle swells and glints while the hitbox is out
