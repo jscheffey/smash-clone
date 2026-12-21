@@ -7,13 +7,14 @@
 //
 // Units: model units (he is 1.9 tall), +x the way he faces, +y up, origin at the feet. Angles are
 // figure.js's: 0 forward, π/2 down, −π/2 up. Sides: N is the limb nearer the camera, F the far one.
-import { poseFigure } from './figure.js';
+import { movePose } from './chudmoves.js';
+import { poseFigure, timingOf } from './figure.js';
 
 const PI = Math.PI;
 const DOWN = PI / 2;
 const TAU = PI * 2;
-export const LEG = { hipY: 0.712, thigh: 0.265, shin: 0.252, ankle: 0.2, z: 0.15 };
-const HIPS = 0.752; // height of the hips joint, standing straight
+export const LEG = { hipY: 0.855, thigh: 0.337, shin: 0.322, ankle: 0.2, z: 0.15 };
+const HIPS = 0.906; // height of the hips joint, standing straight
 const RUN_STEPS = 18; // simulation steps per run cycle (two strides) at full speed
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -27,6 +28,7 @@ export const SPRINGS = {
   loose: [0.13, 0.42], // settling back, walking about
   lazy: [0.07, 0.3], // head, wrists
   jelly: [0.24, 0.4], // squash and stretch: wobbles
+  track: [0.55, 0.9], // following a move's key poses (chudmoves.js), with a little carry
 };
 
 /** How far an elbow folds (radians) for a pose limb drawn at `len` against its resting length. */
@@ -185,7 +187,19 @@ export class ChudAnimator {
         T.nod = clamp(-f.vy * 0.03, -0.3, 0.3);
       }
     }
-    if (kind === 'thrust') T.lean *= 1.25;
+    // A move with key poses of its own (chudmoves.js) takes over the channels they set.
+    const keys = move && !extra && !rag ? movePose(f.moveId, timingOf(move), f.stateFrame + 2) : null;
+    if (keys) {
+      Object.assign(T, keys);
+      T.hipTwist = keys.hipTwist || (keys.twist ?? 0) * 0.4;
+      // Arm angles are keyed as seen on screen; the channels are in the leaning torso's frame.
+      if ('armN' in keys) T.armN -= T.lean;
+      if ('armF' in keys) T.armF -= T.lean;
+      if (f.charging) {
+        T.hipX += Math.sin(t * 1.7) * 0.012;
+        T.twist += Math.sin(t * 2.3) * 0.04;
+      }
+    }
 
     // Weight: lean into speeding up, sit back into stopping; land hard, squash more.
     if (planted) T.lean += clamp(this.accel * 0.16, -0.35, 0.25);
@@ -206,6 +220,10 @@ export class ChudAnimator {
     const foot = running || striking || rag || extra || !f.grounded ? (striking ? 'snap' : 'quick') : 'loose';
     const springs = {};
     for (const k in T) {
+      if (keys && k in keys && !/^(sx|sy)$/.test(k)) {
+        springs[k] = SPRINGS.track;
+        continue;
+      }
       const name = /^(arm|grow|fist)/.test(k) ? arm
         : /^bend/.test(k) ? (arm === 'snap' ? 'quick' : arm) // the forearm whips after the upper arm
           : /^foot/.test(k) ? foot
@@ -234,11 +252,11 @@ export class ChudAnimator {
       T.hipY += bounce * 0.014;
       T.hipX = drift * 0.05;
       T.sway = drift * 0.05;
-      T.armN = DOWN - 0.05 + bounce * 0.07;
-      T.bendN = 1.6 + drift * 0.15;
-      T.armF = DOWN - 0.5 - bounce * 0.08;
-      T.bendF = 1.75 - drift * 0.15;
-      T.outN = T.outF = 0.28;
+      T.armN = DOWN - 0.4 + bounce * 0.07;
+      T.bendN = 2.15 + drift * 0.12;
+      T.armF = DOWN - 0.75 - bounce * 0.08;
+      T.bendF = 2.2 - drift * 0.12;
+      T.outN = T.outF = 0.2;
       T.fist = 1.1;
       T.lean = 0.07 + bounce * 0.015;
       T.twist = -0.12 + drift * 0.09;
@@ -273,7 +291,7 @@ export class ChudAnimator {
     this.phase += (0.45 + 0.55 * Math.min(1, speed)) / RUN_STEPS;
     const p = this.phase;
     const back = fwd < 0 ? -1 : 1; // sliding backward: step backward
-    const stride = (0.12 + 0.3 * speed) * back;
+    const stride = (0.15 + 0.36 * speed) * back;
     const w = Math.min(1, speed * 1.3);
     [T.footNx, T.footNy, T.footNp] = gait(p, stride);
     [T.footFx, T.footFy, T.footFp] = gait(p + 0.5, stride);

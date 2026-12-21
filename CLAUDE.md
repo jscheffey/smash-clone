@@ -84,6 +84,7 @@ js/render.js   Renderer: camera that frames the fighters, KO punch-in (koForecas
                countdown/GAME! banner, respawn bubble, off-screen marker; reset() per match
 js/render3d.js Renderer3D: experimental Three.js renderer behind ?render=3d (imported only then); same interface as Renderer
 js/chudmodel.js  ChudModel: loads assets/chud.glb (skinned, vertex-coloured) and poses it; render3d.js only
+js/chudmoves.js  Chud's hand-set key poses per move (wind-up, strike, follow-through, recovery), placed on the move's frame data (pure)
 js/chudanim.js   ChudAnimator: turns figure.js's poses (or the Ragdoll) into motion: joint springs, run cycle, foot placement (pure, cosmetic)
 js/vendor/three.module.js  Three.js r170 (MIT), vendored as one file: no CDN, no build step; loaded only by render3d.js
 js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles, incl. ledge hang/climb and
