@@ -995,14 +995,18 @@ export class Renderer3D {
     else if (held) {
       extra = { grip: [lerp(held.prevX, held.x, alpha) - x, lerp(held.prevY, held.y, alpha) - y + layoutOf(held).centreY] };
     }
-    let roll = 0;
-    if (f.state === 'roll') {
-      const k = clamp((f.stateFrame + alpha) / f.p.rollIntangible[1], 0, 1);
-      roll = f.dodgeDir * f.facing * (1 - (1 - k) * (1 - k)) * Math.PI * 2;
-    }
     const ragdoll = this.ragdolls.get(f.id);
-    const rag = ragdoll?.active ? ragdoll.pose(alpha) : null;
-    rig.model.pose(f, L, poseFigure(f, L, t, alpha, extra), t, { rag, roll });
+    const lying = !!ragdoll?.active;
+    // Step the animation with the simulation, however often the screen refreshes.
+    const steps = rig.animFrame === undefined ? 1 : clamp(game.frame - rig.animFrame, 0, 6);
+    if (game.frame < rig.animFrame) rig.animFrame = game.frame;
+    for (let i = 0; i < steps; i++) {
+      const rollK = clamp(f.stateFrame / (f.p.rollIntangible?.[1] ?? 1), 0, 1);
+      const roll = f.state === 'roll' ? f.dodgeDir * f.facing * (1 - (1 - rollK) * (1 - rollK)) * Math.PI * 2 : 0;
+      rig.model.step(f, L, game.frame, { extra, rag: lying ? ragdoll.pose(1) : null, roll });
+    }
+    if (steps) rig.animFrame = game.frame;
+    rig.model.pose(f, L, alpha, { lie: lying && f.grounded });
     rig.model.flash(f.hitpause > 0);
   }
 
