@@ -92,7 +92,7 @@ export class ChudAnimator {
       if (k === 'rot') continue;
       const [stiff, damp] = springs[k];
       const goal = ANGLES.has(k) ? nearestTurn(target[k], now[k]) : target[k];
-      this.vel[k] += (goal - now[k]) * stiff - this.vel[k] * damp;
+      this.vel[k] += (goal - now[k]) * stiff * (frozen ? 0.1 : 1) - this.vel[k] * damp;
       if (frozen) this.vel[k] *= 0.35;
       now[k] += this.vel[k];
     }
