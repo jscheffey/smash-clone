@@ -101,8 +101,11 @@ springy bodies: Kettle a grumpy old walrus whose spout is his nose
   entry with `soft` is drawn by `drawSoft` instead of the bobblehead parts, from the same solved
   pose and ragdoll. About 5.5 heads tall; tapered capsule limbs with knees and elbows, mitten
   hands, shoes; volume shading lit from the upper front (gradients) with thin outlines in a darker
-  tone of each colour instead of black ink; back limbs a shade darker. Chud wears a stunt jacket
-  with racing stripes over a tee, riding gloves and boots, and stands with soft elbows (solve). The head is a true profile
+  tone of each colour instead of black ink; back limbs clearly darker. Built so movement reads
+  (John: "slapstick, life-like, you can clearly see his movements"; exact anatomy not needed):
+  limbs contrast with the torso (Chud: orange stunt vest, dark sleeves, tan gloves, blue jeans,
+  dark boots), big hands and boots, head ×1.25, the lean exaggerated ×1.25, and move swooshes
+  (`pose.fx`) drawn for soft characters (`isSoft`). Soft elbows at rest (solve). The head is a true profile
   with one eye (John: two eyes on a side view look "like a halibut"), ear mid-head, brow, nose,
   stubble. The slot halo stays, thinner. Chud's hip thrust (`pose: 'thrust'`): both legs trail
   behind and both arms go behind the torso, so the belt leads; the buckle swells and glints while

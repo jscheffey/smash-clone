@@ -6,7 +6,7 @@
 //
 // Coordinates: world units, feet at the origin, facing right, +y down (already translated).
 
-const LINE = 1.1;   // outline width, wu
+const LINE = 1.35;  // outline width, wu
 const RIMW = 4;     // the slot-colour halo beyond the outline, wu
 const LIGHT = [0.6, -0.8]; // light comes from the upper front
 
@@ -19,7 +19,7 @@ const DARK3 = [26, 15, 42];
 
 /** A material from one base colour: light, base, shade and line tones. */
 function material(base, back = false) {
-  const b = mix(hex(base), DARK3, back ? 0.18 : 0);
+  const b = mix(hex(base), DARK3, back ? 0.32 : 0);
   return { light: css(mix(b, WHITE3, 0.28)), base: css(b), shade: css(mix(b, DARK3, 0.32)), line: css(mix(b, DARK3, 0.62)) };
 }
 const cache = new WeakMap();
@@ -100,7 +100,8 @@ function leg(ctx, S, C, pts, pants, shoe) {
   const shin = Math.atan2(a[1] - k[1], a[0] - k[0]) - Math.PI / 2;
   const rot = Math.max(-1.2, Math.min(1.2, shin * 0.6));
   const cs = Math.cos(rot), sn = Math.sin(rot);
-  const at = (x, y) => [a[0] + x * cs - y * sn, a[1] + x * sn + y * cs];
+  const bk = L.boot ?? 1;
+  const at = (x, y) => [a[0] + (x * cs - y * sn) * bk, a[1] + (x * sn + y * cs) * bk];
   const p = new Path2D();
   const pts2 = [at(-3.6, -5.6), at(3, -5.4), at(9.6, 0.4), at(10, 4), at(-4, 4)];
   p.moveTo(...pts2[0]);
@@ -120,10 +121,9 @@ function arm(ctx, S, C, pts, sleeve, glove, cuff, big) {
   segment(ctx, S, e, h, L.elbow, L.wrist, sleeve);
   segment(ctx, S, s, e, L.upper, L.elbow, sleeve);
   // racing stripe down the sleeve
-  if (!S.rimPass && !S.flash) stroke(ctx, S, [...lerp2(s, e, 0.15), ...lerp2(s, e, 0.95)], 1.1, cuff.base);
-  // a cuff at the wrist, then a riding glove: a fist when punching
+  if (!S.rimPass && !S.flash) stroke(ctx, S, [...lerp2(s, e, 0.1), ...lerp2(s, e, 0.9)], 1.2, cuff.base);
+  // a big riding glove: a fist when punching
   const a = Math.atan2(h[1] - e[1], h[0] - e[0]);
-  segment(ctx, S, lerp2(e, h, 0.86), h, L.wrist + 0.5, L.wrist + 0.4, cuff);
   const r = L.hand * (big ? 1.2 : 1);
   const hand = new Path2D();
   hand.ellipse(h[0] + Math.cos(a) * r * 0.6, h[1] + Math.sin(a) * r * 0.6, r * 1.1, r * 0.9, a, 0, Math.PI * 2);
@@ -249,9 +249,9 @@ function head(ctx, S, m, face) {
   h.closePath();
   body(ctx, S, h, m.hair, -9, -10, 7, 2);
   // ear
-  const e = new Path2D(); e.ellipse(-1.6, 0.6, 1.6, 2.4, 0.15, 0, Math.PI * 2);
+  const e = new Path2D(); e.ellipse(-1.6, 0.6, 1.25, 1.9, 0.15, 0, Math.PI * 2);
   body(ctx, S, e, m.skin, -3, -2, 0, 3);
-  stroke(ctx, S, [-1.2, -0.6, -1.8, 0.6, -1.2, 1.6], 0.6, m.skin.shade);
+  stroke(ctx, S, [-1.3, -0.3, -1.8, 0.6, -1.3, 1.3], 0.5, m.skin.shade);
   if (S.flash) return;
   const ink = m.hair.line;
   // the eye: a dark almond with a catchlight; a white eye when hit
@@ -290,18 +290,18 @@ export function drawSoft(ctx, C, c, B, t, S) {
   const m = materials(c);
   const dy = B.hip[1] - -(C.legLen + C.footH);
   const upper = () => {
-    ctx.translate(0, B.hip[1]); ctx.rotate(B.lean); ctx.translate(0, -B.hip[1]);
+    ctx.translate(0, B.hip[1]); ctx.rotate(B.lean * 1.25); ctx.translate(0, -B.hip[1]); // a bigger lean reads further away
     ctx.translate(0, dy);
   };
   leg(ctx, S, C, B.legB, m.Bpants, m.Bshoe);
   ctx.save(); upper();
-  arm(ctx, S, C, B.armB, m.Bbody, m.Bglove, m.Bstripe, false);
+  arm(ctx, S, C, B.armB, m.Bsleeve, m.Bglove, m.Bbody, false);
   ctx.restore();
   leg(ctx, S, C, B.legF, m.pants, m.shoe);
   ctx.save(); upper();
   // Hip thrusting, the near arm goes behind him too, so nothing hides the belt.
   const armBehind = B.thrust > 0;
-  if (armBehind) arm(ctx, S, C, B.armF, m.body, m.glove, m.stripe, false);
+  if (armBehind) arm(ctx, S, C, B.armF, m.sleeve, m.glove, m.body, false);
   torso(ctx, S, C, m, B);
   segment(ctx, S, [0, C.soft.neck + 2], [C.head[0] - 0.6, C.head[1] + 5], 2.8, 2.6, m.skin);
   scarf(ctx, S, C, m, B, t);
@@ -312,6 +312,6 @@ export function drawSoft(ctx, C, c, B, t, S) {
   ctx.scale(hs, hs);
   head(ctx, S, m, B.face);
   ctx.restore();
-  if (!armBehind) arm(ctx, S, C, B.armF, m.body, m.glove, m.stripe, B.big);
+  if (!armBehind) arm(ctx, S, C, B.armF, m.sleeve, m.glove, m.body, B.big);
   ctx.restore();
 }

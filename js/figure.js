@@ -6,7 +6,7 @@
 // down; the caller's context is already translated to the feet. Angles are radians on screen:
 // 0 points forward, π/2 straight down, −π/2 straight up, π backward.
 import { bodyLayout } from './body.js';
-import { bobbleKey, drawBobble, drawBobbleRagdoll } from './bobble.js';
+import { bobbleKey, drawBobble, drawBobbleRagdoll, isSoft } from './bobble.js';
 
 // Which art draws the fighters: 'bobble' (bobble.js, for characters that have it) or 'classic'
 // (the rig drawing below, for everyone). main.js sets it from ?art=classic.
@@ -684,8 +684,8 @@ export function drawFigure(ctx, f, L, pose, look, t) {
   if (useBobble(f)) {
     drawBobble(ctx, f, L, pose, look, t);
     // The bobblehead art draws no move effects, except a coloured one (Juice Boy's juice), which
-    // shows a move's real reach.
-    if (pose.fx?.color) {
+    // shows a move's real reach. The soft style draws them all: the swooshes show the movement.
+    if (pose.fx?.color || (pose.fx && isSoft(f))) {
       ctx.save();
       ctx.scale(L.scale * pose.sx * f.facing, L.scale * pose.sy);
       drawFx(ctx, L, pose, t);

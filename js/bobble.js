@@ -35,12 +35,13 @@ const CHARS = {
     legLen: 35.4, footH: 4, hipW: 2, footL: 7, legW: 9,
     armU: 14, armF: 13, armW: 6, handR: 3,
     shoulderF: [2, -60.5], shoulderB: [-3, -61.5],
-    head: [1.8, -77.5], headScale: 1.12,
-    soft: { thigh: 7, knee: 5, ankle: 3.6, upper: 4.9, elbow: 4.1, wrist: 3.4, hand: 3.4, front: 11, back: -10.5, shoulder: -64, belt: -45, neck: -67 },
-    // body = the stunt jacket, stripe = its racing stripes, glove = riding gloves
+    head: [1.8, -77], headScale: 1.25,
+    soft: { thigh: 7.4, knee: 5.2, ankle: 3.8, upper: 5, elbow: 4.4, wrist: 3.7, hand: 4.4, boot: 1.15, front: 11, back: -10.5, shoulder: -64, belt: -45, neck: -67 },
+    // Colours chosen so moving parts stand apart: an orange stunt vest (body) with racing stripes
+    // (stripe), dark sleeves, tan gloves, blue jeans, dark boots.
     pal: [
-      { body: '#e8722c', skin: '#e3ae88', hair: '#3b2b2a', scarf: '#d9487a', pants: '#3f456f', shoe: '#3a2a24', belt: '#2b2226', buckle: '#e7c04a', stripe: '#f6eadb', glove: '#4a3329', shirt: '#f2ece2' },
-      { body: '#3f86d0', skin: '#c58a63', hair: '#1f1a24', scarf: '#efc23c', pants: '#34394c', shoe: '#2a2a32', belt: '#1c1a22', buckle: '#d9d9e6', stripe: '#f6eadb', glove: '#2a2a32', shirt: '#2a2a32' },
+      { body: '#ec7a2c', skin: '#e3ae88', hair: '#3b2b2a', scarf: '#d9487a', pants: '#3f5296', shoe: '#3a2a24', belt: '#2b2226', buckle: '#e7c04a', stripe: '#f6eadb', glove: '#d6a46a', shirt: '#f2ece2', sleeve: '#2f3142' },
+      { body: '#3f86d0', skin: '#c58a63', hair: '#1f1a24', scarf: '#efc23c', pants: '#3a3f52', shoe: '#2a2a32', belt: '#1c1a22', buckle: '#d9d9e6', stripe: '#f6eadb', glove: '#e8c46a', shirt: '#2a2a32', sleeve: '#f1ebe0' },
     ],
   },
   kettle: {
@@ -391,6 +392,9 @@ const HEADS = { kettle: headKettle, pip: headPip, slugger: headSlugger, looks: h
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** How full Juice Boy's jug is, 0..1 (0 for everyone else). */
 const jugOf = (f) => (f.p.jug ? (f.jug ?? 0) / f.p.jug.max : 0);
+
+/** Whether this fighter is drawn in the soft style (soft.js), which also draws move swooshes. */
+export const isSoft = (f) => !!CHARS[bobbleKey(f)]?.soft;
 
 /** The character key whose bobblehead art draws this fighter, or null (keeps the rig drawing). */
 export function bobbleKey(f) {
