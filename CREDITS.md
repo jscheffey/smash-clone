@@ -2,7 +2,8 @@
 
 - **Chud's 3D model** (`assets/chud.glb`, used by `?render=3d`): sculpt made with
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-  Modified for this game: reduced from 1.16M to 24k triangles, coloured, and given a skeleton.
+  Modified for this game: reduced to 27k triangles, coloured, given a face and a skeleton,
+  and reproportioned slightly.
 - **Chud's run, jog and jab motion** (`assets/chud-clips.json`): from Quaternius's
   [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0,
   retargeted onto Chud's skeleton.

@@ -160,10 +160,11 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
 - **Rigs:** one per fighter, built from primitives in `buildFighterRig` (key from `bobbleKey`), posed
   from figure.js's `poseFigure` (body rot/lean/squash and the four limb angles only: no elbows,
   knees, ragdoll or grab grips yet). Juice Boy's juice sphere scales with `f.jug`.
-- **Chud's model** (js/chudmodel.js, `assets/chud.glb`, ~860 KB, 24k triangles): John's Meshy sculpt
-  (CC BY 4.0: the credit in CREDITS.md, the file and the on-screen banner must stay), decimated, painted as
-  vertex colours and skinned to 19 joints, with the legs stretched ×1.28 and the head scaled 0.86 so he
-  reads as a person rather than a figurine. His attacks are hand-set key poses (js/chudmoves.js, `TRACKS`
+- **Chud's model** (js/chudmodel.js, `assets/chud.glb`, ~980 KB, 27k triangles): John's Meshy sculpt
+  (CC BY 4.0: the credit in CREDITS.md, the file and the on-screen banner must stay), a lean lead in a
+  teal varsity jacket, painted as vertex colours by shape rules (face painted on), skinned to 19 joints,
+  with the legs fitted to the leg lengths the animation assumes. `extras.headScale` in the file sizes his
+  head. His attacks are hand-set key poses (js/chudmoves.js, `TRACKS`
   by move id: phases 'w'/'a'/'r' of the move's own startup/active/recovery, so the strike lands with the
   hitbox; change a Chud move's feel there). Moves without a track (throws, holds, uair, ledge attack) use
   the generic poses. Running, jogging and the jab instead use hand-animated clips (js/chudclips.js,
