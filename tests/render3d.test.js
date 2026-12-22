@@ -3,6 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { strokesOf, swingWindow } from '../js/fx3d.js';
+import { THEMES } from '../js/scene3d.js';
+import { STAGES } from '../js/stage.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -24,4 +27,40 @@ test('main.js imports the 3D renderer only behind ?render=3d', () => {
 test('the 3D renderer loads the vendored Three.js', () => {
   assert.match(read('js/render3d.js'), /THREE_URL = '\.\/vendor\/three\.module\.js'/);
   assert.match(read('js/vendor/three.module.js').slice(0, 200), /SPDX-License-Identifier: MIT/);
+});
+
+test('the 3D sky and effects load only with the 3D renderer', () => {
+  assert.doesNotMatch(read('js/main.js'), /scene3d|fx3d/);
+  assert.match(read('js/render3d.js'), /from '\.\/scene3d\.js'/);
+  assert.match(read('js/render3d.js'), /from '\.\/fx3d\.js'/);
+});
+
+test('every stage has a 3D sky theme', () => {
+  for (const key of Object.keys(STAGES)) {
+    const theme = THEMES[key];
+    assert.ok(theme, key);
+    const stops = theme.sky.map(([v]) => v);
+    assert.deepEqual(stops, [...stops].sort((a, b) => a - b), `${key}: sky stops run bottom to top`);
+  }
+});
+
+test('a smear covers the swinging frames of a move, bigger for bigger hits', () => {
+  const swing = (move, extra) => swingWindow({ move, ...extra });
+  assert.equal(swing(null), null);
+  assert.equal(swing({ hitboxes: [] }), null, 'a move that hits nothing leaves no smear');
+  const light = swing({ hitboxes: [{ frames: [3, 6], damage: 4 }] });
+  assert.deepEqual(light, { from: 3, to: 6, heavy: 0 });
+  const heavy = swing({ hitboxes: [{ frames: [10, 13], damage: 9 }, { frames: [15, 18], damage: 16 }] });
+  assert.deepEqual(heavy, { from: 10, to: 18, heavy: 1 });
+  assert.equal(swing({ hitboxes: [{ frames: [3, 6] }] }, { charging: true }), null);
+});
+
+test('only fast steps of a limb smear, and a short one is drawn out to be seen', () => {
+  const at = (x, c, speed, id = 'jab') => ({ x, y: 0, z: 0, px: 0, py: 30, c, speed, id });
+  assert.equal(strokesOf([at(0, 0, 0), at(1, 1, 1), at(2, 2, 1)]).length, 0, 'slow');
+  assert.equal(strokesOf([at(0, 0, 0), at(20, 1, 20, 'other')]).length, 0, 'two swings never join');
+  const [stroke] = strokesOf([at(10, 0, 0), at(20, 1, 10), at(20.5, 2, 0.5)]);
+  const xs = stroke.points.map((p) => p.x);
+  assert.ok(Math.max(...xs) - Math.min(...xs) >= 40, `a 10 wu jab draws a longer streak: ${xs}`);
+  assert.ok(Math.abs(xs.at(-1) - 20) < 1e-6, 'ending at the fist');
 });
