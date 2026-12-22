@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ChudModel, readGlb } from '../js/chudmodel.js';
+import { ChudClips, moveTime, MOVE_CLIPS } from '../js/chudclips.js';
 import { ChudAnimator, elbowBend, kneeBend, gait } from '../js/chudanim.js';
 import { NO_INPUT } from '../js/input.js';
 import { movePose, TRACKS } from '../js/chudmoves.js';
@@ -122,4 +123,26 @@ test('a wind-up moves against the strike before driving through it', () => {
   const hit = at(timing.startup);
   assert.ok(coil.hipX < 0 && hit.hipX > 0.2, 'weight goes back, then forward');
   assert.ok(coil.twist < -0.8 && hit.twist > 0.4, 'shoulders coil, then unwind');
+});
+
+test('clips: the file covers his skeleton, the jab lands on the hit frame, clips leave slapstick to code', () => {
+  const data = JSON.parse(readFileSync(new URL('../assets/chud-clips.json', import.meta.url)));
+  for (const [name, c] of Object.entries(data.clips)) {
+    assert.equal(c.q.length, c.frames * data.joints.length * 4, name);
+    assert.equal(c.hips.length, c.frames * 3, name);
+  }
+  const { jab } = new Game().fighters[0].moves;
+  const { startup } = timingOf(jab);
+  assert.equal(moveTime(jab, startup, MOVE_CLIPS.jab.strike, data.clips.jab.frames), MOVE_CLIPS.jab.strike);
+
+  const clips = new ChudClips(data);
+  const fighter = { state: 'run', move: null, vx: 8, p: { runSpeed: 8 }, hitpause: 0 };
+  for (let i = 0; i < 10; i++) clips.step(fighter, {});
+  const pose = clips.sample(0.5);
+  assert.equal(pose.weight, 1);
+  for (let i = 0; i < pose.q.length; i += 4) {
+    assert.ok(Math.abs(Math.sqrt(pose.q.slice(i, i + 4).reduce((s, x) => s + x * x, 0)) - 1) < 1e-6);
+  }
+  assert.equal(clips.choose(fighter, { rag: {} }), null); // launched: the ragdoll has him
+  assert.equal(clips.choose({ ...fighter, state: 'idle', vx: 0 }, {}), null); // the guard stance stays
 });
