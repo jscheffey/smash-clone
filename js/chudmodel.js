@@ -6,6 +6,7 @@
 // FEET); "facing" is the game's side view (+x the way he faces, +y up, +z to the camera).
 // figure.js's front limbs are the ones nearer the camera: his right arm and leg.
 import { ChudAnimator, LEG } from './chudanim.js';
+import { ChudClips } from './chudclips.js';
 import { timingOf } from './figure.js';
 
 export const CHUD_URL = new URL('../assets/chud.glb', import.meta.url);
@@ -46,7 +47,7 @@ export async function loadChud(url = CHUD_URL) {
 
 /** One Chud: `object` to add to a scene (world units, origin at the feet) `step()` once per simulation step, `pose()` per drawn frame. */
 export class ChudModel {
-  constructor(THREE, glb, { alt = false, height = 78 } = {}) {
+  constructor(THREE, glb, { alt = false, height = 78, clips = null } = {}) {
     this.THREE = THREE;
     this.unit = height / MODEL_HEIGHT;
     const { json, accessor } = glb;
@@ -105,6 +106,7 @@ export class ChudModel {
     }
     this.world = {}; // bone name → its orientation in facing space this frame
     this.anim = new ChudAnimator();
+    this.clips = clips && new ChudClips(clips);
   }
 
   altColors(accessor, json, prim) {
@@ -171,6 +173,7 @@ export class ChudModel {
   /** Advance the animation one simulation step (see ChudAnimator.step for `ctx`). */
   step(f, L, t, ctx) {
     this.anim.step(f, L, t, ctx);
+    this.clips?.step(f, ctx);
   }
 
   /** Pose him `alpha` of the way between the last two steps. `lie` 0–1: flat on the floor. */
@@ -222,6 +225,25 @@ export class ChudModel {
     for (const [S, side, j, to] of legs) {
       this.reach(S, j.add(hips), to);
       W[`foot${S}`] = turnZ(c[`foot${side}p`]).multiply(turnY(DOWN - 0.3));
+    }
+    // Where a clip is playing it takes over, turned the way the procedural pose has him facing.
+    const clip = this.clips?.sample(alpha);
+    if (clip) {
+      const face = turnY(yaw);
+      // Fingers keep their own curl against the hand: the clips' fists don't suit his one-piece mitt.
+      const curl = ['R', 'L'].map((S) => W[`hand${S}`].clone().invert().multiply(W[`fingers${S}`]));
+      this.clips.data.joints.forEach((name, j) => {
+        if (name === 'scarf' || name.startsWith('fingers')) return;
+        const q = new THREE.Quaternion().fromArray(clip.q, j * 4).premultiply(face);
+        W[name].slerp(q, clip.weight);
+      });
+      ['R', 'L'].forEach((S, i) => W[`fingers${S}`].copy(W[`hand${S}`]).multiply(curl[i]));
+      W.scarf.slerp(turnZ(-c.scarf).multiply(W.chest.clone()), clip.weight);
+      hips.lerp(new THREE.Vector3().fromArray(clip.hips).applyQuaternion(face), clip.weight);
+      for (const name of ['upperArmR', 'upperArmL', 'thighR', 'thighL']) {
+        const s = this.bones[name].scale.x;
+        this.bones[name].scale.setScalar(s + (1 - s) * clip.weight); // no stretched limbs in a clip
+      }
     }
     this.bones.hips.position.copy(hips);
 
