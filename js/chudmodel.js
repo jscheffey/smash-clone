@@ -15,8 +15,8 @@ const FEET = -0.952; // model y of his soles
 const MODEL_HEIGHT = 2.0;
 const DOWN = Math.PI / 2;
 
-/** Second-slot (P2, P4) colours by region, as sRGB hex: a blue jacket so a mirror match reads. */
-export const ALT_COLORS = { jacket: 0x2458c8, trim: 0x163a86, star: 0x2458c8, scarf: 0xf0684c, jeans: 0x3a3a44 };
+/** Second-slot (P2, P4) colours by region, as sRGB hex: an orange jacket so a mirror match reads. */
+export const ALT_COLORS = { jacket: 0xd9771f, trim: 0x9a4f10, star: 0xd9771f, glovedark: 0xd9771f };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -86,7 +86,7 @@ export class ChudModel {
     root.updateMatrixWorld(true);
     for (const b of list) this.rest[b.name] = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
     this.mesh.add(root);
-    this.bones.head.scale.setScalar(0.86); // the sculpt's head is big for a body that should read as a person
+    this.bones.head.scale.setScalar(json.extras.headScale ?? 1);
     this.mesh.bind(new THREE.Skeleton(list));
 
     // object (squash, at the feet) → spin (about the body centre) → the skinned mesh.
