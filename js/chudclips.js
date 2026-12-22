@@ -1,6 +1,6 @@
 // Animation clips for Chud's 3D model (chudmodel.js blends them over chudanim.js's poses;
 // ?render=3d only). assets/chud-clips.json holds the run, jog and jab clips from Quaternius's Universal
-// Animation Library (CC0, see CREDITS.md), retargeted onto his skeleton: per frame, every joint's
+// Animation Library (CC0) and the standing guard from Mixamo (see CREDITS.md), retargeted onto his skeleton: per frame, every joint's
 // orientation in model space and where his hips are. This picks the clip and the time in it from the
 // fighter's state, and crossfades. The game stays in charge of timing: an attack's clip is warped so
 // its strike lands on the move's first active frame. Pure (no DOM, clock or randomness), cosmetic.
@@ -12,6 +12,8 @@ export const CLIPS_URL = new URL('../assets/chud-clips.json', import.meta.url);
 export const MOVE_CLIPS = { jab: { clip: 'jab', strike: 7 } };
 /** Simulation steps per run cycle (two strides) at full speed. */
 const RUN_STEPS = 20;
+/** Clip frames of the standing guard per step (the clips are 30 frames a second). */
+const GUARD_RATE = 0.5;
 const FADE = { move: 0.5, other: 0.16 }; // weight gained per step
 
 export async function loadClips(url = CLIPS_URL) {
@@ -37,6 +39,7 @@ export class ChudClips {
     this.data = data;
     this.layers = []; // { name, time (clip frames), w, prevTime, prevW }
     this.phase = 0; // of the run cycle, 0–1, shared by jog and sprint so they blend in step
+    this.guardTime = 0; // clip frames into the standing guard
   }
 
   /** The clip this fighter should be in, or null to leave the procedural pose alone. */
@@ -50,7 +53,8 @@ export class ChudClips {
       return { name: m.clip, time: moveTime(f.move, f.stateFrame + 1, m.strike, clips[m.clip].frames), fade: FADE.move };
     }
     const speed = Math.abs(f.vx) / f.p.runSpeed;
-    if ((f.state !== 'idle' && f.state !== 'run') || speed <= 0.08) return null;
+    if (f.state !== 'idle' && f.state !== 'run') return null;
+    if (speed <= 0.08) return { name: 'guard', time: this.guardTime };
     const name = speed > 0.55 ? 'run' : 'jog';
     return { name, time: this.phase * this.data.clips[name].frames };
   }
@@ -62,6 +66,7 @@ export class ChudClips {
     if (frozen) return; // hold the impact, as the simulation does
     const speed = Math.min(1, Math.abs(f.vx) / f.p.runSpeed);
     this.phase = (this.phase + (0.45 + 0.55 * speed) / RUN_STEPS) % 1;
+    this.guardTime = (this.guardTime + GUARD_RATE) % this.data.clips.guard.frames;
     const want = this.choose(f, ctx);
     const fade = want?.fade ?? FADE.other;
     let layer = want && this.layers.find((l) => l.name === want.name);

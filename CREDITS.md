@@ -7,4 +7,7 @@
 - **Chud's run, jog and jab motion** (`assets/chud-clips.json`): from Quaternius's
   [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0,
   retargeted onto Chud's skeleton.
+- **Chud's standing guard** (in the same file): a fighting idle from Adobe's
+  [Mixamo](https://www.mixamo.com), retargeted onto Chud's skeleton and turned toward his opponent.
+  Mixamo's original files are not included.
 - **Three.js** r170 (`js/vendor/three.module.js`): MIT licence, © Three.js authors.
