@@ -11,7 +11,7 @@ const U = -PI / 2;
 const B = PI;
 
 const GUARD = {
-  armN: D - 0.4, bendN: 2.15, armF: D - 0.75, bendF: 2.2, growN: 1, growF: 1, outN: 0.2, outF: 0.2,
+  armN: 0.25, bendN: 2.25, armF: 0.02, bendF: 2.05, growN: 1, growF: 1, outN: 0.2, outF: 0.2,
   fist: 1.1, yaw: D - 0.35, lean: 0.08, twist: -0.1, hipTwist: 0, sway: 0, nod: 0, hipX: 0, hipY: 0.86,
   footNx: 0.22, footNy: 0, footNp: 0, footFx: -0.26, footFy: 0, footFp: 0,
 };
