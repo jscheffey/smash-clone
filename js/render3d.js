@@ -9,8 +9,10 @@ import { bobbleKey } from './bobble.js';
 import { layoutOf, poseFigure } from './figure.js';
 import { loadClips } from './chudclips.js';
 import { ChudModel, loadChud } from './chudmodel.js';
+import { Fx3D } from './fx3d.js';
 import { Ragdoll } from './ragdoll.js';
 import { ledgeCorner, surfaceBelow } from './render.js';
+import { Scene3D, THEMES } from './scene3d.js';
 import { surfaceTop } from './stage.js';
 
 const THREE_URL = './vendor/three.module.js'; // Three.js r170, MIT, vendored: no CDN, no build step
@@ -367,7 +369,7 @@ function buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras) 
 /**
  * Build a chunky 3D fighter rig.
  * Pivot hierarchy (facing +X, origin at feet, +Y up):
- *   root -> facing -> bodyPivot -> torsoGroup, headGroup, limbs, swingArc
+ *   root -> facing -> bodyPivot -> torsoGroup, headGroup, limbs
  * With `chudGlb` (his loaded model), Chud is a skinned ChudModel in `facing` instead (rig.model).
  */
 function buildFighterRig(THREE, fighter, chudGlb = null, clips = null) {
@@ -599,15 +601,6 @@ function buildFighterRig(THREE, fighter, chudGlb = null, clips = null) {
   const frontLeg = model ? null : makeLeg(6.4);
   const backLeg = model ? null : makeLeg(-6.4);
 
-  // Glossy translucent swing-smear arc (flashes during active attack frames).
-  const swingArc = new THREE.Mesh(
-    new THREE.RingGeometry(24 * s, 46 * s, 24, 1, -Math.PI * 0.35, Math.PI * 0.75),
-    new THREE.MeshBasicMaterial({ color: slotColor, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
-  );
-  swingArc.position.set(16 * s, 36 * s, 10 * s);
-  swingArc.visible = false;
-  facing.add(swingArc);
-
   // Shield bubble
   const shield = makeSphere(
     THREE,
@@ -638,7 +631,6 @@ function buildFighterRig(THREE, fighter, chudGlb = null, clips = null) {
     backArm,
     frontLeg,
     backLeg,
-    swingArc,
     shadowRing,
     shield,
     hurtWire,
@@ -678,19 +670,8 @@ function buildStageGroup(THREE, stage) {
         emissiveIntensity: isConstruction ? 0.15 : 0.48,
       });
     const trim = makeBox(THREE, w + 8, 10, d + 10, trimMat);
-    trim.position.set((s.left + s.right) / 2, toY(s.top + 5), 0);
+    trim.position.set((s.left + s.right) / 2, toY(s.top + 5.8), 0); // just under the deck's top face, or they flicker
     group.add(trim);
-
-    // Hover Deck under-glow thrusters
-    if (!isConstruction && s.id === 'main') {
-      const glowMat = new THREE.MeshBasicMaterial({ color: 0x4cc9f0, transparent: true, opacity: 0.42 });
-      for (const tx of [-240, 0, 240]) {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(42, 74, 18), glowMat);
-        cone.rotation.x = Math.PI;
-        cone.position.set(tx, toY(s.bottom + 36), 0);
-        group.add(cone);
-      }
-    }
   }
 
   // Pass-through platforms (store seesaw mesh ref if present)
@@ -732,18 +713,6 @@ function buildStageGroup(THREE, stage) {
     group.add(chainMesh, ballMesh);
   }
 
-  // Distant floating monoliths for atmospheric depth parallax
-  const bgGroup = new THREE.Group();
-  const bgMat = toyMat(THREE, isConstruction ? 0x2a3344 : 0x1e2b4a, { roughness: 0.75 });
-  for (let i = 0; i < 12; i++) {
-    const size = 65 + (i % 3) * 48;
-    const m = makeBox(THREE, size, size * 0.65, size, bgMat, { castShadow: false, receiveShadow: false });
-    m.position.set((i - 5.5) * 215, -160 + (i % 4) * 95, -520 - (i % 3) * 145);
-    m.rotation.set(0.18 * i, 0.36 * i, 0);
-    bgGroup.add(m);
-  }
-  group.add(bgGroup);
-
   return { group, seesawMesh, ballMesh, chainMesh, stageKey: stage.key };
 }
 
@@ -774,6 +743,8 @@ export class Renderer3D {
     this.scene = null;
     this.camera = null;
     this.stageObj = null;
+    this.scenery = null; // sky, backdrop and lights (scene3d.js)
+    this.fx = null; // smear trails and dust (fx3d.js)
     this.fighters = new Map();
     this.ragdolls = new Map(); // fighter id → Ragdoll, for fighters with a skinned model
     this.chudGlb = null;
@@ -829,34 +800,14 @@ export class Renderer3D {
       this.three = renderer;
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x16223d);
-      scene.fog = new THREE.Fog(0x16223d, 950, 2300);
       this.scene = scene;
 
-      const camera = new THREE.PerspectiveCamera(40, this.width / Math.max(1, this.height), 20, 3400);
+      const camera = new THREE.PerspectiveCamera(40, this.width / Math.max(1, this.height), 20, 14000);
       camera.position.set(0, 120, 740);
       this.camera = camera;
 
-      // Studio 3-point lighting: warm key + soft sky/ground hemisphere + cool rim light.
-      scene.add(new THREE.HemisphereLight(0xd4e8ff, 0x26294a, 1.0));
-
-      const key = new THREE.DirectionalLight(0xfff1dc, 1.9);
-      key.position.set(320, 560, 440);
-      key.castShadow = true;
-      key.shadow.mapSize.set(1024, 1024);
-      key.shadow.camera.left = -600;
-      key.shadow.camera.right = 600;
-      key.shadow.camera.top = 520;
-      key.shadow.camera.bottom = -260;
-      key.shadow.camera.near = 100;
-      key.shadow.camera.far = 1600;
-      key.shadow.bias = -0.001;
-      scene.add(key);
-
-      const rim = new THREE.DirectionalLight(0x52c7ff, 1.25);
-      rim.position.set(-420, 290, -340);
-      scene.add(rim);
-      this.rimLight = rim;
+      this.scenery = new Scene3D(THREE, renderer, scene);
+      this.fx = new Fx3D(THREE, scene);
 
       this.ready = true;
       // The credit is a licence condition of the model (CC BY 4.0, see CREDITS.md): keep it on screen.
@@ -893,6 +844,7 @@ export class Renderer3D {
     }
     this.fighters.clear();
     this.ragdolls.clear();
+    this.fx?.reset();
     for (const m of this.projectiles.values()) {
       this.scene.remove(m);
       disposeObject(m);
@@ -926,7 +878,10 @@ export class Renderer3D {
   addEvents(events, frame, game = null) {
     if (!this.ready) return;
     this.stepEffects(); // once per simulation step, so effects run at 60 Hz whatever the display rate
-    if (game) this.stepRagdolls(events ?? [], game);
+    if (game) {
+      this.stepRagdolls(events ?? [], game);
+      this.fx.step(game, events ?? []);
+    }
     if (!events?.length) return;
     const THREE = this.THREE;
     for (const e of events) {
@@ -1105,10 +1060,8 @@ export class Renderer3D {
       }
       this.stageObj = buildStageGroup(THREE, game.stage);
       this.scene.add(this.stageObj.group);
-      const isCons = game.stage.key === 'construction';
-      if (this.scene.background?.setHex) this.scene.background.setHex(isCons ? 0x61444a : 0x16223d);
-      if (this.scene.fog?.color?.setHex) this.scene.fog.color.setHex(isCons ? 0x61444a : 0x16223d);
-      if (this.rimLight?.color?.setHex) this.rimLight.color.setHex(isCons ? 0xffb366 : 0x52c7ff);
+      this.scenery.setStage(game.stage);
+      this.fx.tint = (THEMES[game.stage.key] ?? THEMES.arena).dust;
     }
 
     // Update Construction Site hazards.
@@ -1142,7 +1095,10 @@ export class Renderer3D {
         this.scene.add(rig.root);
       }
       rig.root.visible = !f.out;
-      if (f.out) continue;
+      if (f.out) {
+        this.fx.dropTrails(f.id);
+        continue;
+      }
 
       const x = lerp(f.prevX ?? f.x, f.x, alpha);
       const y = lerp(f.prevY ?? f.y, f.y, alpha);
@@ -1166,12 +1122,8 @@ export class Renderer3D {
         rig.backLeg.rotation.z = mapLimb(pose.bl[0]);
       }
 
-      // Swing-smear arc during active attack hitboxes.
-      const hitboxes = f.activeHitboxes();
-      rig.swingArc.visible = hitboxes.length > 0 && !f.frozen && !rig.model; // the model's own limbs show the reach
-      if (rig.swingArc.visible) {
-        rig.swingArc.rotation.z = Math.sin(t * 0.9) * 0.5;
-      }
+      this.fx.trail(f, rig, t);
+      const hitboxes = f.activeHitboxes(); // for the ?boxes view
 
       // Chud's 2-segment scarf whip.
       if (rig.extras.scarfA) {
@@ -1246,6 +1198,7 @@ export class Renderer3D {
         this.scene.remove(rig.root);
         disposeObject(rig.root);
         this.fighters.delete(id);
+        this.fx.dropTrails(id);
       }
     }
 
@@ -1320,6 +1273,7 @@ export class Renderer3D {
     const sy = this.shake > 0.2 ? Math.cos(t * 2.7) * this.shake * 0.7 : 0;
     this.camera.position.set(this.camTarget.x + sx, this.camTarget.y + 72 + sy, this.camTarget.z);
     this.camera.lookAt(this.camTarget.x, this.camTarget.y - 10, 0);
+    this.scenery.update(this.camera, t);
 
     this.updateHud(game);
     this.three.render(this.scene, this.camera);

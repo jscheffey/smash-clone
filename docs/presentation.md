@@ -181,9 +181,25 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   attribute). If the file doesn't load, the primitive Chud (`buildChudHero`) is used. The
   conversion scripts and the original sculpt are in the project's shared files, not the repo.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
-- **Effects:** particles and shockwave rings on hit/shieldhit/ko/explode, stepped once per simulation
-  step in `addEvents` (`stepEffects`); hit-pause jitter and white flash; camera shake; swing arcs while
-  hitboxes are active; `?boxes` wireframes.
+- **Sky and light** (js/scene3d.js, `THEMES`, one per stage, everything painted on canvases): a sky
+  dome and sun that travel with the camera; the Hover Deck over two drifting seas of cloud with
+  floating islands behind and thruster flames under it; the Construction Site over two layers of
+  dusk skyline with cranes. Each theme sets the sky/ground light, the key and rim lights and fog, and
+  the sky doubles as a soft environment light. Keep the area behind the fighters (sky stops
+  v ≈ 0.36–0.5) calmer and darker than the fighters' highlights so they stand out.
+- **Smear trails** (js/fx3d.js, `trail`): a tapered ribbon behind the limb doing the hitting, from a
+  few frames before the hitbox to a few after (`swingWindow`), wider and longer-lived for bigger
+  hits, frozen through hit-pause. Chud's follow his hand and foot bones (`BONES`, by name in
+  chud.glb): only a limb tip moving more than `SLOW` wu a step smears, the one that ends nearest the
+  hitbox wins, and a short jab is drawn out to `MIN_STREAK`. The primitive fighters' arms don't
+  reach their hitboxes, so theirs is a crescent swung through the hitbox. Grab moves leave none.
+  Trails are sampled per drawn frame and aged in simulation frames.
+- **Dust** (js/fx3d.js, `step`): cartoon puffs on jump, short hop, landing (bigger the faster),
+  bounce, wall splat, roll, the start of a run, a turnaround, running, a charging attack and behind
+  a launched fighter; a ring underfoot on jumps, double jumps and heavy landings.
+- **Hit effects:** particles and shockwave rings on hit/shieldhit/ko/explode, stepped once per
+  simulation step in `addEvents` (`stepEffects`); hit-pause jitter and white flash; camera shake;
+  `?boxes` wireframes.
 - **Not built in 3D:** KO punch-in, slow motion, instant replay and so the KO clip (`startReplay`
   returns false, so the match goes straight to results), ragdolls (except Chud), comic/KO effects of render.js,
   name tags, countdown/GAME! banner, off-screen markers, respawn bubble, clock, item art beyond
