@@ -168,7 +168,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   by move id: phases 'w'/'a'/'r' of the move's own startup/active/recovery, so the strike lands with the
   hitbox; change a Chud move's feel there). Moves without a track (throws, holds, uair, ledge attack) use
   the generic poses. Running, jogging and the jab instead use hand-animated clips (js/chudclips.js,
-  `assets/chud-clips.json`: Quaternius, CC0), blended over the procedural pose; the jab clip is warped so
+  `assets/chud-clips.json`: Quaternius, CC0; standing uses a Mixamo fighting idle), blended over the procedural pose; the jab clip is warped so
   its strike is on the first active frame, and the ragdoll, ledge, grab and roll still win. js/chudanim.js (`ChudAnimator`, pure) takes
   `poseFigure`'s limb angles as targets and moves every joint toward them with a spring, once per
   simulation step (`SPRINGS`: strikes snap and overshoot, recoveries are loose, squash wobbles,

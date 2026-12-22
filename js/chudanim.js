@@ -240,7 +240,7 @@ export class ChudAnimator {
   /** Standing: a loose brawler's stance, bouncing on his knees, fists up; moves widen and lunge. */
   stand(T, f, t, kind, pose) {
     const at = t + f.slot * 23;
-    const bounce = Math.sin(at * 0.13);
+    const bounce = Math.sin(at * 0.16);
     const drift = Math.sin(at * 0.041);
     const spread = clamp(Math.abs(pose.fl[0] - DOWN) - 0.06, 0, 0.6);
     const near = 0.2 + spread * 0.4;
@@ -249,17 +249,18 @@ export class ChudAnimator {
     T.footFp = 0;
     T.hipY = Math.min(T.hipY, HIPS - 0.03 - spread * 0.12);
     if (kind === 'idle' || kind === 'run') {
-      T.hipY += bounce * 0.014;
-      T.hipX = drift * 0.05;
+      // A boxer's guard: sunk into his knees and bouncing, fists up by his chin.
+      T.hipY += bounce * 0.024 - 0.04;
+      T.hipX = drift * 0.06;
       T.sway = drift * 0.05;
-      T.armN = DOWN - 0.4 + bounce * 0.07;
-      T.bendN = 2.15 + drift * 0.12;
-      T.armF = DOWN - 0.75 - bounce * 0.08;
-      T.bendF = 2.2 - drift * 0.12;
+      T.armN = 0.25 + bounce * 0.09 + drift * 0.05;
+      T.bendN = 2.25 + drift * 0.1;
+      T.armF = 0.02 - bounce * 0.09;
+      T.bendF = 2.05 - drift * 0.1;
       T.outN = T.outF = 0.2;
       T.fist = 1.1;
-      T.lean = 0.07 + bounce * 0.015;
-      T.twist = -0.12 + drift * 0.09;
+      T.lean = 0.14 + bounce * 0.025;
+      T.twist = -0.22 + drift * 0.12;
       T.hipTwist = drift * -0.05;
       T.nod += bounce * -0.03;
       T.sx = T.sy = 1; // breathing is in the body, not a scale

@@ -144,5 +144,5 @@ test('clips: the file covers his skeleton, the jab lands on the hit frame, clips
     assert.ok(Math.abs(Math.sqrt(pose.q.slice(i, i + 4).reduce((s, x) => s + x * x, 0)) - 1) < 1e-6);
   }
   assert.equal(clips.choose(fighter, { rag: {} }), null); // launched: the ragdoll has him
-  assert.equal(clips.choose({ ...fighter, state: 'idle', vx: 0 }, {}), null); // the guard stance stays
+  assert.equal(clips.choose({ ...fighter, state: 'idle', vx: 0 }, {}).name, 'guard');
 });
