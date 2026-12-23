@@ -3,7 +3,7 @@
 // lights. Cosmetic only.
 import { box, boxBatch, mergeStatic, mesh, tiledBox } from './geo.js';
 import { JIB } from './jib.js';
-import { seeded } from './textures.js';
+import { FACADE, seeded } from './textures.js';
 
 /** The key light's direction (from the scene toward it). */
 export const SUN = [-0.45, 0.68, 0.58];
@@ -79,29 +79,83 @@ function environment(THREE, renderer) {
   return target.texture;
 }
 
+/**
+ * A block of the skyline with whole windows across and up each side: one pitch for every tower, the
+ * roof and underside painted as plain wall. `shift` starts it on a different floor of the texture.
+ */
+function facade(THREE, w, h, d, shift) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const uv = geo.attributes.uv;
+  const floors = Math.max(1, Math.round(h / WINDOW)) / FACADE.rows;
+  // BoxGeometry's faces, four vertices each: +x, -x, +y, -y, +z, -z.
+  [d, d, 0, 0, w, w].forEach((side, face) => {
+    const across = Math.max(2, Math.round(side / WINDOW)) / FACADE.cols;
+    for (let i = face * 4; i < face * 4 + 4; i++) {
+      if (side) uv.setXY(i, uv.getX(i) * across, uv.getY(i) * floors + shift);
+      else uv.setXY(i, 0.001, 0.001);
+    }
+  });
+  return geo;
+}
+const WINDOW = 24; // wu from one window, or floor, to the next
+
+/** The city behind: stepped towers in three kinds, with water tanks, plant and masts on the roofs. */
 function city(THREE, mats, group) {
   const R = seeded(77);
   const faces = [
-    ['#4a4468', '#ffd58a'],
-    ['#57476a', '#ffe9c0'],
-    ['#3d4266', '#bfe2ff'],
-    ['#63506c', '#ffc46b'],
-  ].map(([wall, lit], i) => {
-    const maps = mats.windows(60 + i, wall, lit);
-    return new THREE.MeshStandardMaterial({ ...maps, emissive: 0xffffff, emissiveIntensity: 0.72, roughness: 1 });
+    ['#4a4468', '#ffd58a', 'office'],
+    ['#3d4266', '#cfe6ff', 'office'],
+    ['#63506c', '#ffc46b', 'homes'],
+    ['#4c3c5c', '#ffe9c0', 'homes'],
+    ['#41507a', '#bfe2ff', 'glass'],
+  ].map(([wall, lit, style], i) => {
+    const maps = mats.windows(60 + i, wall, lit, style);
+    return new THREE.MeshStandardMaterial({ ...maps, emissive: 0xffffff, emissiveIntensity: 0.72, roughness: style === 'glass' ? 0.55 : 1 });
   });
+  const roof = new THREE.MeshStandardMaterial({ color: 0x2a2440, roughness: 1 });
+  const beacon = new THREE.MeshStandardMaterial({ color: 0x300808, emissive: 0xff3a2a, emissiveIntensity: 3 });
+  const add = (geo, material, x, y, z) => {
+    const m = new THREE.Mesh(geo, material);
+    m.position.set(x, y, z);
+    group.add(m);
+  };
+  const block = (w, h, d, x, y, z) => add(new THREE.BoxGeometry(w, h, d), roof, x, y + h / 2, z);
   for (let n = 0; n < 90; n++) {
     const far = R();
-    const w = 130 + R() * 260;
-    const h = 320 + R() * R() * 1100 + far * 300;
+    let w = 130 + R() * 260;
+    let h = 320 + R() * R() * 1100 + far * 300;
     const x = (R() - 0.5) * 8200;
     const z = -2500 - far * 2300;
-    const geo = new THREE.BoxGeometry(w, h, w * 0.7);
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / 170, (uv.getY(i) * h) / 340);
-    const tower = new THREE.Mesh(geo, faces[Math.floor(R() * faces.length)]);
-    tower.position.set(x, -620 + h / 2, z);
-    group.add(tower);
+    const material = faces[Math.floor(R() * faces.length)];
+    const shift = Math.floor(R() * FACADE.rows) / FACADE.rows;
+    let top = -620;
+    // One, two or three tiers, each with a parapet round its roof.
+    const tiers = h > 620 && R() < 0.55 ? (R() < 0.3 ? 3 : 2) : 1;
+    for (let tier = 0; tier < tiers; tier++) {
+      const th = tier === 0 ? h * (tiers === 1 ? 1 : 0.72) : h * (tiers === 2 ? 0.28 : 0.15);
+      add(facade(THREE, w, th, w * 0.7, shift), material, x, top + th / 2, z);
+      top += th;
+      add(new THREE.BoxGeometry(w + 10, 12, w * 0.7 + 10), roof, x, top + 6, z);
+      if (tier < tiers - 1) w *= 0.66;
+    }
+    top += 12;
+    const kind = R();
+    if (kind < 0.22 && far < 0.65) {
+      // A water tank on legs.
+      const at = x + (R() - 0.5) * w * 0.4;
+      for (const [lx, lz] of [[-20, -20], [20, -20], [-20, 20], [20, 20]]) block(5, 34, 5, at + lx, top, z + lz);
+      add(new THREE.CylinderGeometry(30, 30, 50, 10), roof, at, top + 59, z);
+      add(new THREE.ConeGeometry(34, 22, 10), roof, at, top + 95, z);
+    } else if (kind < 0.55) {
+      // Lift housings and air plant.
+      block(w * 0.34, 34 + R() * 30, w * 0.3, x - w * 0.18, top, z);
+      block(w * 0.2, 18 + R() * 20, w * 0.2, x + w * 0.24, top, z);
+    } else if (kind < 0.8) {
+      const mast = 70 + R() * 170;
+      block(6, mast, 6, x, top, z);
+      block(26, 4, 4, x, top + mast * 0.6, z);
+      if (mast > 140) add(new THREE.BoxGeometry(12, 12, 12), beacon, x, top + mast + 6, z);
+    }
   }
 }
 

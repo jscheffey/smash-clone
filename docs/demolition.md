@@ -114,6 +114,12 @@ colour back the way they left (`plume`, particles.js).
 **The ending:** once the winner is stood still they dance, arms up and hopping (`cheerPose`,
 anim3d.js; `FighterView.cheer`), the camera closes on them, and the results sit low under them.
 
+**The skyline:** 90 towers behind the site (`city`, world.js) in one to three stepped tiers with
+parapets, and water tanks, plant or a mast with a red light on the roofs. Facades come in three kinds
+(office floors lit in runs, homes a window here and there, glass curtain walls), with whole windows
+at one pitch (`WINDOW`, world.js; `FACADE`, textures.js). The city casts no shadows and costs seven
+draw calls.
+
 Rubble and ragdolls are scenery: the fight never reads them, so they may differ between screens.
 
 **Weight:** rubble falls under 34 m/s² (about 3.5 times real, so that it reads at this scale) and
@@ -126,8 +132,8 @@ it jump, and what has lain still for about five seconds is cleared down to 55 lu
 further out follow less (`CARRY` in ragdoll3.js), so limbs trail.
 
 **Cost:** still scenery is merged by material (`mergeStatic`, geo.js) and only rubble slots in use
-are drawn: about 320–345 draw calls and 160–190k triangles a frame with shadows, from 440–455 and
-210–220k. Fill rate (post chain, three point lights, shadows) is unmeasured on real hardware.
+are drawn: with four fighters about 250–395 draw calls and 160–290k triangles a frame with shadows,
+falling as the site comes down. Fill rate (post chain, three point lights, shadows) is unmeasured on real hardware.
 
 ## Not checked or not built
 
