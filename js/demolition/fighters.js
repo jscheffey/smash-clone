@@ -98,6 +98,7 @@ class FighterView {
     this.root.add(this.shield);
     this.flail = new Ragdoll(f.p.body);
     this.frame = undefined;
+    this.lift = { x: 0, y: 0 }; // how far off level what they stand on is (sway.js)
   }
 
   /** One simulation step: the animation, and the floppy body if it has the fighter. */
@@ -162,8 +163,8 @@ class FighterView {
     }
   }
 
-  /** Draw it `alpha` of the way between the last two steps. */
-  draw(f, game, alpha, t) {
+  /** Draw it `alpha` of the way between the last two steps. `hang`: the hung things' give. */
+  draw(f, game, alpha, t, hang) {
     this.root.visible = !f.out;
     this.ring.visible = !f.out;
     if (f.out) return;
@@ -171,7 +172,11 @@ class FighterView {
     const y = lerp(f.prevY ?? f.y, f.y, alpha);
     const jitter = f.hitpause > 0 ? Math.sin(t * 2.9) * 3.5 : 0;
     const hop = this.cheer === null ? 0 : Math.max(0, Math.sin((this.cheer + alpha - 1) * CHEER_RATE)) * 24;
-    this.root.position.set(x + jitter, -y + hop, 0);
+    // Ride whatever they stand on, easing off it once they leave so nothing snaps.
+    const give = f.grounded ? hang.under(f.groundId, x, alpha) : null;
+    this.lift.x += ((give?.x ?? 0) - this.lift.x) * (give ? 0.6 : 0.12);
+    this.lift.y += ((give?.y ?? 0) - this.lift.y) * (give ? 0.6 : 0.12);
+    this.root.position.set(x + jitter + this.lift.x, -y + hop - this.lift.y, 0);
     this.facing.scale.x = f.facing >= 0 ? 1 : -1;
     if (this.model) {
       const body = this.limp;
@@ -189,12 +194,17 @@ class FighterView {
     ghost(this.facing, f);
 
     let floor = null;
+    let under = null;
     for (const s of [...game.stage.solids, ...game.stage.platforms]) {
-      if (x >= s.left && x <= s.right && s.top >= y - 2 && (floor === null || s.top < floor)) floor = s.top;
+      if (x >= s.left && x <= s.right && s.top >= y - 2 && (floor === null || s.top < floor)) {
+        floor = s.top;
+        under = s.id;
+      }
     }
     this.ring.visible = floor !== null;
     if (floor !== null) {
-      this.ring.position.set(x, -floor + 1.6, 0);
+      const sag = hang.under(under, x, alpha);
+      this.ring.position.set(x + sag.x, -floor - sag.y + 1.6, 0);
       this.ring.material.opacity = clamp(0.85 - (floor - y) / 500, 0.3, 0.85);
     }
     this.shield.visible = !!f.shielding;

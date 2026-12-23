@@ -13,6 +13,7 @@ import { Fighters, SLOT_COLORS } from './fighters.js';
 import { box, mesh } from './geo.js';
 import { Particles } from './particles.js';
 import { Pieces } from './pieces.js';
+import { Hang } from './sway.js';
 import { Post } from './post.js';
 import { SITE } from './site.js';
 import { createMaterials } from './textures.js';
@@ -46,6 +47,7 @@ export class DemolitionView {
     const world = buildWorld(THREE, renderer, this.scene, this.mats);
     this.sun = world.sun;
     this.pieces = new Pieces(THREE, this.mats, this.scene);
+    this.hang = new Hang();
     this.debris = new Debris(THREE, RAPIER, this.mats, this.scene);
     this.fighters = new Fighters(THREE, models, this.scene);
     this.particles = new Particles(THREE, this.scene, this.mats);
@@ -146,6 +148,7 @@ export class DemolitionView {
     this.projectiles.clear();
     this.pieces.wallShown = {};
     this.pieces.loadFell = this.pieces.loadLanded = null;
+    this.hang.reset();
     this.pieces.sync(game.site, 0);
     this.debris.syncSite(game.site);
     this.fighters.step(game, []);
@@ -416,6 +419,7 @@ export class DemolitionView {
     // Gone pieces stop holding rubble up before the rubble is made.
     this.debris.syncSite(game.site);
     this.fighters.step(game, events);
+    this.hang.step(game, events);
     for (const e of events) this.handle(e, game);
 
     this.debris.setFighters(game.fighters.map((f) => ({ id: f.id, x: f.x, y: f.out ? 2000 : -f.y, vx: f.vx, vy: -f.vy, halfW: f.p.ecbWidth / 2, height: f.p.ecbHeight })));
@@ -551,12 +555,12 @@ export class DemolitionView {
   draw(game, alpha) {
     if (!this.shot) this.stepCamera(game);
     const t = game.frame + alpha;
-    this.pieces.sync(game.site, game.frame, alpha);
+    this.pieces.sync(game.site, game.frame, alpha, this.hang);
     for (const f of game.fighters) {
       const view = this.fighters.of(f, game);
       // A hit's freeze lasts three times as long in the slow finish, too long to be flashing white.
       view.calm = !!this.finisher && this.finisher.age > 3;
-      view.draw(f, game, alpha, t);
+      view.draw(f, game, alpha, t, this.hang);
       // Smears too: held for the whole of a slowed freeze, they read as shards of glass.
       if (f.out || this.finisher) this.fx.dropTrails(f.id);
       else this.fx.trail(f, view, t);

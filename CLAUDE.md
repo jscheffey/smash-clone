@@ -115,7 +115,7 @@ js/demolition/ball.js  its wrecking ball on a crane: pendulum physics (pure)
 js/demolition/jib.js   the finale: that crane's jib falling across the site (pure)
 js/demolition/match.js how its matches are set up, offline and online; the online build stamp (pure)
 js/demolition/online.js its online room screen and connections (session.js + online.js glue)
-js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, ragdoll3, fighters, particles, post, hud, audio, textures, geo)
+js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, ragdoll3, fighters, particles, post, hud, audio, textures, geo, sway)
 js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
 js/bobble.js   bobblehead art: every roster character as a caricature bobblehead (the Slugger's bat and syringe, the Looksmaxxer's phone, stick and ring light too), drawn from figure.js's pose
