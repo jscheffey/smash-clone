@@ -1,7 +1,8 @@
 // Online sessions (js/session.js) end to end over the fake network: hello, picks and the host's
-// rules, a whole match with rollback, rematch, back to the pick, a version mismatch, leaving and
-// going quiet. Two OnlineSessions talk through FakeLinks the way two pages would through
-// js/online.js: 'ctl' reliable and in order, 'net' lossy and jittery.
+// rules, matches of two to four with rollback, CPUs, rematch, back to the pick, late joiners, a
+// guest leaving or freezing mid-match, a version mismatch and going quiet. The OnlineSessions talk
+// through FakeLinks the way pages would through js/online.js: a star round the host, 'ctl' reliable
+// and in order, 'net' lossy and jittery.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -12,109 +13,140 @@ import { NO_INPUT } from '../js/input.js';
 import { BUILD, OnlineSession, onlineGameOptions } from '../js/session.js';
 import { encodeSnapshot } from '../js/snapshot.js';
 
-/** Two sessions joined by fake links; `run(ms, drive)` advances time in steps. */
-function pair({ rtt = 80, jitter = 60, loss = 0.05, seed = 3, host = {}, guest = {} } = {}) {
-  const s = [new OnlineSession({ role: 'host', ...host }), new OnlineSession({ role: 'guest', ...guest })];
-  // links[i][ch] carries side i's messages on channel ch.
-  const links = [0, 1].map((i) => ({
-    ctl: new FakeLink({ latency: rtt / 2, seed: seed * 4 + i }),
-    net: new FakeLink({ latency: rtt / 2, jitter, loss, seed: seed * 4 + 2 + i }),
-  }));
-  const brains = [new CpuController({ seed: seed * 7 + 1 }), new CpuController({ seed: seed * 7 + 2 })];
-  const env = { s, links, now: 0, cut: false, notes: [[], []] };
+/**
+ * A host and `guests` guests (seats 1, 2, …) joined by fake links; `run(ms, drive)` advances time
+ * in steps. `opts[seat]` are that session's options.
+ */
+function room({ guests = 1, rtt = 80, jitter = 40, loss = 0.03, seed = 3, opts = [] } = {}) {
+  const env = { s: [], links: [], now: 0, cut: new Set(), frozen: new Set(), notes: [], brains: [], present: new Set() };
+  const session = (seat) => {
+    env.s[seat] = new OnlineSession({ role: seat ? 'guest' : 'host', ...opts[seat] });
+    env.notes[seat] = [];
+    env.brains[seat] = new CpuController({ seed: seed * 7 + seat + 1 });
+    // links[seat] carries the messages between the host and that guest: up to it, down from it.
+    if (seat) {
+      const link = (i, extra) => new FakeLink({ latency: rtt / 2, seed: seed * 40 + seat * 4 + i, ...extra });
+      env.links[seat] = { up: { ctl: link(0), net: link(1, { jitter, loss }) }, down: { ctl: link(2), net: link(3, { jitter, loss }) } };
+    }
+    return env.s[seat];
+  };
   const flush = (i) => {
-    for (const { ch, msg } of s[i].drain()) if (!env.cut) links[i][ch].send(env.now, msg);
+    for (const { to, ch, msg } of env.s[i].drain()) {
+      const seat = i || to;
+      if (env.cut.has(seat) || !env.links[seat]) continue;
+      env.links[seat][i ? 'up' : 'down'][ch].send(env.now, msg);
+    }
   };
   env.stepSide = (i, drive) => {
-    for (const ch of ['ctl', 'net']) for (const msg of links[1 - i][ch].receive(env.now)) s[i].receive(ch, msg, env.now);
-    s[i].update(env.now);
-    if (s[i].state === 'match' && drive) {
-      const g = s[i].game;
-      const input = drive === 'cpu' ? brains[i].think(g.fighters[i], g.fighters[1 - i], g.stage, g) : NO_INPUT;
-      s[i].step(input);
+    const s = env.s[i];
+    for (const ch of ['ctl', 'net']) {
+      if (i) for (const msg of env.links[i].down[ch].receive(env.now)) s.receive(0, ch, msg, env.now);
+      else for (const seat of env.present) if (seat) for (const msg of env.links[seat].up[ch].receive(env.now)) s.receive(seat, ch, msg, env.now);
+    }
+    s.update(env.now);
+    if (s.peer && (s.state === 'match' || s.state === 'results') && !env.frozen.has(i)) {
+      const g = s.game;
+      let input = NO_INPUT;
+      if (drive === 'cpu' && s.state === 'match') {
+        const me = g.fighters[s.local];
+        const target = env.brains[i].pickTarget(me, g.fighters);
+        if (target) input = env.brains[i].think(me, target, g.stage, g);
+      }
+      if (drive) s.step(input);
     }
     flush(i);
-    env.notes[i].push(...s[i].takeNotes());
+    env.notes[i].push(...s.takeNotes().map((n) => n.type));
   };
   env.run = (ms, drive = null, until = () => false) => {
     const end = env.now + ms;
     while (env.now < end && !until()) {
       env.now += STEP_MS;
-      env.stepSide(0, drive);
-      env.stepSide(1, drive);
+      for (const i of env.present) env.stepSide(i, drive);
     }
   };
-  env.begin = () => {
-    s[0].begin(env.now);
-    s[1].begin(env.now);
+  /** A guest opens the link. */
+  env.join = (seat) => {
+    const g = session(seat);
+    env.present.add(seat);
+    g.setSeat(seat);
+    env.s[0].join(seat, env.now);
+    g.begin(env.now);
     flush(0);
-    flush(1);
+    flush(seat);
+    return g;
   };
+  env.host = session(0);
+  env.present.add(0);
+  env.host.open(env.now);
+  for (let i = 1; i <= guests; i++) env.join(i);
+  env.run(300);
   return env;
 }
 
-/** Play the current match to its end with CPU inputs; both stop a second after it is decided. */
-function playOut(env, cap = 60 * 120) {
-  const { s } = env;
-  let end = Infinity;
-  env.run(cap * STEP_MS * 3, 'cpu', () => {
-    for (const x of s) {
-      const snap = x.peer.snaps.get(x.peer.settled);
-      if (end === Infinity && ((snap && snap.game.phase === 'over') || x.peer.settled >= cap)) {
-        end = x.peer.settled + 60;
-        for (const y of s) y.peer.stopAt = end;
-      }
-    }
-    return s.every((x) => x.game.frame === end && x.peer.settled === end && !x.peer.syncWait);
-  });
-  return end;
+/** Everyone confirms a fighter and the host presses START. */
+function begin(env, picks = ['pip', 'brawler', 'kettle', 'slugger']) {
+  for (const i of env.present) env.s[i].setPick(picks[i], true);
+  env.run(300);
+  assert.equal(env.host.start(), true);
+  env.run(300);
+  for (const i of env.present) assert.equal(env.s[i].state, 'match', `seat ${i} is in the match`);
 }
 
-test('hello, picks and the host rules start the same match on both sides', () => {
-  const env = pair({ host: { character: 'kettle' } });
+/** Play the current match to its end with CPU inputs; all stop a second after it is decided. */
+function playOut(env, who = [...env.present], cap = 60 * 120) {
+  let end = Infinity;
+  env.run(cap * STEP_MS * 3, 'cpu', () => {
+    const peers = who.map((i) => env.s[i].peer);
+    for (const peer of peers) {
+      const snap = peer.snaps.get(peer.settled);
+      if (end === Infinity && ((snap && snap.game.phase === 'over') || peer.settled >= cap)) {
+        end = peer.settled + 60;
+        for (const p of peers) p.stopAt = end;
+      }
+    }
+    return peers.every((p) => p.game.frame === end && p.settled === end && !p.syncWait);
+  });
+  assert.notEqual(end, Infinity, 'the match ended');
+  const finals = who.map((i) => encodeSnapshot(env.s[i].game.snapshot()));
+  for (const f of finals) assert.ok(f === finals[0], 'every game byte-identical');
+  assert.equal(env.host.game.phase, 'over');
+  assert.equal(who.reduce((a, i) => a + env.s[i].stats.desyncs, 0), 0);
+}
+
+test('hello, picks and the host rules: START begins the same match on both sides', () => {
+  const env = room({ opts: [{ character: 'kettle' }] });
   const [h, g] = env.s;
-  assert.equal(h.local, 0);
   assert.equal(g.local, 1);
-  env.begin();
-  env.run(200);
   assert.equal(h.state, 'pick');
   assert.equal(g.state, 'pick');
-  assert.equal(g.them.character, 'kettle', 'the guest sees the host hovering');
+  assert.equal(g.people[0].character, 'kettle', 'the guest sees the host hovering');
 
   h.setRules({ stage: 'construction', items: 'some', mutator: 'none' });
   g.setPick('pip', true);
   env.run(200);
-  assert.deepEqual(g.rules, { stage: 'construction', items: 'some', mutator: 'none' });
-  assert.equal(h.them.ready, true);
-  assert.equal(h.state, 'pick', 'no match until the host confirms too');
+  assert.equal(g.rules.stage, 'construction');
+  assert.equal(g.rules.items, 'some');
+  assert.equal(h.people[1].ready, true);
+  assert.equal(h.start(), false, 'the host has not confirmed yet');
 
   h.setPick('slugger', true);
-  assert.equal(h.state, 'match', 'the host starts as soon as both are ready');
+  env.run(200);
+  assert.equal(h.state, 'pick', 'nothing starts until the host says');
+  assert.equal(h.start(), true);
   env.run(200);
   assert.equal(g.state, 'match');
   assert.deepEqual(h.spec, g.spec);
-  assert.deepEqual(g.spec.characters, ['slugger', 'pip']);
+  assert.deepEqual(g.spec.players, [{ seat: 0, character: 'slugger' }, { seat: 1, character: 'pip' }]);
   assert.equal(g.spec.stage, 'construction');
-  assert.equal(g.game.fighters[1].character ?? g.spec.characters[1], 'pip');
+  assert.equal(g.local, 1);
   assert.ok(env.notes[1].includes('start'));
 });
 
-test('a whole match over a lossy link ends identical on both sides, then a rematch', () => {
-  const env = pair({ rtt: 100, jitter: 120, loss: 0.05, seed: 5 });
+test('a whole match over a lossy link ends identical, then a rematch once all have asked', () => {
+  const env = room({ rtt: 100, jitter: 120, loss: 0.05, seed: 5 });
   const [h, g] = env.s;
-  env.begin();
-  env.run(200);
-  g.setPick('brawler', true);
-  h.setPick('pip', true);
-  env.run(300);
-  assert.equal(g.state, 'match');
-
+  begin(env);
   playOut(env);
-  const a = encodeSnapshot(h.game.snapshot());
-  const b = encodeSnapshot(g.game.snapshot());
-  assert.equal(a, b, 'both games byte-identical');
-  assert.equal(h.game.phase, 'over');
-  assert.equal(h.stats.desyncs + g.stats.desyncs, 0);
   assert.ok(h.rtt > 60 && h.rtt < 250, `ping readout ${h.rtt}`);
 
   h.showResults();
@@ -122,101 +154,215 @@ test('a whole match over a lossy link ends identical on both sides, then a remat
   g.again();
   env.run(300);
   assert.equal(h.state, 'results', 'one rematch press is not enough');
-  assert.ok(env.notes[0].includes('again'), 'the host is told the guest wants a rematch');
+  assert.equal(h.people[1].in, true, 'the host sees the guest wants a rematch');
   h.again();
   env.run(300);
   assert.equal(h.state, 'match');
   assert.equal(g.state, 'match');
   assert.equal(g.n, 2);
   assert.equal(g.spec.seed, 2, 'a rematch plays out differently');
-  assert.deepEqual(g.spec.characters, ['pip', 'brawler'], 'same fighters');
+  assert.deepEqual(g.spec.players.map((p) => p.character), ['pip', 'brawler'], 'same fighters');
   env.run(2000, 'cpu');
   assert.equal(h.stats.desyncs + g.stats.desyncs, 0);
 });
 
-test('late messages from the last match are ignored in the next', () => {
-  const env = pair({ loss: 0 });
-  const [h, g] = env.s;
-  env.begin();
-  env.run(200);
-  g.setPick('brawler', true);
-  h.setPick('brawler', true);
-  env.run(200);
-  env.run(500, 'cpu');
-  const stale = { t: 'net', m: 1, d: { t: 'sum', f: 30, sum: 'deadbeef' } };
-  h.back();
-  env.run(200);
-  assert.equal(g.state, 'pick', 'back takes both to the pick');
-  assert.equal(g.me.ready, false);
-  g.setPick('kettle', true);
+test('four people: everyone sees everyone, and the match ends identical on all four', () => {
+  const env = room({ guests: 3, rtt: 100, jitter: 40, loss: 0.03, seed: 7 });
+  for (const i of env.present) {
+    assert.equal(env.s[i].people.length, 4, `seat ${i} sees four`);
+    assert.equal(env.s[i].local, i);
+  }
+  const [h, a, b, c] = env.s;
   h.setPick('pip', true);
+  a.setPick('kettle', true);
+  b.setPick('looks', true);
   env.run(200);
-  assert.equal(g.n, 2);
-  g.receive('net', stale, env.now); // from match 1: dropped, not fed to match 2's peer
-  env.run(1500, 'cpu');
-  assert.equal(h.stats.desyncs + g.stats.desyncs, 0);
+  assert.equal(h.canStart, false, 'the fourth is still choosing');
+  assert.equal(h.start(), false);
+  c.setPick('slugger', true);
+  env.run(200);
+  assert.equal(h.start(), true);
+  env.run(300);
+  assert.deepEqual(c.spec, h.spec);
+  assert.equal(c.game.fighters.length, 4);
+  assert.equal(c.local, 3);
+  playOut(env);
+
+  for (const i of env.present) env.s[i].showResults();
+  a.again();
+  b.again();
+  h.again();
+  env.run(300);
+  assert.equal(h.state, 'results', 'the last one has not asked');
+  assert.equal(c.people.filter((p) => p.in).length, 3, 'and can see the other three have');
+  c.again();
+  env.run(300);
+  assert.equal(c.state, 'match');
 });
 
-test('different builds refuse to play', () => {
-  const env = pair({ guest: { build: 'other' } });
-  env.begin();
+test('the host fills empty places with CPUs, which need no messages', () => {
+  const env = room({ guests: 1, seed: 2 });
+  const [h, g] = env.s;
+  h.setRules({ cpus: 3, level: 'hard' });
+  h.setCpu(0, 'looks');
+  env.run(200);
+  const line = g.lineup();
+  assert.deepEqual(line.map((p) => p.seat), [0, 1, null, null], 'two CPUs: only room for two');
+  assert.equal(line[2].character, 'looks');
+  begin(env);
+  assert.deepEqual(g.spec, h.spec);
+  assert.equal(g.spec.level, 'hard');
+  assert.equal(g.game.fighters.length, 4);
+  assert.equal(g.game.fighters[2].kind, 'cpu');
+  playOut(env);
+});
+
+test('someone who opens the link mid-match waits, and is in the next one', () => {
+  const env = room({ guests: 1, seed: 4 });
+  const h = env.host;
+  begin(env);
+  env.run(1000, 'cpu');
+  const late = env.join(2);
+  env.run(500, 'cpu');
+  assert.equal(late.state, 'pick');
+  assert.equal(late.playing, true, 'told a match is on');
+  playOut(env, [0, 1]);
+  h.showResults();
+  env.s[1].showResults();
+  env.run(200);
+  assert.equal(late.playing, false);
+  h.again();
+  env.s[1].again();
   env.run(300);
-  assert.equal(env.s[0].state, 'mismatch');
-  assert.equal(env.s[0].reason, 'version');
-  assert.equal(env.s[1].state, 'mismatch');
-  assert.ok(env.notes[0].includes('mismatch'));
+  assert.equal(h.state, 'results', 'the newcomer has to choose first');
+  late.setPick('kettle', true);
+  env.run(300);
+  assert.equal(late.state, 'match');
+  assert.equal(late.game.fighters.length, 3);
+  assert.equal(late.local, 2);
+});
+
+test('a guest who leaves mid-match: a CPU takes over and the others play on in step', () => {
+  const env = room({ guests: 3, seed: 9 });
+  begin(env);
+  env.run(4000, 'cpu');
+  env.s[2].leave();
+  env.run(100, 'cpu');
+  env.present.delete(2);
+  env.cut.add(2);
+  env.run(500, 'cpu');
+  assert.ok(env.notes[0].includes('gone'));
+  assert.ok(env.notes[1].includes('gone'), 'the others are told');
+  assert.equal(env.host.people.length, 3);
+  playOut(env);
+});
+
+test('a guest whose tab freezes is left out after a few seconds; the rest carry on', () => {
+  const env = room({ guests: 2, seed: 11 });
+  begin(env);
+  env.run(3000, 'cpu');
+  env.frozen.add(2);
+  env.run((ONLINE.dropAfter - 60) * STEP_MS, 'cpu');
+  assert.ok(!env.notes[2].includes('dropped'), 'a short freeze is waited for');
+  env.run(2000, 'cpu');
+  assert.ok(env.notes[2].includes('dropped'));
+  assert.equal(env.s[2].state, 'pick');
+  assert.equal(env.s[2].playing, true);
+  assert.equal(env.host.state, 'match');
+  assert.ok(env.notes[0].includes('gone'));
+  assert.equal(env.host.people.length, 3, 'still in the room');
+  playOut(env, [0, 1]);
+});
+
+test('if everyone else leaves mid-match the host goes back to the pick, and the room stays open', () => {
+  const env = room();
+  begin(env);
+  env.s[1].leave();
+  env.run(300, 'cpu');
+  env.present.delete(1);
+  assert.equal(env.host.state, 'pick');
+  assert.ok(env.notes[0].includes('alone'));
+  env.join(1);
+  env.run(300);
+  assert.equal(env.host.people.length, 2);
+});
+
+test('a room server that only seats two ends the room when the friend leaves', () => {
+  const env = room();
+  env.host.setSeat(0, 2);
+  env.s[1].leave();
+  env.run(200);
+  assert.equal(env.host.state, 'lost');
+  assert.equal(env.host.reason, 'left');
+});
+
+test('a guest with another version is turned away without ending the room', () => {
+  const env = room({ opts: [{}, { build: 'other' }] });
+  const [h, g] = env.s;
+  assert.equal(g.state, 'mismatch');
+  assert.equal(g.reason, 'version');
+  assert.equal(h.state, 'pick');
+  assert.equal(h.people.length, 1);
+  assert.ok(env.notes[0].includes('refused'));
   assert.match(BUILD, /^[0-9a-f]{8}$/);
 });
 
-test('leaving tells the other side; silence counts as lost', () => {
-  const env = pair();
-  env.begin();
-  env.run(200);
-  env.s[1].leave();
-  env.run(200);
-  assert.equal(env.s[0].state, 'lost');
-  assert.equal(env.s[0].reason, 'left');
+test('leaving tells the others; silence counts as lost', () => {
+  const env = room({ guests: 2 });
+  env.host.leave();
+  env.run(300);
+  assert.equal(env.s[1].state, 'lost');
+  assert.equal(env.s[1].reason, 'left');
+  assert.equal(env.s[2].state, 'lost');
 
-  const quiet = pair();
-  quiet.begin();
-  quiet.run(500);
-  quiet.cut = true; // the cable is pulled
+  const quiet = room({ guests: 2 });
+  quiet.cut.add(2); // one cable is pulled
   quiet.run(ONLINE.lostAfter - 1500);
-  assert.equal(quiet.s[0].state, 'pick', 'a short silence is fine');
-  quiet.run(2000);
-  assert.equal(quiet.s[0].state, 'lost');
-  assert.equal(quiet.s[0].reason, 'quiet');
-  assert.ok(quiet.notes[1].includes('lost'));
+  assert.equal(quiet.s[2].state, 'pick', 'a short silence is fine');
+  quiet.run(2500);
+  assert.equal(quiet.s[2].state, 'lost');
+  assert.equal(quiet.s[2].reason, 'quiet');
+  assert.ok(quiet.notes[0].includes('kick'), 'the host frees the seat');
+  assert.equal(quiet.host.people.length, 2);
+  assert.equal(quiet.s[1].state, 'pick', 'the others are fine');
 });
 
-test('a guest never trusts bad picks, rules or starts', () => {
+test('a guest never trusts bad lists or starts', () => {
   const g = new OnlineSession({ role: 'guest' });
   g.begin(0);
-  g.receive('ctl', { t: 'hello', build: BUILD, role: 'host' }, 0);
-  g.receive('ctl', { t: 'pick', character: '__proto__', ready: true, rules: { stage: 'moon', items: 'all', mutator: 'x' } }, 0);
-  assert.equal(g.them.character, null);
-  assert.equal(g.them.ready, false);
-  assert.deepEqual(g.rules, { stage: 'arena', items: 'off', mutator: 'none' });
-  g.receive('ctl', { t: 'start', n: 1, seed: 1, characters: ['brawler', 'nope'], stage: 'arena' }, 0);
+  g.receive(0, 'ctl', { t: 'hello', build: BUILD, role: 'host', seat: 2 }, 0);
+  g.receive(0, 'ctl', { t: 'lobby', people: [{ seat: 0, character: '__proto__', ready: 1 }, { seat: 9 }, null], cpus: ['nope', 'pip'], rules: { stage: 'moon', items: 'all', mutator: 'toString', cpus: 99, level: '__proto__' } }, 0);
+  assert.deepEqual(g.people.map((p) => p.seat), [0, 2]);
+  assert.equal(g.people[0].character, 'brawler');
+  assert.deepEqual(g.rules, { stage: 'arena', items: 'off', mutator: 'none', cpus: 3, level: 'normal' });
+  assert.deepEqual(g.lobbyCpus, ['pip']);
+  const start = (players, more = {}) => g.receive(0, 'ctl', { t: 'start', n: 1, seed: 4, players, ...more }, 0);
+  start([{ seat: 0, character: 'brawler' }, { seat: 2, character: 'nope' }]);
+  start([{ seat: 2, character: 'pip' }, { seat: 0, character: 'pip' }]);
+  start([{ seat: 0, character: 'pip' }, { seat: 0, character: 'pip' }]);
+  start([{ seat: null, character: 'pip' }, { seat: 2, character: 'pip' }]);
   assert.equal(g.state, 'pick');
-  g.receive('ctl', { t: 'start', n: 1, seed: 4, characters: ['brawler', 'pip'], stage: 'moon', items: 'lots', mutator: 'zzz' }, 0);
+  start([{ seat: 0, character: 'brawler' }, { seat: 2, character: 'pip' }], { stage: 'moon', items: 'lots', mutator: 'zzz', level: 'zz' });
   assert.equal(g.state, 'match');
   assert.equal(g.spec.stage, 'arena');
   assert.equal(g.spec.mutator, null);
-  assert.equal(g.me.character, 'pip', 'the guest plays slot 2');
-  assert.equal(g.game.players, 2);
-  // A host ignores starts; a second host means trouble.
+  assert.equal(g.spec.level, 'normal');
+  assert.equal(g.me.character, 'pip');
+  assert.equal(g.local, 1);
+  // A host ignores a guest's starts; a second host means trouble.
   const h = new OnlineSession({ role: 'host' });
-  h.begin(0);
-  h.receive('ctl', { t: 'start', n: 9, characters: ['pip', 'pip'] }, 0);
-  assert.equal(h.state, 'hello');
-  h.receive('ctl', { t: 'hello', build: BUILD, role: 'host' }, 0);
+  h.open(0);
+  h.join(1, 0);
+  h.receive(1, 'ctl', { t: 'start', n: 9, players: [] }, 0);
+  assert.equal(h.state, 'pick');
+  h.receive(1, 'ctl', { t: 'hello', build: BUILD, role: 'host' }, 0);
   assert.equal(h.state, 'lost');
 });
 
 test('onlineGameOptions builds a stock match from a start message', () => {
-  const o = onlineGameOptions({ n: 1, seed: 3, characters: ['pip', 'kettle'], stage: 'construction', items: 'lots', mutator: null });
-  assert.equal(o.players, 2);
+  const players = [{ seat: 0, character: 'pip' }, { seat: 3, character: 'kettle' }, { seat: null, character: 'looks' }];
+  const o = onlineGameOptions({ n: 1, seed: 3, players, stage: 'construction', items: 'lots', mutator: null, level: 'easy' });
+  assert.deepEqual(o.lineup, [{ kind: 'player', character: 'pip' }, { kind: 'player', character: 'kettle' }, { kind: 'cpu', character: 'looks', level: 'easy' }]);
   assert.equal(o.stocks > 0, true);
   assert.deepEqual(o.items, { rate: 'lots' });
   assert.equal(o.cpuSeed, 3);

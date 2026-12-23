@@ -135,11 +135,16 @@ export class OnlineSession {
     const list = this.host
       ? [...this.members].map(([seat, m]) => ({ seat, character: m.character, ready: m.ready, in: m.in }))
       : this.others.slice();
-    const own = { seat: this.seat, character: this.me.character, ready: this.me.ready, in: this.me.ready || this.me.again };
+    const own = { seat: this.seat, character: this.me.character, ready: this.me.ready, in: this.wantsNext };
     const i = list.findIndex((p) => p.seat === this.seat);
     if (i < 0) list.push({ ...own, me: true });
-    else list[i] = { ...own, in: list[i].in || own.in, me: true };
+    else list[i] = { ...own, me: true };
     return list.sort((a, b) => a.seat - b.seat).map((p) => ({ me: false, ...p }));
+  }
+
+  /** Does this person want the next match: confirmed on the pick, or asked on the results? */
+  get wantsNext() {
+    return this.state === 'pick' || this.state === 'hello' ? this.me.ready : this.me.again;
   }
 
   /** The next match's fighter slots: the people, then the CPUs (seat null). */
@@ -298,7 +303,7 @@ export class OnlineSession {
   sendPick() {
     if (this.host) {
       const mine = this.members.get(this.seat);
-      if (mine) Object.assign(mine, { character: this.me.character, ready: this.me.ready, in: this.me.ready || this.me.again });
+      if (mine) Object.assign(mine, { character: this.me.character, ready: this.me.ready, in: this.wantsNext });
       this.tellLobby();
     } else if (this.links.has(0)) this.send(0, 'ctl', { t: 'pick', character: this.me.character, ready: this.me.ready });
   }

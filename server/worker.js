@@ -189,7 +189,7 @@ export class Room {
     const core = await this.load();
     const out = core.route(typeof text === 'string' ? text : null, this.seatOf(ws));
     if (!out) return;
-    if (out.kick) this.seat(out.kick)?.close(4001, 'left');
+    if (out.kick) this.seat(out.kick)?.close(4001, 'closed');
     else this.seat(out.to)?.send(out.text);
   }
 
