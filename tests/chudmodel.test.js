@@ -134,6 +134,13 @@ test('clips: the file covers his skeleton, the jab lands on the hit frame, clips
   const { jab } = new Game().fighters[0].moves;
   const { startup } = timingOf(jab);
   assert.equal(moveTime(jab, startup, MOVE_CLIPS.jab.strike, data.clips.jab.frames), MOVE_CLIPS.jab.strike);
+  const moves = new Game().fighters[0].moves;
+  for (const [id, m] of Object.entries(MOVE_CLIPS)) {
+    const { clip, strike, through } = m;
+    const { frames } = data.clips[clip];
+    assert.ok(strike < frames, id);
+    assert.equal(moveTime(moves[id], timingOf(moves[id]).startup, strike, frames, through), strike, id);
+  }
 
   const clips = new ChudClips(data);
   const fighter = { state: 'run', move: null, vx: 8, p: { runSpeed: 8 }, hitpause: 0 };

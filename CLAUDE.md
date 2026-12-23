@@ -86,7 +86,7 @@ js/render3d.js Renderer3D: experimental Three.js renderer behind ?render=3d (imp
 js/scene3d.js  Scene3D: the 3D renderer's sky, backdrop and lighting per stage (THEMES), painted on canvases; render3d.js only
 js/fx3d.js     Fx3D: the 3D renderer's smear trails on attacks and dust puffs (swingWindow, strokesOf are pure); render3d.js only
 js/chudmodel.js  ChudModel: loads assets/chud.glb (skinned, vertex-coloured) and poses it; render3d.js only
-js/chudclips.js  ChudClips: guard, run, jog and jab clips (assets/chud-clips.json, CC0 and Mixamo) blended over the procedural pose (pure, cosmetic)
+js/chudclips.js  ChudClips: guard, run, jog, jab, sweep and ground-pound clips (assets/chud-clips.json, CC0 and Mixamo) blended over the procedural pose (pure, cosmetic)
 js/chudmoves.js  Chud's hand-set key poses per move (wind-up, strike, follow-through, recovery), placed on the move's frame data (pure)
 js/chudanim.js   ChudAnimator: turns figure.js's poses (or the Ragdoll) into motion: joint springs, run cycle, foot placement (pure, cosmetic)
 js/vendor/three.module.js  Three.js r170 (MIT), vendored as one file: no CDN, no build step; loaded only by render3d.js

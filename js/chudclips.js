@@ -1,6 +1,6 @@
 // Animation clips for Chud's 3D model (chudmodel.js blends them over chudanim.js's poses;
 // ?render=3d only). assets/chud-clips.json holds the run, jog and jab clips from Quaternius's Universal
-// Animation Library (CC0) and the standing guard from Mixamo (see CREDITS.md), retargeted onto his skeleton: per frame, every joint's
+// Animation Library (CC0), and the guard, sweep and ground pound from Mixamo (see CREDITS.md), retargeted onto his skeleton: per frame, every joint's
 // orientation in model space and where his hips are. This picks the clip and the time in it from the
 // fighter's state, and crossfades. The game stays in charge of timing: an attack's clip is warped so
 // its strike lands on the move's first active frame. Pure (no DOM, clock or randomness), cosmetic.
@@ -8,8 +8,16 @@ import { timingOf } from './figure.js';
 
 export const CLIPS_URL = new URL('../assets/chud-clips.json', import.meta.url);
 
-/** Clip frame on which the punch is fully out, per attack that uses a clip. */
-export const MOVE_CLIPS = { jab: { clip: 'jab', strike: 7 } };
+/**
+ * Per attack that uses a clip: the clip frame on which the hit is fully out (`strike`), and how many
+ * frames further the clip travels while the hitbox is live (`through`, for a move that keeps swinging).
+ */
+export const MOVE_CLIPS = {
+  jab: { clip: 'jab', strike: 7 },
+  down: { clip: 'sweep', strike: 10, through: 7 },
+  dspecial: { clip: 'pound', strike: 10 }, // the leap with both fists cocked, held all the way down
+  dspecialLand: { clip: 'smash', strike: 2 },
+};
 /** Simulation steps per run cycle (two strides) at full speed. */
 const RUN_STEPS = 20;
 /** Clip frames of the standing guard per step (the clips are 30 frames a second). */
@@ -25,11 +33,11 @@ export async function loadClips(url = CLIPS_URL) {
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** Where in an attack's clip to be on move frame `fr`: wind-up, hit on the hit frame, hold, return. */
-export function moveTime(move, fr, strike, frames) {
+export function moveTime(move, fr, strike, frames, through = 1.5) {
   const { startup, active, recovery } = timingOf(move);
   const last = frames - 1;
   if (fr < startup) return strike * clamp((fr + 1) / Math.max(1, startup), 0, 1);
-  const hold = Math.min(1.5, last - strike);
+  const hold = Math.min(through, last - strike);
   if (fr < startup + active) return strike + hold * ((fr - startup) / active);
   return strike + hold + (last - strike - hold) * clamp((fr - startup - active + 1) / recovery, 0, 1);
 }
@@ -48,9 +56,9 @@ export class ChudClips {
     const { clips } = this.data;
     if (f.move) {
       const m = MOVE_CLIPS[f.moveId];
-      if (!m || f.charging) return null;
+      if (!m) return null; // a charged attack holds its wind-up where the move holds
       // One frame ahead, as the blend and the drawing interpolation trail the simulation.
-      return { name: m.clip, time: moveTime(f.move, f.stateFrame + 1, m.strike, clips[m.clip].frames), fade: FADE.move };
+      return { name: m.clip, time: moveTime(f.move, f.stateFrame + 1, m.strike, clips[m.clip].frames, m.through), fade: FADE.move };
     }
     const speed = Math.abs(f.vx) / f.p.runSpeed;
     if (f.state !== 'idle' && f.state !== 'run') return null;
