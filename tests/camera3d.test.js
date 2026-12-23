@@ -91,6 +91,10 @@ test('the camera eases toward its shot, backing off faster than it closes in', (
   for (let i = 0; i < 60; i++) shot = stepShot(shot, b, view, WIDE);
   assert.ok(Math.abs(shot.w - b.w) < 1);
   assert.deepEqual(mixShot(a, b, 0.5), { x: 0, y: -100, w: 900 });
+  // The punch-in closes the same share of the gap each step, faster than easing in.
+  const snapped = stepShot(b, a, view, WIDE, 0.4);
+  assert.ok(Math.abs(snapped.w - (b.w + (a.w - b.w) * 0.4)) < 1e-9);
+  assert.ok(CAMERA3D.punchWidth < CAMERA3D.minWidth, 'the match-winning hit zooms closer than play does');
 });
 
 test('edge markers point at what is off the screen, clear of the damage cards', () => {

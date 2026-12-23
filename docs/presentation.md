@@ -210,8 +210,19 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
 - **Hit effects:** particles and shockwave rings on hit/shieldhit/ko/explode, stepped once per
   simulation step in `addEvents` (`stepEffects`); hit-pause jitter and white flash; camera shake;
   `?boxes` wireframes.
-- **Not built in 3D:** KO punch-in, slow motion, instant replay and so the KO clip (`startReplay`
-  returns false, so the match goes straight to results), ragdolls (except Chud), comic/KO effects of render.js,
-  name tags, countdown/GAME! banner, respawn bubble, clock, item art beyond
-  spheres/boxes, Pip's leafrang look. The HUD cards sit at the bottom and overlap the keyboard hint.
+- **KO moments:** the 2D renderer's own rules (`holding`, `maybePunch`, `slowMotion`, `kickFor`,
+  `addKick`, `takeCues` are copied onto `Renderer3D`), so both punch in on the same hits: the flash and
+  action lines (`punchMarkup`, in the overlay), two shockwave rings (`addShockwave`), the camera kick
+  and, for the match-winning hit, the zoom (`CAMERA3D.punchWidth`), hold and slow motion.
+- **Rigs that aren't a roster character** (`rigKey`): the training dummy has its own (`buildDummy`),
+  and the Gauntlet boss uses the jug at twice the size.
+- **Still missing before 3D could be the default** (compared with render.js, 2026-12-23):
+  - models for Juice Boy, Pip, the Slugger and the Looksmaxxer (and their launch ragdolls and grips);
+  - countdown, GAME! banner, match clock, overtime call and mutator name;
+  - name tags, the "break free" prompt, respawn and invincibility blink, KO flare;
+  - instant replay and the saveable KO clip (`startReplay` returns false: straight to results);
+  - power-up auras and words (glove, Juice, glow), rally heat, the wrecking ball's swing warning;
+  - item and projectile art (now spheres and boxes);
+  - falling back to 2D by itself when WebGL or Three.js fails; frame rate on phones and old laptops is
+    untested; the damage cards sit over the keyboard hint.
 

@@ -73,3 +73,27 @@ test('the damage cards show the percent at full size and on a short screen', asy
     assert.match(html, new RegExp(`font:800 ${size}px[^>]*>42%<`), `${height} px tall`);
   }
 });
+
+test('3D punches in, holds and slows down on the same hits as 2D', async () => {
+  const { Renderer3D } = await import('../js/render3d.js');
+  const { Renderer } = await import('../js/render.js');
+  for (const name of ['holding', 'maybePunch', 'slowMotion', 'addKick', 'kickFor', 'takeCues']) {
+    const shared = Object.getOwnPropertyDescriptor(Renderer3D.prototype, name);
+    assert.deepEqual(shared, Object.getOwnPropertyDescriptor(Renderer.prototype, name), name);
+  }
+  const state = { allowHold: true, punch: { final: true, held: 0 } };
+  const holding = Object.getOwnPropertyDescriptor(Renderer3D.prototype, 'holding').get;
+  assert.equal(holding.call(state), true);
+  assert.equal(holding.call({ ...state, allowHold: false }), false);
+});
+
+test('3D gives the Gauntlet boss the jug and the training dummy its own rig', async () => {
+  const { rigKey } = await import('../js/render3d.js');
+  const { Game } = await import('../js/game.js');
+  const { CHARACTERS } = await import('../js/config.js');
+  const lineup = [{ character: CHARACTERS.brawler }, { character: CHARACTERS.bigKettle, kind: 'cpu' }, { kind: 'dummy' }];
+  const [chud, boss, dummy] = new Game({ lineup }).fighters;
+  assert.equal(rigKey(chud), 'brawler');
+  assert.equal(rigKey(boss), 'kettle');
+  assert.equal(rigKey(dummy), 'dummy');
+});
