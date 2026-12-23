@@ -55,6 +55,7 @@ export class DemolitionView {
     this.projectiles = new Map();
     this.ballGeo = new THREE.SphereGeometry(1, 20, 14);
     this.ballMat = new THREE.MeshStandardMaterial({ color: 0xd8362a, roughness: 0.3, metalness: 0.1, emissive: 0x340805 });
+    this.baseballMat = new THREE.MeshStandardMaterial({ color: 0xf4efe2, roughness: 0.55, emissive: 0x2a2620 });
     this.v = new THREE.Vector3();
     this.quality = 'high';
     this.size = { w: 1, h: 1, dpr: 1 };
@@ -530,7 +531,7 @@ export class DemolitionView {
       seen.add(pr.id);
       let m = this.projectiles.get(pr.id);
       if (!m) {
-        m = new this.THREE.Mesh(this.ballGeo, this.ballMat);
+        m = new this.THREE.Mesh(this.ballGeo, pr.kind === 'baseball' ? this.baseballMat : this.ballMat);
         m.scale.setScalar(pr.w / 2);
         m.castShadow = true;
         this.projectiles.set(pr.id, m);
