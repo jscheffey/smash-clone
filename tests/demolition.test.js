@@ -1,0 +1,209 @@
+// The Demolition Site (js/demolition/site.js): what breaks, what that does to whoever is on it, and
+// that it all rolls back and plays over a network exactly, as the online work will need.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { MATCH } from '../js/config.js';
+import { CpuController } from '../js/cpu.js';
+import { SITE, createSiteStage, createSiteState, syncSite } from '../js/demolition/site.js';
+import { linkPair } from '../js/fakenet.js';
+import { Game } from '../js/game.js';
+import { NO_INPUT } from '../js/input.js';
+import { NetPeer } from '../js/netplay.js';
+import { checksum } from '../js/snapshot.js';
+
+const options = (extra = {}) => ({ stage: createSiteStage(), players: 2, characters: ['brawler', 'kettle'], ...extra });
+const makeGame = (extra) => new Game(options(extra));
+
+/** Steps `n` frames with nobody pressing anything, collecting the events. */
+function run(game, n, inputs = [NO_INPUT, NO_INPUT]) {
+  const events = [];
+  for (let i = 0; i < n; i++) {
+    game.step(inputs);
+    events.push(...game.events.map((e) => ({ ...e, frame: game.frame })));
+  }
+  return events;
+}
+
+/** Launch fighter `f` as a hit would. */
+function launch(f, vx, vy, hitstun = 60) {
+  f.applyHit({ vx, vy, hitstun, facing: -Math.sign(vx) || f.facing });
+}
+
+test('the fresh site: one seamless deck, a wall on each end, ledges only where no wall stands', () => {
+  const stage = createSiteStage();
+  const decks = stage.solids.filter((s) => s.kind === 'deck');
+  assert.equal(decks.length, 1);
+  assert.deepEqual([decks[0].left, decks[0].right], [-420, 420]);
+  assert.equal(stage.solids.filter((s) => s.kind === 'wall').length, 2);
+  const ledgeSurfaces = stage.ledges.map((l) => l.surfaceId).sort();
+  assert.deepEqual(ledgeSurfaces, ['base', 'base', 'wallL:0', 'wallR:0']);
+});
+
+test('a broken slab leaves a hole with a ledge on each side of it', () => {
+  const stage = createSiteStage();
+  const st = createSiteState();
+  st.deck[3] = 0;
+  syncSite(stage, st);
+  const decks = stage.solids.filter((s) => s.kind === 'deck');
+  assert.deepEqual(decks.map((s) => [s.left, s.right]), [[-420, -60], [60, 420]]);
+  assert.ok(stage.ledges.some((l) => l.x === -60 && l.side === 1));
+  assert.ok(stage.ledges.some((l) => l.x === 60 && l.side === -1));
+});
+
+test('a fast launched fighter goes through the wall and keeps going; a slow one bounces off it', () => {
+  const game = makeGame();
+  const f = game.fighters[1];
+  f.x = f.prevX = 330;
+  launch(f, 16, -3, 90);
+  const events = run(game, 12);
+  assert.ok(events.some((e) => e.type === 'crashthrough' && e.id === f.id));
+  assert.ok(events.some((e) => e.type === 'break' && e.kind === 'wall' && e.cause === 'smash'));
+  assert.ok(f.x > SITE.wall.outer, `went through to x ${f.x}`);
+  assert.ok(events.some((e) => e.type === 'limp' && e.id === f.id), 'and is knocked limp');
+
+  const slow = makeGame();
+  const g = slow.fighters[1];
+  g.x = g.prevX = 340;
+  launch(g, 7.5, -2, 60);
+  const calm = run(slow, 20);
+  assert.ok(!calm.some((e) => e.type === 'break'));
+  assert.ok(g.x < SITE.wall.inner);
+});
+
+test('punching out the bottom of a wall brings the courses above down after it', () => {
+  const game = makeGame();
+  const f = game.fighters[1];
+  f.x = f.prevX = 330;
+  launch(f, 15, 0, 60);
+  run(game, 80);
+  assert.deepEqual(game.site.wallR, [0, 0, 0]);
+  assert.ok(!game.stage.solids.some((s) => s.kind === 'wall' && s.side > 0));
+  assert.ok(game.stage.ledges.some((l) => l.x === 420), 'the deck end has its ledge now');
+});
+
+test('a slab that goes takes whoever stood on it with it, down to the base', () => {
+  const game = makeGame();
+  const f = game.fighters[0];
+  f.x = f.prevX = -120; // in the middle of slab 2
+  assert.equal(f.y, 0);
+  game.site.deck[2] = 0;
+  run(game, 90);
+  assert.equal(f.y, SITE.base.top);
+  assert.equal(f.groundId, 'base');
+});
+
+test('walking from one slab to the next is seamless', () => {
+  const game = makeGame();
+  const f = game.fighters[0];
+  const right = { ...NO_INPUT, dirX: 1 };
+  const events = run(game, 30, [right, NO_INPUT]);
+  assert.ok(f.x > -100);
+  assert.ok(!events.some((e) => e.type === 'land' && e.id === f.id), 'no hop at a joint');
+  assert.equal(f.y, 0);
+});
+
+test('a drum that is hit goes off, and throws whoever is near', () => {
+  const game = makeGame();
+  const f = game.fighters[0];
+  const spot = SITE.barrelSpots[0];
+  f.x = f.prevX = spot.x + 70;
+  game.site.barrels[0].hp = 0;
+  game.site.barrels[0].state = 'fused';
+  game.site.barrels[0].fuse = 3;
+  const events = run(game, 6);
+  assert.ok(events.some((e) => e.type === 'boom'));
+  assert.ok(events.some((e) => e.type === 'hit' && e.id === f.id));
+  assert.ok(f.percent >= SITE.boomHit.damage);
+  assert.equal(game.site.barrels[0].state, 'gone');
+  // The crane brings another later.
+  const later = run(game, SITE.barrel.respawn + 400);
+  assert.ok(later.some((e) => e.type === 'barreldrop'));
+  assert.equal(game.site.barrels[0].state, 'idle');
+});
+
+test('the hung beams drop through the deck onto the base', () => {
+  const game = makeGame();
+  game.site.load.state = 'falling';
+  const events = run(game, 120);
+  assert.equal(game.site.load.state, 'rest');
+  assert.equal(game.site.load.y + SITE.load.thick, SITE.base.top);
+  assert.ok(events.some((e) => e.type === 'break' && e.kind === 'deck' && e.cause === 'load'));
+  assert.ok(events.some((e) => e.type === 'loadland'));
+});
+
+test('a big hit knocks a fighter limp for a second or two; a small one does not', () => {
+  const hit = (strength) => {
+    const game = makeGame();
+    const f = game.fighters[0];
+    f.x = f.prevX = 112; // between the beams and a plank: nothing overhead to crash through
+    launch(f, 0, -strength * 0.9, Math.round(strength * 2.8)); // straight up, clear of the drums
+    game.events.length = 0;
+    // The hit event is the step's own: hand it to the site as Game would.
+    game.events.push({ type: 'hit', id: f.id, x: f.x, y: f.y, strength });
+    game.stage.step(game, game.events);
+    let frames = 0;
+    let down = 0; // frames spent limp on the floor
+    const events = [];
+    while (f.state === 'hitstun' && frames < 400) {
+      events.push(...run(game, 1));
+      frames++;
+      if (f.limp > 0 && f.grounded) down++;
+    }
+    return { frames, events, f, down };
+  };
+  const big = hit(19);
+  assert.ok(big.frames >= 80 && big.frames <= 170, `out of action for ${big.frames} frames: the flight, then a moment down`);
+  assert.ok(big.down >= SITE.limp.lie - 1, `lay on the floor for ${big.down} frames`);
+  assert.ok(big.events.some((e) => e.type === 'getup'));
+  assert.ok(big.f.invincible > 0, 'gets up with a moment to itself');
+  const small = hit(9);
+  assert.ok(small.frames < 45);
+  assert.equal(small.f.limp, undefined);
+});
+
+test('no other stage gets any of it', () => {
+  const game = new Game({ stage: 'construction', players: 2 });
+  game.step([NO_INPUT, NO_INPUT]);
+  assert.ok(!('site' in game));
+  assert.ok(!('limp' in game.fighters[0]));
+});
+
+test('restoring a snapshot and replaying gives the same wreckage', () => {
+  const game = new Game(options({ players: 0, cpuSeed: 5, ...MATCH, stocks: 3 }));
+  for (let i = 0; i < 1500; i++) game.step([]);
+  const snap = game.snapshot();
+  const broken = game.site.broken;
+  for (let i = 0; i < 1200; i++) game.step([]);
+  const sum = checksum(game.snapshot());
+  const surfaces = JSON.stringify([game.stage.solids, game.stage.platforms, game.stage.ledges]);
+  assert.ok(game.site.broken > broken, 'something broke after the snapshot');
+  game.restore(snap);
+  assert.equal(game.site.broken, broken);
+  for (let i = 0; i < 1200; i++) game.step([]);
+  assert.equal(checksum(game.snapshot()), sum);
+  assert.equal(JSON.stringify([game.stage.solids, game.stage.platforms, game.stage.ledges]), surfaces);
+});
+
+test('an online match on the site, with lag and loss, ends identical on both sides', () => {
+  const opts = () => options({ ...MATCH, stocks: 3 }); // a stage of its own for each peer
+  const games = [new Game(opts()), new Game(opts())];
+  const peers = games.map((game, local) => new NetPeer({ game, local }));
+  const brains = [0, 1].map((i) => new CpuController({ seed: i + 11 }));
+  const links = linkPair({ rtt: 120, jitter: 80, loss: 0.05, seed: 3 });
+  let now = 0;
+  const stop = 2600;
+  for (const p of peers) p.stopAt = stop;
+  for (let guard = 0; guard < stop * 3 && !peers.every((p) => p.game.frame === stop && p.settled === stop && !p.syncWait); guard++) {
+    now += 1000 / 60;
+    peers.forEach((peer, i) => {
+      for (const msg of links[1 - i].receive(now)) peer.receive(msg);
+      const g = peer.game;
+      peer.tick(brains[i].think(g.fighters[i], g.fighters[1 - i], g.stage, g));
+      for (const msg of peer.flush()) links[i].send(now, msg);
+    });
+  }
+  assert.equal(peers[0].stats.desyncs, 0);
+  assert.equal(checksum(games[0].snapshot()), checksum(games[1].snapshot()));
+  assert.ok(games[0].site.broken > 5, `broke ${games[0].site.broken} pieces`);
+});

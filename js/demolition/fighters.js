@@ -1,0 +1,232 @@
+// The two fighters: their skinned models posed as ?render=3d poses them (model3d.js), with a floppy
+// body (ragdoll3.js) taking over while one is limp, a shield bubble, a player-colour ring on the
+// floor below and the smear trails off their attacks. Cosmetic only: reads the game.
+import { layoutOf } from '../figure.js';
+import { FighterModel } from '../model3d.js';
+import { Ragdoll } from '../ragdoll.js';
+import { ledgeCorner, surfaceBelow } from '../render.js';
+import { Ragdoll3 } from './ragdoll3.js';
+
+export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/** See-through while dodging, blinking after a respawn. */
+function ghost(object, f) {
+  const blink = f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0 ? 0.4 : 1;
+  const alpha = f.intangible ? blink * 0.55 : blink;
+  object.traverse((o) => {
+    for (const m of [o.material ?? []].flat()) {
+      if (alpha >= 1 && !m.userData.solid) continue;
+      const solid = (m.userData.solid ??= { transparent: m.transparent, opacity: m.opacity });
+      const transparent = alpha < 1 || solid.transparent;
+      if (m.transparent !== transparent) {
+        m.transparent = transparent;
+        m.needsUpdate = true;
+      }
+      m.opacity = solid.opacity * alpha;
+      if (alpha >= 1) delete m.userData.solid;
+    }
+  });
+}
+
+function shieldBubble(THREE, color) {
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { color: { value: new THREE.Color(color) }, time: { value: 0 } },
+    vertexShader: `
+      varying vec3 vN, vV, vP;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalMatrix * normal;
+        vV = -mv.xyz;
+        vP = position;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 color;
+      uniform float time;
+      varying vec3 vN, vV, vP;
+      void main() {
+        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+        float band = 0.5 + 0.5 * sin(vP.y * 22.0 - time * 0.25);
+        gl_FragColor = vec4(color * (rim * 2.2 + band * 0.12 + 0.08), rim * 0.8 + 0.12);
+      }`,
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), material);
+}
+
+class FighterView {
+  constructor(THREE, models, f, scene, alt) {
+    this.THREE = THREE;
+    this.id = f.id;
+    this.key = f.p.art ?? 'brawler';
+    const L = layoutOf(f);
+    this.L = L;
+    this.scale = L.scale;
+    const color = SLOT_COLORS[f.slot % SLOT_COLORS.length];
+    this.root = new THREE.Group();
+    this.facing = new THREE.Group();
+    this.root.add(this.facing);
+    const loaded = models[this.key];
+    this.model = loaded ? new FighterModel(THREE, loaded.spec, loaded.glb, { alt, height: L.height, clips: loaded.clips }) : null;
+    if (this.model) {
+      this.facing.add(this.model.object);
+      this.limp = new Ragdoll3(THREE, this.model, this.key);
+    } else {
+      // The model didn't load: a capsule in the player's colour keeps the match playable.
+      const stand = new THREE.Mesh(new THREE.CapsuleGeometry(f.p.ecbWidth * 0.5, f.p.ecbHeight - f.p.ecbWidth, 6, 16), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+      stand.position.y = f.p.ecbHeight / 2;
+      stand.castShadow = true;
+      this.facing.add(stand);
+    }
+    scene.add(this.root);
+
+    this.ring = new THREE.Mesh(
+      new THREE.RingGeometry(19 * L.scale, 25 * L.scale, 40),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    this.ring.rotation.x = -Math.PI / 2;
+    this.ring.renderOrder = 2;
+    scene.add(this.ring);
+    this.shield = shieldBubble(THREE, color);
+    this.shield.position.y = -L.centreY;
+    this.root.add(this.shield);
+    this.flail = new Ragdoll(f.p.body);
+    this.frame = undefined;
+  }
+
+  /** One simulation step: the animation, and the floppy body if it has the fighter. */
+  step(f, game, events) {
+    if (f.out) {
+      if (this.limp) this.limp.active = false;
+      if (this.limp) this.limp.weight = 0;
+      this.flail.active = false;
+      return;
+    }
+    const mine = events.filter((e) => e.id === f.id);
+    const flail = this.flail;
+    for (const e of mine) {
+      if (e.type === 'hit' || e.type === 'throw') flail.hit(f, e.dir, e.strength);
+      else if (e.type === 'bounce') flail.bounce(e.strength);
+      else if (e.type === 'shieldbreak') flail.hit(f, -f.facing, 10);
+      else if (e.type === 'respawn' || e.type === 'ko') {
+        flail.active = false;
+        if (this.limp) {
+          this.limp.active = false;
+          this.limp.weight = 0;
+        }
+      }
+    }
+    flail.step(f, (x, y) => surfaceBelow(game.stage, x, y));
+    if (!this.model) return;
+
+    const L = layoutOf(f);
+    const corner = ledgeCorner(f, game.stage);
+    const held = f.holding ? game.fighters.find((v) => v.id === f.holding) : null;
+    let extra = null;
+    if (corner) extra = { hand: [corner.x - f.x + f.facing * 10 * L.scale, corner.y - f.y - 4] };
+    else if (held) extra = { grip: [held.x - f.x, held.y - f.y + layoutOf(held).centreY] };
+    const rollK = clamp(f.stateFrame / (f.p.rollIntangible?.[1] ?? 1), 0, 1);
+    const roll = f.state === 'roll' ? f.dodgeDir * f.facing * (1 - (1 - rollK) * (1 - rollK)) * Math.PI * 2 : 0;
+    this.model.step(f, L, game.frame, { extra, rag: flail.active ? flail.pose(1) : null, roll });
+
+    const body = this.limp;
+    const limp = (f.limp ?? 0) > 0 && f.state === 'hitstun';
+    const hipsUp = (this.model.rest.hips.y + 0.952) * this.model.unit;
+    if (limp) {
+      const struck = mine.some((e) => e.type === 'hit' || e.type === 'crashthrough' || e.type === 'throw');
+      const speed = Math.hypot(f.vx, f.vy);
+      const spin = -(Math.sign(f.vx) || f.facing) * Math.min(0.2, 0.05 + speed * 0.008);
+      if (!body.active || body.weight < 0.5) body.start(f.vx, -f.vy, spin);
+      else if (struck) body.kick(f.vx, -f.vy, spin);
+      body.weight = Math.min(1, body.weight + 0.2);
+    } else if (body.active) {
+      body.weight -= 1 / 14;
+      if (body.weight <= 0) {
+        body.weight = 0;
+        body.active = false;
+      }
+    }
+    if (body.active && !(f.hitpause > 0)) {
+      const lift = limp ? (f.grounded ? 12 : hipsUp) : hipsUp;
+      body.step({ x: f.x, y: -f.y + lift }, limp ? !f.grounded : false, game.stage.solids, game.stage.platforms);
+    }
+  }
+
+  /** Draw it `alpha` of the way between the last two steps. */
+  draw(f, game, alpha, t) {
+    this.root.visible = !f.out;
+    this.ring.visible = !f.out;
+    if (f.out) return;
+    const x = lerp(f.prevX ?? f.x, f.x, alpha);
+    const y = lerp(f.prevY ?? f.y, f.y, alpha);
+    const jitter = f.hitpause > 0 ? Math.sin(t * 2.9) * 3.5 : 0;
+    this.root.position.set(x + jitter, -y, 0);
+    this.facing.scale.x = f.facing >= 0 ? 1 : -1;
+    if (this.model) {
+      const body = this.limp;
+      const lying = this.flail.active && f.grounded;
+      this.model.pose(f, this.L, alpha, { lie: lying && !body.active });
+      if (body.active) body.apply(this.root, body.weight);
+      this.model.flash(f.hitpause > 0);
+      // The bloom makes the usual flash too white.
+      if (f.hitpause > 0) this.model.material.emissiveIntensity = 0.16;
+      if (f.charging) {
+        this.model.material.emissive.setHex(0xffb040);
+        this.model.material.emissiveIntensity = 0.12 + 0.12 * Math.sin(t * 0.6);
+      }
+    }
+    ghost(this.facing, f);
+
+    let floor = null;
+    for (const s of [...game.stage.solids, ...game.stage.platforms]) {
+      if (x >= s.left && x <= s.right && s.top >= y - 2 && (floor === null || s.top < floor)) floor = s.top;
+    }
+    this.ring.visible = floor !== null;
+    if (floor !== null) {
+      this.ring.position.set(x, -floor + 1.6, 0);
+      this.ring.material.opacity = clamp(0.85 - (floor - y) / 500, 0.3, 0.85);
+    }
+    this.shield.visible = !!f.shielding;
+    if (f.shielding) {
+      const ratio = clamp((f.shieldHp ?? 100) / 100, 0.3, 1);
+      this.shield.scale.setScalar(this.L.height * 0.62 * (0.55 + 0.45 * ratio));
+      this.shield.material.uniforms.time.value = t;
+    }
+  }
+
+  dispose(scene) {
+    scene.remove(this.root, this.ring);
+  }
+}
+
+export class Fighters {
+  constructor(THREE, models, scene) {
+    this.THREE = THREE;
+    this.models = models;
+    this.scene = scene;
+    this.views = new Map();
+  }
+
+  reset() {
+    for (const v of this.views.values()) v.dispose(this.scene);
+    this.views.clear();
+  }
+
+  of(f, game) {
+    let v = this.views.get(f.id);
+    if (!v) {
+      // A mirror match: the second of the same character wears the other colours.
+      const alt = game.fighters.some((o) => o.slot < f.slot && o.p.art === f.p.art);
+      this.views.set(f.id, (v = new FighterView(this.THREE, this.models, f, this.scene, alt)));
+    }
+    return v;
+  }
+
+  step(game, events) {
+    for (const f of game.fighters) this.of(f, game).step(f, game, events);
+  }
+}

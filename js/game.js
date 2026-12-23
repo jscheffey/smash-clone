@@ -151,6 +151,12 @@ export class Game {
       const cpuFighter = this.cpu;
       if (cpuFighter) this.cpus.set(cpuFighter, new CpuController({ params: cpu, seed: cpuSeed }));
     }
+    // A stage that changes during the match (demolition/site.js) keeps its state here, so that a
+    // snapshot holds it. No other stage adds the field.
+    if (stage.createState) {
+      this.site = stage.createState();
+      stage.sync(this.site);
+    }
   }
 
   /** Overtime has started: the blast zone is closing in (or has closed). */
@@ -345,5 +351,7 @@ export class Game {
     for (const pr of this.projectiles) pr.checkCatch(this.fighters, this.events);
     this.projectiles = this.projectiles.filter((pr) => !pr.dead);
     for (const f of live) for (const e of f.events) this.events.push(e);
+    // Last: a breakable stage reads this step's events (hits, landings, smashes) and changes.
+    this.stage.step?.(this, this.events);
   }
 }

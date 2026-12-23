@@ -64,7 +64,9 @@ export class CpuController {
     this.tick++;
     this.stage = stage;
     this.world = world;
-    const want = this.decide(self, this.perceive(target), stage);
+    const seen = this.perceive(target);
+    const want = this.decide(self, seen, stage);
+    stage.adjustCpu?.(this, self, seen, want); // a floor with holes in it (demolition/site.js)
     return this.press(want);
   }
 
@@ -147,7 +149,7 @@ export class CpuController {
   /** Pick which buttons to hold this step. Returns { dirX, dirY, jump, holdJump, down, attack }. */
   decide(self, target, stage) {
     const p = this.p;
-    const main = mainGround(stage);
+    const main = stage.groundFor?.(self) ?? mainGround(stage);
     const want = { dirX: 0, dirY: 0, jump: false, holdJump: false, down: false, attack: false, special: false };
     if (this.cooldown > 0) this.cooldown--;
     if (this.hesitate > 0) this.hesitate--;
@@ -347,14 +349,14 @@ export class CpuController {
     if (self.grounded) {
       const ground = stage.byId[self.groundId];
       if (this.punish > 0 && sameLevel) {
-        want.dirX = ground === main ? keepOnGround(self.x, dir, main, p.edgeMargin) : dir;
+        want.dirX = ground.id === main.id ? keepOnGround(self.x, dir, main, p.edgeMargin) : dir;
         return want;
       }
       if (this.spacing > 0 && sameLevel && target.grounded && !this.hopIn) {
         const d = Math.abs(dx);
         if (d < p.spaceDistance - p.spaceBand) want.dirX = -dir;
         else if (d > p.spaceDistance + p.spaceBand) want.dirX = dir;
-        if (ground === main) want.dirX = keepOnGround(self.x, want.dirX, main, p.edgeMargin);
+        if (ground.id === main.id) want.dirX = keepOnGround(self.x, want.dirX, main, p.edgeMargin);
         return want;
       }
       if (this.hopIn) {
@@ -364,8 +366,9 @@ export class CpuController {
       }
       if (this.hesitate > 0) return want;
       // The target stands on a higher platform: get under it, then full hop.
-      if (dy < -p.climbHeight && target.grounded) {
-        const plat = stage.byId[target.groundId];
+      // (Its ground as last seen may have since collapsed, on the Demolition Site.)
+      const plat = target.grounded ? stage.byId[target.groundId] : null;
+      if (dy < -p.climbHeight && plat) {
         const under = self.x > plat.left && self.x < plat.right;
         if (under) want.jump = true;
         else want.dirX = Math.sign(clamp(self.x, plat.left + 20, plat.right - 20) - self.x);
@@ -378,7 +381,7 @@ export class CpuController {
       }
       // Walk toward the target, but never off the main platform.
       if (Math.abs(dx) > p.closeEnough) want.dirX = dir;
-      if (ground === main) want.dirX = keepOnGround(self.x, want.dirX, main, p.edgeMargin);
+      if (ground.id === main.id) want.dirX = keepOnGround(self.x, want.dirX, main, p.edgeMargin);
       return want;
     }
 
@@ -738,7 +741,7 @@ export class CpuController {
   recover(self, main, stage, want) {
     const p = this.p;
     const side = self.x < (main.left + main.right) / 2 ? -1 : 1;
-    const ledge = stage.ledges?.find((l) => l.side === side) ?? { x: side < 0 ? main.left : main.right, y: main.top, side };
+    const ledge = (main.ledges ?? stage.ledges)?.find((l) => l.side === side) ?? { x: side < 0 ? main.left : main.right, y: main.top, side };
     const hw = self.p.ecbWidth / 2;
     const out = (self.x - ledge.x) * side; // how far out past the ledge the feet are
     const below = self.y - ledge.y; // how far below the ledge the feet are
@@ -895,7 +898,7 @@ export class CpuController {
     }
     // A jump would meet it: get out from under its path instead (toward the stage centre if near an edge).
     const away = Math.sign(self.x - hz.ball.x) || 1;
-    want.dirX = keepOnGround(self.x, away, mainGround(stage), 40) || -away;
+    want.dirX = keepOnGround(self.x, away, stage.groundFor?.(self) ?? mainGround(stage), 40) || -away;
     return want;
   }
 

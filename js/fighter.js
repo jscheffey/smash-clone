@@ -1281,16 +1281,24 @@ export class Fighter {
     const h = this.p.ecbHeight;
 
     // Horizontal: solids block from the sides. Standing exactly on a top doesn't count as overlap.
+    // A breakable surface (`smash`, only on the Demolition Site) gives way to a fast enough body.
     const x0 = this.x;
+    const vx0 = this.vx;
     this.x += this.vx;
+    let through = null;
     for (const s of stage.solids) {
       if (!this.overlaps(s)) continue;
+      if (this.smashes(s, vx0)) {
+        (through ??= []).push(s);
+        continue;
+      }
       const side = x0 < (s.left + s.right) / 2 ? -1 : 1; // which side of the solid we hit
       this.x = side < 0 ? s.left - hw : s.right + hw;
       if (this.splatsAt(this.vx)) this.startSplat(side, 0);
       else if (this.bounces(this.vx)) this.bounce(side, 0);
       else this.vx = 0;
     }
+    if (through) this.smashThrough(through, Math.sign(-vx0), 0);
 
     if (this.grounded) {
       const ground = stage.byId[this.groundId];
@@ -1301,10 +1309,16 @@ export class Fighter {
 
     // Vertical. Landing needs the feet at or above a surface before the move and below it after.
     const feet0 = this.y;
+    const vy0 = this.vy;
     this.y += this.vy;
     let landOn = null;
+    let down = null;
     for (const s of stage.solids) {
-      if (!this.overlaps(s)) continue;
+      if (!this.overlaps(s) || through?.includes(s)) continue;
+      if (this.smashes(s, vy0) && (vy0 >= 0 ? feet0 <= s.top : feet0 - h >= s.bottom)) {
+        (down ??= []).push(s);
+        continue;
+      }
       if (this.vy >= 0 && feet0 <= s.top) {
         if (!landOn || s.top < landOn.top) landOn = s;
       } else if (this.vy < 0 && feet0 - h >= s.bottom) {
@@ -1319,10 +1333,12 @@ export class Fighter {
         // A tilted plank's top is taken under the fighter, before and after the move.
         const crossed = feet0 <= surfaceTop(s, x0) && this.y >= surfaceTop(s, this.x);
         if (crossed && this.x + hw > s.left && this.x - hw < s.right) {
-          if (!landOn || surfaceTop(s, this.x) < surfaceTop(landOn, this.x)) landOn = s;
+          if (this.smashes(s, vy0)) (down ??= []).push(s);
+          else if (!landOn || surfaceTop(s, this.x) < surfaceTop(landOn, this.x)) landOn = s;
         }
       }
     }
+    if (down) this.smashThrough(down, 0, Math.sign(-vy0));
     if (!landOn) return;
     if (this.bounces(this.vy)) {
       this.y = surfaceTop(landOn, this.x);
@@ -1330,6 +1346,22 @@ export class Fighter {
     } else {
       this.land(landOn, this.vy);
     }
+  }
+
+  /** A launched fighter going this fast breaks through a breakable surface instead of hitting it. */
+  smashes(s, speed) {
+    return !!s.smash && this.state === 'hitstun' && Math.abs(speed) >= s.smash.speed;
+  }
+
+  /**
+   * Through `surfaces` (the face it hit has normal (nx, ny)): keep going, slower. The stage's own
+   * step (demolition/site.js) reads the event and takes the pieces away.
+   */
+  smashThrough(surfaces, nx, ny) {
+    const { keep } = surfaces[0].smash;
+    this.emit('crashthrough', { nx, ny, vx: this.vx, vy: this.vy, kinds: surfaces.map((s) => s.kind), strength: Math.abs(nx !== 0 ? this.vx : this.vy) });
+    this.vx *= keep;
+    this.vy *= keep;
   }
 
   /** A launched fighter hitting a surface this fast (along its normal) bounces off it. */
