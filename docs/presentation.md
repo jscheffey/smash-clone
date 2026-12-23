@@ -233,7 +233,8 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   `?boxes` wireframes.
 - **KO moments:** the 2D renderer's own rules (`holding`, `maybePunch`, `slowMotion`, `kickFor`,
   `addKick`, `takeCues` are copied onto `Renderer3D`), so both punch in on the same hits: the flash and
-  action lines (`punchMarkup`, in the overlay), two shockwave rings (`addShockwave`), the camera kick
+  action lines (the 2D `drawPunch`, on the overlay canvas), two shockwave rings (`addShockwave`), the
+  camera kick
   and, for the match-winning hit, the zoom (`CAMERA3D.punchWidth`), hold and slow motion.
 - **Rigs that aren't a roster character** (`rigKey`): the training dummy has its own (`buildDummy`),
   and the Gauntlet boss uses the jug at twice the size.
@@ -243,14 +244,29 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   confetti. Tags sit over the 3D rig's head (`rig.tall`), not the 2D art's. The flare is drawn in the
   screen's own coordinates, so it stays at the edge where the fighter left. A fighter blinks after a
   respawn and goes see-through while dodging (`ghostAlpha`; no afterimages).
+- **Power-ups and combos:** the overlay also draws, with the 2D code, the glove, Juice and glow rings
+  (sized to the 3D rig), the POWER GLOVE, JUICED and LOOK OUT! words (`announce`; kept on screen, as
+  the 3D camera is closer), the glove, Juice, bomb, spring, soap and anvil bursts, and the combo
+  counter. Words and counter are drawn at `TEXT_SIZE` of their world size. The rally flames are the
+  2D `drawRallyHeat` painted on a card behind the fighter (`HeatCard`, js/fx3d.js), so the model
+  stands in front. The wrecking ball strains on its hook before it swings, as in 2D.
+- **Instant replay and KO clip:** `record`, `startReplay`, `replayStep` and `endReplay` are the 2D
+  renderer's own. `clearForReplay` rebuilds the rigs, so springs, ragdolls and trails start fresh.
+  A WebGL picture can only be read just after it is drawn, so the clip records a composite of the 3D
+  picture, the overlay and the model credits (`clipSource`, `composeClip`).
+- **Falling back to 2D** (js/fallback.js, main.js `fallBackTo2D`): if the 3D code, Three.js or a model
+  doesn't load, the graphics are software only or the context is lost, or a match draws under 25
+  frames a second for two 2-second windows after a 3-second warm-up (`SLOW`), main.js swaps in a
+  fresh canvas and the 2D renderer mid-match and says why (`#notice`). The choice isn't remembered.
+  `?fallback=0` keeps 3D regardless (needed to test on software graphics).
 - **Model credits** (`#credit3d`, placed by style.css): top right; in a match with touch controls it
   drops below the sound and hitbox buttons. A licence condition, so never hide it. One line per
   credited model: a new model's line is the `credit` of its `MODELS_3D` entry; add it to CREDITS.md too.
 - **Still missing before 3D could be the default** (compared with render.js, 2026-12-23):
   - models for Pip, the Slugger and the Looksmaxxer (and their launch ragdolls and grips);
-  - instant replay and the saveable KO clip (`startReplay` returns false: straight to results);
-  - power-up auras and words (glove, Juice, glow), rally heat, the wrecking ball's swing warning;
   - item and projectile art (now spheres and boxes);
-  - falling back to 2D by itself when WebGL or Three.js fails; frame rate on phones and old laptops is
-    untested; the damage cards sit over the keyboard hint.
+  - smaller effects: shield break, wall-splat cracks, wriggle, grab and momentum streaks;
+  - frame rate on real phones and old laptops is unmeasured, so the fallback's limit is a guess;
+  - the Construction Site's seesaw can cover a fighter standing under it;
+  - the damage cards sit over the keyboard hint.
 

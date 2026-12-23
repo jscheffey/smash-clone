@@ -837,6 +837,7 @@ body.on-screen #touch .toggle {
   text-align: center;
   color: rgba(255, 255, 255, 0.72);
   pointer-events: none;
+  z-index: 2; /* over ?render=3d's word layer and its replay bars, as it is over the 2D canvas */
 }
 
 body:not(.two-player) .hint-2p,
@@ -912,6 +913,24 @@ kbd {
   right: calc(var(--edge) + var(--safe-right));
   padding: 2px 7px;
   font-size: 9px;
+}
+
+/* A short word to the player (3D falling back to 2D): clear of the HUD cards and the key hints. */
+#notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(64px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 6;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #f1f5f9;
+  font: 600 13px/1.4 system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
 }
 
 #rotate {

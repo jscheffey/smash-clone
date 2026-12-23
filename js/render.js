@@ -279,7 +279,7 @@ const PERCENT_COLORS = [
 ];
 
 /** A fighter's drawn height and body centre (wu above the feet); the brawler's for unknown ids. */
-function sizeOf(game, id) {
+export function sizeOf(game, id) {
   const f = game?.fighters.find((o) => o.id === id);
   if (!f || f.kind === 'dummy') return { h: 78, c: -42 };
   const L = layoutOf(f);
@@ -390,15 +390,20 @@ export class Renderer {
     for (let i = this.history.length - 1; i >= 0 && ko < 0; i--) if (this.history[i].events.some((e) => e.type === 'ko')) ko = i;
     if (ko < 0) return false;
     const steps = this.history.slice(Math.max(0, ko - REPLAY.before), ko + REPLAY.after + 1);
+    this.clearForReplay();
+    this.replay = { steps, i: 0, sub: 0, game, view: null, hud: this.hud };
+    this.hud = false;
+    this.replayStep();
+    return true;
+  }
+
+  /** Drop what is on screen now: the replay rebuilds it from the recorded events. */
+  clearForReplay() {
     this.effects.length = 0;
     this.ragdolls.clear();
     this.particles.length = 0;
     this.punch = null;
     this.shake = { mag: 0, at: -Infinity };
-    this.replay = { steps, i: 0, sub: 0, game, view: null, hud: this.hud };
-    this.hud = false;
-    this.replayStep();
-    return true;
   }
 
   /**
@@ -747,6 +752,17 @@ export class Renderer {
     }
   }
 
+  /** The words that tell the player something: a power-up, the Juice, the wrecking ball. */
+  announce(e, frame, game) {
+    if (e.type === 'powerup') {
+      this.addWord({ word: 'POWER GLOVE', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 8, frame });
+    } else if (e.type === 'juice') {
+      this.addWord({ word: 'JUICED', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 70, dir: e.facing || 1, size: 10, frame });
+    } else if (e.type === 'ballwarn') {
+      this.addWord({ word: 'LOOK OUT!', id: null, x: game?.stage.wreckingBall?.pivotX ?? 0, y: -330, dir: -e.side, size: 12, frame });
+    }
+  }
+
   stepParticles() {
     for (const p of this.particles) {
       p.age++;
@@ -848,16 +864,16 @@ export class Renderer {
       } else if (e.type === 'clang') {
         this.addShake(10, frame);
       } else if (e.type === 'powerup') {
-        this.addWord({ word: 'POWER GLOVE', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 8, frame });
+        this.announce(e, frame, game);
       } else if (e.type === 'juice') {
         this.addShake(6, frame);
-        this.addWord({ word: 'JUICED', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 70, dir: e.facing || 1, size: 10, frame });
+        this.announce(e, frame, game);
       } else if (e.type === 'glowup') {
         this.addShake(3, frame);
       } else if (e.type === 'overflow' || e.type === 'gush') {
         this.addShake(e.type === 'overflow' ? 6 : 4, frame);
       } else if (e.type === 'ballwarn') {
-        this.addWord({ word: 'LOOK OUT!', id: null, x: game?.stage.wreckingBall?.pivotX ?? 0, y: -330, dir: -e.side, size: 12, frame });
+        this.announce(e, frame, game);
       } else if (e.type === 'seesaw') {
         this.addShake(Math.min(SHAKE.max, 4 + e.strength * 0.6), frame);
       } else if (e.type === 'catapult') {
@@ -973,8 +989,11 @@ export class Renderer {
     }
   }
 
-  /** Letterbox bars and a blinking "REPLAY" tag over the instant replay. Screen space. */
-  drawReplayFrame(t) {
+  /**
+   * Letterbox bars and a blinking "REPLAY" tag over the instant replay. Screen space. `beside` puts
+   * the skip hint next to the tag instead of at the right (the 3D view's credit is up there).
+   */
+  drawReplayFrame(t, beside = false) {
     const ctx = this.ctx;
     const bar = Math.round(this.h * 0.08);
     ctx.save();
@@ -995,10 +1014,11 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
     ctx.fillText('REPLAY', x + size * 0.9, y);
-    ctx.textAlign = 'right';
+    const hintX = beside ? x + size * 1.9 + ctx.measureText('REPLAY').width : this.w - x;
+    ctx.textAlign = beside ? 'left' : 'right';
     ctx.font = `700 ${Math.round(size * 0.6)}px ${FONT}`;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.fillText('attack or jump to skip', this.w - x, y); // the bottom bar is under the key hints
+    ctx.fillText('attack or jump to skip', hintX, y); // the bottom bar is under the key hints
     ctx.restore();
   }
 
@@ -2514,7 +2534,7 @@ const ITEM_DRAW = {
  * A powered-up fighter (the glove; the Juice in green): a pulsing ring round the body, blinking
  * in its last 1.5 s. `grow` is how much bigger the body is drawn.
  */
-function drawPowerAura(ctx, f, alpha, t, frames = f.powerFrames, rgb = '255, 80, 80', grow = 1) {
+export function drawPowerAura(ctx, f, alpha, t, frames = f.powerFrames, rgb = '255, 80, 80', grow = 1) {
   const L = f.kind === 'dummy' ? { height: 78 } : layoutOf(f);
   const h = L.height * grow;
   const x = lerp(f.prevX, f.x, alpha);
@@ -2711,7 +2731,7 @@ function splatSquash(ctx, f, alpha) {
 }
 
 /** Heat behind a fighter in a rally: flames that grow and redden with each hit of the combo. */
-function drawRallyHeat(ctx, f, alpha, t) {
+export function drawRallyHeat(ctx, f, alpha, t) {
   const x = lerp(f.prevX, f.x, alpha);
   const L = f.kind === 'dummy' ? null : layoutOf(f);
   const y = lerp(f.prevY, f.y, alpha) + (L ? L.centreY : -40);
@@ -2750,7 +2770,7 @@ function drawRallyHeat(ctx, f, alpha, t) {
 }
 
 /** "x3 RALLY!" beside a fighter in a combo: pops on each new hit, hotter colours as it climbs. */
-function drawRallyCounter(ctx, f, alpha, t, since) {
+export function drawRallyCounter(ctx, f, alpha, t, since) {
   const x = lerp(f.prevX, f.x, alpha);
   const y = lerp(f.prevY, f.y, alpha);
   const pop = since < 6 ? 1.6 - since * 0.1 : 1 + 0.05 * Math.sin(t * 0.4);
