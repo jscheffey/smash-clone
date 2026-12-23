@@ -94,6 +94,7 @@ class Sheet {
 
   draw() {
     const { pos, shape, color } = this;
+    const between = (a, b, t, i, alpha) => color.setXYZW(i, a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, alpha);
     this.list.forEach((p, i) => {
       const k = p.age / p.life;
       const grown = p.from + (p.to - p.from) * (1 - (1 - k) * (1 - k));
@@ -103,10 +104,14 @@ class Sheet {
         shape.setXYZ(i, grown + speed * p.stretch, grown, Math.atan2(p.vy, p.vx));
       } else shape.setXYZ(i, grown, grown, p.rot);
       const fade = Math.min(1, p.age / p.rise) * (1 - k) ** p.fade;
-      const c = p.color;
-      const to = p.cool;
-      const t = to ? Math.min(1, k * 1.6) : 0;
-      color.setXYZW(i, to ? c.r + (to.r - c.r) * t : c.r, to ? c.g + (to.g - c.g) * t : c.g, to ? c.b + (to.b - c.b) * t : c.b, p.alpha * fade);
+      if (p.ramp) {
+        // Through several colours in turn: [age share, colour] stops.
+        let j = 1;
+        while (j < p.ramp.length - 1 && k > p.ramp[j][0]) j++;
+        const [k0, a] = p.ramp[j - 1];
+        const [k1, b] = p.ramp[j];
+        between(a, b, Math.max(0, Math.min(1, (k - k0) / (k1 - k0))), i, p.alpha * fade);
+      } else between(p.color, p.cool ?? p.color, p.cool ? Math.min(1, k * 1.6) : 0, i, p.alpha * fade);
     });
     this.mesh.geometry.instanceCount = this.list.length;
     pos.needsUpdate = shape.needsUpdate = color.needsUpdate = true;
@@ -125,7 +130,10 @@ export class Particles {
     this.THREE = THREE;
     this.scene = scene;
     this.smoke = new Sheet(THREE, scene, mats.puff, 900, false);
+    this.fire = new Sheet(THREE, scene, mats.puff, 400, false);
+    this.fire.mesh.renderOrder = 5.5;
     this.light = new Sheet(THREE, scene, mats.glow, 900, true);
+    this.burst = new Sheet(THREE, scene, mats.burst, 24, true);
     this.spark = new Sheet(THREE, scene, glow(THREE, 0.55), 700, true);
     const colour = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
     this.colours = {
@@ -141,21 +149,27 @@ export class Particles {
       spark: colour(0xffd070, 3.5),
       blue: colour(0x7ec8ff, 2.6),
     };
+    // A fireball's life: white-hot, orange, a dull red, then smoke.
+    this.flame = [[0, colour(0xffffff, 5)], [0.16, colour(0xffb030, 4)], [0.42, colour(0xe0480e, 2)], [0.66, colour(0x4a1c10)], [1, colour(0x3a3230)]];
     this.fires = []; // { x, y, left }
     this.rings = [];
     this.flashes = [];
     // One light that jumps to whatever just flashed brightest: a fixed count keeps shaders cached.
     this.lamp = new THREE.PointLight(0xffa040, 0, 700, 1);
     scene.add(this.lamp);
-    this.ringGeo = new THREE.RingGeometry(0.86, 1, 48);
+    this.ringGeo = new THREE.RingGeometry(0.93, 1, 48);
   }
 
   reset() {
-    for (const s of [this.smoke, this.light, this.spark]) s.clear();
+    for (const s of this.sheets()) s.clear();
     for (const r of this.rings) this.scene.remove(r.mesh);
     this.rings = [];
     this.fires = [];
     this.lamp.intensity = 0;
+  }
+
+  sheets() {
+    return [this.smoke, this.fire, this.light, this.burst, this.spark];
   }
 
   emit(sheet, o) {
@@ -257,40 +271,49 @@ export class Particles {
     this.lamp.intensity = power;
   }
 
-  /** Where a fighter is struck: a flash, a spray of sparks and a ring, bigger the harder. */
+  /** Where a fighter is struck: a flash and a spray of sparks, with a ragged burst on a big one. */
   impact(x, y, strength, dir) {
     const k = Math.min(1.6, strength / 16);
-    this.flash(x, y, 40 + 70 * k, this.colours.white, 5);
+    this.flash(x, y, 30 + 40 * k, this.colours.white, 5);
     this.sparks(x, y, Math.round(8 + 22 * k), 7 + 9 * k, { dir, spread: 1.1 });
     this.sparks(x, y, Math.round(4 + 8 * k), 4 + 4 * k);
-    this.ring(x, y, 12, 34 + 56 * k, 11, 0xfff0d0, 0.28);
+    if (k > 0.45) this.star(x, y, 34 + 50 * k, 6 + Math.round(2 * k));
+    else this.ring(x, y, 10, 30 + 40 * k, 9, 0xfff0d0, 0.24);
     if (k > 0.75) this.lampAt(x, y, 220 * k);
   }
 
+  /** The ragged flash of a blow, `size` across, gone in `life` frames. */
+  star(x, y, size, life = 8) {
+    this.emit(this.burst, { x, y, z: 34, from: size * 0.7, to: size * 1.45, life, color: this.colours.spark, alpha: 0.9, rise: 0.5, fade: 1.3, spin: 0 });
+  }
+
+  /** A drum going up: a rolling fireball that cools into smoke, with burning bits thrown out. */
   explosion(x, y) {
     const c = this.colours;
-    this.flash(x, y, 250, c.fire, 6);
-    for (let i = 0; i < 46; i++) {
+    this.flash(x, y, 190, c.fire, 5);
+    this.star(x, y, 170, 9);
+    for (let i = 0; i < 44; i++) {
       const a = Math.random() * Math.PI * 2;
-      const s = rand(0.5, 9);
-      this.emit(this.light, {
-        x: x + Math.cos(a) * 14, y: y + Math.sin(a) * 14, z: rand(-30, 40),
-        vx: Math.cos(a) * s, vy: Math.abs(Math.sin(a)) * s * 0.9 + 0.5, vz: rand(-2, 3),
-        from: rand(20, 40), to: rand(70, 130), life: rand(16, 42),
-        color: c.fire, cool: c.red, alpha: 0.48, drag: 0.88, gravity: -0.12, rise: 1,
+      const core = i < 14;
+      const s = core ? rand(0.3, 2.5) : rand(3, 10);
+      this.emit(this.fire, {
+        x: x + Math.cos(a) * rand(4, 24), y: y + Math.sin(a) * rand(4, 24), z: rand(-20, 44),
+        vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.75 + rand(0.4, 2.4), vz: rand(-1, 2),
+        from: core ? rand(46, 70) : rand(22, 40), to: core ? rand(110, 150) : rand(54, 100),
+        life: core ? rand(42, 68) : rand(24, 50),
+        ramp: this.flame, alpha: 0.95, drag: 0.86, gravity: -0.11, rise: 1, fade: 0.7, spin: rand(-0.06, 0.06),
       });
     }
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 26; i++) {
       this.emit(this.smoke, {
-        x: x + rand(-36, 36), y: y + rand(-10, 60), z: rand(-40, 30),
-        vx: rand(-2.4, 2.4), vy: rand(0.4, 4), vz: rand(-1, 1),
-        from: rand(30, 50), to: rand(100, 190), life: rand(70, 150),
-        color: c.soot, alpha: rand(0.28, 0.5), drag: 0.95, gravity: -0.03, rise: 9,
+        x: x + rand(-40, 40), y: y + rand(0, 60), z: rand(-50, 20),
+        vx: rand(-2, 2), vy: rand(1, 4.2), vz: rand(-1, 1),
+        from: rand(26, 44), to: rand(90, 160), life: rand(90, 160),
+        color: c.soot, alpha: rand(0.42, 0.62), drag: 0.95, gravity: -0.035, rise: 16,
       });
     }
     this.sparks(x, y, 70, 17, { life: 46, size: 3.6 });
-    this.ring(x, y, 20, 250, 13, 0xffd9a0, 0.2);
-    this.ring(x, y - 20, 30, 300, 22, 0xffa860, 0.2, true);
+    this.ring(x, y - 20, 30, 300, 22, 0xffa860, 0.2, true); // along the floor
     this.lampAt(x, y + 30, 800);
     this.fires.push({ x, y: y - 22, left: 260 });
   }
@@ -323,9 +346,7 @@ export class Particles {
         color: this.colours.spark, alpha: 0.22, drag: 1, rise: 60, fade: 1,
       });
     }
-    this.smoke.step();
-    this.light.step();
-    this.spark.step();
+    for (const sheet of this.sheets()) sheet.step();
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
       if (++r.age >= r.life) {
@@ -346,8 +367,6 @@ export class Particles {
   }
 
   draw() {
-    this.smoke.draw();
-    this.light.draw();
-    this.spark.draw();
+    for (const sheet of this.sheets()) sheet.draw();
   }
 }
