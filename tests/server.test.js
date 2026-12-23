@@ -7,7 +7,7 @@ import test from 'node:test';
 import { ONLINE, ROOM_ALPHABET } from '../js/config.js';
 import { cleanCode } from '../js/online.js';
 import { CODE_LENGTH, CODE_RE, ROOM, ROOM_ALPHABET as SERVER_ALPHABET, RoomCore, codeFrom } from '../server/room.js';
-import worker from '../server/worker.js';
+import worker, { Room } from '../server/worker.js';
 
 test('the page and the server agree on room codes', () => {
   assert.equal(SERVER_ALPHABET, ROOM_ALPHABET);
@@ -28,37 +28,124 @@ test('codes are 6 unbiased characters; typed codes are cleaned up', () => {
   assert.ok(ROOM_ALPHABET.length ** 6 > 8e8);
 });
 
-test('a room: the host needs the key, each seat is taken once, then it is spent', () => {
+test('a room: the host needs the key, three guest seats, then it is spent', () => {
   const r = new RoomCore();
-  assert.equal(r.check('guest', '', 0), 'not-found');
+  assert.equal(r.join('guest', '', 0).why, 'not-found');
   assert.ok(r.open('secret', 1000));
   assert.ok(!r.open('other', 1000), 'a code is opened once');
-  assert.equal(r.check('host', 'wrong', 1000), 'full', 'nobody else takes the host seat');
-  assert.equal(r.check('admin', '', 1000), 'bad-request');
-  assert.equal(r.check('host', 'secret', 1000), null);
+  assert.equal(r.join('host', 'wrong', 1000).why, 'full', 'nobody else takes the host seat');
+  assert.equal(r.join('admin', '', 1000).why, 'bad-request');
+  assert.equal(r.join('host', 'secret', 1000).seat, 0);
   r.take('host');
-  assert.equal(r.check('host', 'secret', 1000), 'full');
-  assert.equal(r.check('guest', '', 1000), null);
+  assert.equal(r.join('host', 'secret', 1000).why, 'full');
+  assert.equal(r.join('guest', '', 1000, [0]).seat, 1);
   r.take('guest');
-  assert.equal(r.check('guest', '', 1000), 'full', 'a third person is turned away');
+  assert.equal(r.join('guest', '', 1000, [0, 1]).seat, 2);
+  assert.equal(r.join('guest', '', 1000, [0, 1, 2]).seat, 3);
+  assert.equal(r.join('guest', '', 1000, [0, 1, 2, 3]).why, 'full', 'a fifth person is turned away');
+  assert.equal(r.join('guest', '', 1000, [0, 1, 3]).seat, 2, 'a seat someone left is free again');
   assert.equal(r.leave(1), false);
-  assert.equal(r.leave(0), true, 'both came and went: spent');
-  assert.equal(r.check('guest', '', 1000), 'expired');
+  assert.equal(r.leave(0), true, 'all came and went: spent');
+  assert.equal(r.join('guest', '', 1000).why, 'expired');
   const old = new RoomCore();
   old.open('k', 0);
-  assert.equal(old.check('guest', '', ROOM.lifeMs + 1), 'expired');
+  assert.equal(old.join('guest', '', ROOM.lifeMs + 1).why, 'expired');
   assert.deepEqual(JSON.parse(JSON.stringify(old.state)), old.state, 'state is plain data to store');
 });
 
-test('only handshake and relay messages are passed on, and not huge ones', () => {
+test('only handshake, relay and kick messages are acted on; guests talk only to the host', () => {
   const r = new RoomCore();
-  assert.equal(r.route('{"t":"signal","d":{"sdp":1}}'), '{"t":"signal","d":{"sdp":1}}');
-  assert.ok(r.route(JSON.stringify({ t: 'relay', ch: 'net', d: [] })));
-  assert.equal(r.route('{"t":"welcome"}'), null, 'no faking server messages');
-  assert.equal(r.route('not json'), null);
-  assert.equal(r.route(null), null);
-  assert.equal(r.route(JSON.stringify({ t: 'relay', d: 'x'.repeat(ROOM.maxMessage) })), null);
+  const sent = (text, from) => {
+    const out = r.route(text, from);
+    return out && { ...JSON.parse(out.text), to: out.to };
+  };
+  assert.deepEqual(sent('{"t":"signal","d":{"sdp":1},"to":2}', 0), { t: 'signal', d: { sdp: 1 }, to: 2, from: 0 });
+  assert.equal(sent('{"t":"signal","d":1}', 0).to, 1, 'an old page names nobody: its friend is seat 1');
+  assert.equal(sent('{"t":"relay","ch":"net","to":3,"from":0}', 2).to, 0, 'a guest reaches only the host');
+  assert.equal(sent('{"t":"relay","ch":"net","from":0}', 2).from, 2, 'and cannot say it is someone else');
+  assert.deepEqual(r.route('{"t":"kick","seat":2}', 0), { kick: 2 });
+  assert.equal(r.route('{"t":"kick","seat":0}', 0), null);
+  assert.equal(r.route('{"t":"kick","seat":2}', 1), null, 'only the host kicks');
+  assert.equal(r.route('{"t":"welcome"}', 0), null, 'no faking server messages');
+  assert.equal(r.route('not json', 0), null);
+  assert.equal(r.route(null, 0), null);
+  assert.equal(r.route(JSON.stringify({ t: 'relay', d: 'x'.repeat(ROOM.maxMessage) }), 1), null);
 });
+
+test('the Durable Object seats four, tells the right people and frees a seat', async () => {
+  const room = fakeRoom();
+  await room.object.fetch(new Request('https://room/open', { method: 'POST', body: JSON.stringify({ key: 'k' }) }));
+  const host = await room.connect('host', 'k');
+  const a = await room.connect('guest');
+  const b = await room.connect('guest');
+  const c = await room.connect('guest');
+  assert.deepEqual([host, a, b, c].map((w) => w.got[0].seat), [0, 1, 2, 3]);
+  assert.deepEqual(c.got[0].peers, [0], 'a guest hears only of the host');
+  assert.deepEqual(host.got.slice(1).map((m) => m.seat), [1, 2, 3]);
+  assert.equal(a.got.length, 1);
+  assert.equal((await room.connect('guest')).got[0].reason, 'full');
+
+  await room.object.webSocketMessage(host, JSON.stringify({ t: 'signal', to: 2, d: 'offer' }));
+  assert.deepEqual(b.got.at(-1), { t: 'signal', to: 2, d: 'offer', from: 0 });
+  await room.object.webSocketMessage(b, JSON.stringify({ t: 'signal', d: 'answer' }));
+  assert.deepEqual(host.got.at(-1), { t: 'signal', d: 'answer', from: 2 });
+
+  await room.object.webSocketMessage(host, JSON.stringify({ t: 'kick', seat: 1 }));
+  assert.equal(a.readyState, 3);
+  await room.object.webSocketClose(a);
+  assert.deepEqual(host.got.at(-1), { t: 'peer', on: false, seat: 1 });
+  assert.equal((await room.connect('guest')).got[0].seat, 1, 'the seat is free again');
+});
+
+/** The Durable Object with just enough of the Workers runtime around it. */
+function fakeRoom() {
+  const store = new Map();
+  const sockets = [];
+  const socket = () => ({
+    readyState: 1,
+    got: [],
+    send(text) {
+      this.got.push(JSON.parse(text));
+    },
+    close() {
+      this.readyState = 3;
+    },
+  });
+  let pair = null;
+  globalThis.WebSocketPair = class {
+    constructor() {
+      pair = this;
+      this[0] = socket(); // the browser's end
+      this[1] = socket(); // the room's end
+      this[1].accept = () => {};
+    }
+  };
+  const RealResponse = globalThis.Response;
+  const object = new Room({
+    storage: { get: async (k) => store.get(k), put: async (k, v) => store.set(k, v), setAlarm: async () => {}, deleteAll: async () => store.clear() },
+    acceptWebSocket: (ws, tags) => sockets.push({ ws, tags }),
+    getWebSockets: () => sockets.map((s) => s.ws),
+    getTags: (ws) => sockets.find((s) => s.ws === ws).tags,
+  });
+  return {
+    object,
+    /** Join as `role`; returns the room's end of the socket (what it was sent is in `got`). */
+    async connect(role, key = '') {
+      // Node's Response can't be a 101 upgrade, so stand in for it while the room answers.
+      globalThis.Response = class {
+        constructor(body, init) {
+          this.status = init?.status;
+        }
+      };
+      try {
+        await object.fetch({ url: `https://room/rooms/X?role=${role}&key=${key}`, headers: new Headers({ Upgrade: 'websocket' }) });
+      } finally {
+        globalThis.Response = RealResponse;
+      }
+      return pair[1];
+    },
+  };
+}
 
 /** Fake bindings: rooms that answer /open, and rate limiters that allow `allow` calls. */
 function fakeEnv({ allow = Infinity, taken = 0 } = {}) {

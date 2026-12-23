@@ -59,6 +59,16 @@ test('event dedupe: a re-run frame shows only what is new', () => {
   assert.equal(d.fresh(7, [hit]).length, 1);
 });
 
+test('event dedupe: a KO that a rollback moves a few frames is still one KO', () => {
+  const d = new EventDedupe();
+  const ko = { type: 'ko', id: 'p2', stocks: 1 };
+  assert.equal(d.fresh(100, [ko]).length, 1);
+  assert.equal(d.fresh(103, [ko]).length, 0, 'the same stock, moved');
+  assert.equal(d.fresh(100, [ko]).length, 0);
+  assert.equal(d.fresh(105, [{ ...ko, stocks: 0 }]).length, 1, 'the next stock');
+  assert.equal(d.fresh(400, [ko]).length, 1, 'much later: a new one (the first was only predicted)');
+});
+
 test('a perfect link: no rollbacks, both games identical every frame', () => {
   const opts = { players: 2, characters: ['brawler', 'kettle'], stocks: 2 };
   const peers = [0, 1].map((local) => new NetPeer({ game: new Game(opts), local }));
@@ -66,9 +76,9 @@ test('a perfect link: no rollbacks, both games identical every frame', () => {
   const press = (t, i) => ({ ...NO_INPUT, dirX: i ? -1 : 1, attack: t % 20 === 0, attackPressed: t % 20 === 0 });
   for (let t = 1; t <= 600; t++) {
     for (let i = 0; i < 2; i++) {
-      for (const m of links[1 - i].receive(t)) peers[i].receive(m);
+      for (const m of links[1 - i].receive(t)) peers[i].receive(m, 1 - i);
       peers[i].tick(press(t, i));
-      for (const m of peers[i].flush()) links[i].send(t, m);
+      for (const { msg } of peers[i].flush()) links[i].send(t, msg);
     }
   }
   // With no lag the second peer hears the first at once, the first one step later.
@@ -136,4 +146,46 @@ test('a snapshot sent as text restores a peer exactly', () => {
   l.send(0, { snap: encodeSnapshot(g.snapshot()) });
   const [msg] = l.receive(1);
   assert.equal(msg.snap, encodeSnapshot(g.snapshot()));
+});
+
+for (const [people, cpus] of [[3, 0], [4, 0], [2, 2]]) {
+  test(`${people} people${cpus ? ` and ${cpus} CPUs` : ''} through the host: everyone ends identical`, () => {
+    const { results, summary } = runNetMatches(3, 1, { people, cpus, rtt: 100, jitter: 60, loss: 0.05 });
+    for (const r of results) {
+      assert.ok(r.finished, `seed ${r.seed} finished`);
+      assert.ok(r.identical, `seed ${r.seed}: every game ends the same`);
+      assert.equal(r.matchesOffline, true, `seed ${r.seed}: same as the confirmed inputs offline`);
+      assert.ok(r.over, `seed ${r.seed}: the match was decided`);
+    }
+    assert.equal(summary.desyncs, 0);
+    assert.ok(results.some((r) => r.rollbacks > 0));
+  });
+}
+
+test('a guest who vanishes is taken over by the host, and the rest play on in step', () => {
+  for (const slot of [1, 3]) {
+    const r = runNetMatch(5, { people: 4, rtt: 100, jitter: 40, loss: 0.03, leave: { slot, frame: 500 } });
+    assert.ok(r.finished, 'the match still finishes');
+    assert.equal(r.takenOver, 1);
+    assert.ok(r.identical, 'the three left end the same');
+    assert.equal(r.matchesOffline, true);
+    assert.equal(r.desyncs, 0);
+  }
+});
+
+test('a desync in a four-person match is fixed by a resync from the host', () => {
+  const r = runNetMatch(8, { people: 4, corrupt: 600, rtt: 100, jitter: 20, loss: 0.02 });
+  assert.ok(r.desyncs > 0 && r.resyncs >= 1);
+  assert.ok(r.identical);
+});
+
+test('a guest cannot send inputs for anyone else', () => {
+  const lineup = [0, 1, 2].map(() => ({ kind: 'player' }));
+  const host = new NetPeer({ game: new Game({ lineup }), local: 0 });
+  host.receive({ t: 'in', blocks: [{ s: 2, start: 4, inputs: [5] }, { s: 0, start: 4, inputs: [5] }], ack: [2, 2, 2], frame: 1, adv: 0 }, 1);
+  assert.equal(host.inputs[2].get(4), undefined);
+  assert.equal(host.inputs[0].get(4), undefined);
+  host.receive({ t: 'in', blocks: [{ s: 1, start: 4, inputs: [5] }], ack: [2, 2, 2], frame: 1, adv: 0 }, 1);
+  assert.equal(host.inputs[1].get(4), 5);
+  assert.throws(() => new NetPeer({ game: new Game({ lineup: [{ kind: 'player' }, { kind: 'cpu' }] }), local: 0 }), RangeError);
 });

@@ -1,23 +1,27 @@
-// Rollback netcode for a two-person online match. Pure: no DOM, timers, sockets or randomness.
-// A transport (the fake network in fakenet.js today, a WebRTC data channel later) carries the
-// messages that `flush()` hands out and gives received ones to `receive()`.
+// Rollback netcode for an online match of two to four people. Pure: no DOM, timers, sockets or
+// randomness. A transport (the fake network in fakenet.js, or WebRTC data channels in online.js)
+// carries the messages that `flush()` hands out and gives received ones to `receive()`.
 //
-// How it works (both people run the same Game, built with the same options):
+// How it works (everyone runs the same Game, built with the same options):
+// - The network is a star: each guest talks only to the host, and the host passes everyone's inputs
+//   on. A guest never connects to another guest.
 // - Each step, a person's own input is scheduled `inputDelay` frames ahead and sent, with every
 //   input the other side hasn't acknowledged yet (so a lost message costs nothing).
-// - The game steps at once, guessing the other person's input when it hasn't arrived: their
-//   last known buttons held, with no new presses.
+// - The game steps at once, guessing any input that hasn't arrived: that person's last known
+//   buttons held, with no new presses.
 // - When the real input arrives and differs from the guess, the game is put back to the snapshot
 //   before that frame and re-run to the present with the real inputs (a rollback), all within one
-//   step. It never runs more than `maxRollback` frames past the other side's last known input:
-//   it waits instead (a stall).
-// - Every `checksumEvery` frames, once both inputs for a frame are known, each side hashes the
-//   game and sends the hash. If they differ (a desync), the guest asks the host for a full
-//   snapshot and continues from it (a resync).
+//   step. It never runs more than `maxRollback` frames past the last frame whose inputs are all
+//   known: it waits instead (a stall).
+// - Every `checksumEvery` frames, once every input for a frame is known, each side hashes the
+//   game; guests and the host swap hashes. If they differ (a desync), the guest asks the host for a
+//   full snapshot and continues from it (a resync).
 // - A side that runs ahead of the other skips a step now and then (frame advantage), so neither
 //   has to stall or roll back more than the lag needs.
+// - If a guest goes away mid-match, the host takes their slot over (takeOver): it makes their
+//   inputs itself from then on, and the others never know the difference.
 // Effects: a rollback re-runs frames, so the same hit happens again. `tick` returns each event
-// once (EventDedupe), so a sound or comic word doesn't play twice.
+// once (EventDedupe), so a sound or effect doesn't play twice.
 import { NETPLAY } from './config.js';
 import { checksum, decodeSnapshot, encodeSnapshot } from './snapshot.js';
 
@@ -68,6 +72,12 @@ export const predictInput = (last) => last & ~PRESS_BITS;
 /** What makes two events "the same event" when a rollback re-runs a frame (positions may differ). */
 export const eventKey = (e) => `${e.type}|${e.id ?? ''}|${e.by ?? ''}|${e.owner ?? ''}|${e.kind ?? ''}|${e.item ?? ''}|${e.winner ?? ''}`;
 
+// Things that happen once: a rollback can move one by a few frames, and it must not show twice.
+const ONCE = new Set(['ko', 'gameover', 'go', 'squeeze']);
+const onceKey = (e) => `${e.type}|${e.id ?? ''}|${e.stocks ?? ''}`;
+/** A once-only event seen again this many frames either side is the same one, moved by a rollback. */
+const ONCE_WINDOW = 30;
+
 /**
  * Remembers which events of each frame have been shown. `fresh(frame, events)` returns only the
  * ones not shown before: a re-run frame's repeats are dropped, a new outcome (a hit that only
@@ -78,6 +88,7 @@ export class EventDedupe {
   constructor(keep = NETPLAY.keepFrames) {
     this.keep = keep;
     this.seen = new Map(); // frame → Map(eventKey → how many shown)
+    this.once = new Map(); // onceKey → the frame it was shown on
     this.newest = -Infinity;
   }
 
@@ -87,6 +98,14 @@ export class EventDedupe {
     const counts = new Map();
     const out = [];
     for (const e of events) {
+      if (ONCE.has(e.type)) {
+        const k = onceKey(e);
+        if (!(Math.abs(frame - this.once.get(k)) <= ONCE_WINDOW)) {
+          this.once.set(k, frame);
+          out.push(e);
+        }
+        continue;
+      }
       const k = eventKey(e);
       const n = (counts.get(k) ?? 0) + 1;
       counts.set(k, n);
@@ -111,36 +130,53 @@ function dropBelow(map, floor) {
 }
 
 /**
- * One side of an online match. `game` is a fresh two-player Game (players: 2); `local` is this
- * side's slot (0: the host, player 1; 1: the guest, player 2). Every step call `receive(msg)` for
- * each message that arrived, then `tick(input)` with this person's InputFrame, then send what
- * `flush()` returns. `net` overrides NETPLAY's numbers.
+ * One side of an online match.
+ *   game    a fresh Game built from the same options on every side.
+ *   local   the fighter slot this person plays.
+ *   slots   the fighter slots people play, over the network (default: every fighter that isn't a
+ *           CPU). CPU fighters are part of the simulation, so they need no messages. The first is
+ *           the host's.
+ *   net     overrides NETPLAY's numbers.
+ * Every step call `receive(msg, from)` for each message that arrived (`from`: the sender's slot),
+ * then `tick(input)` with this person's InputFrame, then send what `flush()` returns:
+ * [{ to: slot, msg }]. A guest only ever hears from and sends to the host.
  */
 export class NetPeer {
-  constructor({ game, local = 0, net = {}, log = false }) {
-    if (game.fighters.length !== 2) throw new RangeError('online play is one against one');
+  constructor({ game, local = 0, slots = null, net = {}, log = false }) {
+    const people = slots ?? game.fighters.filter((f) => f.kind !== 'cpu').map((f) => f.slot);
+    if (people.length < 2 || people.length > 4) throw new RangeError('online play is for two to four people');
+    if (people.some((s) => !game.fighters[s] || game.cpus.has(game.fighters[s]))) throw new RangeError('a person can only play a fighter without a CPU');
+    if (!people.includes(local)) throw new RangeError(`slot ${local} is not one of the players`);
     this.game = game;
+    this.slots = [...people].sort((a, b) => a - b);
     this.local = local;
-    this.remote = 1 - local;
-    this.host = local === 0;
-    this.cfg = { ...NETPLAY, ...net };
+    this.hostSlot = this.slots[0];
+    this.host = local === this.hostSlot;
+    this.cfg = { ...NETPLAY, ...(people.length > 2 ? NETPLAY.group : null), ...net };
     const start = game.frame;
     const delay = this.cfg.inputDelay;
-    // Inputs by frame, as numbers (encodeInput). The first `delay` frames are nothing, on both sides.
-    this.inputs = [new Map(), new Map()];
-    for (let f = start + 1; f <= start + delay; f++) for (const m of this.inputs) m.set(f, 0);
-    this.lastLocal = start + delay; // newest frame with this side's input
-    this.confirmed = start + delay; // the other side's input is known for every frame up to here
-    this.remoteAck = start + delay; // the other side has every input of ours up to here
-    this.predicted = new Map(); // frame → the guess it was simulated with
+    // Per fighter slot: inputs by frame, as numbers (encodeInput). The first `delay` frames are
+    // nothing, on every side.
+    this.inputs = game.fighters.map(() => new Map());
+    for (const s of this.slots) for (let f = start + 1; f <= start + delay; f++) this.inputs[s].set(f, 0);
+    this.confirmed = game.fighters.map(() => start + delay); // that slot's input is known up to here
+    this.predicted = game.fighters.map(() => new Map()); // frame → the guess it was simulated with
+    this.takenOver = new Map(); // host: slot → (game) → InputFrame, for someone who has gone
+    // Who this side talks to (a guest: only the host), and what each of them has.
+    this.links = new Map();
+    for (const s of this.host ? this.slots.filter((o) => o !== local) : [this.hostSlot]) {
+      this.links.set(s, {
+        ack: game.fighters.map(() => start + delay), // they have every input of each slot up to here
+        frame: start, // their newest frame, as last heard
+        adv: 0, // how far they said they were ahead of us
+        advDiff: 0, // smoothed (our lead) − (their lead): over syncSlack, we skip a step
+        sums: new Map(), // frame → their checksum
+      });
+    }
     this.snaps = new Map([[start, game.snapshot()]]); // frame → state after that frame
     this.rollbackFrom = Infinity; // earliest frame simulated with a wrong guess
     this.checked = start; // frames up to here have been checksummed (or skipped)
     this.sums = new Map(); // frame → our checksum
-    this.remoteSums = new Map(); // frame → theirs
-    this.remoteFrame = start; // the other side's newest frame, as last heard
-    this.remoteAdv = 0; // how far it said it was ahead of us
-    this.advDiff = 0; // smoothed (our lead) − (its lead): over syncSlack, we skip a step
     this.ticks = 0;
     this.lastWait = -Infinity;
     this.syncWait = 0; // guest: steps until it asks for a resync again (0: not waiting)
@@ -148,20 +184,36 @@ export class NetPeer {
     this.outbox = [];
     this.batch = []; // fresh events since the last tick returned
     this.dedupe = new EventDedupe(this.cfg.keepFrames);
-    this.log = log ? [] : null; // [frame, input0, input1] of every settled frame, in order
+    this.log = log ? [] : null; // [frame, input of slots[0], input of slots[1], …] of every settled frame
     this.stats = { steps: 0, rollbacks: 0, rolledFrames: 0, maxRollback: 0, depths: [], stalls: 0, waits: 0, checks: 0, desyncs: 0, resyncs: 0 };
+  }
+
+  /** The newest frame of this side's own input. */
+  get lastLocal() {
+    return this.confirmed[this.local];
+  }
+
+  /** Every player's input is known for every frame up to here. */
+  get known() {
+    let f = Infinity;
+    for (const s of this.slots) if (s !== this.local) f = Math.min(f, this.confirmed[s]);
+    return f;
   }
 
   /** Newest frame whose inputs are all known and that has been simulated with them. */
   get settled() {
-    return Math.min(this.confirmed, this.game.frame);
+    return Math.min(this.known, this.game.frame);
   }
 
-  /** Messages to send to the other side, oldest first (clears them). */
+  /** Messages to send, oldest first, as { to: slot, msg } (clears them). */
   flush() {
     const out = this.outbox;
     this.outbox = [];
     return out;
+  }
+
+  send(to, msg) {
+    this.outbox.push({ to, msg });
   }
 
   /**
@@ -173,8 +225,11 @@ export class NetPeer {
     this.ticks++;
     // This person's input, `inputDelay` frames ahead (none while the game waits: it can't queue up).
     if (this.lastLocal < Math.min(g.frame + 1 + this.cfg.inputDelay, this.stopAt)) {
-      this.lastLocal++;
-      this.inputs[this.local].set(this.lastLocal, encodeInput(localInput));
+      this.learn(this.local, this.lastLocal + 1, encodeInput(localInput));
+    }
+    // The host speaks for anyone who has gone, as far ahead as it has its own input.
+    for (const [slot, source] of this.takenOver) {
+      while (this.confirmed[slot] < this.lastLocal) this.learn(slot, this.confirmed[slot] + 1, encodeInput(source(g)));
     }
     let rolledBack = 0;
     if (this.rollbackFrom <= g.frame) rolledBack = this.rollback();
@@ -182,7 +237,7 @@ export class NetPeer {
     let stepped = false;
     if (g.frame >= this.stopAt) {
       // done
-    } else if (g.frame + 1 - this.confirmed > this.cfg.maxRollback) this.stats.stalls++;
+    } else if (g.frame + 1 - this.known > this.cfg.maxRollback) this.stats.stalls++;
     else if (this.shouldWait()) this.stats.waits++;
     else {
       this.simulate(g.frame + 1);
@@ -198,18 +253,32 @@ export class NetPeer {
     return { stepped, rolledBack, events };
   }
 
+  /** Slot `s`'s input for frame `f` is `v`. Ignored if already known. */
+  learn(s, f, v) {
+    const map = this.inputs[s];
+    if (f <= this.confirmed[s] || map.has(f)) return;
+    map.set(f, v);
+    const guess = this.predicted[s].get(f);
+    if (guess !== undefined) {
+      if (guess !== v) this.rollbackFrom = Math.min(this.rollbackFrom, f);
+      else this.predicted[s].delete(f);
+    }
+    while (map.has(this.confirmed[s] + 1)) this.confirmed[s]++;
+  }
+
   /** Step frame `f` (the next one) with the inputs known or guessed for it, and keep its snapshot. */
   simulate(f) {
     const g = this.game;
-    const theirs = this.inputs[this.remote];
-    const known = theirs.get(f);
-    const remote = known ?? predictInput(theirs.get(this.confirmed) ?? 0);
-    if (known === undefined) this.predicted.set(f, remote);
-    else this.predicted.delete(f);
     const frames = [];
-    frames[this.local] = decodeInput(this.inputs[this.local].get(f) ?? 0);
-    frames[this.remote] = decodeInput(remote);
-    g.step(frames);
+    for (const s of this.slots) {
+      let v = this.inputs[s].get(f);
+      if (v === undefined) {
+        v = predictInput(this.inputs[s].get(this.confirmed[s]) ?? 0);
+        this.predicted[s].set(f, v);
+      } else this.predicted[s].delete(f);
+      frames[s] = decodeInput(v);
+    }
+    g.step(frames); // CPU fighters have no entry, so the Game asks their brains
     this.snaps.set(f, g.snapshot());
     for (const e of this.dedupe.fresh(f, g.events)) this.batch.push(e);
   }
@@ -231,12 +300,17 @@ export class NetPeer {
     return n;
   }
 
-  /** Frame advantage: this side is further ahead of the other than it is of us. */
+  /** Frame advantage: this side is further ahead of someone than they are of us. */
   shouldWait() {
     // Each side's view of the other is late by the (jittery) lag, so the difference is smoothed.
-    const diff = this.game.frame - this.remoteFrame - this.remoteAdv;
-    this.advDiff += (diff - this.advDiff) * this.cfg.syncSmoothing;
-    if (this.advDiff <= this.cfg.syncSlack || this.ticks - this.lastWait < this.cfg.syncEvery) return false;
+    // The host takes the worst of its guests, so everyone ends up at the slowest one's pace.
+    let lead = -Infinity;
+    for (const link of this.links.values()) {
+      const diff = this.game.frame - link.frame - link.adv;
+      link.advDiff += (diff - link.advDiff) * this.cfg.syncSmoothing;
+      lead = Math.max(lead, link.advDiff);
+    }
+    if (lead <= this.cfg.syncSlack || this.ticks - this.lastWait < this.cfg.syncEvery) return false;
     this.lastWait = this.ticks;
     return true;
   }
@@ -246,80 +320,100 @@ export class NetPeer {
     const upto = this.settled;
     while (this.checked < upto) {
       const f = ++this.checked;
-      if (this.log) this.log.push([f, this.inputs[0].get(f) ?? 0, this.inputs[1].get(f) ?? 0]);
+      if (this.log) this.log.push([f, ...this.slots.map((s) => this.inputs[s].get(f) ?? 0)]);
       if (f % this.cfg.checksumEvery) continue;
       const snap = this.snaps.get(f);
       if (!snap) continue;
       const sum = checksum(snap);
       this.sums.set(f, sum);
-      this.outbox.push({ t: 'sum', f, sum });
+      for (const to of this.links.keys()) this.send(to, { t: 'sum', f, sum });
       this.stats.checks++;
-      this.compare(f);
+      for (const from of this.links.keys()) this.compare(from, f);
     }
   }
 
-  compare(f) {
+  compare(from, f) {
     const ours = this.sums.get(f);
-    const theirs = this.remoteSums.get(f);
+    const theirs = this.links.get(from).sums.get(f);
     if (ours === undefined || theirs === undefined || ours === theirs) return;
     this.stats.desyncs++;
     if (!this.host && !this.syncWait) this.askResync();
   }
 
   askResync() {
-    this.outbox.push({ t: 'resync' });
+    this.send(this.hostSlot, { t: 'resync' });
     this.syncWait = this.cfg.resyncRetry;
   }
 
+  /** To each side, every input of the slots it hears from us that it hasn't acknowledged. */
   sendInputs() {
-    const start = this.remoteAck + 1;
-    const list = [];
-    for (let f = start; f <= this.lastLocal; f++) list.push(this.inputs[this.local].get(f) ?? 0);
     const frame = this.game.frame;
-    this.outbox.push({ t: 'in', start, inputs: list, ack: this.confirmed, frame, adv: frame - this.remoteFrame });
+    for (const [to, link] of this.links) {
+      const blocks = [];
+      for (const s of this.host ? this.slots : [this.local]) {
+        if (s === to) continue;
+        const start = link.ack[s] + 1;
+        if (start > this.confirmed[s]) continue;
+        const inputs = [];
+        for (let f = start; f <= this.confirmed[s]; f++) inputs.push(this.inputs[s].get(f) ?? 0);
+        blocks.push({ s, start, inputs });
+      }
+      this.send(to, { t: 'in', blocks, ack: [...this.confirmed], frame, adv: frame - link.frame });
+    }
   }
 
   prune() {
     const settled = this.settled;
     dropBelow(this.snaps, settled);
-    dropBelow(this.predicted, settled + 1);
-    const old = Math.min(settled, this.remoteAck) - this.cfg.keepFrames;
-    for (const m of this.inputs) dropBelow(m, old);
+    for (const map of this.predicted) dropBelow(map, settled + 1);
+    let old = settled;
+    for (const link of this.links.values()) for (const s of this.slots) old = Math.min(old, link.ack[s]);
+    old -= this.cfg.keepFrames;
+    for (const map of this.inputs) dropBelow(map, old);
     dropBelow(this.sums, old);
-    dropBelow(this.remoteSums, old);
+    for (const link of this.links.values()) dropBelow(link.sums, old);
   }
 
-  /** A message from the other side. */
-  receive(msg) {
+  /** A message from the side playing slot `from` (a guest may leave it out: it's the host). */
+  receive(msg, from = this.host ? null : this.hostSlot) {
+    const link = this.links.get(from);
+    if (!link || !msg) return;
     if (msg.t === 'in') {
-      const theirs = this.inputs[this.remote];
-      msg.inputs.forEach((v, i) => {
-        const f = msg.start + i;
-        if (f <= this.confirmed || theirs.has(f)) return;
-        theirs.set(f, v);
-        const guess = this.predicted.get(f);
-        if (guess !== undefined) {
-          if (guess !== v) this.rollbackFrom = Math.min(this.rollbackFrom, f);
-          else this.predicted.delete(f);
-        }
-      });
-      while (theirs.has(this.confirmed + 1)) this.confirmed++;
-      this.remoteAck = Math.max(this.remoteAck, Math.min(msg.ack, this.lastLocal));
-      if (msg.frame >= this.remoteFrame) {
-        this.remoteFrame = msg.frame;
-        this.remoteAdv = msg.adv;
+      if (!Array.isArray(msg.blocks) || !Array.isArray(msg.ack)) return;
+      for (const b of msg.blocks) {
+        // A guest may only speak for itself; the host speaks for everyone but the listener.
+        if (!this.slots.includes(b?.s) || b.s === this.local || (this.host && b.s !== from) || !Array.isArray(b.inputs)) continue;
+        b.inputs.forEach((v, i) => this.learn(b.s, b.start + i, v));
+      }
+      for (const s of this.slots) {
+        const got = msg.ack[s];
+        if (typeof got === 'number') link.ack[s] = Math.max(link.ack[s], Math.min(got, this.confirmed[s]));
+      }
+      if (msg.frame >= link.frame) {
+        link.frame = msg.frame;
+        link.adv = msg.adv;
       }
     } else if (msg.t === 'sum') {
-      this.remoteSums.set(msg.f, msg.sum);
-      this.compare(msg.f);
+      link.sums.set(msg.f, msg.sum);
+      this.compare(from, msg.f);
     } else if (msg.t === 'resync') {
       if (!this.host) return;
       const f = this.settled;
       const snap = this.snaps.get(f);
-      if (snap) this.outbox.push({ t: 'sync', f, snap: encodeSnapshot(snap) });
+      if (snap) this.send(from, { t: 'sync', f, snap: encodeSnapshot(snap) });
     } else if (msg.t === 'sync') {
       if (!this.host && this.syncWait) this.applySync(msg.f, decodeSnapshot(msg.snap));
     }
+  }
+
+  /**
+   * Host: the person in `slot` has gone. From now on their inputs are `source(game)`'s (a CPU, or
+   * nothing), sent on to everyone else like anyone's, so the match carries on in step.
+   */
+  takeOver(slot, source = () => null) {
+    if (!this.host || slot === this.local || !this.links.has(slot)) return;
+    this.links.delete(slot);
+    this.takenOver.set(slot, source);
   }
 
   /** Guest: continue from the host's state at frame `f`, re-running to where we were. */
@@ -327,9 +421,14 @@ export class NetPeer {
     const g = this.game;
     const to = Math.max(g.frame, f);
     g.restore(snap);
-    dropBelow(this.predicted, f + 1);
+    for (const map of this.predicted) dropBelow(map, f + 1);
     for (const k of this.snaps.keys()) if (k > f) this.snaps.delete(k);
     this.snaps.set(f, snap);
+    // Everything up to f is in that state already, whether or not those inputs reached us.
+    for (const s of this.slots) {
+      this.confirmed[s] = Math.max(this.confirmed[s], f);
+      while (this.inputs[s].has(this.confirmed[s] + 1)) this.confirmed[s]++;
+    }
     for (let k = f + 1; k <= to; k++) this.simulate(k);
     this.rollbackFrom = Infinity;
     for (const k of this.sums.keys()) if (k > f) this.sums.delete(k);

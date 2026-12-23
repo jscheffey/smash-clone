@@ -8,8 +8,8 @@
 //   GET  /ice                 → { iceServers }: STUN, plus short-lived TURN credentials if set up
 //
 // Abuse limits: per-IP rate limits on creating rooms and on joining (so codes can't be guessed by
-// brute force), only the game's own pages may call it (Origin), 2 seats per room, each used once,
-// rooms close after 15 minutes unused or 6 hours in all, messages over 64 KB are dropped.
+// brute force), only the game's own pages may call it (Origin), 4 seats per room (the host's used
+// once), rooms close after 15 minutes unused or 6 hours in all, messages over 256 KB are dropped.
 import { CODE_RE, ROOM, RoomCore, codeFrom } from './room.js';
 
 const DEFAULT_ORIGINS = 'https://jscheffey.github.io,http://localhost:8000,http://127.0.0.1:8000';
@@ -135,8 +135,27 @@ export class Room {
     return this.ctx.storage.put('room', this.core.state);
   }
 
-  seat(role) {
-    return this.ctx.getWebSockets(role)[0] ?? null;
+  /** A socket's seat number (its tag). */
+  seatOf(ws) {
+    return Number(this.ctx.getTags(ws)[0]);
+  }
+
+  /** The open sockets, but not `without`. */
+  sockets(without = null) {
+    return this.ctx.getWebSockets().filter((ws) => ws !== without && ws.readyState === 1);
+  }
+
+  seat(n, without = null) {
+    return this.sockets(without).find((ws) => this.seatOf(ws) === n) ?? null;
+  }
+
+  /** Who hears that seat `n` came or went: the host about each guest, the guests about the host. */
+  tell(n, msg, without = null) {
+    const text = JSON.stringify(msg);
+    for (const ws of this.sockets(without)) {
+      const other = this.seatOf(ws);
+      if (other !== n && (n === 0 || other === 0)) ws.send(text);
+    }
   }
 
   async fetch(request) {
@@ -152,39 +171,39 @@ export class Room {
     }
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     const role = url.searchParams.get('role');
-    const why = core.check(role, url.searchParams.get('key') ?? '', now);
+    const used = this.sockets().map((ws) => this.seatOf(ws));
+    const { seat, why } = core.join(role, url.searchParams.get('key') ?? '', now, used);
     if (why) return refuseSocket(why);
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server, [role]);
+    this.ctx.acceptWebSocket(server, [String(seat)]); // no await since `join`: the seat is ours
     core.take(role);
     await this.save();
     await this.ctx.storage.setAlarm(core.state.opened + ROOM.lifeMs);
-    const other = this.seat(role === 'host' ? 'guest' : 'host');
-    server.send(JSON.stringify({ t: 'welcome', role, peer: !!other }));
-    other?.send(JSON.stringify({ t: 'peer', on: true }));
+    const peers = used.filter((n) => seat === 0 || n === 0);
+    server.send(JSON.stringify({ t: 'welcome', v: 2, role, seat, peers, peer: peers.length > 0 }));
+    this.tell(seat, { t: 'peer', on: true, seat }, server);
     return new Response(null, { status: 101, webSocket: client });
   }
 
   async webSocketMessage(ws, text) {
     const core = await this.load();
-    const out = core.route(typeof text === 'string' ? text : null);
+    const out = core.route(typeof text === 'string' ? text : null, this.seatOf(ws));
     if (!out) return;
-    const [role] = this.ctx.getTags(ws);
-    this.seat(role === 'host' ? 'guest' : 'host')?.send(out);
+    if (out.kick) this.seat(out.kick)?.close(4001, 'left');
+    else this.seat(out.to)?.send(out.text);
   }
 
   async webSocketClose(ws) {
     const core = await this.load();
-    const [role] = this.ctx.getTags(ws);
+    const seat = this.seatOf(ws);
     try {
       ws.close(1000, 'bye');
     } catch {
       // already closed
     }
-    const other = this.seat(role === 'host' ? 'guest' : 'host');
-    other?.send(JSON.stringify({ t: 'peer', on: false }));
-    const connected = this.ctx.getWebSockets().filter((s) => s !== ws && s.readyState === 1).length;
-    if (core.leave(connected)) {
+    // (Unless someone new is already in that seat.)
+    if (!this.seat(seat, ws)) this.tell(seat, { t: 'peer', on: false, seat }, ws);
+    if (core.leave(this.sockets(ws).length)) {
       await this.save();
       await this.ctx.storage.setAlarm(Date.now() + 60 * 1000); // tidy up in a minute
     }
