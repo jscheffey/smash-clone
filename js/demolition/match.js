@@ -42,4 +42,4 @@ export function onlineSiteGame(spec) {
 const SITE_PROTOCOL = 1;
 
 /** This page's build stamp: it only plays with the same version of itself, never with the main game. */
-export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, RULES, SITE, BALL, JIB });
+export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, RULES, SITE, BALL, JIB });
