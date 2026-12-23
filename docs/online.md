@@ -167,9 +167,10 @@ npx wrangler secret put TURN_KEY_API_TOKEN
 Then set `ONLINE.server` in js/config.js to the printed URL and merge (an empty `server` turns
 the ONLINE screen into "isn't set up yet"). Deployed 2026-12-20 with John's yes, STUN only:
 `https://platform-fighter-rooms.joscheffey.workers.dev`. A later `npx wrangler deploy` from
-server/ updates it in place (rooms are per-code Durable Objects; no data to migrate). **The
-four-seat server in server/ is not deployed yet** (2026-12-23): until it is, the live game seats
-two.
+server/ updates it in place (rooms are per-code Durable Objects; no data to migrate). The four-seat
+server was deployed 2026-12-23 with John's yes (version `c44742a0`; `npx wrangler rollback
+c4f364f7-c4ea-47a0-bb7b-2e511c1620da` puts the two-seat one back) and checked from four Chromium
+pages on the live site: all four in one match, a fifth refused, a leaver taken over, 0 desyncs.
 
 ## Tests
 

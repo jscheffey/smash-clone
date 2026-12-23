@@ -194,8 +194,8 @@ the host), pick on one select, and the host fills empty places with CPUs and pre
 Someone who drops is taken over by a CPU; a late joiner is in the next match; 2D and 3D pages
 play together. See [online.md](online.md). Tested with four Chromium pages against `wrangler
 dev`, not across homes.
-- **The four-seat room server isn't deployed yet** (needs John's yes); until then the live game
-  seats two.
+- The four-seat room server was deployed 2026-12-23 with John's yes; checked from four Chromium
+  pages on the live site, 0 desyncs.
 - Needs a real test: three or four homes, how 100-150 ms feels with four, Safari on a phone.
 - Not built: host migration (the host leaving ends the room), TURN, spectating.
 
