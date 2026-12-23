@@ -423,3 +423,44 @@ test('a four-way fight keeps its floor past the half-minute, rolls back, and fin
   assert.equal(game.phase, 'over');
   assert.ok(game.winner);
 });
+
+// ---- Down below ---------------------------------------------------------------------------------
+
+/** A player stood on the deck and a CPU down on the base, with `broken` slabs already gone. */
+function fallenCpu(broken = []) {
+  const game = new Game({ stage: createSiteStage(), lineup: [{ kind: 'player', character: 'brawler' }, { kind: 'cpu', character: 'kettle' }], countdownFrames: 0, cpuSeed: 3 });
+  for (const i of broken) game.site.deck[i] = 0;
+  game.stage.sync(game.site);
+  const [me, cpu] = game.fighters;
+  me.x = me.prevX = 200;
+  cpu.x = cpu.prevX = -60;
+  cpu.y = cpu.prevY = SITE.base.top;
+  cpu.groundId = 'base';
+  return { game, cpu };
+}
+
+const backUp = (cpu) => cpu.grounded && cpu.y <= SITE.deck.top;
+
+test('a CPU that has fallen below jumps back up through a hole', () => {
+  const { game, cpu } = fallenCpu([2]);
+  let frames = 0;
+  while (!backUp(cpu) && frames < 360) {
+    game.step([NO_INPUT]);
+    frames++;
+  }
+  assert.ok(backUp(cpu), `still at y ${Math.round(cpu.y)} after ${frames} frames`);
+});
+
+test('with no hole to jump through, it punches one out from underneath', () => {
+  const { game, cpu } = fallenCpu();
+  let broke = null;
+  let frames = 0;
+  while (!backUp(cpu) && frames < 1500) {
+    game.step([NO_INPUT]);
+    broke ??= game.events.find((e) => e.type === 'break' && e.kind === 'deck' && e.by === cpu.id) ?? null;
+    frames++;
+  }
+  assert.ok(broke, 'broke a slab');
+  assert.ok(broke.vy < 0, 'and the pieces fly up');
+  assert.ok(backUp(cpu), `still at y ${Math.round(cpu.y)} after ${frames} frames`);
+});

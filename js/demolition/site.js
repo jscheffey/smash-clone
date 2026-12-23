@@ -34,6 +34,7 @@ export const SITE = {
   // Hits: what each source does to a piece (hp).
   damage: {
     attack: { deck: 1.1, wall: 0.55, plank: 1.4, load: 1.2, barrel: 1 }, // × the move's damage
+    under: 5, // × again for a hit on the floor from underneath: the way back up from below
     landSpeed: 9, // a landing this fast or faster hurts the floor...
     landPer: 7, // ... by this much per wu/frame over landSpeed - 1
     bounce: 2.6, // per wu/frame of a launched body's bounce
@@ -201,11 +202,17 @@ const gap = (s, x) => Math.max(0, s.left - x, x - s.right);
  * to the nearest hole.
  */
 function adjustCpu(stage, brain, self, target, want) {
-  if (!self.grounded || (self.state !== 'idle' && self.state !== 'run' && self.state !== 'shield')) return;
   const site = brain.world?.site;
+  if (!self.grounded) {
+    climbAir(brain, self, target, want);
+    return;
+  }
+  if (self.state !== 'idle' && self.state !== 'run' && self.state !== 'shield') return;
+  if (self.state !== 'shield') brain.climb = null;
   const flee = !!site && fleeCrane(brain, self, site.jib, want);
   if (!flee && site && dodgeBall(brain, self, site.ball, want)) return;
   const here = stage.byId[self.groundId];
+  if (site && !flee && here?.kind === 'base') climbFromBase(brain, self, target, site, want);
   if (!here || here.kind !== 'deck') return;
   const below = !flee && target && !target.out && target.y > here.top + 120 && target.y < SITE.base.top + 40;
   if (below) {
@@ -232,6 +239,101 @@ function adjustCpu(stage, brain, self, target, want) {
   if (room > 34) return;
   const beyond = stage.solids.some((s) => s.kind === 'deck' && s !== here && (want.dirX > 0 ? s.left >= edge && s.left - edge < 260 : s.right <= edge && edge - s.right < 260));
   if (beyond) want.jump = want.holdJump = true;
+}
+
+/** The gaps in the deck with base floor under them to jump from: { left, right, onLeft, onRight }. */
+function gaps(st) {
+  const d = SITE.deck;
+  const b = SITE.base;
+  const out = [];
+  for (let i = 0; i < d.count; i++) {
+    if (st.deck[i] > 0) continue;
+    let j = i;
+    while (j + 1 < d.count && st.deck[j + 1] <= 0) j++;
+    const left = Math.max(b.left, d.left + i * d.width);
+    const right = Math.min(b.right, d.left + (j + 1) * d.width);
+    // (onLeft, onRight: there is floor to land on that side.)
+    if (right - left >= 60) out.push({ left, right, onLeft: i > 0, onRight: j < d.count - 1 });
+    i = j;
+  }
+  return out;
+}
+
+/** The slab over the base that will break soonest (the nearer of two alike): { left, right }. */
+function weakest(st, far) {
+  const d = SITE.deck;
+  const b = SITE.base;
+  const slabs = [];
+  for (let i = 0; i < d.count; i++) {
+    const left = Math.max(b.left, d.left + i * d.width);
+    const right = Math.min(b.right, d.left + (i + 1) * d.width);
+    if (st.deck[i] > 0 && right - left >= 60) slabs.push({ left, right, hp: st.deck[i] });
+  }
+  return slabs.sort((p, q) => p.hp - q.hp || far(p) - far(q))[0] ?? null;
+}
+
+const away = (from, to) => (Math.abs(to - from) > 8 ? Math.sign(to - from) : 0);
+
+/** Nothing but the way up: no swinging, shielding or ducking while climbing. */
+function onlyClimb(want) {
+  want.attack = want.special = want.shield = want.down = false;
+  want.dirY = 0;
+}
+
+/**
+ * Down on the base with whoever it is after up top: walk under the nearest gap and jump.
+ * (Without this it waits below until somebody comes down.)
+ */
+function climbFromBase(brain, self, target, st, want) {
+  if (!target || target.out || target.y > SITE.deck.top + 60) return;
+  const far = (g) => Math.abs(self.x - Math.max(g.left, Math.min(self.x, g.right)));
+  const gap = gaps(st).sort((p, q) => far(p) - far(q))[0];
+  // No way through: knock one out of the weakest slab overhead.
+  const way = gap ?? weakest(st, far);
+  if (!way) return;
+  const room = self.p.ecbWidth / 2 + 4;
+  const x = way.right - way.left > room * 2 ? Math.max(way.left + room, Math.min(self.x, way.right - room)) : (way.left + way.right) / 2;
+  onlyClimb(want);
+  want.dirX = away(self.x, x);
+  want.jump = want.holdJump = want.dirX === 0;
+  if (want.jump) brain.climb = { left: way.left, right: way.right, onLeft: !!way.onLeft, onRight: !!way.onRight, dig: !gap, x };
+}
+
+/** In the air on the way up: jump again near the top, then come down on the floor beside the gap. */
+function climbAir(brain, self, target, want) {
+  const c = brain.climb;
+  if (!c) return;
+  const lost = self.state === 'hitstun' || self.state === 'helpless' || self.y > SITE.base.top + 1 || self.x < c.left - 60 || self.x > c.right + 60;
+  if (lost && self.y > SITE.deck.top - 20) {
+    brain.climb = null;
+    return;
+  }
+  if (self.state !== 'air') return;
+  onlyClimb(want);
+  if (c.dig) {
+    want.dirX = away(self.x, c.x);
+    want.jump = want.holdJump = false;
+    // Swing up as the head gets near the underside.
+    if (self.y - self.p.ecbHeight < SITE.deck.top + SITE.deck.thick + 34) {
+      want.attack = true;
+      want.dirY = -1;
+    }
+    return;
+  }
+  if (self.y > SITE.deck.top - 8) {
+    want.dirX = away(self.x, c.x);
+    // Let go, then press again at the top of the first jump.
+    want.holdJump = false;
+    want.jump = self.vy > -2 && self.airJumpsLeft > 0;
+    return;
+  }
+  // Clear of the floor: over to the side that has some, their side if both do.
+  const theirs = target && target.x < self.x ? -1 : 1;
+  const side = (theirs < 0 ? c.onLeft : c.onRight) ? theirs : c.onLeft ? -1 : 1;
+  want.jump = want.holdJump = false;
+  // Far enough over it: that is the climb done, and drifting on would carry it off the far end.
+  if (side < 0 ? self.x < c.left - 30 : self.x > c.right + 30) brain.climb = null;
+  else want.dirX = side;
 }
 
 /**
@@ -484,12 +586,13 @@ function attackDamage(game, st, live, events) {
         // A low blow reaches the floor it is standing on.
         if (!overlaps(floor ? { ...rect, bottom: rect.bottom + 6 } : rect, p.rect)) continue;
         if (!once(st, `${f.id}:${f.attackSeq}:${p.key}`)) break;
-        // Ground pounds and down aerials go for the floor.
+        // Ground pounds and down aerials go for the floor; so does anything swung up at it from below.
+        const under = floor && f.y > p.rect.bottom + 20;
         const pound = floor && /dspecial|dair/.test(f.moveId ?? '') ? 3 : 1;
-        const amount = (data.damage ?? 0) * f.chargeMul * c.attack[p.kind] * pound;
+        const amount = (data.damage ?? 0) * f.chargeMul * c.attack[p.kind] * (under ? c.under : pound);
         const x = Math.max(p.rect.left, Math.min((rect.left + rect.right) / 2, p.rect.right));
         const y = Math.max(p.rect.top, Math.min((rect.top + rect.bottom) / 2, p.rect.bottom));
-        damage(game, st, p, amount, { x, y, vx: f.facing * data.damage * 0.8, vy: floor ? 6 : -3, cause: 'attack', by: f.id }, events);
+        damage(game, st, p, amount, { x, y, vx: f.facing * data.damage * 0.8, vy: under ? -10 : floor ? 6 : -3, cause: 'attack', by: f.id }, events);
         break;
       }
     }
