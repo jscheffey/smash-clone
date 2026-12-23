@@ -160,7 +160,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   `resize`, `hud`, `followCam`, `showBoxes`, `allowHold`, …). `hud` is the boolean screens.js sets;
   the percent/stock cards are an HTML overlay (`hudEl`) because the canvas holds a WebGL context.
 - **Rigs:** one per fighter, built in `buildFighterRig` (key from `rigKey`). Fighters with a model of
-  their own (`MODELS_3D`, js/models3d.js: Chud and Juice Boy) are skinned meshes; the rest are still
+  their own (`MODELS_3D`, js/models3d.js: Chud, Juice Boy and the Slugger) are skinned meshes; the rest are still
   built from primitives, posed from figure.js's `poseFigure` (body rot/lean/squash and the four limb
   angles only: no elbows, knees, ragdoll or grab grips). If a model file doesn't load, its fighter falls
   back to the primitives.
@@ -204,6 +204,17 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   each jet is one skin along its path with pulses travelling out to a rounded head, the Gusher and the
   jet wind two thin ribbons round it, a popped cap throws a fountain of gobs, and drops are stretched
   the way they fly. It doesn't flash white with him on a hit.
+- **Slugger** (`assets/slugger.glb`, ~910 KB, 24k triangles): John's sculpt of a friendly Dominican
+  ballplayer, painted by shape rules in purple and gold (the 2D art and the select screen still show
+  the older red bobblehead). The bat, syringe, fungo ball and most of the dreads aren't in the sculpt:
+  js/sluggerprops.js (`SluggerProps`) builds them and hangs them on the bones. The bat is in his fist,
+  or slung on his back when his hands are busy (`carry`, js/sluggeranim.js: grabs, pummels, throws,
+  Charge the Mound, the ledge, rolls, juicing); the off hand comes onto it by two-bone reach (`two`).
+  His key poses (js/sluggermoves.js) drive extra Animator channels: `bat` (screen angle), `batOut`
+  (tipped toward the camera), `batYaw` (bat and arm swung level round him), `two`, `needle`, `flex`.
+  Change a swing there; tests/model3d.test.js checks that the bat still passes through each hitbox.
+  `SluggerAnimator` rests the bat on his shoulder and holds it up as he falls. Juiced, his upper arms
+  swell and his skin flushes; crashed, it greys. The second slot is a blue uniform.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
 - **Camera** (js/camera3d.js, `CAMERA3D`, pure): the 2D camera's framing (`frameFighters`) and easing,
   but closer (`minWidth` 560 wu against 760, tighter padding) so the models read at a decent size. It
@@ -223,7 +234,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
 - **Smear trails** (js/fx3d.js, `trail`): a tapered ribbon behind the limb doing the hitting, from a
   few frames before the hitbox to a few after (`swingWindow`), wider and longer-lived for bigger
   hits, frozen through hit-pause. The skinned models' follow their hand and foot bones
-  (`BONES`): only a limb tip moving more than `SLOW` wu a step smears, the one that ends nearest the
+  (`BONES`, plus whatever the model's `smears` adds: the Slugger's bat): only a limb tip moving more than `SLOW` wu a step smears, the one that ends nearest the
   hitbox wins, and a short jab is drawn out to `MIN_STREAK`. The primitive fighters' arms don't
   reach their hitboxes, so theirs is a crescent swung through the hitbox. Grab moves leave none.
   Trails are sampled per drawn frame and aged in simulation frames.
@@ -264,7 +275,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   drops below the sound and hitbox buttons. A licence condition, so never hide it. One line per
   credited model: a new model's line is the `credit` of its `MODELS_3D` entry; add it to CREDITS.md too.
 - **Still missing before 3D could be the default** (compared with render.js, 2026-12-23):
-  - models for Pip, the Slugger and the Looksmaxxer (and their launch ragdolls and grips);
+  - models for Pip and the Looksmaxxer (and their launch ragdolls and grips);
   - item and projectile art (now spheres and boxes);
   - smaller effects: shield break, wall-splat cracks, wriggle, grab and momentum streaks;
   - frame rate on real phones and old laptops is unmeasured, so the fallback's limit is a guess;
