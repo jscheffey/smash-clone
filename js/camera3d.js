@@ -12,6 +12,7 @@ export const CAMERA3D = {
   padX: 150, // room kept beside the outermost fighters
   padTop: 110, // above the highest head
   padBottom: 90, // below the lowest feet
+  punchWidth: 360, // the match-winning hit's zoom (2D: PUNCH.width, 440)
   // How far past the stage's camera box the 3D camera may look, for fighters at its edges.
   grow: { side: 120, top: 100, bottom: 80 },
   // Easing per simulation step, the same as the 2D camera's.
@@ -40,12 +41,16 @@ export function shot3d(fighters, view, aspect, heightOf, follow = true) {
   return frameFighters(fighters, view, aspect, heightOf, CAMERA3D);
 }
 
-/** One simulation step of the camera from `shot` toward `target` (zooming out is the quicker). */
-export function stepShot(shot, target, view, aspect) {
-  const zoom = target.w > shot.w ? CAMERA3D.zoomOut : CAMERA3D.zoomIn;
+/**
+ * One simulation step of the camera from `shot` toward `target` (zooming out is the quicker).
+ * `snap` (the punch-in, PUNCH.snap) closes that share of the gap in every direction instead.
+ */
+export function stepShot(shot, target, view, aspect, snap = 0) {
+  const zoom = snap || (target.w > shot.w ? CAMERA3D.zoomOut : CAMERA3D.zoomIn);
+  const follow = snap || CAMERA3D.follow;
   const next = {
-    x: lerp(shot.x, target.x, CAMERA3D.follow),
-    y: lerp(shot.y, target.y, CAMERA3D.follow),
+    x: lerp(shot.x, target.x, follow),
+    y: lerp(shot.y, target.y, follow),
     w: lerp(shot.w, target.w, zoom),
   };
   return clampShot(next, view, aspect);
