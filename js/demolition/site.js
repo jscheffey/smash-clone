@@ -13,12 +13,15 @@
 //   base     the foundation under it all, unbreakable, with a pit off each side.
 //   ball     the wrecking ball on its crane (ball.js): it smashes what it swings into and loses
 //            speed doing it, and its chain cuts the planks and the hung beams.
+//   jib      the finale (jib.js): late in the match the crane carrying the ball comes down across
+//            the site, breaking what is under it, and the ball drops.
 //
 // The state is plain data on `game.site`; the collision surfaces on the stage are rebuilt from it
 // (sync), so a snapshot restores them too. Big hits also knock fighters limp (`fighter.limp`).
 
 import { itemHit } from '../items.js';
-import { BALL, ballSpeed, createBall, moveBall, swingAhead } from './ball.js';
+import { BALL, ballSpeed, createBall, dropBall, moveBall, swingAhead } from './ball.js';
+import { JIB, createJib, jibTouches, moveJib } from './jib.js';
 
 export const SITE = {
   deck: { count: 7, width: 120, left: -420, top: 0, thick: 36, hp: 95, smashSpeed: 11, keep: 0.62 },
@@ -41,7 +44,7 @@ export const SITE = {
   },
   // The site wears out: fighters do this share of their damage to it at the start, rising to the
   // second figure over `frames` of play, so that the wreckage builds toward the end.
-  wear: { from: 0.4, to: 1.7, frames: 2700 },
+  wear: { from: 0.4, to: 1.0, frames: 2700 },
   crackFrom: 0.2, // shows damage once this share of a piece's hp is gone
   collapseDelay: 7, // frames between a support going and the next piece up coming down
   // A big hit knocks a fighter limp: no control for base + per × (speed − minSpeed) frames, and
@@ -52,6 +55,8 @@ export const SITE = {
   // The wrecking ball's hit at `speed` wu/frame or so; faster hits harder. It always knocks a
   // fighter limp from `limpSpeed` of launch up.
   ballHit: { damage: 14, baseKnockback: 13, knockbackGrowth: 0.07, speed: 10, limpSpeed: 8 },
+  // Being under the crane when it arrives: flung out from beneath it, limp.
+  jibHit: { damage: 18, baseKnockback: 11, knockbackGrowth: 0.05, angle: 34 },
 };
 
 const deckRect = (i, c = SITE.deck) => ({ left: c.left + i * c.width, right: c.left + (i + 1) * c.width, top: c.top, bottom: c.top + c.thick });
@@ -79,6 +84,7 @@ export function createSiteState() {
     falling: [], // { wall: 'wallL'|'wallR', j, in }: courses about to come down
     struck: [], // 'who:use:piece', so one attack hits a piece once
     ball: createBall(),
+    jib: createJib(),
     broken: 0, // pieces destroyed so far
   };
 }
@@ -195,11 +201,12 @@ const gap = (s, x) => Math.max(0, s.left - x, x - s.right);
  */
 function adjustCpu(stage, brain, self, target, want) {
   if (!self.grounded || (self.state !== 'idle' && self.state !== 'run' && self.state !== 'shield')) return;
-  const ball = brain.world?.site?.ball;
-  if (ball && dodgeBall(brain, self, ball, want)) return;
+  const site = brain.world?.site;
+  const flee = !!site && fleeCrane(brain, self, site.jib, want);
+  if (!flee && site && dodgeBall(brain, self, site.ball, want)) return;
   const here = stage.byId[self.groundId];
   if (!here || here.kind !== 'deck') return;
-  const below = target && !target.out && target.y > here.top + 120 && target.y < SITE.base.top + 40;
+  const below = !flee && target && !target.out && target.y > here.top + 120 && target.y < SITE.base.top + 40;
   if (below) {
     // Over them: smash down. Otherwise head for the end of this stretch on their side.
     const over = Math.abs(target.x - self.x) < 46;
@@ -224,6 +231,19 @@ function adjustCpu(stage, brain, self, target, want) {
   if (room > 34) return;
   const beyond = stage.solids.some((s) => s.kind === 'deck' && s !== here && (want.dirX > 0 ? s.left >= edge && s.left - edge < 260 : s.right <= edge && edge - s.right < 260));
   if (beyond) want.jump = want.holdJump = true;
+}
+
+/**
+ * The crane is groaning or on its way down: get left of where it will land, and don't follow anyone
+ * back under it. Three times in four.
+ */
+function fleeCrane(brain, self, jib, want) {
+  if (jib.mode !== 'warn' && jib.mode !== 'fall') return false;
+  brain.craneHeeds ??= brain.random('defRngState') < 0.75;
+  if (!brain.craneHeeds) return false;
+  if (self.x > JIB.safeX) want.dirX = -1;
+  else if (want.dirX > 0) want.dirX = 0;
+  return true;
 }
 
 /**
@@ -390,6 +410,7 @@ export function stepSite(game, events) {
   attackDamage(game, st, live, events);
   stepCollapse(game, st, events);
   stepBall(game, st, live, events);
+  stepJib(game, st, live, events);
   stepLoad(game, st, live, events);
   stepBarrels(game, st, live, events);
 
@@ -505,17 +526,20 @@ function stepBall(game, st, live, events) {
     ball.vx = ball.vy = 0;
     return;
   }
-  moveBall(ball, events);
+  moveBall(ball, events, st.jib.mode !== 'up');
+  if (ball.mode === 'gone') return;
   const speed = ballSpeed(ball);
   const fast = speed >= BALL.hitSpeed;
+  const dropped = ball.mode === 'drop';
   const hit = (what, x, y) => {
     events.push({ type: 'ballhit', what, x, y, vx: ball.vx, vy: ball.vy, strength: ballSpeed(ball) });
     ball.vx *= BALL.keep[what];
     ball.vy *= BALL.keep[what];
   };
-  if (fast) {
+  // Off the chain, its weight alone breaks whatever it comes down on.
+  if (fast || dropped) {
     for (const p of livePieces(st)) {
-      const chained = p.kind === 'plank' || p.kind === 'load' ? chainHits(ball, p.rect) : null;
+      const chained = !dropped && (p.kind === 'plank' || p.kind === 'load') ? chainHits(ball, p.rect) : null;
       const struck = circleHits(ball.x, ball.y, BALL.radius, p.rect);
       if ((!struck && !chained) || ball.struck.includes(p.key)) continue;
       ball.struck.push(p.key);
@@ -541,6 +565,54 @@ function stepBall(game, st, live, events) {
     itemHit(game, f, data, Math.sign(ball.vx) || -ball.side, { x: f.x, y: f.y - f.p.ecbHeight / 2, item: 'wreckingball' }, events);
     hit('fighter', f.x, f.y - f.p.ecbHeight / 2);
   }
+  if (dropped) landBall(game, ball, events);
+}
+
+/** A dropped ball: a heavy bounce off the foundation, then it rolls until it finds the edge. */
+function landBall(game, ball, events) {
+  const b = SITE.base;
+  if (ball.x > b.left && ball.x < b.right && ball.y + BALL.radius >= b.top && ball.y < b.top) {
+    ball.y = b.top - BALL.radius;
+    if (ball.vy > 5) events.push({ type: 'ballland', x: ball.x, y: b.top, strength: ball.vy });
+    ball.vy = ball.vy > 5 ? -ball.vy * 0.2 : 0;
+    ball.vx *= 0.985;
+  }
+  if (ball.y > game.stage.blastZone.bottom + BALL.radius) {
+    ball.mode = 'gone';
+    ball.vx = ball.vy = 0;
+  }
+}
+
+/** The crane coming down (jib.js): what is under it breaks, whoever is under it is flung clear. */
+function stepJib(game, st, live, events) {
+  const jib = st.jib;
+  if (game.phase !== 'play') return;
+  const was = jib.mode;
+  moveJib(jib, game.clock, events);
+  if (jib.mode !== 'fall') return;
+  if (was !== 'fall') dropBall(st.ball);
+  for (const p of livePieces(st)) {
+    const at = jibTouches(jib.angle, p.rect);
+    if (!at) continue;
+    // The beam there is moving at r × vel, square to itself.
+    const speed = at.r * jib.vel;
+    const blow = { x: at.x, y: at.y, vx: -speed * 0.6, vy: speed * 0.8, cause: 'jib' };
+    if (!damage(game, st, p, hpOf(st, p), blow, events)) continue;
+    jib.vel *= JIB.keep[p.kind];
+    events.push({ type: 'jibhit', what: p.kind, x: at.x, y: at.y });
+  }
+  for (const f of live) {
+    if (jib.hit.includes(f.id) || f.intangible || f.invincible > 0 || !jibTouches(jib.angle, f.hurtboxRect())) continue;
+    jib.hit.push(f.id);
+    itemHit(game, f, SITE.jibHit, -1, { x: f.x, y: f.y - f.p.ecbHeight / 2, item: 'crane' }, events);
+  }
+  // Down: it has met the foundation (or gone as far as it goes).
+  const ground = jibTouches(jib.angle, game.stage.byId.base);
+  if (!ground && jib.angle < JIB.max) return;
+  events.push({ type: 'cranecrash', x: ground?.x ?? 0, y: ground?.y ?? SITE.base.top, angle: jib.angle, strength: jib.vel });
+  jib.mode = 'down';
+  jib.t = 0;
+  jib.vel = 0;
 }
 
 /** Where the chain crosses `rect`, or null. */
@@ -714,7 +786,7 @@ function stepLimp(game, st, events, seen) {
     if (e.type === 'crashthrough') frames = c.smashMin;
     else if (e.strength >= c.minSpeed) frames = limpFor(e.strength);
     // Tonnes of steel: anybody it sends flying goes floppy.
-    else if (e.item === 'wreckingball' && e.strength >= SITE.ballHit.limpSpeed) frames = c.smashMin;
+    else if ((e.item === 'wreckingball' || e.item === 'crane') && e.strength >= SITE.ballHit.limpSpeed) frames = c.smashMin;
     if (frames > (f.limp ?? 0)) {
       if (!f.limp) events.push({ type: 'limp', id: f.id, x: f.x, y: f.y });
       f.limp = frames;

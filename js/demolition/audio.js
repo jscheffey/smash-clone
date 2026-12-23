@@ -72,6 +72,36 @@ const SITE_SOUNDS = {
     s.noise({ filter: 'highpass', f0: 4200, f1: 6500, dur: 0.55, gain: 0.12 });
     for (let i = 0; i < 4; i++) s.tone({ type: 'square', f0: 880 + i * 90, dur: 0.05, gain: 0.06, delay: i * 0.13 });
   },
+  // The finale. Steel under too much strain: two long groans and the pings of bolts going.
+  cranewarn: (s) => {
+    for (const [delay, f] of [[0, 92], [1.05, 74]]) {
+      s.tone({ type: 'sawtooth', f0: f, f1: f * 0.7, dur: 1.1, gain: 0.13, delay, vibrato: 9, vibratoRate: 7 });
+      s.tone({ type: 'triangle', f0: f * 3.02, f1: f * 2.4, dur: 0.9, gain: 0.06, delay });
+    }
+    rattle(s, 6, 2.1, 0.16, 3600, 0.2);
+  },
+  cranefall: (s) => {
+    // The tie bar parting, then the jib moving the air.
+    s.noise({ filter: 'highpass', f0: 4200, f1: 900, dur: 0.16, gain: 0.45 });
+    s.tone({ type: 'sawtooth', f0: 1900, f1: 120, dur: 0.4, gain: 0.16 });
+    s.noise({ filter: 'bandpass', f0: 90, f1: 380, q: 0.8, dur: 1.7, gain: 0.3 });
+    s.tone({ type: 'sawtooth', f0: 52, f1: 36, dur: 1.6, gain: 0.1, vibrato: 4, vibratoRate: 9 });
+  },
+  jibhit: (s) => {
+    for (const [f, d] of [[233, 0.6], [389, 0.45]]) s.tone({ type: 'triangle', f0: f, f1: f * 0.97, dur: d, gain: 0.11 });
+    s.noise({ filter: 'lowpass', f0: 1600, f1: 120, dur: 0.25, gain: 0.35 });
+  },
+  cranecrash: (s) => {
+    s.tone({ f0: 62, f1: 20, dur: 1.6, gain: 0.8 });
+    s.noise({ filter: 'lowpass', f0: 2400, f1: 40, dur: 1.5, gain: 0.7 });
+    for (const [f, d] of [[147, 2], [221, 1.6], [367, 1.2], [590, 0.8]]) s.tone({ type: 'triangle', f0: f, f1: f * 0.98, dur: d, gain: 0.1 });
+    rattle(s, 24, 1.6, 0.2, 1500, 0.1);
+  },
+  ballland: (s, e) => {
+    const k = clamp((e.strength ?? 8) / 14, 0.3, 1);
+    s.tone({ f0: 66, f1: 24, dur: 0.7, gain: 0.7 * k });
+    s.noise({ filter: 'lowpass', f0: 900, f1: 60, dur: 0.45, gain: 0.45 * k });
+  },
   boom: (s) => {
     s.tone({ f0: 120, f1: 24, dur: 1.1, gain: 0.75 });
     s.noise({ filter: 'lowpass', f0: 3600, f1: 45, dur: 1.3, gain: 0.7 });

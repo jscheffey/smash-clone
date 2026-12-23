@@ -32,6 +32,7 @@ export const BALL = {
   hitSpeed: 4.5, // wu/frame: slower than this it only shoves
   // The share of its speed it keeps through each thing it hits.
   keep: { deck: 0.76, wall: 0.93, plank: 0.95, load: 0.74, barrel: 0.97, fighter: 0.96 },
+  dropGravity: 0.5, // once the crane has let go of it
 };
 
 const at = (list, i) => list[Math.min(i, list.length - 1)];
@@ -85,12 +86,31 @@ export function hauled(b, k, n = b.releases) {
   return { x: b.px + b.side * len * round6(Math.sin(r)), y: BALL.pivotY + len * round6(Math.cos(r)), len };
 }
 
-/** The crane and the ball, one step. What they hit is site.js's business. */
-export function moveBall(b, events) {
+/** The crane is going: the ball comes off its chain, with whatever motion it had. */
+export function dropBall(b) {
+  if (b.mode === 'drop' || b.mode === 'gone') return;
+  b.mode = 'drop';
+  b.t = 0;
+  b.hit = [];
+  b.struck = [];
+}
+
+/**
+ * The crane and the ball, one step. What they hit (and what a dropped ball lands on) is site.js's
+ * business. `hold` stops the operator starting another swing.
+ */
+export function moveBall(b, events, hold = false) {
   b.t++;
+  if (b.mode === 'gone') return;
+  if (b.mode === 'drop') {
+    b.vy += BALL.dropGravity;
+    b.x += b.vx;
+    b.y += b.vy;
+    return;
+  }
   if (b.mode === 'hang') {
     fall(b, BALL.catchDamp);
-    if (--b.wait <= 0) {
+    if (--b.wait <= 0 && !hold) {
       b.mode = 'haul';
       b.t = 0;
       events.push({ type: 'ballwarn', x: b.x, y: b.y, side: b.side, frames: BALL.haul });

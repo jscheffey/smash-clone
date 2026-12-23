@@ -2,6 +2,7 @@
 // half-built tower behind, the cranes, the floodlights, the frame that holds the deck up, and the
 // lights. Cosmetic only.
 import { box, boxBatch, mergeStatic, mesh, tiledBox } from './geo.js';
+import { JIB } from './jib.js';
 import { seeded } from './textures.js';
 
 /** The key light's direction (from the scene toward it). */
@@ -260,12 +261,35 @@ function lattice(batch, x0, y0, x1, y1, z, size) {
   }
 }
 
+/** A stretch of the fighting crane's jib `length` long, about its own middle. */
+export function jibSection(THREE, mats, length) {
+  const batch = boxBatch(THREE, mats.steelYellow, { cast: true });
+  lattice(batch, -length / 2, 0, length / 2, 0, 0, JIB.half * 2);
+  return batch.build();
+}
+
+/**
+ * The part of that crane which comes down at the end (jib.js): the jib, hinged on the mast head,
+ * and the tie bar that holds it up. Both in groups of their own so that the view can move them.
+ */
+function fightingJib(THREE, mats, scene) {
+  const hinge = new THREE.Group();
+  hinge.position.set(JIB.x, -JIB.y, -20);
+  const beam = jibSection(THREE, mats, JIB.length);
+  beam.position.set(JIB.length / 2, 0, 0);
+  hinge.add(beam);
+  const tie = boxBatch(THREE, mats.steelYellow).bar(-860, 820, -20, 540, 678, -20, 3).build();
+  scene.add(hinge, tie);
+  return { hinge, beam, tie };
+}
+
 function cranes(THREE, mats, group, lamps) {
   const gold = boxBatch(THREE, mats.steelYellow);
-  // The one carrying the wrecking ball: mast off to the left, jib across the top of the fight.
+  // The one carrying the wrecking ball: mast off to the left, its jib (fightingJib) across the top
+  // of the fight and the counter-jib behind.
   lattice(gold, -860, -990, -860, 660, -60, 52);
-  lattice(gold, -990, 662, 560, 662, -20, 34);
-  gold.bar(-860, 820, -20, -990, 670, -20, 4).bar(-860, 820, -20, 540, 678, -20, 3);
+  lattice(gold, -990, 662, -860, 662, -20, 34);
+  gold.bar(-860, 820, -20, -990, 670, -20, 4);
   // Two far ones.
   const far = boxBatch(THREE, mats.steelRed);
   lattice(far, 1150, -340, 1150, 1180, -1300, 64);
@@ -373,6 +397,7 @@ export function buildWorld(THREE, renderer, scene, mats) {
   });
   group.add(bulb);
   mergeStatic(THREE, group);
+  const jib = fightingJib(THREE, mats, scene);
 
-  return { group, sun };
+  return { group, sun, jib };
 }

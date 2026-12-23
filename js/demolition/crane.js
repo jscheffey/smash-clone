@@ -1,16 +1,24 @@
 // The wrecking ball and what carries it: the trolley on the jib, the chain, the drag line that
-// hauls the ball back, and the iron itself. Cosmetic: it reads game.site.ball (ball.js) and never
-// writes it. With tonnes on the end of it the chain is all but straight: it bows a little against
-// the swing and rings when the ball hits something.
+// hauls the ball back, the iron itself, and at the end the jib coming down. Cosmetic: it reads
+// game.site.ball and .jib (ball.js, jib.js) and never writes them. With tonnes on the end of it the
+// chain is all but straight: it bows a little against the swing and rings when the ball hits
+// something.
 
 import { BALL } from './ball.js';
 import { box, mesh } from './geo.js';
+import { JIB, jibPoint } from './jib.js';
+import { SITE } from './site.js';
+import { jibSection } from './world.js';
 
 const NODES = 56; // the most chain links ever drawn
 const ROPE = 16; // drag line segments
 const TROLLEY_Y = -BALL.pivotY;
+const SITE_BASE_TOP = SITE.base.top;
 const DRAG_X = 1150; // where the drag line's winch is, ± (off the stage)
 const DRAG_Y = -40;
+const PIECES = 5; // what the jib breaks into
+const STUB = 1; // of those, how many stay hinged on the mast
+const SAG = 0.03; // rad the jib droops as it groans, before it goes
 
 /** A verlet rope for the drag line: `count` + 1 points, ends pinned where the caller puts them. */
 class Rope {
@@ -89,8 +97,16 @@ class Mode {
 }
 
 export class Crane {
-  constructor(THREE, mats, scene) {
+  constructor(THREE, mats, scene, jib) {
     this.THREE = THREE;
+    this.mats = mats;
+    this.jib = jib; // { hinge, beam, tie } (world.js)
+    this.stub = jibSection(THREE, mats, (JIB.length * STUB) / PIECES);
+    this.stub.position.set((JIB.length * STUB) / PIECES / 2, 0, 0);
+    this.stub.visible = false;
+    jib.hinge.add(this.stub);
+    this.chainEnd = new Rope(ROPE); // what is left of the chain on a dropped ball
+    this.roll = 0;
     this.o = new THREE.Object3D();
     this.o.rotation.order = 'ZYX';
     const r = BALL.radius;
@@ -166,6 +182,36 @@ export class Crane {
     for (const m of this.bends) m.x = m.v = 0;
     this.dragOn = false;
     this.dragLoose = 0;
+    this.stubOn = false;
+    this.roll = 0;
+    this.broken = false;
+    this.jib.beam.visible = true;
+    this.jib.tie.visible = true;
+    this.stub.visible = false;
+    this.jib.hinge.rotation.z = 0;
+  }
+
+  /** The jib has hit the foundation at `angle`, turning at `vel`: it breaks up into rubble. */
+  crash(angle, vel, debris) {
+    this.broken = true;
+    this.jib.beam.visible = false;
+    this.stub.visible = true;
+    const length = JIB.length / PIECES;
+    const quat = { x: 0, y: 0, z: Math.sin(-angle / 2), w: Math.cos(-angle / 2) };
+    for (let i = STUB; i < PIECES; i++) {
+      const r = (i + 0.5) * length;
+      const at = jibPoint(angle, r);
+      // Its speed there (m/s), mostly lost on impact.
+      const speed = ((vel * r * 60) / 45) * 0.35;
+      debris.spawn({
+        mesh: jibSection(this.THREE, this.mats, length - 6),
+        size: [length - 6, JIB.half * 2, JIB.half * 2],
+        at: [at.x, -at.y + 10, -20],
+        quat,
+        vel: [-Math.sin(angle) * speed + (Math.random() - 0.5) * 2, -Math.cos(angle) * speed + 2 + Math.random() * 2, (Math.random() - 0.5) * 2],
+        spin: [(Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 2.5],
+      });
+    }
   }
 
   /** It hit something `strength` hard: the chain shudders and the ball turns on its shackle. */
@@ -175,10 +221,10 @@ export class Crane {
     this.spinVel += (Math.random() < 0.5 ? -1 : 1) * Math.min(0.14, strength * 0.012);
   }
 
-  /** The shackle on top of the ball, for a ball at (x, y) scene under a trolley at px. */
-  shackle(px, x, y) {
-    const dx = px - x;
-    const dy = TROLLEY_Y - y;
+  /** The shackle on top of the ball, for a ball at (x, y) scene under a sheave at `top`. */
+  shackle(top, x, y) {
+    const dx = top.x - x;
+    const dy = top.y - y;
     const d = Math.sqrt(dx * dx + dy * dy) || 1;
     const reach = BALL.radius + 18;
     return { x: x + (dx / d) * reach, y: y + (dy / d) * reach, d: d - reach };
@@ -188,6 +234,19 @@ export class Crane {
   step(b) {
     const x = b.x;
     const y = -b.y;
+    if (b.mode === 'drop' || b.mode === 'gone') {
+      // Off the crane: the end of its chain trails after it, and it rolls.
+      const top = { x, y: y + BALL.radius + 18 };
+      if (!this.stubOn) this.chainEnd.lay(top.x, top.y, top.x + (b.px - x) * 0.1, top.y + 150);
+      this.chainEnd.step(top, null, 150 / ROPE, 0.5, 0.96);
+      // It lies on the floor rather than going through it.
+      for (const n of this.chainEnd.p) if (n.y < y - BALL.radius + 3 && y < -SITE_BASE_TOP + 80) n.y = y - BALL.radius + 3;
+      this.stubOn = true;
+      this.dragOn = false;
+      this.roll -= b.vx / BALL.radius;
+      this.stepped = true;
+      return;
+    }
     // The links trail a little behind the way it is turning.
     const angle = Math.atan2(x - b.px, TROLLEY_Y - y);
     const turn = this.stepped ? angle - this.angle : 0;
@@ -216,30 +275,72 @@ export class Crane {
     this.stepped = true;
   }
 
+  /** The jib, its tie bar and the trolley riding it. */
+  drawJib(game, alpha, t) {
+    const j = game.site.jib;
+    let angle = 0;
+    // Groaning: it droops, and shudders harder and harder.
+    const k = j.t / JIB.warn;
+    if (j.mode === 'warn') angle = SAG * k * k + 0.005 * k * Math.sin((t + alpha) * 1.7);
+    else if (j.mode === 'fall') angle = Math.max(SAG, j.angle - j.vel * (1 - alpha));
+    else if (j.mode === 'down') angle = j.angle;
+    this.jib.hinge.rotation.z = -angle;
+    this.jib.tie.visible = j.mode === 'up' || j.mode === 'warn';
+    const px = game.site.ball.px;
+    const r = px - JIB.x;
+    const h = TROLLEY_Y + JIB.y; // below the jib's line
+    this.trolley.position.set(JIB.x + r * Math.cos(angle) + h * Math.sin(angle), -JIB.y - r * Math.sin(angle) + h * Math.cos(angle), 0);
+    this.trolley.rotation.z = -angle;
+    this.trolley.visible = !this.broken;
+    this.sheave.rotation.z = px / 14;
+    // Where the chain leaves the sheave, which the droop carries down with the jib.
+    this.top = { x: this.trolley.position.x, y: this.trolley.position.y };
+  }
+
   draw(game, alpha, t) {
     const b = game.site.ball;
     if (!this.stepped) this.step(b);
+    this.drawJib(game, alpha, t);
     const x = b.x - b.vx * (1 - alpha);
     const y = -(b.y - b.vy * (1 - alpha));
-    const tremble = b.mode === 'haul' ? Math.min(1, b.t / 90) * Math.sin(t * 2.3) * 2 : 0;
+    // It trembles while the winch strains, and again while the whole crane does.
+    const jib = game.site.jib;
+    const strain = b.mode === 'haul' ? Math.min(1, b.t / 90) * 2 : jib.mode === 'warn' ? (jib.t / JIB.warn) * 5 : 0;
+    const tremble = strain * Math.sin(t * 2.3);
+    const off = b.mode === 'drop' || b.mode === 'gone';
+    this.ball.visible = b.mode !== 'gone';
     this.ball.position.set(x + tremble, y, 0);
-    this.ball.rotation.z = Math.atan2(x - b.px, TROLLEY_Y - y);
+    this.ball.rotation.z = off ? this.roll : Math.atan2(x - b.px, TROLLEY_Y - y);
     this.iron.rotation.y = this.spin;
-    this.trolley.position.set(b.px, TROLLEY_Y, 0);
-    this.sheave.rotation.z = b.px / 14;
     this.beacon.material.emissiveIntensity = b.mode === 'haul' ? (Math.floor(t / 8) % 2 ? 9 : 1) : b.mode === 'swing' ? 4 : 0;
 
     const o = this.o;
-    const end = this.shackle(b.px, x + tremble, y);
-    const dx = end.x - b.px;
-    const dy = end.y - TROLLEY_Y;
+    if (off) {
+      this.cable.visible = false;
+      this.links.count = b.mode === 'gone' || !this.stubOn ? 0 : ROPE;
+      for (let i = 0; i < this.links.count; i++) {
+        const a = this.chainEnd.p[i];
+        const c = this.chainEnd.p[i + 1];
+        o.position.set((a.x + c.x) / 2, (a.y + c.y) / 2, 0);
+        o.rotation.set(0, i % 2 ? 1.35 : 0, Math.atan2(c.x - a.x, a.y - c.y));
+        o.scale.set(0.9, 1, 0.9);
+        o.updateMatrix();
+        this.links.setMatrixAt(i, o.matrix);
+      }
+      this.links.instanceMatrix.needsUpdate = true;
+      return;
+    }
+    const top = this.top;
+    const end = this.shackle(top, x + tremble, y);
+    const dx = end.x - top.x;
+    const dy = end.y - top.y;
     const length = Math.hypot(dx, dy) || 1;
     // Sideways from the chain (turned a quarter from its run).
     const nx = -dy / length;
     const ny = dx / length;
     const at = (k) => {
       const bend = this.bends.reduce((sum, m, i) => sum + m.x * Math.sin(Math.PI * (i + 1) * k), 0);
-      return [b.px + dx * k + nx * bend, TROLLEY_Y + dy * k + ny * bend];
+      return [top.x + dx * k + nx * bend, top.y + dy * k + ny * bend];
     };
     // One link per 12 wu, as many as the chain that is out needs.
     const n = Math.max(2, Math.min(NODES, Math.round(length / 12)));
