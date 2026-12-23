@@ -20,7 +20,7 @@ const MAX_PUFFS = 140;
 // Moves that carry the whole body: their trails follow movement through the world, not just the
 // limb's own swing.
 const BODY_MOVES = new Set(['dash', 'rise', 'slam']);
-// Chud's limbs (bone names in assets/chud.glb): the pivot an arc turns about, and the tip.
+// A skinned model's limbs (every model uses these bone names): the pivot an arc turns about, and the tip.
 const BONES = [['upperArmR', 'fingersR'], ['upperArmL', 'fingersL'], ['thighR', 'footR'], ['thighL', 'footL']];
 
 /**

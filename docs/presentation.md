@@ -157,30 +157,48 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
 - **Interface:** same methods main.js and screens.js use on `Renderer` (`draw`, `addEvents`, `reset`,
   `resize`, `hud`, `followCam`, `showBoxes`, `allowHold`, …). `hud` is the boolean screens.js sets;
   the percent/stock cards are an HTML overlay (`hudEl`) because the canvas holds a WebGL context.
-- **Rigs:** one per fighter, built from primitives in `buildFighterRig` (key from `bobbleKey`), posed
-  from figure.js's `poseFigure` (body rot/lean/squash and the four limb angles only: no elbows,
-  knees, ragdoll or grab grips yet). Juice Boy's juice sphere scales with `f.jug`.
-- **Chud's model** (js/chudmodel.js, `assets/chud.glb`, ~980 KB, 27k triangles): John's Meshy sculpt
-  (CC BY 4.0: the credit in CREDITS.md, the file and the on-screen banner must stay), a lean lead in a
-  teal varsity jacket, painted as vertex colours by shape rules (face painted on), skinned to 19 joints,
-  with the legs fitted to the leg lengths the animation assumes. `extras.headScale` in the file sizes his
-  head. His attacks are hand-set key poses (js/chudmoves.js, `TRACKS`
-  by move id: phases 'w'/'a'/'r' of the move's own startup/active/recovery, so the strike lands with the
-  hitbox; change a Chud move's feel there). Moves without a track (throws, holds, uair, ledge attack) use
-  the generic poses. Standing, running, jogging, the jab, the sweep
-  and the ground pound instead use animation clips (js/chudclips.js,
-  `assets/chud-clips.json`: Quaternius CC0 for run, jog and jab, Mixamo for the rest), blended over the
-  procedural pose; an attack's clip is warped so its strike is on the first active frame (`MOVE_CLIPS`), and the ragdoll, ledge, grab and roll still win. js/chudanim.js (`ChudAnimator`, pure) takes
-  `poseFigure`'s limb angles as targets and moves every joint toward them with a spring, once per
-  simulation step (`SPRINGS`: strikes snap and overshoot, recoveries are loose, squash wobbles,
-  hit-pause holds). On top: a guard-stance idle, a run cycle (`gait`), shoulders and hips twisting into
-  punches, lean on speeding up and stopping, a dip on landing, lagging hands, and a swing through the
-  camera side on turning. `ChudModel.pose` interpolates between steps and solves each leg to its foot
-  point (knee forward), so planted feet stay on the floor. Ledge and grab grips come through
-  `poseModel`; launches use the 2D game's `Ragdoll` (`stepRagdolls`). The second slot recolours by
-  region (`ALT_COLORS`, the file's `_REGION`
-  attribute). If the file doesn't load, the primitive Chud (`buildChudHero`) is used. The
-  conversion scripts and the original sculpt are in the project's shared files, not the repo.
+- **Rigs:** one per fighter, built in `buildFighterRig` (key from `rigKey`). Fighters with a model of
+  their own (`MODELS_3D`, js/models3d.js: Chud and Juice Boy) are skinned meshes; the rest are still
+  built from primitives, posed from figure.js's `poseFigure` (body rot/lean/squash and the four limb
+  angles only: no elbows, knees, ragdoll or grab grips). If a model file doesn't load, its fighter falls
+  back to the primitives.
+- **Skinned models** (all fighters share the code; each is John's Meshy sculpt, CC BY 4.0: the credit in
+  CREDITS.md, the file and the on-screen banner must stay). A file is a welded mesh painted as vertex
+  colours by shape rules (face painted on), with a `_REGION` attribute for recolouring the second slot
+  and the same joint names on every fighter (`hips`, `spine`, `chest`, `head`,
+  `upperArm`/`foreArm`/`hand`/`fingers` L/R, `thigh`/`shin`/`foot` L/R), under 1.5 MB and 30k
+  triangles. The conversion scripts and the original sculpts are in the project's shared files, not the repo.
+  - js/model3d.js (`FighterModel`) loads a file and poses it: interpolates between steps, solves each
+    leg to its foot point (knee forward) so planted feet stay on the floor, and rests a flopped body on
+    the floor. Ledge and grab grips come through `poseModel`; launches use the 2D game's `Ragdoll`
+    (`stepRagdolls`).
+  - js/anim3d.js (`Animator`, pure) takes `poseFigure`'s limb angles as targets and moves every joint
+    toward them with a spring, once per simulation step (`SPRINGS`: strikes snap and overshoot,
+    recoveries are loose, squash wobbles, hit-pause holds). On top: a guard-stance idle, a run cycle
+    (`gait`), shoulders and hips twisting into punches, lean on speeding up and stopping, a dip on
+    landing, lagging hands, and a swing through the camera side on turning.
+  - Attacks are hand-set key poses per move id (`movePose`: phases 'w'/'a'/'r' of the move's own
+    startup/active/recovery, so the strike lands with the hitbox). Change a move's feel in its `TRACKS`
+    (js/chudmoves.js, js/juicemoves.js). Moves without a track use the generic poses.
+  - **Adding a fighter:** an entry in `MODELS_3D` (file, leg measurements, animator, moves, second-slot
+    colours, and `attach` for anything a skinned mesh can't do) and the model file.
+    tests/model3d.test.js runs every entry.
+- **Chud** (`assets/chud.glb`, ~980 KB, 27k triangles): a lean lead in a teal varsity jacket.
+  `extras.headScale` in the file sizes his head. Throws, holds, uair and the ledge attack use the generic
+  poses. Standing, running, jogging, the jab, the sweep and the ground pound use animation clips
+  (js/chudclips.js, `assets/chud-clips.json`: Quaternius CC0 for run, jog and jab, Mixamo for the rest),
+  blended over the procedural pose; an attack's clip is warped so its strike is on the first active frame
+  (`MOVE_CLIPS`), and the ragdoll, ledge, grab and roll still win.
+- **Juice Boy** (`assets/juiceboy.glb`, ~1.3 MB, 29k triangles): the jug is rigid on his chest, the
+  face is on its front and `head` is the screw cap. He is animated as a heavy (js/juiceanim.js,
+  `JuiceAnimator`): a wide low stance with slow breaths, a stamping waddle, softer springs, a squash
+  that carries on after landing, and a twist limit so his face never turns away from the camera. He
+  stands turned further toward it than Chud. He reaches for ledges from his own high shoulders
+  (`hang`). The Gauntlet boss is the same model at twice the size.
+  js/juicegauge.js (`JuiceGauge`) adds what the mesh can't: a clear strip on his side that shows the jug
+  (`levelOf`; it sloshes and, when full, glows), a cap that rattles when full, hops on the up attack and
+  pops off on an overflow, and the juice sprayed by the splash, the Gusher and the juice jet (`jetOf`,
+  timed to and reaching as far as their hitboxes).
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
 - **Camera** (js/camera3d.js, `CAMERA3D`, pure): the 2D camera's framing (`frameFighters`) and easing,
   but closer (`minWidth` 560 wu against 760, tighter padding) so the models read at a decent size. It
@@ -199,8 +217,8 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   v ≈ 0.36–0.5) calmer and darker than the fighters' highlights so they stand out.
 - **Smear trails** (js/fx3d.js, `trail`): a tapered ribbon behind the limb doing the hitting, from a
   few frames before the hitbox to a few after (`swingWindow`), wider and longer-lived for bigger
-  hits, frozen through hit-pause. Chud's follow his hand and foot bones (`BONES`, by name in
-  chud.glb): only a limb tip moving more than `SLOW` wu a step smears, the one that ends nearest the
+  hits, frozen through hit-pause. The skinned models' follow their hand and foot bones
+  (`BONES`): only a limb tip moving more than `SLOW` wu a step smears, the one that ends nearest the
   hitbox wins, and a short jab is drawn out to `MIN_STREAK`. The primitive fighters' arms don't
   reach their hitboxes, so theirs is a crescent swung through the hitbox. Grab moves leave none.
   Trails are sampled per drawn frame and aged in simulation frames.
@@ -217,7 +235,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
 - **Rigs that aren't a roster character** (`rigKey`): the training dummy has its own (`buildDummy`),
   and the Gauntlet boss uses the jug at twice the size.
 - **Still missing before 3D could be the default** (compared with render.js, 2026-12-23):
-  - models for Juice Boy, Pip, the Slugger and the Looksmaxxer (and their launch ragdolls and grips);
+  - models for Pip, the Slugger and the Looksmaxxer (and their launch ragdolls and grips);
   - countdown, GAME! banner, match clock, overtime call and mutator name;
   - name tags, the "break free" prompt, respawn and invincibility blink, KO flare;
   - instant replay and the saveable KO clip (`startReplay` returns false: straight to results);
