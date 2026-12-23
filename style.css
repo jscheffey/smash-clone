@@ -1294,3 +1294,33 @@ kbd {
 body.on-screen #gauntlet-hud {
   display: none;
 }
+
+/* ---- Online lobby (up to four): the room's code on the select, and START -------------------- */
+.invite {
+  align-items: center;
+}
+
+.invite[hidden] {
+  display: none;
+}
+
+.invite b {
+  color: var(--text);
+  font-weight: 800;
+  letter-spacing: 0.18em;
+}
+
+.invite-link {
+  width: min(360px, 60vw);
+  font: 600 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.choices.small button[data-online-start]:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.choices.small button[data-online-start][hidden] {
+  display: none;
+}

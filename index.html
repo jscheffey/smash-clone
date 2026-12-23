@@ -96,7 +96,7 @@
       <div class="choices">
         <button type="button" data-start="cpu"><b>VS CPU</b><small>easy · normal · hard</small></button>
         <button type="button" data-start="gauntlet" class="gauntlet-btn"><b>GAUNTLET</b><small>six fights, one run</small></button>
-        <button type="button" data-start="online"><b>ONLINE</b><small>send a friend a link</small></button>
+        <button type="button" data-start="online"><b>ONLINE</b><small>up to 4, from a link</small></button>
         <button type="button" data-start="party"><b>PARTY</b><small>up to 4, gamepads, items</small></button>
         <button type="button" data-start="2p" class="keyboard-only"><b>2 PLAYERS</b><small>one keyboard</small></button>
         <button type="button" data-start="training"><b>TRAINING</b><small>endless, vs the dummy</small></button>
@@ -110,11 +110,14 @@
   <div id="select" class="screen" hidden>
     <div class="panel">
       <h2 class="select-title">CHOOSE YOUR FIGHTER</h2>
+      <!-- Online only: the room's code and link, to bring more friends in. -->
+      <div class="rules invite" hidden><span>ROOM <b class="invite-code"></b></span><button type="button" data-invite>COPY LINK</button><input class="invite-link" type="text" readonly aria-label="Room link" hidden></div>
       <div class="roster"></div>
       <div class="slots" hidden></div>
       <p class="select-status"></p>
       <div class="rules" hidden></div>
       <div class="choices small">
+        <button type="button" data-online-start hidden><b>START</b></button>
         <button type="button" data-start="back"><b>BACK</b></button>
       </div>
       <p class="keys keyboard-only"><span class="hint-1p"><kbd>←</kbd><kbd>→</kbd> choose · <kbd>J</kbd> / <kbd>Enter</kbd> confirm · <kbd>K</kbd> back · gamepads: press <b>A</b> to join</span><span class="hint-2p"><b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>F</kbd> ok <kbd>G</kbd> back · <b>P2</b> <kbd>←</kbd><kbd>→</kbd> <kbd>/</kbd> ok <kbd>,</kbd> back</span></p>
@@ -137,7 +140,7 @@
     <div class="panel">
       <h2 class="online-title">PLAY ONLINE</h2>
       <section data-view="home" hidden>
-        <p class="online-lead">Make a room, send the link to a friend, and fight when they open it.</p>
+        <p class="online-lead">Make a room, send the link to up to three friends, and fight.</p>
         <div class="choices">
           <button type="button" data-online="create"><b>CREATE ROOM</b><small>get a link to send</small></button>
         </div>
@@ -147,19 +150,10 @@
         </div>
       </section>
       <section data-view="join" hidden>
-        <p class="online-lead">Your friend invited you to room <b class="join-code"></b>.</p>
+        <p class="online-lead">You're invited to room <b class="join-code"></b>.</p>
         <div class="choices">
-          <button type="button" data-online="join"><b>JOIN ROOM</b><small>fight your friend</small></button>
+          <button type="button" data-online="join"><b>JOIN ROOM</b><small>fight your friends</small></button>
         </div>
-      </section>
-      <section data-view="waiting" hidden>
-        <p class="online-lead">Send this link to your friend. The fight starts when they open it.</p>
-        <p class="room-code" aria-label="Room code"></p>
-        <div class="link-row">
-          <input class="room-link" type="text" readonly aria-label="Room link">
-          <button type="button" data-online="copy"><b>COPY LINK</b></button>
-        </div>
-        <p class="online-wait">Waiting for your friend…</p>
       </section>
       <section data-view="busy" hidden>
         <p class="busy-text online-wait"></p>
@@ -173,7 +167,7 @@
           <button type="button" data-online="home"><b>TRY AGAIN</b></button>
         </div>
       </section>
-      <p class="ip-notice">Online play connects your browser straight to the other player's, so <b>they can see your IP address</b> (roughly where you are and who your internet provider is). Only play with people you trust. If a direct connection fails, the game goes through our server instead.</p>
+      <p class="ip-notice">Online play connects each player's browser straight to the browser of whoever made the room, so <b>the two of you can see each other's IP address</b> (roughly where you are and who your internet provider is). Only play with people you trust. If a direct connection fails, the game goes through our server instead.</p>
       <div class="choices small">
         <button type="button" data-online="menu"><b>BACK</b></button>
       </div>

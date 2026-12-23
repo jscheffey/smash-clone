@@ -53,8 +53,8 @@ export const tutorialDone = () => {
 
 // ---- Modes ----------------------------------------------------------------------
 // Each mode's slots: 'player' (a person here: keyboard/touch for P1, gamepads for every slot),
-// 'cpu', 'dummy', or 'remote' (the person at the other end of an online match). Party mode lets
-// each of P2–P4 be a person, a CPU or empty ('off'; empties come last).
+// 'cpu' or 'dummy'. Party mode lets each of P2–P4 be a person, a CPU or empty ('off'; empties
+// come last). Online has one slot here: who else is in comes from the OnlineSession.
 export function makeModes(app) {
   return {
     cpu: { match: true, slots: () => ['player', 'cpu'] },
@@ -63,14 +63,15 @@ export function makeModes(app) {
     '2p': { match: true, slots: () => ['player', 'player'] },
     training: { match: false, slots: () => ['player', 'dummy'] },
     tutorial: { match: false, slots: () => ['player', 'dummy'] },
-    online: { match: true, slots: () => (app.online?.local === 1 ? ['remote', 'player'] : ['player', 'remote']) },
+    online: { match: true, slots: () => ['player'] }, // this person; the room's list is the session's
   };
 }
 
 /**
  * Builds every screen. `app` holds the shared state (screen, mode, slots, picks, urlPicks,
- * skipSelect, settings, game, lesson, device, online, renderer, gamepads, statsOn, loadStats) and
- * main.js's actions (startMatch, showMenu, onlinePick, onlineRules, leaveOnline).
+ * skipSelect, settings, game, lesson, device, online, room, renderer, gamepads, statsOn,
+ * loadStats) and main.js's actions (startMatch, showMenu, onlinePick, onlineRules, onlineCpus,
+ * onlineCpuPick, onlineStart).
  */
 export function createScreens(app) {
   const MODES = app.MODES;
@@ -132,7 +133,7 @@ export function createScreens(app) {
     let text = 'DRAW!';
     let color = '#ffffff';
     if (winner) {
-      if (app.mode === 'online') text = winner.slot === app.online?.local ? 'YOU WIN!' : 'YOU LOSE!';
+      if (app.mode === 'online') text = winner.slot === app.online?.local ? 'YOU WIN!' : game.fighters.length === 2 ? 'YOU LOSE!' : `${nameOf(winner)} WINS!`;
       else text = winner.kind === 'player' && game.players === 1 ? 'YOU WIN!' : `${nameOf(winner)} WINS!`;
       color = slotColor(winner);
     }
@@ -152,11 +153,15 @@ export function createScreens(app) {
   /** Online, the rematch button says who has asked. */
   function updateRematch() {
     const o = app.mode === 'online' ? app.online : null;
+    const people = o?.people ?? [];
+    const asked = people.filter((p) => p.in && !p.me).length;
     const label = o?.me.again ? 'WAITING…' : 'REMATCH';
-    const sub = !o ? '' : o.me.again ? 'for them to say yes' : o.them.again ? 'they want one!' : '';
+    let sub = '';
+    if (o?.me.again) sub = `${asked + 1} of ${people.length} ready`;
+    else if (asked) sub = people.length === 2 ? 'they want one!' : `${asked} of the others want one!`;
     againBtn.innerHTML = `<b>${label}</b>${sub ? `<small>${sub}</small>` : ''}`;
     againBtn.disabled = !!o && o.me.again;
-    againBtn.classList.toggle('asked', !!o && o.them.again && !o.me.again);
+    againBtn.classList.toggle('asked', !!asked && !o.me.again);
   }
 
   // ---- Tutorial -----------------------------------------------------------------
@@ -194,11 +199,16 @@ export function createScreens(app) {
   // pick; a click on a slot's arrows changes it. Party mode: a click on a slot's kind (or attack on
   // that slot's gamepad) switches it between person, CPU and empty. The rules row sets the CPU
   // level, items and a mutator for every match until changed. Online: this person picks for their
-  // own slot, the other person's cursor shows as they move it, and only the host sets the rules.
+  // own slot, everyone else's cursor shows as they move it, and only the host sets the rules, fills
+  // empty places with CPUs and presses START.
   const rosterEl = selectEl.querySelector('.roster');
   const slotsEl = selectEl.querySelector('.slots');
   const rulesEl = selectEl.querySelector('.rules');
   const statusEl = selectEl.querySelector('.select-status');
+  const inviteEl = selectEl.querySelector('.invite');
+  const inviteLink = inviteEl.querySelector('.invite-link');
+  const copyBtn = inviteEl.querySelector('[data-invite]');
+  const startBtn = selectEl.querySelector('[data-online-start]');
   const portraits = new Map(); // character key → { canvas, fighter }
   const sel = { mode: 'cpu', cursor: [0, 0, 0, 0], ready: [false, false, false, false], timer: 0 };
   let selects = 0;
@@ -207,7 +217,6 @@ export function createScreens(app) {
   const slotLabel = (i) => {
     const k = app.slots[i];
     if (k === 'cpu') return sel.mode === 'cpu' ? 'CPU' : `CPU ${i + 1}`;
-    if (sel.mode === 'online') return k === 'player' ? 'YOU' : 'THEM';
     return `P${i + 1}`;
   };
   const slotHex = (i) => (app.slots[i] === 'cpu' && sel.mode === 'cpu' ? SLOT_COLORS.cpu : SLOT_HEX[i]);
@@ -225,8 +234,9 @@ export function createScreens(app) {
       .join('');
     card.innerHTML = `<div class="badges"></div><canvas class="portrait"></canvas><b class="name">${c.name}</b><div class="stats">${bars}</div><small class="blurb">${c.blurb ?? ''}</small>`;
     card.addEventListener('click', () => {
-      // A click or tap picks for the first person who hasn't confirmed yet.
-      const p = humans().find((i) => !sel.ready[i]);
+      // A click or tap picks for the first person who hasn't confirmed yet (online: always this
+      // person, who may still change their mind).
+      const p = sel.mode === 'online' ? 0 : humans().find((i) => !sel.ready[i]);
       if (p === undefined) return;
       sel.cursor[p] = ROSTER.indexOf(key);
       confirmPick(p);
@@ -254,20 +264,117 @@ export function createScreens(app) {
     updateSelect();
   }
 
-  /** Online: copy the other person's pick and both ready flags from the session. */
+  /** Online: this person's pick and ready flag, from the session. */
   function syncOnline() {
     const o = app.online;
     if (!o) return;
-    if (o.them.character) app.picks[o.remote] = o.them.character;
-    sel.ready[o.remote] = o.them.ready;
-    sel.ready[o.local] = o.me.ready;
-    sel.cursor[o.local] = Math.max(0, ROSTER.indexOf(o.me.character));
+    sel.ready[0] = o.me.ready;
+    sel.cursor[0] = Math.max(0, ROSTER.indexOf(o.me.character));
   }
 
+  /** The stage, items and mutator buttons (and the CPU level, when there is a CPU). */
+  function ruleButtons(rules, { match, cpu, level, locked = '' }) {
+    const mut = rules.mutator === 'none' ? 'NONE' : rules.mutator === 'random' ? 'RANDOM' : MUTATORS[rules.mutator].name;
+    const stageName = rules.stage === 'random' ? 'RANDOM' : STAGES[rules.stage].name;
+    return [
+      `<button type="button" data-rule="stage"${locked}>STAGE <b>${stageName}</b></button>`,
+      ...(match
+        ? [
+            cpu ? `<button type="button" data-rule="cpuLevel"${locked}>CPU <b>${level.toUpperCase()}</b></button>` : '',
+            `<button type="button" data-rule="items"${locked}>ITEMS <b>${rules.items.toUpperCase()}</b></button>`,
+            `<button type="button" data-rule="mutator"${locked} title="${MUTATORS[rules.mutator]?.blurb ?? ''}">MUTATOR <b>${mut}</b></button>`,
+          ]
+        : []),
+    ].join('');
+  }
+
+  const badge = (color, label, ready) => `<span class="badge${ready ? ' ready' : ''}" style="--slot:${color}">${label}</span>`;
+  const arrowsFor = (i, name) =>
+    `<button type="button" data-slot="${i}" data-act="prev" aria-label="Previous character">◀</button><b>${name}</b><button type="button" data-slot="${i}" data-act="next" aria-label="Next character">▶</button>`;
+
+  /**
+   * The select, online: the room's code, a badge and a panel for everyone in it and every CPU (by
+   * the fighter slot and colour they'll have), the empty places, and the host's rules and START.
+   */
+  function updateOnlineSelect() {
+    const o = app.online;
+    if (!o || o.over) return;
+    syncOnline();
+    const line = o.lineup();
+    const people = line.filter((p) => p.seat !== null);
+    const label = (p, i) => (p.me ? 'YOU' : p.seat === null ? `CPU ${i + 1}` : `P${i + 1}`);
+    for (const card of rosterEl.children) {
+      const badges = [];
+      let mine = -1;
+      line.forEach((p, i) => {
+        if (p.character !== card.dataset.char) return;
+        const tick = p.seat !== null && p.ready ? ' ✓' : '';
+        badges.push(badge(SLOT_HEX[i], `${label(p, i)}${tick}`, p.ready));
+        if (p.me) mine = i;
+      });
+      card.querySelector('.badges').innerHTML = badges.join('');
+      card.classList.toggle('cursor', mine >= 0);
+      card.style.setProperty('--slot', mine >= 0 ? SLOT_HEX[mine] : 'transparent');
+    }
+
+    const panels = line.map((p, i) => {
+      const name = CHARACTERS[p.character].name;
+      if (p.seat === null) return `<div class="slot cpu" style="--slot:${SLOT_HEX[i]}"><span class="who">${label(p, i)}</span><span class="pick">${o.host ? arrowsFor(i, name) : `<b>${name}</b>`}</span></div>`;
+      const state = p.ready ? 'READY' : 'CHOOSING';
+      return `<div class="slot player" style="--slot:${SLOT_HEX[i]}"><span class="who">${label(p, i)}</span><span class="pick"><b>${name}</b></span><span class="kind">${state}</span></div>`;
+    });
+    const open = Math.min(SLOT_HEX.length - line.length, o.capacity - people.length);
+    for (let k = 0; k < open; k++) panels.push(`<div class="slot off" style="--slot:${SLOT_HEX[line.length + k]}"><span class="who">P${line.length + k + 1}</span><span class="kind">OPEN</span></div>`);
+    slotsEl.hidden = false;
+    slotsEl.innerHTML = panels.join('');
+    selectEl.classList.add('has-slots');
+
+    const cpus = line.length - people.length;
+    const locked = o.host ? '' : ' disabled';
+    rulesEl.hidden = false;
+    rulesEl.innerHTML =
+      ruleButtons(o.rules, { match: true, cpu: cpus > 0, level: o.rules.level, locked }) +
+      `<button type="button" data-rule="cpus"${locked}>ADD CPUS <b>${cpus || 'NONE'}</b></button>`;
+
+    const others = line.map((p, i) => ({ ...p, label: label(p, i) })).filter((p) => p.seat !== null && !p.me);
+    const waiting = others.filter((p) => !p.in).map((p) => p.label);
+    let status;
+    if (o.playing) status = o.dropped ? 'Your connection stalled, so a CPU took over. You’re in the next match.' : 'A match is on. You’re in the next one.';
+    else if (!o.me.ready) status = 'Choose your fighter';
+    else if (!o.host) status = 'Waiting for the host to start…';
+    else if (!others.length) status = 'Send the link to a friend';
+    else status = waiting.length ? `Waiting for ${waiting.join(' & ')} to choose…` : 'Everyone’s ready';
+    statusEl.textContent = status;
+    const go = o.host && o.me.ready && o.canStart;
+    statusEl.classList.toggle('go', go);
+    startBtn.hidden = !o.host;
+    startBtn.disabled = !go;
+
+    inviteEl.hidden = !app.room;
+    if (app.room) {
+      inviteEl.querySelector('.invite-code').textContent = app.room.code;
+      inviteLink.value = app.room.link;
+    }
+  }
+
+  copyBtn.addEventListener('click', () => {
+    if (navigator.share && touchUI()) {
+      navigator.share({ title: 'Platform Fighter', text: 'Fight me:', url: inviteLink.value }).catch(() => {});
+      return;
+    }
+    const failed = () => {
+      inviteLink.hidden = false;
+      inviteLink.select();
+    };
+    if (!navigator.clipboard) return failed();
+    navigator.clipboard.writeText(inviteLink.value).then(() => (copyBtn.textContent = 'COPIED'), failed);
+  });
+  startBtn.addEventListener('click', () => app.onlineStart());
+
   function updateSelect() {
+    if (sel.mode === 'online') return updateOnlineSelect();
+    inviteEl.hidden = startBtn.hidden = true;
     const live = activeSlots();
-    const online = sel.mode === 'online' ? app.online : null;
-    if (online) syncOnline();
     for (const card of rosterEl.children) {
       const i = ROSTER.indexOf(card.dataset.char);
       const badges = [];
@@ -275,10 +382,9 @@ export function createScreens(app) {
       live.forEach((kind, p) => {
         const at = kind === 'player' ? sel.cursor[p] : ROSTER.indexOf(app.picks[p]);
         if (at !== i || kind === 'dummy' || (kind === 'cpu' && sel.mode === 'gauntlet')) return;
-        if (kind === 'remote' && !online?.them.character) return;
         const ready = kind === 'cpu' || sel.ready[p];
         const tick = kind !== 'cpu' && ready ? ' ✓' : '';
-        badges.push(`<span class="badge${ready ? ' ready' : ''}" style="--slot:${slotHex(p)}">${slotLabel(p)}${tick}</span>`);
+        badges.push(badge(slotHex(p), `${slotLabel(p)}${tick}`, ready));
         if (kind === 'player') mine = p;
       });
       card.querySelector('.badges').innerHTML = badges.join('');
@@ -288,23 +394,20 @@ export function createScreens(app) {
     // Slot panels: who is in each slot and with what. Party mode can change kinds; CPUs' characters
     // change with the arrows.
     const panels = [];
-    const showPanels = sel.mode === 'party' || sel.mode === 'cpu' || sel.mode === 'online'; // not the Gauntlet: the run picks the foes
+    const showPanels = sel.mode === 'party' || sel.mode === 'cpu'; // not the Gauntlet: the run picks the foes
     slotsEl.hidden = !showPanels;
     selectEl.classList.toggle('has-slots', showPanels && app.slots.length > 2);
     if (showPanels) {
       app.slots.forEach((kind, i) => {
         if (kind === 'dummy') return;
         const key = kind === 'player' ? ROSTER[sel.cursor[i]] : app.picks[i];
-        const name = kind === 'off' ? '—' : kind === 'remote' && !online?.them.character ? '…' : CHARACTERS[key].name;
-        const kindName = { player: sel.mode === 'online' ? 'HERE' : 'PLAYER', cpu: 'CPU', remote: 'ONLINE', off: 'EMPTY' }[kind];
+        const name = kind === 'off' ? '—' : CHARACTERS[key].name;
+        const kindName = { player: 'PLAYER', cpu: 'CPU', off: 'EMPTY' }[kind];
         const kindBtn =
           sel.mode === 'party' && i > 0
             ? `<button type="button" class="kind" data-slot="${i}" data-act="kind">${kindName}</button>`
             : `<span class="kind">${kindName}</span>`;
-        const arrows =
-          kind === 'cpu'
-            ? `<button type="button" data-slot="${i}" data-act="prev" aria-label="Previous character">◀</button><b>${name}</b><button type="button" data-slot="${i}" data-act="next" aria-label="Next character">▶</button>`
-            : `<b>${name}</b>`;
+        const arrows = kind === 'cpu' ? arrowsFor(i, name) : `<b>${name}</b>`;
         panels.push(`<div class="slot ${kind}" style="--slot:${slotHex(i)}"><span class="who">${slotLabel(i)}</span>${kindBtn}<span class="pick">${arrows}</span></div>`);
       });
     }
@@ -322,30 +425,9 @@ export function createScreens(app) {
       maybeStart();
       return;
     }
-    const isMatch = MODES[sel.mode].match;
-    const rules = online ? online.rules : app.settings;
-    const locked = online && !online.host ? ' disabled' : '';
     rulesEl.hidden = false;
-    const hasCpu = live.includes('cpu');
-    const mut = rules.mutator === 'none' ? 'NONE' : rules.mutator === 'random' ? 'RANDOM' : MUTATORS[rules.mutator].name;
-    const stageName = rules.stage === 'random' ? 'RANDOM' : STAGES[rules.stage].name;
-    rulesEl.innerHTML = [
-      `<button type="button" data-rule="stage"${locked}>STAGE <b>${stageName}</b></button>`,
-      ...(isMatch
-        ? [
-            hasCpu ? `<button type="button" data-rule="cpuLevel">CPU <b>${app.settings.cpuLevel.toUpperCase()}</b></button>` : '',
-            `<button type="button" data-rule="items"${locked}>ITEMS <b>${rules.items.toUpperCase()}</b></button>`,
-            `<button type="button" data-rule="mutator"${locked} title="${MUTATORS[rules.mutator]?.blurb ?? ''}">MUTATOR <b>${mut}</b></button>`,
-          ]
-        : []),
-    ].join('');
+    rulesEl.innerHTML = ruleButtons(app.settings, { match: MODES[sel.mode].match, cpu: live.includes('cpu'), level: app.settings.cpuLevel });
 
-    if (online) {
-      const status = !online.me.ready ? 'Choose your fighter' : !online.them.ready ? 'Waiting for them to choose…' : 'FIGHT!';
-      statusEl.textContent = status;
-      statusEl.classList.toggle('go', online.me.ready && online.them.ready);
-      return;
-    }
     const waiting = humans().filter((p) => !sel.ready[p]);
     const enough = live.filter((k) => k !== 'off').length >= 2 || sel.mode === 'training';
     statusEl.textContent = !enough
@@ -372,11 +454,14 @@ export function createScreens(app) {
     const b = e.target.closest('button[data-slot]');
     if (!b) return;
     const i = Number(b.dataset.slot);
-    if (b.dataset.act === 'kind') cycleKind(i);
-    else if (b.dataset.act === 'prev' || b.dataset.act === 'next') {
-      const d = b.dataset.act === 'prev' ? -1 : 1;
-      app.picks[i] = ROSTER[(ROSTER.indexOf(app.picks[i]) + d + ROSTER.length) % ROSTER.length];
-    }
+    const d = b.dataset.act === 'prev' ? -1 : 1;
+    const step = (c) => ROSTER[(ROSTER.indexOf(c) + d + ROSTER.length) % ROSTER.length];
+    if (sel.mode === 'online') {
+      // A CPU's arrows (the host's): which CPU is its place after the people.
+      const line = app.online.lineup();
+      app.onlineCpuPick(i - line.filter((p) => p.seat !== null).length, step(line[i].character));
+    } else if (b.dataset.act === 'kind') cycleKind(i);
+    else app.picks[i] = step(app.picks[i]);
     updateSelect();
   });
 
@@ -386,6 +471,13 @@ export function createScreens(app) {
     const cycle = (list, v) => list[(list.indexOf(v) + 1) % list.length];
     const r = b.dataset.rule;
     const s = app.settings;
+    if (r === 'cpus') {
+      // None, one, … up to the places the people leave.
+      const line = app.online.lineup();
+      const people = line.filter((p) => p.seat !== null).length;
+      app.onlineCpus((line.length - people + 1) % (SLOT_HEX.length - people + 1));
+      return updateSelect();
+    }
     if (r === 'cpuLevel') s.cpuLevel = cycle(CPU_LEVEL_NAMES, s.cpuLevel);
     else if (r === 'items') s.items = cycle(ITEM_CHOICES, s.items);
     else if (r === 'stage') s.stage = cycle(STAGE_CHOICES, s.stage);
@@ -414,6 +506,12 @@ export function createScreens(app) {
     updateSelect();
   }
 
+  /** Online, attack or Enter: confirm the fighter, then (the host) start. */
+  function confirmOrStart() {
+    if (!sel.ready[0]) confirmPick(0);
+    else app.onlineStart();
+  }
+
   function confirmPick(p) {
     if (app.slots[p] !== 'player') return;
     sel.ready[p] = true;
@@ -428,14 +526,13 @@ export function createScreens(app) {
       clearTimeout(sel.timer);
       if (sel.mode === 'online') app.onlinePick(ROSTER[sel.cursor[p]], false);
       updateSelect();
-    } else if (sel.mode === 'online' || p === 0) {
+    } else if (p === 0) {
       app.showMenu();
     }
   }
 
-  /** Which slot each keyboard drives: online the one keyboard is this person's slot. */
+  /** Which slot each keyboard drives. */
   function keyboardSlots() {
-    if (sel.mode === 'online') return [app.online?.local ?? 0];
     return app.slots[0] === 'player' && app.slots[1] === 'player' ? [0, 1] : [0];
   }
 
@@ -443,6 +540,10 @@ export function createScreens(app) {
   function selectKey(code) {
     const kb = keyboardSlots();
     const maps = kb.length === 2 ? KEY_BINDINGS_2P : [KEY_BINDINGS];
+    if (sel.mode === 'online' && (code === 'Enter' || KEY_BINDINGS.attack.includes(code))) {
+      confirmOrStart();
+      return true;
+    }
     if (code === 'Enter') {
       const p = humans().find((i) => !sel.ready[i]);
       if (p !== undefined) confirmPick(p);
@@ -487,7 +588,7 @@ export function createScreens(app) {
         else if (screen !== 'menu' && (e.back || e.special)) app.showMenu();
       } else if (screen === 'select') {
         // Online, pad 1 drives this person's slot.
-        const p = sel.mode === 'online' ? (e.pad === 0 ? app.online.local : -1) : e.pad;
+        const p = sel.mode === 'online' ? (e.pad === 0 ? 0 : -1) : e.pad;
         if (p < 0 || p >= app.slots.length) continue;
         if (app.slots[p] !== 'player') {
           if (sel.mode === 'party' && (e.attack || e.start)) cycleKind(p, 'player');
@@ -495,8 +596,10 @@ export function createScreens(app) {
         }
         if (e.left) moveCursor(p, -1);
         else if (e.right) moveCursor(p, 1);
-        else if (e.attack || e.start) !sel.ready[p] && confirmPick(p);
-        else if (e.special || e.back) cancelPick(p);
+        else if (e.attack || e.start) {
+          if (sel.mode === 'online') confirmOrStart();
+          else if (!sel.ready[p]) confirmPick(p);
+        } else if (e.special || e.back) cancelPick(p);
       } else if (screen === 'results') {
         if (e.attack || e.start) app.rematch();
         else if (e.back || e.special) app.showMenu();

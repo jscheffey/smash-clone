@@ -268,8 +268,14 @@ export const heightOf = (f) => (f.kind === 'dummy' ? 78 : layoutOf(f).drawnHeigh
 const FONT = "'Barlow Condensed', 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif";
 // The HUD's own colours, shared with style.css.
 const UI = { panel: 'rgba(11, 14, 23, 0.8)', text: '#f5f7fb', muted: '#aab3c5', accent: '#ffb21e', danger: '#ff4d5e' };
+// Cosmetic name tags by fighter id, over the usual ones: online, this person's own reads YOU and a
+// fighter whose player has gone reads CPU. (Never stored on the fighter: that is simulation state.)
+let nameTags = new Map();
+export const setNameTags = (tags = new Map()) => {
+  nameTags = tags;
+};
 export const nameOf = (f) =>
-  f.kind === 'cpu' ? (f.id === 'cpu' ? 'CPU' : `CPU ${f.slot + 1}`) : f.kind === 'dummy' ? 'DUMMY' : `P${f.slot + 1}`;
+  nameTags.has(f.id) ? nameTags.get(f.id) : f.kind === 'cpu' ? (f.id === 'cpu' ? 'CPU' : `CPU ${f.slot + 1}`) : f.kind === 'dummy' ? 'DUMMY' : `P${f.slot + 1}`;
 // Percent colour by percent: cool at 0%, warming to red as launches get dangerous.
 const PERCENT_COLORS = [
   [0, [255, 255, 255]],

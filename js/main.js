@@ -10,7 +10,7 @@ import { Gamepads } from './gamepad.js';
 import { InputState, attachKeyboard } from './input.js';
 import { startLoop } from './loop.js';
 import { pickMutator } from './mutators.js';
-import { Renderer } from './render.js';
+import { Renderer, setNameTags } from './render.js';
 import { MatchStats } from './matchstats.js';
 import { STAGE_KEYS } from './stage.js';
 import { Sound } from './sound.js';
@@ -38,7 +38,7 @@ import { RoomLink, cleanCode, createRoom, serverUrl } from './online.js';
 // ?netsim=<round trip ms> (with &jitter=<ms>&loss=<0–1>) plays VS CPU as an online match over a
 // fake link: the CPU runs on a second copy of the game, and rollback netcode keeps the two in step.
 // Online: ?room=CODE opens a friend's room link; ?server=<url> points at another room server (a
-// local `wrangler dev`); ?rtc=0 skips the direct connection and relays through the server.
+// local `wrangler dev`); ?rtc=0 skips the direct connections and relays through the server.
 const params = new URLSearchParams(location.search);
 const flag = (name) => (params.has(name) ? params.get(name) !== '0' : null);
 
@@ -149,6 +149,7 @@ const app = {
   lesson: null, // the tutorial's Lesson while in tutorial mode
   device: null, // what the player last used: 'keys', 'touch' or 'pad' (for the lesson's text)
   online: null, // the OnlineSession while in an online room
+  room: null, // { code, link } of that room, to invite more people
   gauntlet: null, // the GauntletRun while in a run (gauntlet.js)
   gauntletBest: () => loadBest(),
   renderer,
@@ -193,11 +194,11 @@ function stepNetsim(frame) {
   const { peers, links, brain } = net;
   net.now += STEP_MS;
   const ticks = peers.map((peer, i) => {
-    for (const msg of links[1 - i].receive(net.now)) peer.receive(msg);
+    for (const msg of links[1 - i].receive(net.now)) peer.receive(msg, 1 - i);
     const g = peer.game;
     const f = i === 0 ? frame : brain.think(g.fighters[1], g.fighters[0], g.stage, g);
     const out = peer.tick(f);
-    for (const msg of peer.flush()) links[i].send(net.now, msg);
+    for (const { msg } of peer.flush()) links[i].send(net.now, msg);
     return out;
   });
   const s = peers[0].stats;
@@ -278,6 +279,7 @@ function enterMatch(split) {
   slowTick = 0;
   replayed = false;
   clips.clear();
+  setNameTags();
   screens.show('match');
   showHint();
 }
@@ -342,6 +344,7 @@ function backdrop() {
   app.lesson = null;
   stats = null;
   renderer.reset();
+  setNameTags();
 }
 
 function showMenu() {
@@ -365,17 +368,18 @@ function rematch() {
 app.rematch = rematch;
 
 // ---- Online -----------------------------------------------------------------------
-// Title → ONLINE → CREATE ROOM gets a code and a link (?room=CODE); the friend opens it and
-// presses JOIN. Both pick (the host sets the rules), fight, rematch or change fighters. The
-// OnlineSession (session.js) holds the state; RoomLink (online.js) carries its messages; the room
-// screen (#online) shows each step. See docs/online.md.
+// Title → ONLINE → CREATE ROOM makes a room and opens its pick screen, with a code and a link
+// (?room=CODE) to send to up to three friends; each opens it and presses JOIN. Everyone picks (the
+// host sets the rules, fills empty places with CPUs and presses START), fights, asks for a rematch
+// or changes fighter. The OnlineSession (session.js) holds the state; RoomLink (online.js) carries
+// its messages; the room screen (#online) shows the way in. See docs/online.md.
 const server = serverUrl(params);
 const onlineEl = screens.els.onlineEl;
 const netinfoEl = document.getElementById('netinfo');
 const views = [...onlineEl.querySelectorAll('[data-view]')];
 let link = null;
-let room = null; // { code, role } of the room this page is in
 let infoTick = 0;
+let netNote = null; // { text, until }: a line in the readout (someone left, say)
 
 const ERRORS = {
   'not-found': "That room doesn't exist. Check the code, or ask for a new link.",
@@ -387,10 +391,11 @@ const ERRORS = {
   quiet: 'Connection lost.',
   closed: 'Connection lost.',
   left: 'Your opponent left.',
+  hostLeft: 'The host left, so the room has closed.',
   version: 'You and your friend have different versions of the game. Both reload the page, then make a new room.',
 };
 
-/** Show one part of the room screen: 'home', 'join', 'off', 'busy', 'waiting' or 'error'. */
+/** Show one part of the room screen: 'home', 'join', 'off', 'busy' or 'error'. */
 function onlineView(name, text = '') {
   for (const v of views) v.hidden = v.dataset.view !== name;
   if (name === 'busy') onlineEl.querySelector('.busy-text').textContent = text;
@@ -416,6 +421,7 @@ const roomUrl = (code) => {
   u.search = '';
   u.hash = '';
   if (params.has('server')) u.searchParams.set('server', params.get('server'));
+  if (renderer.is3d) u.searchParams.set('render', '3d'); // friends get the view the host has
   u.searchParams.set('room', code);
   return u.toString();
 };
@@ -437,56 +443,68 @@ function joinRoom(code) {
 }
 
 function connect({ code, key, role }) {
-  room = { code, role };
+  app.room = { code, link: roomUrl(code) };
   const session = new OnlineSession({ role, character: app.picks[0], rules: app.settings });
   app.online = session;
   link = new RoomLink({
     server,
     rtc: flag('rtc') !== false,
-    onMessage(ch, msg) {
+    onMessage(seat, ch, msg) {
       if (app.online !== session) return;
-      session.receive(ch, msg, performance.now());
+      session.receive(seat, ch, msg, performance.now());
       pump();
     },
-    onState(state, detail) {
+    onState(state, detail, seat) {
       if (app.online !== session) return;
-      if (state === 'waiting') {
-        if (role === 'host') {
-          onlineEl.querySelector('.room-code').textContent = code;
-          onlineEl.querySelector('.room-link').value = roomUrl(code);
-          onlineView('waiting');
-        } else onlineView('busy', 'Waiting for your friend to come back…');
-      } else if (state === 'connecting') onlineView('busy', 'Connecting…');
-      else if (state === 'open') {
-        session.begin(performance.now());
-        pump();
-      } else if (state === 'error') {
-        app.online = null;
+      const now = performance.now();
+      if (state === 'joined') {
+        session.setSeat(detail.seat, detail.capacity);
+        if (role === 'host') session.open();
+        else onlineView('busy', 'Waiting for the host…');
+      } else if (state === 'connecting') {
+        if (role === 'guest' && app.screen === 'online') onlineView('busy', 'Connecting…');
+      } else if (state === 'open') {
+        if (role === 'host') session.join(seat, now);
+        else session.begin(now);
+      } else if (state === 'gone') session.gone(seat);
+      else if (state === 'error') {
+        app.online = app.room = null;
         onlineView('error', ERRORS[detail] ?? ERRORS.server);
-      } else if (state === 'closed') {
-        session.closed();
-        pump();
-      }
+        return;
+      } else if (state === 'closed') session.closed();
+      pump();
       showNetinfo();
     },
   });
   link.connect({ code, key, role });
 }
 
+/** A line in the readout for a few seconds (never a banner over the fight). */
+function note(text) {
+  netNote = { text, until: performance.now() + 8000 };
+  showNetinfo();
+}
+
 /** Send what the session wants sent and act on what changed. */
 function pump() {
   const session = app.online;
   if (!session) return;
-  if (link) for (const { ch, msg } of session.drain()) link.send(ch, msg);
-  for (const note of session.takeNotes()) {
-    if (note === 'pick' || note === 'rules') {
+  if (link) for (const { to, ch, msg } of session.drain()) link.send(to, ch, msg);
+  for (const n of session.takeNotes()) {
+    if (n.type === 'lobby') {
       if (session.state === 'pick' && app.screen !== 'select') screens.showSelect('online');
       else if (app.screen === 'select') screens.updateSelect();
-    } else if (note === 'back') screens.showSelect('online');
-    else if (note === 'start') startOnlineMatch();
-    else if (note === 'again') screens.updateRematch();
-    else if (note === 'lost' || note === 'mismatch') {
-      const reason = session.reason;
+      else if (app.screen === 'results') screens.updateRematch();
+    } else if (n.type === 'back') screens.showSelect('online');
+    else if (n.type === 'start') startOnlineMatch();
+    else if (n.type === 'gone') {
+      const id = session.game.fighters[n.slot]?.id;
+      if (id) setNameTags(new Map([...myTags(session), [id, 'CPU']]));
+      note(`P${n.slot + 1} LEFT · A CPU PLAYS ON`);
+    } else if (n.type === 'refused') note('SOMEONE HAS AN OLD VERSION: ASK THEM TO RELOAD');
+    else if (n.type === 'kick') link?.kick(n.seat);
+    else if (n.type === 'lost' || n.type === 'mismatch') {
+      const reason = session.reason === 'left' && !session.host ? 'hostLeft' : session.reason;
       leaveOnline(false);
       onlineView('error', ERRORS[reason] ?? ERRORS.closed);
       return;
@@ -494,31 +512,33 @@ function pump() {
   }
 }
 
+const myTags = (session) => new Map([[session.game.fighters[session.local].id, 'YOU']]);
+
 function startOnlineMatch() {
   const session = app.online;
   app.game = session.game;
   app.mode = 'online';
   app.slots = MODES.online.slots();
-  app.picks[session.local] = session.me.character;
-  app.picks[session.remote] = session.them.character;
+  app.picks[0] = session.me.character;
   net = null;
   netsimEl.hidden = true;
   stats = null;
   app.lesson = null;
-  renderer.allowHold = false; // the other side can't freeze for our punch-in
+  renderer.allowHold = false; // the others can't freeze for our punch-in
   enterMatch(false);
+  setNameTags(myTags(session));
 }
 
-/** Leave the room (telling the other side unless `tell` is false). */
+/** Leave the room (telling the others unless `tell` is false). */
 function leaveOnline(tell = true) {
   if (app.online && tell) {
     app.online.leave();
-    if (link) for (const { ch, msg } of app.online.drain()) link.send(ch, msg);
+    if (link) for (const { to, ch, msg } of app.online.drain()) link.send(to, ch, msg);
   }
   link?.close();
   link = null;
-  app.online = null;
-  room = null;
+  app.online = app.room = null;
+  netNote = null;
   showNetinfo();
   if (params.has('room')) {
     // Don't rejoin a spent room on reload.
@@ -532,13 +552,18 @@ function leaveOnline(tell = true) {
 /** The readout at the top left: round trip and route, online only. */
 function showNetinfo() {
   const s = app.online;
-  netinfoEl.hidden = !s || !link?.isOpen;
+  if (netNote && performance.now() > netNote.until) netNote = null;
+  netinfoEl.hidden = !s || (!link?.isOpen && !netNote);
   if (netinfoEl.hidden) return;
-  const route = { direct: 'DIRECT', turn: 'VIA TURN', relay: 'VIA SERVER' }[link.path] ?? '';
-  const ping = s.rtt === null ? '…' : `${Math.round(s.rtt)} ms`;
+  const parts = [];
+  if (link.isOpen) {
+    const route = { direct: 'DIRECT', turn: 'VIA TURN', relay: 'VIA SERVER' }[link.path] ?? '';
+    parts.push(`PING ${s.rtt === null ? '…' : `${Math.round(s.rtt)} ms`}`, route);
+  }
   const st = s.stats;
-  const extra = st && debug.enabled ? ` · rollbacks ${st.rollbacks} · stalls ${st.stalls} · desyncs ${st.desyncs}` : '';
-  netinfoEl.textContent = `PING ${ping} · ${route}${extra}`;
+  if (st && debug.enabled) parts.push(`rollbacks ${st.rollbacks}`, `stalls ${st.stalls}`, `desyncs ${st.desyncs}`);
+  if (netNote) parts.push(netNote.text);
+  netinfoEl.textContent = parts.join(' · ');
   netinfoEl.classList.toggle('slow', s.rtt !== null && s.rtt > 150);
 }
 
@@ -564,16 +589,6 @@ onlineEl.addEventListener('click', (e) => {
       field.focus();
       field.classList.add('bad');
     }
-  } else if (what === 'copy') {
-    const field = onlineEl.querySelector('.room-link');
-    if (navigator.share && document.body.classList.contains('touch-ui')) {
-      navigator.share({ title: 'Platform Fighter', text: 'Fight me:', url: field.value }).catch(() => {});
-    } else {
-      navigator.clipboard?.writeText(field.value).then(
-        () => (b.querySelector('b').textContent = 'COPIED!'),
-        () => field.select(),
-      );
-    }
   } else if (what === 'home') openOnline();
   else if (what === 'menu') showMenu();
 });
@@ -589,8 +604,20 @@ app.onlinePick = (character, ready) => {
 };
 app.onlineRules = () => {
   if (!app.online?.host) return;
-  const { stage, items, mutator } = app.settings;
-  app.online.setRules({ stage, items, mutator });
+  const { stage, items, mutator, cpuLevel } = app.settings;
+  app.online.setRules({ stage, items, mutator, level: cpuLevel });
+  pump();
+};
+app.onlineCpus = (cpus) => {
+  app.online?.setRules({ cpus });
+  pump();
+};
+app.onlineCpuPick = (i, character) => {
+  app.online?.setCpu(i, character);
+  pump();
+};
+app.onlineStart = () => {
+  app.online?.start();
   pump();
 };
 
@@ -843,7 +870,7 @@ window.__game = {
   },
   /** Online: { session, link, room } while in a room. */
   get online() {
-    return app.online ? { session: app.online, link, room } : null;
+    return app.online ? { session: app.online, link, room: app.room } : null;
   },
   get slots() {
     return app.slots;

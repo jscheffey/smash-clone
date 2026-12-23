@@ -118,6 +118,7 @@ export class OnlineSession {
     this.others = []; // [{ seat, character, ready, in }] including this seat
     this.lobbyCpus = [];
     this.playing = false; // guest: a match is on that this page isn't in
+    this.dropped = false; // guest: ... because this page was left out of it
     this.links = new Map(); // seat → { heard, pinged, rtt } for each open channel
     this.n = 0; // match number: 'net' messages carry it, so a late one from the last match is dropped
     this.spec = null; // the current match's 'start' message
@@ -411,7 +412,7 @@ export class OnlineSession {
     const slot = spec.players.findIndex((p) => p.seat === this.seat);
     this.peer = new NetPeer({ game: this.game, local: slot, net: this.net });
     this.state = 'match';
-    this.playing = false;
+    this.playing = this.dropped = false;
     this.me.again = false;
     this.stalled = { frame: -1, steps: 0 };
     this.note('start');
@@ -574,6 +575,7 @@ export class OnlineSession {
         this.lobbyCpus = (Array.isArray(msg.cpus) ? msg.cpus : []).map(cleanCharacter).filter(Boolean).slice(0, SEATS - 2);
         this.rules = cleanRules(msg.rules ?? {});
         this.playing = !!msg.playing && this.state === 'pick';
+        this.dropped &&= this.playing;
         this.note('lobby');
         return;
       }
@@ -613,7 +615,7 @@ export class OnlineSession {
       case 'dropped':
         if (this.state !== 'match' && this.state !== 'results') return;
         this.toPick();
-        this.playing = true;
+        this.playing = this.dropped = true;
         this.note('dropped');
         return;
       case 'bye':
