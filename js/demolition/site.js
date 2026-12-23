@@ -43,7 +43,8 @@ export const SITE = {
     boom: { deck: 34, wall: 22, plank: 80, load: 80, barrel: 80 },
   },
   // The site wears out: fighters do this share of their damage to it at the start, rising to the
-  // second figure over `frames` of play, so that the wreckage builds toward the end.
+  // second figure over `frames` of play, so that the wreckage builds toward the end. With more than
+  // two fighters each does 2 / fighters of that, so the floor lasts about as long.
   wear: { from: 0.4, to: 1.0, frames: 2700 },
   crackFrom: 0.2, // shows damage once this share of a piece's hp is gone
   collapseDelay: 7, // frames between a support going and the next piece up coming down
@@ -346,7 +347,8 @@ function damage(game, st, p, amount, blow, events) {
   // (A body going clean through something is not a matter of wear.)
   if (p.kind !== 'barrel' && blow.by && blow.cause !== 'smash') {
     const { from, to, frames } = SITE.wear;
-    amount *= from + (to - from) * Math.min(1, game.clock / frames);
+    // More fighters swing more often: the site takes each one's share less hard.
+    amount *= (from + (to - from) * Math.min(1, game.clock / frames)) * Math.min(1, 2 / game.fighters.length);
   }
   const max = maxHp(p.kind);
   const hp = Math.max(0, before - amount);

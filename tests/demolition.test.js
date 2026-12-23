@@ -379,3 +379,47 @@ test('the finale rolls back: restoring mid-fall replays the same wreckage', () =
   for (let i = 0; i < 300; i++) game.step([]);
   assert.equal(checksum(game.snapshot()), sum);
 });
+
+// ---- Three or four fighters --------------------------------------------------------------------
+
+const crowd = (n, extra = {}) => ({
+  stage: createSiteStage(),
+  lineup: Array.from({ length: n }, (_, i) => ({ kind: 'cpu', character: i % 2 ? 'kettle' : 'brawler' })),
+  characters: Array.from({ length: n }, (_, i) => (i % 2 ? 'kettle' : 'brawler')),
+  cpuSeed: 5,
+  ...extra,
+});
+
+test('with four fighting, each swing wears the site half as hard as in a duel', () => {
+  const jab = (n) => {
+    const game = new Game(n === 2 ? options({ players: 2 }) : crowd(n));
+    game.cpus.clear();
+    const f = game.fighters[0];
+    f.x = f.prevX = 368; // at the right wall, facing it
+    f.facing = 1;
+    game.fighters.slice(1).forEach((o, i) => (o.x = o.prevX = -300 + i * 60));
+    const frame = game.fighters.map((_, i) => (i ? NO_INPUT : { ...NO_INPUT, attack: true, attackPressed: true }));
+    game.step(frame);
+    for (let i = 0; i < 40; i++) game.step(game.fighters.map(() => NO_INPUT));
+    return SITE.wall.hp - game.site.wallR[0];
+  };
+  const duel = jab(2);
+  assert.ok(duel > 0, 'the jab marks the wall');
+  assert.ok(Math.abs(jab(4) - duel / 2) < 1e-9, `${jab(4)} against ${duel}`);
+});
+
+test('a four-way fight keeps its floor past the half-minute, rolls back, and finds a winner', () => {
+  const rules = { ...MATCH, stocks: 2, countdownFrames: MATCH.countdownFrames, squeezeMin: { left: -500, right: 500, top: -420, bottom: 340 } };
+  const game = new Game(crowd(4, rules));
+  for (let i = 0; i < 1800; i++) game.step([]);
+  assert.ok(game.site.deck.filter((hp) => hp > 0).length >= 4, 'most of the deck still stands at 30 s');
+  const snap = game.snapshot();
+  for (let i = 0; i < 600; i++) game.step([]);
+  const sum = checksum(game.snapshot());
+  game.restore(snap);
+  for (let i = 0; i < 600; i++) game.step([]);
+  assert.equal(checksum(game.snapshot()), sum);
+  for (let i = 0; i < 12000 && game.phase !== 'over'; i++) game.step([]);
+  assert.equal(game.phase, 'over');
+  assert.ok(game.winner);
+});
