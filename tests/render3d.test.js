@@ -165,3 +165,12 @@ test('3D writes the countdown, clock, name tags, GAME! and the KO flare as 2D do
   hud.reset();
   assert.ok(!texts().includes('KO!'));
 });
+
+test('each credited 3D model gets its own line, and the label sits under the touch buttons', async () => {
+  const { creditText } = await import('../js/render3d.js');
+  assert.equal(creditText([]), '3D PROTOTYPE (Three.js)');
+  assert.equal(creditText(['Chud: CC BY 4.0', 'Juice Boy: CC BY 4.0']), '3D PROTOTYPE (Three.js) · Chud: CC BY 4.0\nJuice Boy: CC BY 4.0');
+  assert.match(read('js/render3d.js'), /creditText\(chudGlb \? \['Chud model made with Meshy \(CC BY 4\.0\), modified'\]/);
+  assert.match(read('style.css'), /\.touch-ui:not\(\.on-screen\) #credit3d \{[^}]*top: [^;]*--btn-toggle/);
+  assert.match(read('js/touch.js'), /classList\.toggle\('touch-ui'/);
+});
