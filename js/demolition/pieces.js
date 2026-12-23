@@ -266,14 +266,19 @@ export class Pieces {
       for (const x of [left + 7, right - 7]) group.add(box(THREE, 9, c.thick + 3, PLANK_Z.front - PLANK_Z.back + 4, mats.steelGrey, x, -c.top - c.thick / 2, (PLANK_Z.front + PLANK_Z.back) / 2));
       const cracks = overlay(THREE, right - left, c.thick, 'front', mats.cracks[0]);
       cracks.position.set((left + right) / 2, -c.top - c.thick / 2, PLANK_Z.front + 1);
+      // Everything on it turns about the middle of its top, as it gives (sway.js).
+      const cx = (left + right) / 2;
+      group.add(cracks);
+      for (const child of group.children) child.position.set(child.position.x - cx, child.position.y + c.top, child.position.z);
+      group.position.set(cx, -c.top, 0);
       // The cables it hangs from stay (cut short) when it goes.
       const cables = [left + 7, right - 7].map((x) => {
         const cable = mesh(THREE, new THREE.CylinderGeometry(1.2, 1.2, 1, 6), mats.black, x, 0, PLANK_Z.back + 3);
         this.group.add(cable);
         return cable;
       });
-      this.group.add(group, cracks);
-      return { group, cracks: [cracks], boards, cables, left, right };
+      this.group.add(group);
+      return { group, cracks: [cracks], boards, cables, left, right, cx };
     });
   }
 
@@ -300,21 +305,26 @@ export class Pieces {
     }
     this.group.add(group);
     this.load = group;
-    const line = (x0, y0, x1, y1, z) => {
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      const m = mesh(THREE, new THREE.CylinderGeometry(1.5, 1.5, len, 6), mats.black, (x0 + x1) / 2, (y0 + y1) / 2, z);
-      m.rotation.z = -Math.atan2(x1 - x0, y1 - y0);
-      return m;
-    };
     const top = -c.top;
     const hook = top + 74;
     this.sling = new THREE.Group();
-    for (const x of [-56, 56]) this.sling.add(line(x, top + 2, 0, hook, -15));
+    for (let i = 0; i < 2; i++) this.sling.add(mesh(THREE, new THREE.CylinderGeometry(1.5, 1.5, 1, 6), mats.black, 0, 0, -15));
     this.group.add(this.sling);
+    // The sling moves with the beams; the hoist cable swings from far above.
+    this.cable = mesh(THREE, new THREE.CylinderGeometry(1.5, 1.5, 1, 6), mats.black, 0, 0, -15);
+    this.block = box(THREE, 14, 18, 10, mats.steelYellow, 0, hook, -15);
     this.hoist = new THREE.Group();
-    this.hoist.add(line(0, hook, 0, 960, -15));
-    this.hoist.add(box(THREE, 14, 18, 10, mats.steelYellow, 0, hook, -15));
+    this.hoist.add(this.cable, this.block);
     this.group.add(this.hoist);
+    this.hook = hook;
+  }
+
+  /** Stretch `cable` (a unit cylinder) from (x0, y0) up to (x1, y1). */
+  string(cable, x0, y0, x1, y1) {
+    cable.position.x = (x0 + x1) / 2;
+    cable.position.y = (y0 + y1) / 2;
+    cable.scale.y = Math.hypot(x1 - x0, y1 - y0);
+    cable.rotation.z = Math.atan2(x0 - x1, y1 - y0);
   }
 
   buildBarrels() {
@@ -352,7 +362,7 @@ export class Pieces {
   }
 
   /** Show the site as `st` (game.site) has it. `alpha` smooths what moves between two steps. */
-  sync(st, frame, alpha = 1) {
+  sync(st, frame, alpha = 1, hang = null) {
     const d = SITE.deck;
     this.deck.forEach((piece, i) => {
       const hp = st.deck[i];
@@ -380,10 +390,13 @@ export class Pieces {
       const hp = st.planks[i];
       piece.group.visible = hp > 0;
       this.crack(piece.cracks, hp > 0 ? damageStage(hp, SITE.plank.hp) : -1);
+      const give = (hp > 0 && hang?.of(`plank${i}`, alpha)) || { x: 0, y: 0, lean: 0 };
+      piece.group.position.set(piece.cx + give.x, -SITE.plank.top - give.y, 0);
+      piece.group.rotation.z = -Math.atan(give.lean);
       piece.cables.forEach((cable, k) => {
-        const low = hp > 0 ? -SITE.plank.top : -SITE.plank.top + 230 + k * 60;
-        cable.scale.y = 960 - low;
-        cable.position.y = (960 + low) / 2;
+        const x = k ? piece.right - 7 : piece.left + 7;
+        if (hp > 0) this.string(cable, x + give.x, -SITE.plank.top - give.y - give.lean * (x - piece.cx), x, 960);
+        else this.string(cable, x, -SITE.plank.top + 230 + k * 60, x, 960);
       });
     });
 
@@ -401,9 +414,21 @@ export class Pieces {
       bounce = 22 * Math.exp(-t / 16) * Math.abs(Math.sin(t * 0.17));
       tilt = 0.012 + 0.16 * Math.exp(-t / 22) * Math.cos(t * 0.21);
     }
-    this.load.position.set(load.x, -y - SITE.load.thick / 2 + bounce, 0);
+    const give = (load.state === 'hung' && hang?.of('load', alpha)) || { x: 0, y: 0, lean: 0 };
+    tilt -= Math.atan(give.lean);
+    this.load.position.set(load.x + give.x, -y - SITE.load.thick / 2 + bounce - give.y, 0);
     this.load.rotation.z = tilt;
     this.sling.visible = load.state === 'hung';
+    const hook = this.hook - give.y;
+    this.sling.children.forEach((line, k) => {
+      // From where it is shackled on the tilted bundle up to the hook.
+      const x = k ? 56 : -56;
+      const up = SITE.load.thick / 2 + 2;
+      const at = this.load.position;
+      this.string(line, at.x + x * Math.cos(tilt) - up * Math.sin(tilt), at.y + x * Math.sin(tilt) + up * Math.cos(tilt), give.x, hook);
+    });
+    this.block.position.set(give.x, hook, -15);
+    this.string(this.cable, give.x, hook, 0, 960);
 
     st.barrels.forEach((b, i) => {
       const view = this.barrels[i];

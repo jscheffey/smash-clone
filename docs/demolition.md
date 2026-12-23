@@ -101,7 +101,7 @@ chain, trolley and the falling jib · `world.js` scenery and lights · `pieces.j
 (js/vendor/rapier.mjs) · `ragdoll3.js` verlet floppy body driving the skinned model ·
 `fighters.js` the two models (model3d.js, as ?render=3d) · `particles.js` · `post.js` bloom,
 distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
-`textures.js` every surface painted on canvases · `geo.js`.
+`textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.
 
 **The finish:** as a blow lands on somebody's last life, `findFinisher` (view.js) flies a copy of
 them (`koForecast`, render.js). If they will not come back, the page steps the fight at a third of
@@ -119,6 +119,11 @@ parapets, and water tanks, plant or a mast with a red light on the roofs. Facade
 (office floors lit in runs, homes a window here and there, glass curtain walls), with whole windows
 at one pitch (`WINDOW`, world.js; `FACADE`, textures.js). The city casts no shadows and costs seven
 draw calls.
+
+**Hung things** (`sway.js`, numbers in `HANG`): the planks and the bundle of beams sag under whoever
+stands on them (more at that end), bounce under a hard landing, and swing when struck or caught by a
+blast. It is drawing only: collision stays level and still, and riders (and their rings) are drawn
+moved by the same amount, at most 13 wu down and 24 wu across.
 
 Rubble and ragdolls are scenery: the fight never reads them, so they may differ between screens.
 
