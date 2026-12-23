@@ -29,6 +29,11 @@ at the sides (solids 30 wide at x ±485..515, y −420..−190: walls to splat o
 [combat.md](combat.md); you can stand on their tops) and a wrecking ball on a tower crane (pivot
 (0, −600), chain 520). Camera box ±620, top −660 (so the crane's jib shows), bottom 170.
 
+## Demolition Site
+
+The breakable version of the Construction Site, only on its own test page: see
+[demolition.md](demolition.md).
+
 ## Hazards (js/hazards.js, pure; tunables in `HAZARDS` in config.js)
 
 `createHazards(stage)` puts plain state on `game.hazards` (null on the arena); `stepHazards(game,

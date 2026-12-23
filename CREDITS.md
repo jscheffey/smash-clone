@@ -17,3 +17,6 @@
 - **Barlow Condensed** (`assets/fonts/`, the interface's typeface): © 2017 The Barlow Project
   Authors, [SIL Open Font License 1.1](assets/fonts/OFL.txt). Latin subset, unmodified.
 - **Three.js** r170 (`js/vendor/three.module.js`): MIT licence, © Three.js authors.
+- **Rapier** 0.21.0 (`js/vendor/rapier.mjs`, the `@dimforge/rapier3d-compat` build, its source map
+  comment removed): physics for the rubble on `demolition.html`. [Apache-2.0](js/vendor/rapier.LICENSE),
+  © Dimforge.

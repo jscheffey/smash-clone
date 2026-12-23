@@ -172,6 +172,13 @@ A synthesised loop per stage and one for the menus, faster in overtime; N toggle
 - Needs a playtest: is the music annoying after ten matches (volume, loop length), is the clip
   worth sending, Safari's MP4 recording (untested here: Chromium only).
 
+**Demolition Site showpiece (2026-12-23):** `demolition.html`, a destructible 3D test version
+of the Construction Site (Chud against Juice Boy): floors give way, walls can be smashed through,
+barrels explode, a load of beams drops, and big hits knock fighters limp. See
+[demolition.md](demolition.md).
+- Waits on John's verdict: whether the look and the limp knockdowns are the direction, whether it
+  is fun, and whether it runs smoothly on his machine and phone.
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.

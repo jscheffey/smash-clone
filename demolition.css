@@ -1,6 +1,6 @@
 /* demolition.html only. style.css gives the page shell and the touch controls. */
 
-body.demolition { background: #14111f; }
+body.demolition { background: #14111f; font-family: var(--font); }
 
 [hidden] { display: none !important; }
 
@@ -27,6 +27,7 @@ body.demolition { background: #14111f; }
   overflow: hidden;
   pointer-events: none;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
 
 #hud .clock {
@@ -149,6 +150,8 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 .d-results { align-items: center; background: rgba(14, 10, 24, 0.55); }
 
 .d-screen h1 {
+  font-style: italic;
+  text-transform: uppercase;
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -158,7 +161,7 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
   letter-spacing: 0.01em;
 }
 
-.d-screen h1 span:last-child { color: #ffb52e; }
+.d-screen h1 span:last-child { color: var(--accent); }
 .d-screen h2 { margin: 0; font-size: clamp(32px, 9vmin, 76px); font-weight: 900; text-shadow: 0 6px 30px #000; }
 .d-screen p { margin: 0; }
 .d-tag { font-size: clamp(13px, 2.4vmin, 19px); color: #e8d8c8; }
@@ -179,11 +182,11 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 .d-choices button { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding: clamp(8px, 1.8vmin, 14px) 20px; text-align: left; }
 .d-choices b { font-size: clamp(15px, 2.8vmin, 22px); }
 .d-choices small { color: #c9bfd6; font-size: clamp(11px, 1.9vmin, 14px); }
-.d-screen button:hover, .d-screen button:focus-visible { outline: none; border-color: #ffb52e; background: rgba(70, 46, 40, 0.92); }
+.d-screen button:hover, .d-screen button:focus-visible { outline: none; border-color: var(--accent); background: rgba(70, 46, 40, 0.92); }
 
 .d-levels { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #c9bfd6; }
 .d-levels button { padding: 5px 12px; }
-.d-levels button.on { background: #ffb52e; border-color: #ffb52e; color: #1c1422; font-weight: 800; }
+.d-levels button.on { background: var(--accent); border-color: var(--accent); color: #1c1422; font-weight: 800; }
 
 .d-note, .d-credit { font-size: clamp(10px, 1.7vmin, 13px); color: #b9aec6; max-width: 46ch; }
 .d-note a { color: #ffd08a; }
@@ -213,7 +216,8 @@ body.demolition #hint {
 body.touch .d-keys { display: none; }
 
 @media (max-height: 480px) {
-  .d-tag, .d-credit { display: none; }
+  .d-tag { display: none; }
   .d-screen { gap: 6px; }
-  .d-menu .d-choices { flex-direction: row; max-width: 62vw; }
+  .d-menu h1 { flex-direction: row; gap: 0.25em; }
+  .d-menu .d-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(460px, 82vw); }
 }
