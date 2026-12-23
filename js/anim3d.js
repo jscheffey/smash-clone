@@ -103,6 +103,24 @@ function fill(track, guard) {
   return out;
 }
 
+/** The winner's dance, `n` steps in: arms up and pumping, a crouch before each hop, to the camera. */
+export function cheerPose(T, n, body) {
+  const beat = Math.sin(n * CHEER_RATE);
+  const crouch = Math.max(0, -beat);
+  Object.assign(T, {
+    // Turned to the camera, the near shoulder is on the screen's left: its arm goes up and back.
+    armN: -DOWN - 0.65 - beat * 0.22, armF: -DOWN + 0.65 + beat * 0.22,
+    bendN: 0.35 + 0.45 * crouch, bendF: 0.35 + 0.45 * crouch,
+    growN: 1.18, growF: 1.18, outN: 0.2, outF: 0.2, wristN: 0, wristF: 0, fist: 1.15,
+    yaw: 0.25, lean: -0.08, twist: beat * 0.12, hipTwist: 0, sway: 0, nod: -0.2,
+    hipX: 0, hipY: body.hips - 0.03 - 0.08 * crouch,
+    footNx: -0.22, footNy: 0, footNp: 0, footFx: 0.24, footFy: 0, footFp: 0,
+    sx: 1 + 0.05 * crouch, sy: 1 - 0.06 * crouch,
+  });
+  return T;
+}
+export const CHEER_RATE = 0.21; // radians a step: a hop every half second
+
 export class Animator {
   /** `body` is the model's legs (CHUD_BODY's shape), `moves` its key poses ({ tracks, guard }). */
   constructor({ body = CHUD_BODY, moves = { tracks: {}, guard: {} } } = {}) {
@@ -120,11 +138,15 @@ export class Animator {
     this.accel = 0;
   }
 
-  /** One simulation step. ctx: { extra (ledge/grab hands), rag (a Ragdoll pose or null), roll }. */
-  step(f, L, t, { extra = null, rag = null, roll = 0 } = {}) {
+  /** One simulation step. ctx: { extra (ledge/grab hands), rag (a Ragdoll pose or null), roll, cheer }. */
+  step(f, L, t, { extra = null, rag = null, roll = 0, cheer = null } = {}) {
     if (this.facing && f.facing !== this.facing) this.mirror();
     this.facing = f.facing;
     const { target, springs } = this.targets(f, L, t, extra, rag, roll);
+    if (cheer !== null) {
+      cheerPose(target, cheer, this.body);
+      for (const k in target) if (/^(arm|bend|grow|foot|hip)/.test(k)) springs[k] = this.springs.quick;
+    }
     if (!this.now) {
       this.now = { ...target };
       this.prev = { ...target };

@@ -81,6 +81,9 @@ and like glass). The knockout itself then plays at half speed for a second. Only
 loop is slowed; the simulation is untouched. A knockout anywhere throws a geyser in the loser's
 colour back the way they left (`plume`, particles.js).
 
+**The ending:** once the winner is stood still they dance, arms up and hopping (`cheerPose`,
+anim3d.js; `FighterView.cheer`), the camera closes on them, and the results sit low under them.
+
 Rubble and ragdolls are scenery: the fight never reads them, so they may differ between screens.
 Online play of this stage is not built; the simulation side is ready for it.
 

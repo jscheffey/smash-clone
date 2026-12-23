@@ -4,6 +4,7 @@
 import { CAMERA3D, cameraPose, mixShot, stepShot, view3d } from '../camera3d.js';
 import { Fx3D } from '../fx3d.js';
 import { clampShot, frameFighters, heightOf, koForecast } from '../render.js';
+import { layoutOf } from '../figure.js';
 import { BALL } from './ball.js';
 import { JIB, jibPoint } from './jib.js';
 import { Crane } from './crane.js';
@@ -448,13 +449,19 @@ export class DemolitionView {
       framed.push({ x: clamp(tip.x, -620, 620), y: clamp(tip.y, -520, 200), out: false, ball: true }, { x: -430, y: -420, out: false, ball: true });
     }
     // After the last knockout, keep its burst in the picture for a moment.
-    if (this.koAt && game.phase === 'over' && ++this.koAt.age < 80) framed.push({ x: this.koAt.x, y: this.koAt.y, out: false, ball: true });
+    if (this.koAt && game.phase === 'over' && ++this.koAt.age < 40) framed.push({ x: this.koAt.x, y: this.koAt.y, out: false, ball: true });
     let target = frameFighters(framed, view, aspect, (f) => (f.ball ? BALL.radius : heightOf(f)), FRAMING);
     // The winning blow: close on whoever is flying.
     const flying = this.finisher && game.fighters.find((o) => o.id === this.finisher.id);
     if (flying) target = clampShot({ x: flying.x, y: flying.y - 50, w: CAMERA3D.punchWidth + 40 }, view, aspect);
+    // And then the winner, close, sitting high enough to clear the results under them.
+    const winner = game.phase === 'over' && game.frame - game.overFrame > 30 && game.fighters.find((o) => o.id === game.winner && !o.out);
+    if (winner) {
+      const h = layoutOf(winner).height;
+      target = clampShot({ x: winner.x, y: winner.y - 0.35 * h, w: 2.4 * h + 140 }, view, aspect);
+    }
     this.prevShot = this.shot ?? target;
-    this.shot = this.shot ? stepShot(this.shot, target, view, aspect, flying ? 0.3 : 0) : target;
+    this.shot = this.shot ? stepShot(this.shot, target, view, aspect, flying ? 0.3 : winner ? 0.08 : 0) : target;
     if (this.punch && ++this.punch.age >= this.punch.life) this.punch = null;
   }
 
