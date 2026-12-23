@@ -216,13 +216,18 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   and, for the match-winning hit, the zoom (`CAMERA3D.punchWidth`), hold and slow motion.
 - **Rigs that aren't a roster character** (`rigKey`): the training dummy has its own (`buildDummy`),
   and the Gauntlet boss uses the jug at twice the size.
+- **Words, tags and KO flare** (js/hud3d.js): a second 2D canvas over the WebGL one, drawn by the 2D
+  renderer's own code (`SHARED`): countdown, GAME! and OVERTIME! calls, the match clock with the
+  mutator's name, name tags, the "break free" prompt, the respawn bubble, and the KO flare with its
+  confetti. Tags sit over the 3D rig's head (`rig.tall`), not the 2D art's. The flare is drawn in the
+  screen's own coordinates, so it stays at the edge where the fighter left. A fighter blinks after a
+  respawn and goes see-through while dodging (`ghostAlpha`; no afterimages).
 - **Still missing before 3D could be the default** (compared with render.js, 2026-12-23):
   - models for Juice Boy, Pip, the Slugger and the Looksmaxxer (and their launch ragdolls and grips);
-  - countdown, GAME! banner, match clock, overtime call and mutator name;
-  - name tags, the "break free" prompt, respawn and invincibility blink, KO flare;
   - instant replay and the saveable KO clip (`startReplay` returns false: straight to results);
   - power-up auras and words (glove, Juice, glow), rally heat, the wrecking ball's swing warning;
   - item and projectile art (now spheres and boxes);
   - falling back to 2D by itself when WebGL or Three.js fails; frame rate on phones and old laptops is
-    untested; the damage cards sit over the keyboard hint.
+    untested; the damage cards sit over the keyboard hint, and on phones the corner credit covers the
+    sound and hitbox buttons.
 

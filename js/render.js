@@ -92,7 +92,7 @@ export function lookOf(f, game, flash = false) {
 
 // How long each event's effect lasts, in frames, and whether it draws in front of the fighters.
 // Events not listed draw nothing.
-const EFFECTS = {
+export const EFFECTS = {
   jump: { frames: 16 },
   shorthop: { frames: 14 },
   land: { frames: 16 },
@@ -1838,7 +1838,7 @@ function hexToRgb(hex) {
 }
 
 /** Particles, interpolated by `alpha`, for which `filter(p)` is true. World space. */
-function drawParticles(ctx, particles, alpha, filter) {
+export function drawParticles(ctx, particles, alpha, filter) {
   ctx.save();
   ctx.lineCap = 'round';
   for (const p of particles) {
@@ -1909,7 +1909,7 @@ function drawParticles(ctx, particles, alpha, filter) {
  * Respawn invincibility: a wobbling soap bubble around the fighter that blinks faster as it runs
  * out. World coordinates.
  */
-function drawShield(ctx, f, alpha, t) {
+export function drawShield(ctx, f, alpha, t) {
   const x = lerp(f.prevX, f.x, alpha);
   const y = lerp(f.prevY, f.y, alpha) - f.p.ecbHeight / 2;
   if (f.invincible < 40 && Math.floor(t / 3) % 2 === 0) return;
@@ -2035,7 +2035,7 @@ function drawDummy(ctx, f, alpha, pal, pose) {
   }
 }
 
-function drawEffect(ctx, e, age, stage) {
+export function drawEffect(ctx, e, age, stage) {
   const k = clamp01(age / EFFECTS[e.type].frames);
   switch (e.type) {
     case 'jump':

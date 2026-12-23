@@ -86,6 +86,7 @@ js/render3d.js Renderer3D: experimental Three.js renderer behind ?render=3d (imp
 js/camera3d.js the 3D renderer's camera: closer framing than the 2D one, edge markers (pure, cosmetic); render3d.js only
 js/scene3d.js  Scene3D: the 3D renderer's sky, backdrop and lighting per stage (THEMES), painted on canvases; render3d.js only
 js/fx3d.js     Fx3D: the 3D renderer's smear trails on attacks and dust puffs (swingWindow, strokesOf are pure); render3d.js only
+js/hud3d.js    Hud3D: countdown, clock, name tags, respawn blink and KO flare over the 3D view, by render.js's own drawing code; render3d.js only
 js/chudmodel.js  ChudModel: loads assets/chud.glb (skinned, vertex-coloured) and poses it; render3d.js only
 js/chudclips.js  ChudClips: guard, run, jog, jab, sweep and ground-pound clips (assets/chud-clips.json, CC0 and Mixamo) blended over the procedural pose (pure, cosmetic)
 js/chudmoves.js  Chud's hand-set key poses per move (wind-up, strike, follow-through, recovery), placed on the move's frame data (pure)
