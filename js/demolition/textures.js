@@ -264,28 +264,65 @@ function stripes(THREE) {
   return texture(THREE, c);
 }
 
-/** A tower block's face at dusk: a grid of windows, some lit. Returns colour and glow maps. */
-function windows(THREE, seed, wall, lit) {
+/**
+ * A tower block's face at dusk, `FACADE.cols` windows by `FACADE.rows` floors, in one of three
+ * styles. Offices light up in runs along a floor, homes a window here and there, glass towers hardly
+ * at all. Returns colour and glow maps.
+ */
+export const FACADE = { cols: 8, rows: 32, px: 16 };
+function windows(THREE, seed, wall, lit, style) {
   const R = seeded(seed);
-  const map = canvas(128, 256);
-  const glow = canvas(128, 256);
+  const { cols, rows, px } = FACADE;
+  const map = canvas(cols * px, rows * px);
+  const glow = canvas(cols * px, rows * px);
   const a = map.getContext('2d');
   const b = glow.getContext('2d');
   a.fillStyle = wall;
-  a.fillRect(0, 0, 128, 256);
+  a.fillRect(0, 0, cols * px, rows * px);
   b.fillStyle = '#000';
-  b.fillRect(0, 0, 128, 256);
-  for (let y = 8; y < 250; y += 16) {
-    for (let x = 8; x < 122; x += 15) {
-      const on = R() < 0.2;
-      a.fillStyle = on ? lit : 'rgba(20, 22, 40, 0.55)';
-      a.fillRect(x, y, 9, 10);
-      if (on) {
-        b.fillStyle = lit;
-        b.globalAlpha = 0.5 + R() * 0.5;
-        b.fillRect(x, y, 9, 10);
-        b.globalAlpha = 1;
+  b.fillRect(0, 0, cols * px, rows * px);
+  const glass = 'rgba(22, 26, 50, 0.7)';
+  const light = (x, y, w, h, k) => {
+    a.fillStyle = lit;
+    a.globalAlpha = 0.35 + k * 0.5;
+    a.fillRect(x, y, w, h);
+    a.globalAlpha = 1;
+    b.fillStyle = lit;
+    b.globalAlpha = k;
+    b.fillRect(x, y, w, h);
+    b.globalAlpha = 1;
+  };
+  for (let row = 0; row < rows; row++) {
+    const y = row * px;
+    if (style === 'office') {
+      // Ribbon windows between darker floor slabs.
+      a.fillStyle = 'rgba(12, 10, 26, 0.35)';
+      a.fillRect(0, y + 12, cols * px, 4);
+      const from = Math.floor(R() * cols);
+      const run = R() < 0.2 ? 2 + Math.floor(R() * 5) : 0;
+      const k = 0.45 + R() * 0.3;
+      for (let col = 0; col < cols; col++) {
+        a.fillStyle = glass;
+        a.fillRect(col * px + 1, y + 3, px - 2, 8);
+        if ((col - from + cols) % cols < run) light(col * px + 1, y + 3, px - 2, 8, k);
       }
+    } else if (style === 'homes') {
+      // Separate windows between piers, lit one at a time.
+      for (let col = 0; col < cols; col++) {
+        a.fillStyle = glass;
+        a.fillRect(col * px + 4, y + 3, 7, 9);
+        if (R() < 0.09) light(col * px + 4, y + 3, 7, 9, 0.4 + R() * 0.55);
+        a.fillStyle = 'rgba(255, 220, 200, 0.12)';
+        a.fillRect(col * px + 3, y + 12, 9, 1);
+      }
+    } else {
+      // A curtain wall: thin mullions, and the sky showing in the panes.
+      a.fillStyle = `rgba(150, 170, 235, ${0.08 + 0.1 * R()})`;
+      a.fillRect(0, y + 2, cols * px, 13);
+      a.fillStyle = 'rgba(14, 14, 34, 0.55)';
+      a.fillRect(0, y, cols * px, 2);
+      for (let col = 0; col < cols * 2; col++) a.fillRect(col * (px / 2), y, 1, px);
+      if (R() < 0.07) light(Math.floor(R() * 4) * px, y + 3, px * 4, 9, 0.3);
     }
   }
   return { map: texture(THREE, map), emissiveMap: texture(THREE, glow) };
@@ -412,7 +449,7 @@ export function createMaterials(THREE) {
     stripes: std({ map: tape }, { roughness: 0.6, metalness: 0.2 }),
     rebar: std({}, { color: 0x6b3d28, metalness: 0.7, roughness: 0.6 }),
     cracks: [0, 1, 2].map((i) => new THREE.MeshBasicMaterial({ map: cracks(THREE, 40 + i, i), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
-    windows: (seed, wall, lit) => windows(THREE, seed, wall, lit),
+    windows: (seed, wall, lit, style) => windows(THREE, seed, wall, lit, style),
     puff: puff(THREE, 21),
     glow: glow(THREE),
     burst: burst(THREE, 33),
