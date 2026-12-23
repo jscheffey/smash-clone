@@ -8,8 +8,8 @@
 import { bobbleKey } from './bobble.js';
 import { cameraPose, edgeMarker, mixShot, shot3d, stepShot, view3d } from './camera3d.js';
 import { layoutOf, poseFigure } from './figure.js';
-import { loadClips } from './chudclips.js';
-import { ChudModel, loadChud } from './chudmodel.js';
+import { FighterModel } from './model3d.js';
+import { loadModels } from './models3d.js';
 import { Fx3D } from './fx3d.js';
 import { HAZARDS } from './config.js';
 import { Ragdoll } from './ragdoll.js';
@@ -142,7 +142,7 @@ function makeStarMesh(THREE, outerR, innerR, depth, mat) {
   return mesh;
 }
 
-/** Chud from primitives: only the fallback for when his model (chudmodel.js) didn't load. Builds his "classic buff quiff action-hero" head, torso, and scarf. */
+/** Chud from primitives: only the fallback for when his model (model3d.js) didn't load. Builds his "classic buff quiff action-hero" head, torso, and scarf. */
 function buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras) {
   // High-contrast action-hero palette:
   // P1: warm golden skin, deep crimson bomber jacket, crisp white tee, dark navy pants, gold buckle, sky-cyan shades.
@@ -373,9 +373,9 @@ function buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras) 
  * Build a chunky 3D fighter rig.
  * Pivot hierarchy (facing +X, origin at feet, +Y up):
  *   root -> facing -> bodyPivot -> torsoGroup, headGroup, limbs
- * With `chudGlb` (his loaded model), Chud is a skinned ChudModel in `facing` instead (rig.model).
+ * A fighter whose model loaded (`models`, models3d.js) is a skinned FighterModel in `facing` instead (rig.model).
  */
-function buildFighterRig(THREE, fighter, chudGlb = null, clips = null) {
+function buildFighterRig(THREE, fighter, models = {}) {
   const L = layoutOf(fighter);
   const s = L.scale;
   const key = bobbleKey(fighter) ?? fighter.p?.art ?? 'brawler';
@@ -406,7 +406,8 @@ function buildFighterRig(THREE, fighter, chudGlb = null, clips = null) {
   const flashMats = [];
   const extras = {};
 
-  const model = key === 'brawler' && chudGlb ? new ChudModel(THREE, chudGlb, { alt, height: L.height, clips }) : null;
+  const loaded = models[key]; // models3d.js
+  const model = loaded ? new FighterModel(THREE, loaded.spec, loaded.glb, { alt, height: L.height, clips: loaded.clips }) : null;
   if (model) facing.add(model.object);
 
   let limbStyle;
@@ -781,7 +782,7 @@ export class Renderer3D {
     this.fx = null; // smear trails and dust (fx3d.js)
     this.fighters = new Map();
     this.ragdolls = new Map(); // fighter id → Ragdoll, for fighters with a skinned model
-    this.chudGlb = null;
+    this.models = {}; // key → { spec, glb, clips } (models3d.js)
     this.projectiles = new Map();
     this.items = new Map();
     this.particles = [];
@@ -818,19 +819,8 @@ export class Renderer3D {
 
   async init() {
     try {
-      const [THREE, chudGlb, chudClips] = await Promise.all([
-        import(THREE_URL),
-        loadChud().catch((err) => {
-          console.error('Chud model failed to load, using the primitive one:', err);
-          return null;
-        }),
-        loadClips().catch((err) => {
-          console.error('Chud animation clips failed to load, posing him by code:', err);
-          return null;
-        }),
-      ]);
-      this.chudGlb = chudGlb;
-      this.chudClips = chudClips;
+      const [THREE, models] = await Promise.all([import(THREE_URL), loadModels()]);
+      this.models = models;
       this.THREE = THREE;
       const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false });
       renderer.shadowMap.enabled = true;
@@ -855,7 +845,8 @@ export class Renderer3D {
 
       this.ready = true;
       // The credit is a licence condition of the model (CC BY 4.0, see CREDITS.md): keep it on screen.
-      this.banner.textContent = `3D PROTOTYPE (Three.js)${chudGlb ? ' · Chud model made with Meshy (CC BY 4.0), modified' : ''}`;
+      const names = Object.values(models).map((m) => m.spec.name);
+      this.banner.textContent = `3D PROTOTYPE (Three.js)${names.length ? ` · ${names.join(' and ')} made with Meshy (CC BY 4.0), modified` : ''}`;
     } catch (err) {
       this.failed = true;
       this.banner.textContent = '3D load failed (check network) — use default URL for 2D';
@@ -1144,7 +1135,7 @@ export class Renderer3D {
       liveIds.add(f.id);
       let rig = this.fighters.get(f.id);
       if (!rig) {
-        rig = buildFighterRig(THREE, f, this.chudGlb, this.chudClips);
+        rig = buildFighterRig(THREE, f, this.models);
         this.fighters.set(f.id, rig);
         this.scene.add(rig.root);
       }

@@ -1,21 +1,25 @@
-// How Chud's 3D model moves (chudmodel.js draws it; ?render=3d only). figure.js's poseFigure says where a
+// How the 3D models move (model3d.js draws them; ?render=3d only). figure.js's poseFigure says where a
 // move wants the limbs, but as separate drawings that jump from one to the next. This layer turns
 // those into motion: every joint is a spring that chases its target once per simulation step, so
 // poses flow into each other, overshoot and settle; the body puts its weight into a punch; the run
 // is a real gait; feet are planted points that a leg reaches for (the model solves the knee).
 // Pure (no DOM, clock or randomness) and cosmetic: it only reads the fighter.
 //
-// Units: model units (he is 1.9 tall), +x the way he faces, +y up, origin at the feet. Angles are
-// figure.js's: 0 forward, π/2 down, −π/2 up. Sides: N is the limb nearer the camera, F the far one.
-import { movePose } from './chudmoves.js';
+// `Animator` is the machinery and an athletic fighter's stance and run (Chud). A fighter that should
+// move differently subclasses it (juiceanim.js) and says how long its legs are and what its moves'
+// key poses are (chudmoves.js, juicemoves.js).
+//
+// Units: model units (a model is 1.9 tall), +x the way the fighter faces, +y up, origin at the feet.
+// Angles are figure.js's: 0 forward, π/2 down, −π/2 up. Sides: N is the limb nearer the camera, F the
+// far one.
 import { poseFigure, timingOf } from './figure.js';
 
 const PI = Math.PI;
 const DOWN = PI / 2;
 const TAU = PI * 2;
-export const LEG = { hipY: 0.855, thigh: 0.337, shin: 0.322, ankle: 0.2, z: 0.15 };
-const HIPS = 0.906; // height of the hips joint, standing straight
-const RUN_STEPS = 18; // simulation steps per run cycle (two strides) at full speed
+/** A model's legs: lengths, the ankle's height off the floor, half the hips' width, and `hips`, the
+ *  height of the hips joint standing straight. */
+export const CHUD_BODY = { hipY: 0.855, thigh: 0.337, shin: 0.322, ankle: 0.2, z: 0.15, hips: 0.906 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -36,15 +40,15 @@ export const elbowBend = (len, rest) => clamp((1.55 - len / rest) * 1.7, 0.08, 2
 /** The same for a knee: a leg at its resting length is all but straight. */
 export const kneeBend = (len, rest) => clamp((1.06 - len / rest) * 2.4, 0.04, 2);
 
-const ANGLES = new Set(['armN', 'armF']);
+const ANGLES = new Set(['armN', 'armF', 'yaw']); // these take the short way round
 
 /** Where the ankle is for a leg at angle `a` folded by `bend`, from the hip joint. */
-function legPoint(a, bend, stretch = 1) {
+function legPoint(leg, a, bend, stretch = 1) {
   const up = a - bend * 0.5;
   const low = a + bend * 0.5;
   return [
-    (Math.cos(up) * LEG.thigh + Math.cos(low) * LEG.shin) * stretch,
-    -(Math.sin(up) * LEG.thigh + Math.sin(low) * LEG.shin) * stretch,
+    (Math.cos(up) * leg.thigh + Math.cos(low) * leg.shin) * stretch,
+    -(Math.sin(up) * leg.thigh + Math.sin(low) * leg.shin) * stretch,
   ];
 }
 
@@ -65,8 +69,47 @@ export function gait(p, stride) {
   return [lerp(-stride, stride, e), Math.max(0, lift) * Math.min(1, stride / 0.3), -1.25 * Math.sin(PI * Math.min(1, k * 1.25)) * (1 - k) + 0.3 * k];
 }
 
-export class ChudAnimator {
-  constructor() {
+/** The channels of a move's key poses at frame `fr`, given its `timing` (figure.js's timingOf), or
+ *  null if `set` ({ tracks, guard }, see chudmoves.js) has none for move `id`. */
+export function movePose(set, id, timing, fr) {
+  const track = set.tracks[id];
+  if (!track) return null;
+  const { startup, active, recovery } = timing;
+  const when = ([phase, at]) => (phase === 'w' ? at * startup : phase === 'a' ? startup + at * active : startup + active + at * recovery);
+  const keys = fill(track, set.guard);
+  let i = 0;
+  while (i < keys.length - 1 && when(keys[i + 1]) <= fr) i++;
+  const from = keys[i];
+  const to = keys[Math.min(i + 1, keys.length - 1)];
+  const span = when(to) - when(from);
+  let k = span > 0 ? Math.min(1, Math.max(0, (fr - when(from)) / span)) : 0;
+  // Into the hit: slow to start and fastest at contact. Everything else eases both ways.
+  k = to[0] === 'w' && to[1] === 1 ? k * k * k : k * k * (3 - 2 * k);
+  const out = {};
+  for (const c in to[2]) out[c] = from[2][c] + (to[2][c] - from[2][c]) * k;
+  return out;
+}
+
+const resolved = new WeakMap();
+
+/** A track with every key carrying every channel the track ever sets. */
+function fill(track, guard) {
+  let out = resolved.get(track);
+  if (out) return out;
+  const used = new Set(track.flatMap(([, , c]) => Object.keys(c)));
+  let now = Object.fromEntries([...used].map((k) => [k, guard[k]]));
+  out = track.map(([phase, at, c]) => [phase, at, (now = { ...now, ...c })]);
+  resolved.set(track, out);
+  return out;
+}
+
+export class Animator {
+  /** `body` is the model's legs (CHUD_BODY's shape), `moves` its key poses ({ tracks, guard }). */
+  constructor({ body = CHUD_BODY, moves = { tracks: {}, guard: {} } } = {}) {
+    this.body = body;
+    this.moves = moves;
+    this.springs = SPRINGS;
+    this.turn = { idle: 0.62, busy: 0.35 }; // how far (radians) it is turned from side-on toward the camera
     this.now = null; // channel → value this step
     this.prev = null; // and the step before, to interpolate between
     this.vel = {};
@@ -121,7 +164,7 @@ export class ChudAnimator {
     for (const s of [this.now, this.prev]) {
       if (!s) continue;
       for (const k of ['armN', 'armF']) s[k] = PI - s[k];
-      for (const k of ['yaw', 'lean', 'twist', 'hipTwist', 'hipX', 'footNx', 'footFx', 'nod', 'rot']) s[k] = -s[k];
+      for (const k of ['yaw', 'lean', 'twist', 'hipTwist', 'hipX', 'footNx', 'footFx', 'nod', 'rot', 'tip']) s[k] = -s[k];
     }
     for (const k in this.vel) if (!/y$|sx|sy|bend|grow/.test(k)) this.vel[k] = -this.vel[k];
     this.accel = -this.accel;
@@ -147,9 +190,10 @@ export class ChudAnimator {
       outN: 0.22, outF: 0.22,
       wristN: 0, wristF: 0,
       fist: pose.palms ? 0 : move || f.shielding ? 1.15 : 0.6,
-      yaw: DOWN - (move || !f.grounded || running ? 0.35 : 0.62),
+      yaw: DOWN - (move || !f.grounded || running ? this.turn.busy : this.turn.idle),
       lean: pose.lean, twist: 0, hipTwist: 0, sway: 0, nod: 0,
-      hipX: 0, hipY: HIPS - pose.dy * 0.0244,
+      tip: 0, flat: 0, // tipped forward about the middle, and resting on the floor that way
+      hipX: 0, hipY: this.body.hips - pose.dy * 0.0244,
       footNx: 0, footNy: 0, footNp: 0, footFx: 0, footFy: 0, footFp: 0,
       sx: pose.sx, sy: pose.sy,
       scarf: 0, rot: pose.rot + roll,
@@ -161,9 +205,9 @@ export class ChudAnimator {
     const fold = { N: kneeBend(pose.fl[1], L.legSeg), F: kneeBend(pose.bl[1], L.legSeg) };
     const hang = (S, [a, len], extraBend = 0) => {
       const bend = Math.min(2.2, fold[S] + extraBend);
-      const [x, y] = legPoint(a, bend, clamp(0.55 + 0.35 * (len / L.legSeg), 1, 1.25));
+      const [x, y] = legPoint(this.body, a, bend, clamp(0.55 + 0.35 * (len / L.legSeg), 1, 1.25));
       T[`foot${S}x`] = x;
-      T[`foot${S}y`] = T.hipY - 0.04 + y - LEG.ankle;
+      T[`foot${S}y`] = T.hipY - 0.04 + y - this.body.ankle;
       T[`foot${S}p`] = DOWN - (a + bend * 0.5) - (f.grounded ? 0 : 0.35); // toes trail
     };
 
@@ -187,8 +231,8 @@ export class ChudAnimator {
         T.nod = clamp(-f.vy * 0.03, -0.3, 0.3);
       }
     }
-    // A move with key poses of its own (chudmoves.js) takes over the channels they set.
-    const keys = move && !extra && !rag ? movePose(f.moveId, timingOf(move), f.stateFrame + 2) : null;
+    // A move with key poses of its own takes over the channels they set.
+    const keys = move && !extra && !rag ? movePose(this.moves, f.moveId, timingOf(move), f.stateFrame + 2) : null;
     if (keys) {
       Object.assign(T, keys);
       T.hipTwist = keys.hipTwist || (keys.twist ?? 0) * 0.4;
@@ -221,7 +265,7 @@ export class ChudAnimator {
     const springs = {};
     for (const k in T) {
       if (keys && k in keys && !/^(sx|sy)$/.test(k)) {
-        springs[k] = SPRINGS.track;
+        springs[k] = this.springs.track;
         continue;
       }
       const name = /^(arm|grow|fist)/.test(k) ? arm
@@ -231,9 +275,9 @@ export class ChudAnimator {
               : /^(nod|wrist|scarf)/.test(k) ? 'lazy'
                 : k === 'yaw' ? (striking ? 'quick' : 'loose')
                   : body;
-      springs[k] = SPRINGS[name];
+      springs[k] = this.springs[name];
     }
-    if (running) for (const k of ['footNx', 'footNy', 'footFx', 'footFy', 'hipY']) springs[k] = SPRINGS.snap;
+    if (running) for (const k of ['footNx', 'footNy', 'footFx', 'footFy', 'hipY']) springs[k] = this.springs.snap;
     return { target: T, springs };
   }
 
@@ -247,7 +291,7 @@ export class ChudAnimator {
     T.footNx = near;
     T.footFx = -near - 0.02;
     T.footFp = 0;
-    T.hipY = Math.min(T.hipY, HIPS - 0.03 - spread * 0.12);
+    T.hipY = Math.min(T.hipY, this.body.hips - 0.03 - spread * 0.12);
     if (kind === 'idle' || kind === 'run') {
       // A boxer's guard: sunk into his knees and bouncing, fists up by his chin.
       T.hipY += bounce * 0.024 - 0.04;
@@ -289,7 +333,7 @@ export class ChudAnimator {
 
   /** The run: feet from gait(), hips bobbing and rolling, chest against the hips, arms pumping. */
   run(T, f, speed, fwd, tackle) {
-    this.phase += (0.45 + 0.55 * Math.min(1, speed)) / RUN_STEPS;
+    this.phase += (0.45 + 0.55 * Math.min(1, speed)) / 18; // 18 steps a cycle (two strides) flat out
     const p = this.phase;
     const back = fwd < 0 ? -1 : 1; // sliding backward: step backward
     const stride = (0.15 + 0.36 * speed) * back;
@@ -300,7 +344,7 @@ export class ChudAnimator {
     T.footFy *= w;
     const swing = Math.cos(p * TAU); // 1: near foot forward
     const bob = Math.cos((p - 0.2) * TAU * 2); // lowest over the planted foot
-    T.hipY = HIPS - 0.055 - 0.035 * bob * w;
+    T.hipY = this.body.hips - 0.055 - 0.035 * bob * w;
     T.hipX = 0.04 * w;
     T.sway = Math.sin(p * TAU) * 0.07 * w;
     T.hipTwist = -swing * 0.22 * w;
@@ -336,7 +380,7 @@ export class ChudAnimator {
     T.outN = T.outF = 0.45;
     T.growN = T.growF = 1;
     T.fist = 0.2;
-    T.hipY = HIPS;
+    T.hipY = this.body.hips;
     fold.N = 0.75 + 0.5 * wob(2, 0.27);
     fold.F = 0.9 + 0.5 * wob(3, 0.31);
     const near = (a) => clamp(nearestTurn(a, DOWN), DOWN - 1.9, DOWN + 1.6); // hips only bend so far

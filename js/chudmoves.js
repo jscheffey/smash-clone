@@ -1,9 +1,9 @@
-// Hand-set key poses for Chud's 3D moves (chudanim.js plays them; ?render=3d only). Each move is a short
+// Hand-set key poses for Chud's 3D moves (anim3d.js plays them; ?render=3d only). Each move is a short
 // timeline: wind up against the strike, drive the whole body through it, hold the extension, follow
 // through and settle back to guard. Times are placed on the move's own startup / active / recovery,
-// so the strike always lands on the frame the hitbox does. Pure data and pure functions.
+// so the strike always lands on the frame the hitbox does. Pure data.
 //
-// Channels are ChudAnimator's. Arm angles here are on screen (0 forward, π/2 down, −π/2 up, π back).
+// Channels are the Animator's. Arm angles here are on screen (0 forward, π/2 down, −π/2 up, π back).
 const PI = Math.PI;
 const F = 0;
 const D = PI / 2;
@@ -139,36 +139,5 @@ TRACKS.dspecialLand = [
   ['r', 1, { ...GUARD }],
 ];
 
-const smooth = (k) => k * k * (3 - 2 * k);
-const resolved = new WeakMap();
-
-/** A track with every key carrying every channel the track ever sets. */
-function fill(track) {
-  let out = resolved.get(track);
-  if (out) return out;
-  const used = new Set(track.flatMap(([, , c]) => Object.keys(c)));
-  let now = Object.fromEntries([...used].map((k) => [k, GUARD[k]]));
-  out = track.map(([phase, at, c]) => [phase, at, (now = { ...now, ...c })]);
-  resolved.set(track, out);
-  return out;
-}
-
-/** The channels of move `id` at frame `fr`, given its `timing` (figure.js's timingOf), or null. */
-export function movePose(id, timing, fr) {
-  const track = TRACKS[id];
-  if (!track) return null;
-  const { startup, active, recovery } = timing;
-  const when = ([phase, at]) => (phase === 'w' ? at * startup : phase === 'a' ? startup + at * active : startup + active + at * recovery);
-  const keys = fill(track);
-  let i = 0;
-  while (i < keys.length - 1 && when(keys[i + 1]) <= fr) i++;
-  const from = keys[i];
-  const to = keys[Math.min(i + 1, keys.length - 1)];
-  const span = when(to) - when(from);
-  let k = span > 0 ? Math.min(1, Math.max(0, (fr - when(from)) / span)) : 0;
-  // Into the hit: slow to start and fastest at contact. Everything else eases both ways.
-  k = to[0] === 'w' && to[1] === 1 ? k * k * k : smooth(k);
-  const out = {};
-  for (const c in to[2]) out[c] = from[2][c] + (to[2][c] - from[2][c]) * k;
-  return out;
-}
+/** For anim3d.js's movePose. `guard` is where a channel starts if a track doesn't set it first. */
+export const CHUD_MOVES = { tracks: TRACKS, guard: GUARD };

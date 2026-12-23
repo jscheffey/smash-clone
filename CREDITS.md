@@ -4,6 +4,10 @@
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 27k triangles, coloured, given a face and a skeleton,
   and reproportioned slightly.
+- **Juice Boy's 3D model** (`assets/juiceboy.glb`, used by `?render=3d`): sculpt made with
+  [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Modified for this game: reduced to 29k triangles, coloured, given a new screw cap, a juice gauge
+  and a skeleton, and made a little wider.
 - **Chud's run, jog and jab motion** (`assets/chud-clips.json`): from Quaternius's
   [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0,
   retargeted onto Chud's skeleton.
