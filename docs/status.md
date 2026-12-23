@@ -179,8 +179,10 @@ barrels explode, a load of beams drops, and big hits knock fighters limp. See
 - John (2026-12-23): the direction is good, keep iterating until he says it's good. First round:
   the wrecking ball is now a real pendulum on a crane (it was a scripted sweep), matches are two
   lives and about 54 s with the wreckage building toward the end, and there is a frame-rate readout.
-- Four fighters (the default, CPUs in the empty places; a duel is a menu choice). Online for this
-  page comes next.
+- Four fighters (the default, CPUs in the empty places; a duel is a menu choice).
+- Online from this page only: room links, up to four, CPUs in the empty places, using the main
+  game's room server and netcode. Tested between headless browsers against a local room server,
+  not between homes; the live server needed no change.
 - Seventh round: rubble is smaller and dustier, gets kicked aside, and no longer piles up.
 - Sixth round: the winner dances with the camera on them, and the results sit under them.
 - Fifth round: the match-winning blow plays slowly with the camera on whoever is flying, and a

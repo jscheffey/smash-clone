@@ -84,7 +84,6 @@ function cleanRules(r = {}) {
     level: Object.hasOwn(CPU_LEVELS, level) ? level : 'normal',
   };
 }
-const cleanCharacter = (c) => (ROSTER.includes(c) && CHARACTERS[c] ? c : null);
 const isSeat = (n) => Number.isInteger(n) && n >= 0 && n < SEATS;
 
 /**
@@ -95,9 +94,12 @@ const isSeat = (n) => Number.isInteger(n) && n >= 0 && n < SEATS;
  * `update(now)` a few times a second, and `step(input)` every real step while a match is on.
  * Send what `drain()` returns ({ to: seat, ch, msg }). `takeNotes()` says what the page should
  * react to.
+ *
+ * A page with its own stage (demolition.html) passes `makeGame(spec)` to build the match its way,
+ * `roster` for the characters it can show, and its own `build` so it only meets its own kind.
  */
 export class OnlineSession {
-  constructor({ role, character = ROSTER[0], rules = {}, build = BUILD, net = {} }) {
+  constructor({ role, character, rules = {}, build = BUILD, net = {}, roster = ROSTER, makeGame = (spec) => new Game(onlineGameOptions(spec)) }) {
     if (role !== 'host' && role !== 'guest') throw new RangeError(`role must be host or guest, got ${role}`);
     this.role = role;
     this.host = role === 'host';
@@ -105,15 +107,17 @@ export class OnlineSession {
     this.capacity = SEATS; // people the room takes: 2 on an old room server
     this.build = build;
     this.net = net; // NETPLAY overrides for the NetPeer
+    this.roster = roster;
+    this.makeGame = makeGame;
     // 'hello' (waiting to be in the room) → 'pick' → 'match' → 'results' → 'match' (rematch) or
     // 'pick'. Ends in 'lost' (gone quiet or left) or 'mismatch' (different versions).
     this.state = 'hello';
     this.reason = null; // why it ended: 'quiet', 'left', 'closed', 'version'
-    this.me = { character: cleanCharacter(character) ?? ROSTER[0], ready: false, again: false };
+    this.me = { character: this.clean(character) ?? roster[0], ready: false, again: false };
     this.rules = cleanRules(rules); // the host's; a guest's copy follows the host's messages
     // Host: everyone who has said hello, by seat: { character, ready, in (wants the next match) }.
     this.members = new Map();
-    this.cpuPicks = Array.from({ length: SEATS - 1 }, (_, i) => ROSTER[(i + 1) % ROSTER.length]); // host's CPUs
+    this.cpuPicks = Array.from({ length: SEATS - 1 }, (_, i) => roster[(i + 1) % roster.length]); // host's CPUs
     // Guest: the host's latest list.
     this.others = []; // [{ seat, character, ready, in }] including this seat
     this.lobbyCpus = [];
@@ -127,6 +131,11 @@ export class OnlineSession {
     this.stalled = { frame: -1, steps: 0 }; // host: how long one guest has held the match up
     this.outbox = [];
     this.notes = [];
+  }
+
+  /** A character key this page can play, or null. */
+  clean(c) {
+    return this.roster.includes(c) && CHARACTERS[c] ? c : null;
   }
 
   // ---- Who is here ----------------------------------------------------------------
@@ -312,7 +321,7 @@ export class OnlineSession {
   /** This person hovers or confirms a character (ready: confirmed). */
   setPick(character, ready) {
     if (this.over || this.state === 'match') return;
-    const c = cleanCharacter(character);
+    const c = this.clean(character);
     if (!c) return;
     if (c === this.me.character && !!ready === this.me.ready) return;
     this.me.character = c;
@@ -329,7 +338,7 @@ export class OnlineSession {
 
   /** Host: CPU number `i` (0–2) plays `character`. */
   setCpu(i, character) {
-    const c = cleanCharacter(character);
+    const c = this.clean(character);
     if (!this.host || this.over || !c || !(i >= 0 && i < this.cpuPicks.length)) return;
     this.cpuPicks[i] = c;
     this.tellLobby();
@@ -408,7 +417,7 @@ export class OnlineSession {
   startMatch(spec) {
     this.n = spec.n;
     this.spec = spec;
-    this.game = new Game(onlineGameOptions(spec));
+    this.game = this.makeGame(spec);
     const slot = spec.players.findIndex((p) => p.seat === this.seat);
     this.peer = new NetPeer({ game: this.game, local: slot, net: this.net });
     this.state = 'match';
@@ -529,7 +538,7 @@ export class OnlineSession {
     if (msg.t === 'hello') {
       if (msg.build !== this.build) return this.note('refused'); // their page says why, and leaves
       if (msg.role !== 'guest') return this.end('closed'); // two hosts: something is badly wrong
-      if (!this.members.has(seat)) this.members.set(seat, { character: ROSTER[0], ready: false, in: false });
+      if (!this.members.has(seat)) this.members.set(seat, { character: this.roster[0], ready: false, in: false });
       this.tellLobby();
       return;
     }
@@ -537,7 +546,7 @@ export class OnlineSession {
     if (!m) return;
     switch (msg.t) {
       case 'pick': {
-        const c = cleanCharacter(msg.character);
+        const c = this.clean(msg.character);
         if (c) m.character = c;
         m.ready = !!msg.ready && !!c;
         m.in = m.ready;
@@ -578,8 +587,8 @@ export class OnlineSession {
         const people = Array.isArray(msg.people) ? msg.people : [];
         this.others = people
           .filter((p) => p && isSeat(p.seat))
-          .map((p) => ({ seat: p.seat, character: cleanCharacter(p.character) ?? ROSTER[0], ready: !!p.ready, in: !!p.in }));
-        this.lobbyCpus = (Array.isArray(msg.cpus) ? msg.cpus : []).map(cleanCharacter).filter(Boolean).slice(0, SEATS - 2);
+          .map((p) => ({ seat: p.seat, character: this.clean(p.character) ?? this.roster[0], ready: !!p.ready, in: !!p.in }));
+        this.lobbyCpus = (Array.isArray(msg.cpus) ? msg.cpus : []).map((c) => this.clean(c)).filter(Boolean).slice(0, SEATS - 2);
         this.rules = cleanRules(msg.rules ?? {});
         this.playing = !!msg.playing && this.state === 'pick';
         this.dropped &&= this.playing;
@@ -589,7 +598,7 @@ export class OnlineSession {
       case 'start': {
         const list = Array.isArray(msg.players) ? msg.players : [];
         if (!(msg.n > this.n) || list.length < 2 || list.length > SEATS) return;
-        const players = list.map((p) => ({ seat: p?.seat ?? null, character: cleanCharacter(p?.character) }));
+        const players = list.map((p) => ({ seat: p?.seat ?? null, character: this.clean(p?.character) }));
         const seats = players.filter((p) => p.seat !== null).map((p) => p.seat);
         // People first, the host in slot 0, no seat twice.
         if (!players.every((p) => p.character) || seats.length < 2 || seats[0] !== 0 || new Set(seats).size !== seats.length) return;

@@ -66,10 +66,12 @@ and the room ends when the guest leaves.
 | js/session.js | `OnlineSession`: hello/version check, who is here, picks, rules, CPUs, start, the NetPeer, drops, rematch, back, ping, lost; `matchRules`, `onlineGameOptions`, `BUILD` | yes |
 | js/screens.js | the room screen's parts (`#online [data-view]`), the select in mode `'online'`, the results' rematch count | no |
 | js/main.js | glue: `connect`, `pump` (session ↔ link), `startOnlineMatch`, `leaveOnline`, the readout | no |
+| js/demolition/online.js, match.js | the same for `demolition.html` ([demolition.md](demolition.md)): its room screen and glue; its game, characters and build stamp | online no, match yes |
 
 ### The session (js/session.js)
 
-`new OnlineSession({ role: 'host' | 'guest', character, rules })`. The host calls `open()` once
+`new OnlineSession({ role: 'host' | 'guest', character, rules })`. A page with its own stage
+(`demolition.html`) also passes `makeGame(spec)`, `roster` and `build`. The host calls `open()` once
 it is in the room and `join(seat, now)` when a guest's channel opens; a guest calls
 `setSeat(seat, capacity)` and `begin(now)`. The two ends of a channel don't open at the same
 moment, so a `hello` that arrives first does the same as `join` / `begin`. Then
