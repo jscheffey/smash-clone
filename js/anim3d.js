@@ -40,7 +40,8 @@ export const elbowBend = (len, rest) => clamp((1.55 - len / rest) * 1.7, 0.08, 2
 /** The same for a knee: a leg at its resting length is all but straight. */
 export const kneeBend = (len, rest) => clamp((1.06 - len / rest) * 2.4, 0.04, 2);
 
-const ANGLES = new Set(['armN', 'armF', 'yaw']); // these take the short way round
+// These take the short way round (bat, batYaw and needle are the Slugger's, sluggeranim.js).
+const ANGLES = new Set(['armN', 'armF', 'yaw', 'bat', 'batYaw', 'needle']);
 
 /** Where the ankle is for a leg at angle `a` folded by `bend`, from the hip joint. */
 function legPoint(leg, a, bend, stretch = 1) {
@@ -187,8 +188,10 @@ export class Animator {
       if (!s) continue;
       for (const k of ['armN', 'armF']) s[k] = PI - s[k];
       for (const k of ['yaw', 'lean', 'twist', 'hipTwist', 'hipX', 'footNx', 'footFx', 'nod', 'rot', 'tip']) s[k] = -s[k];
+      for (const k of ['bat', 'needle']) if (k in s) s[k] = PI - s[k];
+      if ('batYaw' in s) s.batYaw = -s.batYaw;
     }
-    for (const k in this.vel) if (!/y$|sx|sy|bend|grow/.test(k)) this.vel[k] = -this.vel[k];
+    for (const k in this.vel) if (!/y$|sx|sy|bend|grow|two|batOut|flex/.test(k)) this.vel[k] = -this.vel[k];
     this.accel = -this.accel;
   }
 

@@ -12,6 +12,8 @@ import { CHUD_MOVES } from '../js/chudmoves.js';
 import { JUICE_MOVES } from '../js/juicemoves.js';
 import { JuiceAnimator } from '../js/juiceanim.js';
 import { jetOf, levelOf } from '../js/juicegauge.js';
+import { SluggerAnimator, carry } from '../js/sluggeranim.js';
+import { SLUGGER_MOVES } from '../js/sluggermoves.js';
 import { RINGS, streamRings } from '../js/juiceliquid.js';
 import { CHARACTERS } from '../js/config.js';
 import { timingOf } from '../js/figure.js';
@@ -112,7 +114,8 @@ test('the run plants each foot in turn and lifts it on the way forward', () => {
 });
 
 test('movement flows: no joint channel jumps from idle into a run, a punch or a turn', () => {
-  for (const [key, make] of [['brawler', chudAnimator], ['kettle', () => new JuiceAnimator()]]) {
+  const animators = [['brawler', chudAnimator], ['kettle', () => new JuiceAnimator()], ['slugger', () => new SluggerAnimator()]];
+  for (const [key, make] of animators) {
     const game = new Game({ characters: [key, 'brawler'] });
     const f = game.fighters[0];
     const L = layoutOf(f);
@@ -151,7 +154,7 @@ test('hit-pause holds the pose', () => {
 });
 
 test('key poses belong to real moves and put the strike on the hit frame', () => {
-  for (const [key, set] of [['brawler', CHUD_MOVES], ['kettle', JUICE_MOVES]]) {
+  for (const [key, set] of [['brawler', CHUD_MOVES], ['kettle', JUICE_MOVES], ['slugger', SLUGGER_MOVES]]) {
     const { moves } = new Game({ characters: [key, 'brawler'] }).fighters[0];
     for (const id of Object.keys(set.tracks)) assert.ok(moves[id], `${key} has no move called ${id}`);
     for (const id of ['jab', 'side', 'up']) {
@@ -165,7 +168,7 @@ test('key poses belong to real moves and put the strike on the hit frame', () =>
 });
 
 test('a wind-up moves against the strike before driving through it', () => {
-  for (const [key, set] of [['brawler', CHUD_MOVES], ['kettle', JUICE_MOVES]]) {
+  for (const [key, set] of [['brawler', CHUD_MOVES], ['kettle', JUICE_MOVES], ['slugger', SLUGGER_MOVES]]) {
     const timing = timingOf(new Game({ characters: [key, 'brawler'] }).fighters[0].moves.side);
     const pose = (fr) => movePose(set, 'side', timing, fr);
     const coil = pose(Math.floor(timing.startup * 0.85));
@@ -318,4 +321,60 @@ test('hanging, Juice Boy reaches from his own high shoulders to the ledge corner
     assert.equal(T[`bend${S}`], 0);
   }
   assert.deepEqual(reach(-1), T);
+});
+
+test('the Slugger has a key pose for every attack, and swings the bat through its hitboxes', () => {
+  const { moves } = new Game({ characters: ['slugger', 'brawler'] }).fighters[0];
+  for (const [id, m] of Object.entries(moves)) if (m.hitboxes?.length) assert.ok(SLUGGER_MOVES.tracks[id], `no key pose for ${id}`);
+  // Not the shoulder charge (the bat is on his back) or the stomp (that one is his cleats).
+  for (const id of ['jab', 'side', 'up', 'down', 'nair', 'fair', 'bair', 'uair', 'uspecial', 'ledgeAttack']) {
+    const { f, L, m } = stand('slugger');
+    let t = 0;
+    for (; t < 30; t++) m.step(f, L, t, {});
+    Object.assign(f, { moveId: id, state: 'attack' });
+    let nearest = Infinity;
+    for (let fr = 0; fr < moves[id].frames; fr++) {
+      f.stateFrame = fr;
+      m.step(f, L, t++, {});
+      const out = moves[id].hitboxes.filter((h) => fr >= h.frames[0] && fr <= h.frames[1]);
+      if (!out.length) continue;
+      m.pose(f, L, 1);
+      m.object.updateMatrixWorld(true);
+      assert.ok(m.extra.bat.visible, `${id}: the bat is in his hand`);
+      const grip = m.extra.bat.getWorldPosition(new THREE.Vector3());
+      const tip = m.extra.tip.getWorldPosition(new THREE.Vector3());
+      for (let k = 0; k <= 16; k++) {
+        const p = grip.clone().lerp(tip, k / 16);
+        for (const h of out) {
+          const dx = Math.max(0, Math.abs(p.x - h.x) - h.w / 2);
+          const dy = Math.max(0, Math.abs(-p.y - h.y) - h.h / 2);
+          nearest = Math.min(nearest, Math.sqrt(dx * dx + dy * dy));
+        }
+      }
+    }
+    assert.ok(nearest < 8, `${id}: the bat misses by ${nearest.toFixed(1)}`);
+  }
+});
+
+test('the Slugger slings his bat when his hands are busy, and gets the syringe out to juice', () => {
+  const { f, L, m } = stand('slugger');
+  let t = 0;
+  const show = (over, frame = 0) => {
+    Object.assign(f, { state: 'idle', moveId: null, holding: null }, over);
+    for (let fr = 0; fr <= frame; fr++) {
+      f.stateFrame = fr;
+      m.step(f, L, t++, {});
+    }
+    m.pose(f, L, 1);
+    return [m.extra.bat.visible, m.extra.slung.visible, m.extra.syringe.visible];
+  };
+  assert.deepEqual(show({}, 10), [true, false, false], 'on his shoulder');
+  assert.deepEqual(show({ state: 'attack', moveId: 'grab' }, 6), [false, true, false], 'grabbing');
+  assert.deepEqual(show({ state: 'ledge' }, 6), [false, true, false], 'on a ledge');
+  assert.deepEqual(show({ state: 'attack', moveId: 'dspecial' }, f.moves.dspecial.juice), [false, true, true], 'juicing');
+  // Batting Practice: he has let go of them, and swings.
+  const bthrow = f.moves.bthrow;
+  Object.assign(f, { state: 'attack', moveId: 'bthrow' });
+  assert.equal(carry(Object.assign(f, { stateFrame: 0 })), 'back');
+  assert.equal(carry(Object.assign(f, { stateFrame: bthrow.release })), 'hand');
 });

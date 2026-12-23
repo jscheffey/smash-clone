@@ -8,6 +8,10 @@
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 29k triangles, coloured, given a new screw cap, a juice gauge
   and a skeleton, and made a little wider.
+- **Slugger's 3D model** (`assets/slugger.glb`, used by `?render=3d`): sculpt made with
+  [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Modified for this game: reduced to 24k triangles, coloured, given eyes, a skeleton and a slightly
+  bigger head. His bat, syringe and extra dreads are built by the game.
 - **Chud's run, jog and jab motion** (`assets/chud-clips.json`): from Quaternius's
   [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0,
   retargeted onto Chud's skeleton.
