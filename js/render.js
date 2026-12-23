@@ -102,7 +102,6 @@ export const EFFECTS = {
   bounce: { frames: 16 },
   ko: { frames: 50, front: true },
   impact: { frames: 20, front: true }, // a KO hit's shockwave ring
-  word: { frames: 36, front: true },
   shieldhit: { frames: 10, front: true },
   shieldbreak: { frames: 30, front: true },
   grab: { frames: 14, front: true },
@@ -124,10 +123,8 @@ export const EFFECTS = {
   unsplat: { frames: 18 },
 };
 
-// Words pop up only to tell the player something (a hazard warning, a power-up, the Juice);
-// hits, bounces, splats, grabs and throws speak through sparks, shake and sound instead
-// (John's playtest, 2026-12-20: per-hit comic words were too cheesy).
-const WORD_COLORS = ['#ffd84a', '#ff7aa2', '#7fe7ff', '#b6ff6a'];
+// No words pop up during a fight (John, twice): hits, combos, power-ups, hazards and KOs speak
+// through sparks, rings, shake and sound. Only the countdown, clock, tags and end call are written.
 
 // Particles: debris flung from hits, smoke and sparks trailing a launched fighter, dust from
 // running, bounces and rolls, confetti on a KO, shards from a shield. Positions are in world units
@@ -139,7 +136,7 @@ const PARTICLES = {
   runDustSpeed: 6, // running faster than this kicks up dust every few steps
   gravity: 0.35,
 };
-const CONFETTI = ['#ffd84a', '#ff7aa2', '#7fe7ff', '#b6ff6a', '#ffffff', '#ffb347'];
+const EMBERS = ['#ffffff', '#ffd27a', '#ff9f2e'];
 
 // Screen shake, in CSS pixels per wu/frame of hit strength, with a cap, and how long it lasts.
 const SHAKE = { perHit: 0.7, perBounce: 0.5, ko: 20, shieldBreak: 12, max: 16, frames: 18 };
@@ -267,12 +264,15 @@ export function clampShot(shot, view, aspect) {
 // and a kettle's lid.
 const TAG_GAP = 18;
 export const heightOf = (f) => (f.kind === 'dummy' ? 78 : layoutOf(f).drawnHeight);
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+// The display face (assets/fonts, loaded by style.css) for every number and call on the canvas.
+const FONT = "'Barlow Condensed', 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif";
+// The HUD's own colours, shared with style.css.
+const UI = { panel: 'rgba(11, 14, 23, 0.8)', text: '#f5f7fb', muted: '#aab3c5', accent: '#ffb21e', danger: '#ff4d5e' };
 export const nameOf = (f) =>
   f.kind === 'cpu' ? (f.id === 'cpu' ? 'CPU' : `CPU ${f.slot + 1}`) : f.kind === 'dummy' ? 'DUMMY' : `P${f.slot + 1}`;
 // Percent colour by percent: cool at 0%, warming to red as launches get dangerous.
 const PERCENT_COLORS = [
-  [0, [214, 255, 247]],
+  [0, [255, 255, 255]],
   [50, [255, 226, 110]],
   [100, [255, 160, 70]],
   [150, [255, 80, 80]],
@@ -286,7 +286,7 @@ export function sizeOf(game, id) {
   return { h: L.height, c: L.centreY };
 }
 
-function percentColor(percent) {
+export function percentColor(percent) {
   let i = 0;
   while (i < PERCENT_COLORS.length - 2 && percent > PERCENT_COLORS[i + 1][0]) i++;
   const [p0, c0] = PERCENT_COLORS[i];
@@ -327,7 +327,6 @@ export class Renderer {
     this.particles = [];
     this.seed = 12345; // particle scatter: seeded, so a replay looks the same
     this.shieldFlash = new Map(); // fighter id → frame its shield was last hit (it wobbles)
-    this.rallyPop = new Map(); // fighter id → frame its rally counter last went up (it pops)
     this.followCam = true; // frame the fighters (false: the whole camera box, as before)
     this.allowHold = true; // a KO punch-in may freeze the game (off online: the other side can't wait)
     this.cam = null; // { x, y, w }: the shot after the last step (centre and view width, wu)
@@ -344,8 +343,8 @@ export class Renderer {
 
   /**
    * Forget everything that belongs to the match being shown (a new match, rematch or the title
-   * scene): effects and words, percent labels, ragdolls, particles, shake, shield wobbles and rally
-   * pops are keyed by fighter id and frame, which a new Game reuses.
+   * scene): effects, percent labels, ragdolls, particles, shake and shield wobbles are keyed by
+   * fighter id and frame, which a new Game reuses.
    */
   reset() {
     this.effects.length = 0;
@@ -354,7 +353,6 @@ export class Renderer {
     this.particles.length = 0;
     this.shake = { mag: 0, at: -Infinity };
     this.shieldFlash.clear();
-    this.rallyPop.clear();
     this.cam = this.prevCam = null;
     this.punch = null;
     this.finalAt = null;
@@ -545,12 +543,6 @@ export class Renderer {
     return r;
   }
 
-  /** One comic word per fighter at a time: a new one replaces the last, so they never pile up. */
-  addWord(word) {
-    this.effects = this.effects.filter((e) => !(e.type === 'word' && e.id === word.id));
-    this.effects.push({ type: 'word', ...word });
-  }
-
   /** Seeded scatter in [0, 1) for particles (park-miller). Rendering only. */
   rand() {
     this.seed = (this.seed * 16807) % 2147483647;
@@ -604,19 +596,20 @@ export class Renderer {
           }));
         }
       } else if (e.type === 'ko') {
-        // Confetti from where it left the view.
+        // Sparks blown back from where it left the view: white, amber and its own colour.
         const cam = this.cam ? this.viewRect() : game?.stage.camera;
         const x = cam ? Math.max(cam.left, Math.min(cam.right, e.x)) : e.x;
         const y = cam ? Math.max(cam.top, Math.min(cam.bottom, e.y)) : e.y;
         const back = Math.atan2(-y - 100, -x);
-        this.burst(36, x, y, back, 0.8, 4, 16, (i) => ({
-          kind: 'confetti',
-          life: 50 + Math.floor(R() * 30),
-          size: 5 + R() * 4,
-          color: CONFETTI[i % CONFETTI.length],
-          gravity: 0.25,
-          drag: 0.95,
-          spin: (R() - 0.5) * 0.5,
+        const victim = game?.fighters.find((f) => f.id === e.id);
+        const colors = victim ? [...EMBERS, slotColor(victim)] : EMBERS;
+        this.burst(36, x, y, back, 0.55, 6, 22, (i) => ({
+          kind: 'spark',
+          life: 24 + Math.floor(R() * 24),
+          size: 2 + R() * 3,
+          color: colors[i % colors.length],
+          gravity: 0.2,
+          drag: 0.93,
         }));
       } else if (e.type === 'boom') {
         // Smoke rolling out and hot chunks flying.
@@ -732,7 +725,7 @@ export class Renderer {
             vy: -f.vy * 0.3 + (R() - 0.5) * 3,
             life: 14,
             size: 3,
-            color: CONFETTI[Math.floor(R() * 4)],
+            color: EMBERS[Math.floor(R() * EMBERS.length)],
           });
         }
       } else if (f.grounded && Math.abs(f.vx) >= PARTICLES.runDustSpeed && (game.frame + f.slot * 3) % 6 === 0) {
@@ -749,17 +742,6 @@ export class Renderer {
           drag: 0.9,
         });
       }
-    }
-  }
-
-  /** The words that tell the player something: a power-up, the Juice, the wrecking ball. */
-  announce(e, frame, game) {
-    if (e.type === 'powerup') {
-      this.addWord({ word: 'POWER GLOVE', id: e.id, x: e.x, y: e.y - 80, dir: 1, size: 8, frame });
-    } else if (e.type === 'juice') {
-      this.addWord({ word: 'JUICED', id: e.id, x: e.x, y: e.y - sizeOf(game, e.id).h - 70, dir: e.facing || 1, size: 10, frame });
-    } else if (e.type === 'ballwarn') {
-      this.addWord({ word: 'LOOK OUT!', id: null, x: game?.stage.wreckingBall?.pivotX ?? 0, y: -330, dir: -e.side, size: 12, frame });
     }
   }
 
@@ -822,7 +804,6 @@ export class Renderer {
         const punched = !this.punch && (this.maybePunch(e, frame, game), !!this.punch);
         this.kickFor(e, punched, frame);
         if ((e.momentum ?? 0) >= MECHANICS.momentumBig) this.effects.push({ ...e, type: 'momentum', frame });
-        if ((e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
       } else if (e.type === 'bounce') {
@@ -845,7 +826,6 @@ export class Renderer {
         this.addShake(e.strength * SHAKE.perHit, frame);
         const punched = !this.punch && (this.maybePunch(e, frame, game), !!this.punch);
         this.kickFor(e, punched, frame);
-        if ((e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
         const victim = game?.fighters.find((f) => f.id === e.id);
         if (victim) this.ragdollOf(e.id).hit(victim, e.dir, e.strength);
       } else if (e.type === 'pummel') {
@@ -863,17 +843,12 @@ export class Renderer {
         if (victim) this.ragdollOf(e.id).hit(victim, e.facing || 1, 8);
       } else if (e.type === 'clang') {
         this.addShake(10, frame);
-      } else if (e.type === 'powerup') {
-        this.announce(e, frame, game);
       } else if (e.type === 'juice') {
         this.addShake(6, frame);
-        this.announce(e, frame, game);
       } else if (e.type === 'glowup') {
         this.addShake(3, frame);
       } else if (e.type === 'overflow' || e.type === 'gush') {
         this.addShake(e.type === 'overflow' ? 6 : 4, frame);
-      } else if (e.type === 'ballwarn') {
-        this.announce(e, frame, game);
       } else if (e.type === 'seesaw') {
         this.addShake(Math.min(SHAKE.max, 4 + e.strength * 0.6), frame);
       } else if (e.type === 'catapult') {
@@ -971,15 +946,12 @@ export class Renderer {
     }
     drawParticles(ctx, this.particles, alpha, (p) => p.kind !== 'puff');
     for (const e of this.effects) if (EFFECTS[e.type].front) drawEffect(ctx, e, ageOf(e), game.stage);
-    for (const f of game.fighters) if (!f.out && f.rally >= 2) drawRallyCounter(ctx, f, alpha, t, t - (this.rallyPop.get(f.id) ?? -Infinity));
     if (this.showBoxes) drawBoxes(ctx, game.fighters, alpha, 1 / this.scale);
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     for (const f of game.fighters) {
       if (f.out || this.drawOffscreenMarker(f, alpha)) continue;
       if (this.hud) this.drawTag(f, alpha);
-      // A human in a combo with a wriggle left gets the prompt (it teaches the escape).
-      if (this.hud && f.kind === 'player' && f.canEscape) this.drawEscapePrompt(f, alpha, t);
     }
     if (this.punch) this.drawPunch(game, alpha);
     if (replay) this.drawReplayFrame(t);
@@ -1009,7 +981,7 @@ export class Renderer {
       ctx.arc(x + size * 0.35, y, size * 0.32, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.font = `900 ${size}px ${FONT}`;
+    ctx.font = `800 ${size}px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
@@ -1058,27 +1030,6 @@ export class Renderer {
       ctx.closePath();
     }
     ctx.fill();
-    ctx.restore();
-  }
-
-  /** "SHIELD: BREAK FREE!" blinking over a comboed player who still has a wriggle. Screen space. */
-  drawEscapePrompt(f, alpha, t) {
-    if (Math.floor(t / 8) % 2) return;
-    const ctx = this.ctx;
-    const size = Math.max(11, Math.min(16, 19 * this.scale));
-    const cx = this.ox + lerp(f.prevX, f.x, alpha) * this.scale;
-    const y = this.oy + (lerp(f.prevY, f.y, alpha) - heightOf(f) - TAG_GAP) * this.scale - size * 2.2;
-    ctx.save();
-    ctx.font = `900 ${size.toFixed(1)}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = COLORS.ink;
-    const text = 'SHIELD: BREAK FREE!';
-    ctx.strokeText(text, cx, y);
-    ctx.fillStyle = '#b6ff6a';
-    ctx.fillText(text, cx, y);
     ctx.restore();
   }
 
@@ -1181,31 +1132,33 @@ export class Renderer {
     return true;
   }
 
-  /** A small name tag (P1, P2, CPU) in the fighter's colour above its head, screen space. */
+  /** A small name plate (P1, P2, CPU) above the fighter's head, its colour underneath. Screen space. */
   drawTag(f, alpha) {
     const ctx = this.ctx;
-    const size = Math.max(10, Math.min(14, 17 * this.scale));
+    const size = Math.max(11, Math.min(15, 18 * this.scale));
     const cx = this.ox + lerp(f.prevX, f.x, alpha) * this.scale;
     const bottom = this.oy + (lerp(f.prevY, f.y, alpha) - heightOf(f) - TAG_GAP) * this.scale;
-    ctx.save();
-    ctx.font = `900 ${size.toFixed(1)}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = COLORS.ink;
-    ctx.fillStyle = slotColor(f);
     const text = nameOf(f);
-    ctx.strokeText(text, cx, bottom - size * 0.55);
-    ctx.fillText(text, cx, bottom - size * 0.55);
-    // A little pointer under the name.
+    ctx.save();
+    ctx.font = `700 ${size.toFixed(1)}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = ctx.measureText(text).width + size * 0.8;
+    const h = size * 1.2;
+    const top = bottom - h - size * 0.4;
+    roundRect(ctx, cx - w / 2, top, w, h, 2);
+    ctx.fillStyle = UI.panel;
+    ctx.fill();
+    ctx.fillStyle = UI.text;
+    ctx.fillText(text, cx, top + h / 2);
+    ctx.fillStyle = slotColor(f);
+    ctx.fillRect(cx - w / 2, top + h - 2, w, 2);
+    // A little pointer under the plate.
     ctx.beginPath();
-    ctx.moveTo(cx - size * 0.35, bottom - size * 0.45);
-    ctx.lineTo(cx + size * 0.35, bottom - size * 0.45);
+    ctx.moveTo(cx - size * 0.3, bottom - size * 0.35);
+    ctx.lineTo(cx + size * 0.3, bottom - size * 0.35);
     ctx.lineTo(cx, bottom);
     ctx.closePath();
-    ctx.lineWidth = 2;
-    ctx.stroke();
     ctx.fill();
     ctx.restore();
   }
@@ -1218,9 +1171,10 @@ export class Renderer {
   drawHud(game, t) {
     const ctx = this.ctx;
     const n = game.fighters.length;
-    const cardW = Math.max(84, Math.min(136, this.w * 0.13));
-    const cardH = cardW * 0.62;
-    const gap = cardW * 0.14;
+    const cardW = Math.max(88, Math.min(184, this.w * 0.145)); // four must fit beside a phone's buttons
+    const cardH = cardW * 0.46;
+    const gap = cardW * 0.08;
+    const pad = cardH * 0.16;
     const top = Math.max(8, this.h * 0.02);
     let left = (this.w - (n * cardW + (n - 1) * gap)) / 2;
     for (const f of game.fighters) {
@@ -1229,60 +1183,54 @@ export class Renderer {
       if (!label) this.labels.set(f.id, (label = { value, at: -Infinity, stocks: f.stocks, lostAt: -Infinity }));
       if (label.value !== value) Object.assign(label, { value, at: t });
       if (label.stocks !== f.stocks) Object.assign(label, { stocks: f.stocks, lostAt: t });
-      const pal = { body: slotColor(f) };
+      const color = slotColor(f);
       const sinceHit = t - label.at;
-      const pop = 1 + 0.3 * clamp01(1 - sinceHit / 12);
-      const jiggle = this.reduceMotion || sinceHit > 14 ? 0 : 5 * (1 - sinceHit / 14) * Math.sin(sinceHit * 2.4);
+      const pop = 1 + 0.18 * clamp01(1 - sinceHit / 10);
+      const jiggle = this.reduceMotion || sinceHit > 12 ? 0 : 4 * (1 - sinceHit / 12) * Math.sin(sinceHit * 2.4);
       const lost = clamp01(1 - (t - label.lostAt) / 40); // flashes when a stock goes
 
       ctx.save();
       ctx.translate(left + jiggle, top);
       ctx.globalAlpha = f.out ? 0.45 : 1;
-      roundRect(ctx, 0, 0, cardW, cardH, cardH * 0.22);
-      ctx.fillStyle = lost > 0 ? `rgba(${Math.round(18 + 200 * lost)}, 40, 60, 0.85)` : 'rgba(18, 20, 43, 0.78)';
+      roundRect(ctx, 0, 0, cardW, cardH, 4);
+      ctx.fillStyle = lost > 0 ? `rgba(${Math.round(11 + 190 * lost)}, 20, 34, 0.86)` : UI.panel;
       ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = pal.body;
-      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 3, cardH);
 
-      // Name, top left, in the fighter's colour.
-      const small = cardH * 0.17;
-      ctx.font = `900 ${small.toFixed(1)}px ${FONT}`;
+      // Top line: the slot in its colour, then the character.
+      const small = cardH * 0.24;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillStyle = pal.body;
-      ctx.fillText(nameOf(f), cardH * 0.16, cardH * 0.17);
-      const tagW = ctx.measureText(nameOf(f)).width;
+      ctx.font = `800 ${small.toFixed(1)}px ${FONT}`;
+      ctx.fillStyle = color;
+      ctx.fillText(nameOf(f), pad, cardH * 0.2);
       if (f.kind !== 'dummy' && f.p.name) {
-        // The character, in its own colour.
-        ctx.textAlign = 'right';
-        ctx.fillStyle = lookOf(f, game).pal.body;
-        ctx.font = `800 ${(small * 0.85).toFixed(1)}px ${FONT}`;
-        // Squeezed to fit beside the tag (a long name like the Gauntlet boss's).
-        ctx.fillText(f.p.name.toUpperCase(), cardW - cardH * 0.16, cardH * 0.17, Math.max(10, cardW - cardH * 0.4 - tagW));
+        const x = pad + ctx.measureText(nameOf(f)).width + small * 0.4;
+        ctx.fillStyle = UI.muted;
+        ctx.font = `600 ${small.toFixed(1)}px ${FONT}`;
+        // Squeezed to fit (a long name like the Gauntlet boss's).
+        ctx.fillText(f.p.name.toUpperCase(), x, cardH * 0.2, Math.max(10, cardW - x - cardH * 0.34));
       }
 
-      // Percent, big.
-      const big = cardH * 0.4 * pop;
-      ctx.textAlign = 'center';
-      ctx.lineJoin = 'round';
-      ctx.font = `900 ${big.toFixed(1)}px ${FONT}`;
-      const text = f.out ? 'OUT' : `${value}%`;
-      const midY = game.stocks === null ? cardH * 0.6 : cardH * 0.54;
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = COLORS.ink;
-      ctx.strokeText(text, cardW / 2, midY);
-      ctx.fillStyle = f.out ? '#9aa0c0' : percentColor(f.percent);
-      ctx.fillText(text, cardW / 2, midY);
+      // Percent, big, with a small % sign.
+      const big = cardH * 0.64 * pop;
+      const midY = cardH * 0.66;
+      ctx.font = `800 ${big.toFixed(1)}px ${FONT}`;
+      ctx.fillStyle = f.out ? UI.muted : percentColor(f.percent);
+      const text = f.out ? 'OUT' : String(value);
+      ctx.fillText(text, pad, midY);
+      if (!f.out) {
+        const w = ctx.measureText(text).width;
+        ctx.font = `700 ${(big * 0.48).toFixed(1)}px ${FONT}`;
+        ctx.fillText('%', pad + w + 2, midY + big * 0.1);
+      }
 
-      // Wriggle free: a small green spring in the corner while this stock still has one.
+      // Wriggle free: a small dot in the top corner while this stock still has one.
       if (!f.out && f.kind !== 'dummy' && (f.mech?.escapesPerStock ?? 0) > 0) {
-        const r = cardH * 0.08;
-        const x = cardW - cardH * 0.17;
-        const y = cardH * 0.82;
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = f.escapes > 0 ? '#b6ff6a' : 'rgba(255, 255, 255, 0.12)';
+        ctx.arc(cardW - cardH * 0.18, cardH * 0.2, cardH * 0.065, 0, Math.PI * 2);
+        ctx.fillStyle = f.escapes > 0 ? '#8ee06a' : 'rgba(255, 255, 255, 0.14)';
         ctx.fill();
         if (f.escapes > 0 && f.canEscape && Math.floor(t / 6) % 2 === 0) {
           ctx.lineWidth = 2;
@@ -1291,29 +1239,25 @@ export class Renderer {
         }
       }
 
-      // The Juice: a little bottle in the corner while this stock still has one (bubbling while
-      // juiced).
-      if (!f.out && f.p.juice) drawBottle(ctx, cardH * 0.17, cardH * 0.8, cardH * 0.2, f.juiceLeft > 0 || f.juiceFrames > 0, f.juiceFrames > 0, t);
-
-      // Stocks: a dot per life, hollow once lost.
+      // Stocks: a bar per life along the bottom right, dim once lost.
+      const barW = cardH * 0.13;
+      const barH = cardH * 0.3;
+      let right = cardW - pad * 0.7;
       if (game.stocks !== null) {
-        const r = cardH * 0.075;
-        const step = r * 3;
-        const x0 = cardW / 2 - ((game.stocks - 1) * step) / 2;
-        for (let i = 0; i < game.stocks; i++) {
-          ctx.beginPath();
-          ctx.arc(x0 + i * step, cardH * 0.84, r, 0, Math.PI * 2);
-          ctx.lineWidth = 1.5;
-          ctx.strokeStyle = pal.body;
-          ctx.fillStyle = pal.body;
-          if (i < f.stocks) ctx.fill();
-          ctx.stroke();
+        for (let i = game.stocks - 1; i >= 0; i--) {
+          ctx.fillStyle = i < f.stocks ? color : 'rgba(255, 255, 255, 0.14)';
+          ctx.fillRect(right - barW, cardH * 0.82 - barH, barW, barH);
+          right -= barW * 1.5;
         }
       }
+
+      // The Juice: a little bottle beside them while this stock still has one (bubbling while
+      // juiced).
+      if (!f.out && f.p.juice) drawBottle(ctx, right - cardH * 0.08, cardH * 0.67, cardH * 0.3, f.juiceLeft > 0 || f.juiceFrames > 0, f.juiceFrames > 0, t);
       ctx.restore();
       left += cardW + gap;
     }
-    if (game.stocks !== null) this.drawClock(game, t, top + cardH + cardH * 0.12, cardH);
+    if (game.stocks !== null) this.drawClock(game, t, top + cardH + cardH * 0.1, cardH);
   }
 
   /** The match clock (m:ss of play) under the HUD cards; red and pulsing once overtime starts. */
@@ -1322,72 +1266,69 @@ export class Renderer {
     const secs = Math.floor(game.clock / 60);
     const text = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     const ot = game.squeezing;
-    const size = cardH * 0.3 * (ot && !this.reduceMotion ? 1 + 0.08 * Math.sin(t * 0.3) : 1);
+    const size = Math.max(14, cardH * 0.34) * (ot && !this.reduceMotion ? 1 + 0.05 * Math.sin(t * 0.3) : 1);
     ctx.save();
-    ctx.font = `900 ${size.toFixed(1)}px ${FONT}`;
+    ctx.font = `700 ${size.toFixed(1)}px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = COLORS.ink;
+    ctx.textBaseline = 'middle';
     // Overtime: the launch boost is on screen, so nobody is KO'd by a hidden multiplier.
     const boost = ot ? game.launchBoost : 1;
     const mut = game.mutator && MUTATORS[game.mutator] ? `${MUTATORS[game.mutator].name} · ` : '';
     const label = ot ? `OVERTIME ${text}${boost > 1.005 ? ` · LAUNCH ×${boost.toFixed(1)}` : ''}` : `${mut}${text}`;
-    if (ot) {
-      // A dark pill behind it, so it reads over the hazard frame's stripes.
-      const w = ctx.measureText(label).width + size;
-      roundRect(ctx, this.w / 2 - w / 2, y - size * 0.15, w, size * 1.3, size * 0.4);
-      ctx.fillStyle = 'rgba(18, 20, 43, 0.85)';
-      ctx.fill();
-    }
-    ctx.strokeText(label, this.w / 2, y);
-    ctx.fillStyle = ot ? '#ff5e7a' : '#e8ecff';
-    ctx.fillText(label, this.w / 2, y);
+    const w = ctx.measureText(label).width + size;
+    const h = size * 1.3;
+    roundRect(ctx, this.w / 2 - w / 2, y, w, h, 3);
+    ctx.fillStyle = ot ? 'rgba(176, 28, 52, 0.92)' : UI.panel;
+    ctx.fill();
+    ctx.fillStyle = UI.text;
+    ctx.fillText(label, this.w / 2, y + h / 2);
     ctx.restore();
   }
 
-  /** Big centred text: the "3, 2, 1, GO!" countdown and "GAME!" when the match ends. */
+  /** The calls across the middle: the 3, 2, 1, GO countdown, OVERTIME, and GAME when it ends. */
   drawBanner(game, t) {
     let text = null;
     let age = 0;
-    let color = '#ffd84a';
+    let accent = UI.accent;
     if (game.phase === 'countdown') {
       const left = game.countdownFrames - t;
       const beat = game.countdownFrames / 3;
       const n = Math.max(1, Math.ceil(left / beat));
       text = String(n);
       age = beat - (left - (n - 1) * beat);
-      color = ['#7fe7ff', '#ff7aa2', '#b6ff6a'][n - 1];
     } else if (game.countdownFrames > 0 && game.phase === 'play' && t - game.countdownFrames < 40) {
-      text = 'GO!';
+      text = 'GO';
       age = t - game.countdownFrames;
     } else if (game.phase === 'over') {
       age = t - game.overFrame;
-      if (age < 110) text = 'GAME!';
+      if (age < 110) text = 'GAME';
     } else if (game.squeezing && game.clock - game.squeeze.start < 100) {
       age = game.clock - game.squeeze.start + (t - game.frame);
-      text = 'OVERTIME!';
-      color = '#ff5e7a';
+      text = 'OVERTIME';
+      accent = UI.danger;
     }
     if (!text) return;
     const ctx = this.ctx;
     const k = clamp01(age / 8);
-    const scale = (this.reduceMotion ? 1 : 1.6 - 0.6 * (1 - (1 - k) * (1 - k))) * Math.min(this.w, this.h * 1.6) / 600;
+    const ease = 1 - (1 - k) * (1 - k);
+    const size = Math.round(Math.min(this.w, this.h * 1.6) * (text.length > 4 ? 0.11 : 0.13));
     ctx.save();
-    ctx.translate(this.w / 2, this.h * 0.4);
-    ctx.scale(scale, scale);
-    ctx.rotate(-0.06);
+    ctx.translate(this.w / 2, this.h * 0.36);
+    if (!this.reduceMotion) ctx.scale(1.25 - 0.25 * ease, 1.25 - 0.25 * ease);
     ctx.globalAlpha = clamp01(age / 3);
-    ctx.font = `900 ${text.length > 6 ? 96 : 120}px ${FONT}`;
+    ctx.font = `italic 800 ${size}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 16;
-    ctx.strokeStyle = COLORS.ink;
-    ctx.strokeText(text, 0, 0);
-    ctx.fillStyle = color;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = size * 0.2;
+    ctx.shadowOffsetY = size * 0.05;
+    ctx.fillStyle = UI.text;
     ctx.fillText(text, 0, 0);
+    ctx.shadowColor = 'transparent';
+    // A rule under it, drawn out from the middle.
+    const w = Math.max(size * 0.9, ctx.measureText(text).width) * ease;
+    ctx.fillStyle = accent;
+    ctx.fillRect(-w / 2, size * 0.54, w, Math.max(3, size * 0.055));
     ctx.restore();
   }
 
@@ -2127,15 +2068,8 @@ export function drawEffect(ctx, e, age, stage) {
       ctx.closePath();
       ctx.fill();
       ctx.restore();
-      const ko = { word: e.asterisk ? 'KO*' : 'KO!', x: x * 0.8, y: Math.min(y * 0.8, -60), dir: 1, size: 18 };
-      drawWord(ctx, ko, age, EFFECTS.ko.frames, '#ffd84a');
-      // A KO from a juiced hit: the record books want a word.
-      if (e.asterisk) drawWord(ctx, { word: '*PENDING REVIEW', x: ko.x, y: ko.y + 62, dir: -1, size: 4 }, age, EFFECTS.ko.frames, '#ffffff');
       break;
     }
-    case 'word':
-      drawWord(ctx, e, age, EFFECTS.word.frames, WORD_COLORS[e.word.length % WORD_COLORS.length]);
-      break;
     case 'shieldhit': {
       // A bright ping where the hit met the shield.
       ctx.strokeStyle = `rgba(200, 251, 255, ${1 - k})`;
@@ -2608,37 +2542,8 @@ function drawFlail(ctx, f, alpha, t) {
   ctx.restore();
 }
 
-/**
- * A comic word that pops in big, settles, drifts up and fades. `size` is the hit's strength,
- * which sets the lettering size. World space.
- */
-function drawWord(ctx, e, age, frames, color) {
-  const k = clamp01(age / frames);
-  const pop = age < 4 ? 0.4 + 0.25 * age : 1 + 0.08 * Math.sin(age * 0.6) * (1 - k);
-  const px = Math.round(Math.min(48, 20 + e.size * 1.8) * pop);
-  const a = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
-  ctx.save();
-  ctx.translate(e.x + e.dir * age * 0.6, e.y - age * 1.2);
-  ctx.rotate(-0.18 * e.dir);
-  ctx.globalAlpha *= a;
-  ctx.font = `900 ${px}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(5, px * 0.2);
-  ctx.strokeStyle = COLORS.ink;
-  ctx.strokeText(e.word, 0, 0);
-  ctx.fillStyle = color;
-  ctx.fillText(e.word, 0, 0);
-  ctx.restore();
-}
-
 // ---------------------------------------------------------------------------------------------
 // Signature mechanics (momentum hits, rally heat, wall splats): cosmetic only.
-
-// Rally counter colours by count: 2 yellow, 3 orange, 4 red, 5 hot pink, 6+ violet.
-const RALLY_COLORS = ['#ffd84a', '#ffd84a', '#ffd84a', '#ff9f2e', '#ff4d2e', '#ff3a8c', '#c45bff'];
-const rallyColor = (n) => RALLY_COLORS[Math.min(n, RALLY_COLORS.length - 1)];
 
 /** Where a splat event's fighter touches the surface, for the crack decal. */
 function splatContact(e, game) {
@@ -2730,72 +2635,22 @@ function splatSquash(ctx, f, alpha) {
   }
 }
 
-/** Heat behind a fighter in a rally: flames that grow and redden with each hit of the combo. */
+/** Heat behind a fighter in a rally: a soft glow that widens and reddens with each hit of the combo. */
 export function drawRallyHeat(ctx, f, alpha, t) {
   const x = lerp(f.prevX, f.x, alpha);
   const L = f.kind === 'dummy' ? null : layoutOf(f);
   const y = lerp(f.prevY, f.y, alpha) + (L ? L.centreY : -40);
   const sz = L ? Math.max(0.7, L.height / 78) : 1; // the brawler's size is 1
-  const n = Math.min(f.rally, 7);
-  const heat = (n - 1) / 6; // 0 at x2 → 1 at x7
-  const color = rallyColor(n);
+  const heat = (Math.min(f.rally, 7) - 1) / 6; // 0 at x2 → 1 at x7
+  const green = Math.round(190 - 120 * heat);
+  const r = (56 + heat * 34 + Math.sin(t * 0.3) * 3) * sz;
+  const glow = ctx.createRadialGradient(x, y, 6, x, y, r);
+  glow.addColorStop(0, `rgba(255, ${green}, 60, ${0.4 + 0.25 * heat})`);
+  glow.addColorStop(1, `rgba(255, ${green}, 40, 0)`);
   ctx.save();
-  // A glow...
-  const r = (48 + heat * 40) * sz;
-  const glow = ctx.createRadialGradient(x, y, 8, x, y, r);
-  glow.addColorStop(0, `rgba(255, 216, 74, ${0.35 + 0.25 * heat})`);
-  glow.addColorStop(1, 'rgba(255, 80, 40, 0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
-  // ...and flame tongues licking upward around the body.
-  const tongues = 5 + n;
-  ctx.fillStyle = color;
-  ctx.globalAlpha *= 0.75;
-  for (let i = 0; i < tongues; i++) {
-    const ang = (i / tongues) * Math.PI * 2;
-    const flick = Math.sin(t * 0.5 + i * 2.1) * 0.5 + 0.5;
-    const bx = x + Math.cos(ang) * 22 * sz;
-    const by = y + Math.sin(ang) * 30 * sz;
-    const h = (18 + heat * 34 + flick * 14) * sz;
-    ctx.beginPath();
-    ctx.moveTo(bx - 7, by);
-    ctx.quadraticCurveTo(bx - 4 + flick * 6, by - h * 0.6, bx + Math.sin(t * 0.3 + i) * 4, by - h);
-    ctx.quadraticCurveTo(bx + 6 - flick * 4, by - h * 0.5, bx + 7, by);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-/** "x3 RALLY!" beside a fighter in a combo: pops on each new hit, hotter colours as it climbs. */
-export function drawRallyCounter(ctx, f, alpha, t, since) {
-  const x = lerp(f.prevX, f.x, alpha);
-  const y = lerp(f.prevY, f.y, alpha);
-  const pop = since < 6 ? 1.6 - since * 0.1 : 1 + 0.05 * Math.sin(t * 0.4);
-  const px = Math.round((22 + Math.min(f.rally, 7) * 3) * pop);
-  // Ahead of it (the attacker is usually behind), else toward the stage centre.
-  const side = Math.sign(f.vx) || (x > 0 ? -1 : 1);
-  ctx.save();
-  const L = f.kind === 'dummy' ? null : layoutOf(f);
-  ctx.translate(x + side * (40 + (L ? L.width : 40) * 0.75), y - (L ? L.height * 0.77 : 60));
-  ctx.rotate(-0.12 * side);
-  ctx.font = `900 ${px}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(5, px * 0.22);
-  ctx.strokeStyle = COLORS.ink;
-  const text = `x${f.rally}`;
-  ctx.strokeText(text, 0, 0);
-  ctx.fillStyle = rallyColor(f.rally);
-  ctx.fillText(text, 0, 0);
-  const small = Math.round(px * 0.45);
-  ctx.font = `900 ${small}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
-  ctx.lineWidth = Math.max(3, small * 0.25);
-  ctx.strokeText('RALLY!', 0, px * 0.62);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText('RALLY!', 0, px * 0.62);
   ctx.restore();
 }

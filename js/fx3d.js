@@ -24,11 +24,11 @@ const BODY_MOVES = new Set(['dash', 'rise', 'slam']);
 // A skinned model's limbs (every model uses these bone names): the pivot an arc turns about, and the tip.
 const BONES = [['upperArmR', 'fingersR'], ['upperArmL', 'fingersL'], ['thighR', 'footR'], ['thighL', 'footL']];
 
-const HEAT_SIZE = 200; // wu square of flames round a size-1 fighter
+const HEAT_SIZE = 200; // wu square of glow round a size-1 fighter
 const HEAT_PIXELS = 256;
 
 /**
- * Rally heat: the 2D renderer's own flames (drawRallyHeat), on a card behind the fighter's rig, so
+ * Rally heat: the 2D renderer's own glow (drawRallyHeat), on a card behind the fighter's rig, so
  * the model stands in front of them as the 2D art does. A child of the rig's root (at its feet).
  */
 export class HeatCard {
@@ -45,7 +45,7 @@ export class HeatCard {
     this.mesh.userData.texture = this.texture; // disposed with the rig
   }
 
-  /** Paint this frame's flames. */
+  /** Paint this frame's glow. */
   update(f, alpha, t) {
     const L = f.kind === 'dummy' ? null : layoutOf(f);
     const size = HEAT_SIZE * (L ? Math.max(0.7, L.height / 78) : 1);
