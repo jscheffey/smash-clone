@@ -96,6 +96,7 @@ js/anim3d.js   Animator: turns figure.js's poses (or the Ragdoll) into motion: j
 js/juiceanim.js  JuiceAnimator: the Animator made heavy (stance, waddle, springs, ledge reach) (pure, cosmetic)
 js/juicemoves.js Juice Boy's hand-set key poses per move (pure)
 js/juicegauge.js JuiceGauge: the juice strip, the cap and the juice sprays on his model; render3d.js only
+js/juiceliquid.js the sprays as liquid: streamRings (the shape, pure) and LiquidStream (the skin); juicegauge.js only
 js/vendor/three.module.js  Three.js r170 (MIT), vendored as one file: no CDN, no build step; loaded only by render3d.js
 js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles, incl. ledge hang/climb and
                grab/hold/pummel/throw via its `extra` { hand, grip }), drawFigure, drawRagdollFigure

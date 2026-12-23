@@ -12,6 +12,7 @@ import { CHUD_MOVES } from '../js/chudmoves.js';
 import { JUICE_MOVES } from '../js/juicemoves.js';
 import { JuiceAnimator } from '../js/juiceanim.js';
 import { jetOf, levelOf } from '../js/juicegauge.js';
+import { RINGS, streamRings } from '../js/juiceliquid.js';
 import { CHARACTERS } from '../js/config.js';
 import { timingOf } from '../js/figure.js';
 import * as THREE from '../js/vendor/three.module.js';
@@ -216,6 +217,49 @@ test('the gauge follows the jug, and the cap pops off when he overflows', () => 
   f.state = 'idle';
   run(60);
   assert.ok(Math.abs(gauge.lid.position.y - gauge.lidRest.y) < 1e-6, 'and lands back');
+});
+
+test('a stream of juice is one rounded body from the nozzle to its head, and draws out as it breaks off', () => {
+  const shape = { head: 1, r0: 6, r1: 15, length: 200, time: 12 };
+  for (const tail of [0, 0.4]) {
+    const rings = streamRings({ ...shape, tail });
+    assert.equal(rings.length, RINGS);
+    assert.equal(rings[0].u, tail);
+    assert.equal(rings.at(-1).u, 1, 'it reaches its full length');
+    assert.ok(rings.at(-1).r < 1e-6, 'the head rounds shut');
+    assert.ok(rings.every((r) => Number.isFinite(r.r) && r.r >= 0 && r.r < shape.r1 * 2.2));
+    assert.ok(rings.slice(1, -1).every((r) => r.r > 0), 'no gaps in it');
+  }
+  assert.ok(streamRings({ ...shape, tail: 0.4 })[0].r < 1e-6, 'broken off, the tail is a point');
+  assert.ok(streamRings({ ...shape, tail: 0 })[0].r > 0, 'still pouring, it leaves him open-ended');
+});
+
+test('juice moves put a stream in the air that goes again, and does not flash when he is hit', () => {
+  const { f, L, m } = stand('kettle');
+  const gauge = m.extra;
+  const flying = () => gauge.streams.filter((s) => s.mesh.visible).length;
+  const show = (frame) => {
+    f.stateFrame = frame;
+    m.step(f, L, frame, {});
+    m.pose(f, L, 1);
+  };
+  f.state = 'attack';
+  f.moveId = 'nspecialFull';
+  show(18);
+  assert.equal(flying(), 3, 'the Gusher and its two ribbons');
+  const p = gauge.streams[0].mesh.geometry.attributes.position;
+  let reach = -Infinity;
+  for (let i = 0; i < p.count; i++) reach = Math.max(reach, p.getX(i));
+  assert.ok(Math.abs(reach - jetOf('nspecialFull', 18).to[0]) < 12, `the skin reaches ${reach}`);
+  assert.ok([...p.array].every(Number.isFinite));
+  const glow = gauge.streams[0].mesh.material.emissive.getHex();
+  m.flash(true);
+  assert.equal(gauge.streams[0].mesh.material.emissive.getHex(), glow);
+  m.flash(false);
+  f.state = 'idle';
+  show(0);
+  assert.equal(flying(), 0);
+  assert.equal(gauge.drops.count, 0);
 });
 
 test('clips: the file covers his skeleton, the jab lands on the hit frame, clips leave slapstick to code', () => {

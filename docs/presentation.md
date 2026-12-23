@@ -198,7 +198,10 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   js/juicegauge.js (`JuiceGauge`) adds what the mesh can't: a clear strip on his side that shows the jug
   (`levelOf`; it sloshes and, when full, glows), a cap that rattles when full, hops on the up attack and
   pops off on an overflow, and the juice sprayed by the splash, the Gusher and the juice jet (`jetOf`,
-  timed to and reaching as far as their hitboxes).
+  timed to and reaching as far as their hitboxes). The juice in the air is liquid (js/juiceliquid.js):
+  each jet is one skin along its path with pulses travelling out to a rounded head, the Gusher and the
+  jet wind two thin ribbons round it, a popped cap throws a fountain of gobs, and drops are stretched
+  the way they fly. It doesn't flash white with him on a hit.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
 - **Camera** (js/camera3d.js, `CAMERA3D`, pure): the 2D camera's framing (`frameFighters`) and easing,
   but closer (`minWidth` 560 wu against 760, tighter padding) so the models read at a decent size. It
