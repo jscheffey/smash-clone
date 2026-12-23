@@ -82,6 +82,8 @@ export class Hud {
 
     const w = this.root.clientWidth;
     const h = this.root.clientHeight;
+    // With the cards along the top (phones), a tag stops under them.
+    const foot = this.cards.offsetTop < h / 2 ? this.cards.offsetTop + this.cards.offsetHeight + 18 : 0;
     game.fighters.forEach((f, i) => {
       const p = this.players[i];
       if (!p) return;
@@ -110,7 +112,7 @@ export class Hud {
       const head = toScreen(x, y - f.p.ecbHeight - 14);
       const on = !f.out && feet.y > 0 && head.y < h && head.x > 0 && head.x < w;
       p.tag.style.display = on ? '' : 'none';
-      if (on) p.tag.style.transform = `translate(${head.x}px, ${head.y}px) translate(-50%, -100%)`;
+      if (on) p.tag.style.transform = `translate(${head.x}px, ${Math.max(head.y, foot)}px) translate(-50%, -100%)`;
       p.arrow.style.display = !on && !f.out ? '' : 'none';
       if (!on && !f.out) {
         const mid = toScreen(x, y - f.p.ecbHeight / 2);
