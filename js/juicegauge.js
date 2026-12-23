@@ -4,7 +4,9 @@
 // only reads the fighter.
 //
 // The strip is built from the surface points stored in the model file (extras.window), in "model"
-// space, and hangs from the chest bone, so it stays on the jug however he moves.
+// space, and hangs from the chest bone, so it stays on the jug however he moves. The juice in the air
+// is drawn as liquid (juiceliquid.js).
+import { LiquidStream, streamRings } from './juiceliquid.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -26,6 +28,10 @@ export const ALT_GAUGE = {
 export const levelOf = (jug, max) => 0.06 + 0.94 * clamp(jug / max, 0, 1);
 
 const DROPS = 90;
+/** A jet and its two ribbons, or the five arcs of a popped cap. */
+const STREAMS = 5;
+/** The arcs of that fountain: speed out and up, wu a step. */
+const FOUNTAIN = [[-2.7, 6.4], [-1.3, 8.6], [0.25, 9.6], [1.5, 8], [2.8, 6]];
 const POP_FRAMES = 40;
 
 /** Points on the model (model space) that juice comes out of. */
@@ -128,13 +134,24 @@ export class JuiceGauge {
     }
     this.surface = this.bar(this.material(colors.shine, { emissive: colors.shine, emissiveIntensity: 0.5 }), 0.008);
 
-    // Juice in the air, in world units from his feet.
-    const dropMat = this.material(colors.drop, { roughness: 0.2, emissive: colors.juice, emissiveIntensity: 0.45 });
-    this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), dropMat, DROPS);
+    // Juice in the air, in world units from his feet: streams of it, and drops thrown off them.
+    const wet = (color, glow) => this.material(color, { roughness: 0.06, transparent: true, opacity: 0.92, emissive: colors.juice, emissiveIntensity: glow });
+    const liquid = wet(0xffffff, 0.2);
+    liquid.vertexColors = true;
+    this.streams = Array.from({ length: STREAMS }, () => {
+      const stream = new LiquidStream(THREE, liquid, colors);
+      this.model.object.add(stream.mesh);
+      return stream;
+    });
+    const dropMat = wet(colors.drop, 0.4);
+    this.airborne = [liquid, dropMat];
+    this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), dropMat, DROPS);
     this.drops.frustumCulled = false;
     this.drops.count = 0;
     this.model.object.add(this.drops);
     this.dummy = new THREE.Object3D();
+    this.up = new THREE.Vector3(0, 1, 0);
+    this.heading = new THREE.Vector3();
   }
 
   /** A stored surface point pushed `lift` out from the jug's axis. */
@@ -247,13 +264,23 @@ export class JuiceGauge {
 
   /** The juice in the air: a move's jet, the gush out of a popped cap, or drips off a full one. */
   spray(f, t, alpha) {
-    let n = 0;
-    const put = (x, y, z, r) => {
-      if (n >= DROPS || r <= 0.2) return;
+    let drops = 0;
+    let streams = 0;
+    /** A drop of radius `r`, drawn out along the way it is going (vx, vy wu a step). */
+    const drop = (x, y, z, r, vx = 0, vy = 0) => {
+      if (drops >= DROPS || r <= 0.25) return;
+      const speed = Math.sqrt(vx * vx + vy * vy);
+      const long = 1 + Math.min(0.9, speed * 0.11);
       this.dummy.position.set(x, y, z);
-      this.dummy.scale.setScalar(r);
+      if (speed > 0.01) this.dummy.quaternion.setFromUnitVectors(this.up, this.heading.set(vx / speed, vy / speed, 0));
+      else this.dummy.quaternion.identity();
+      this.dummy.scale.set(r / Math.sqrt(long), r * long, r / Math.sqrt(long));
       this.dummy.updateMatrix();
-      this.drops.setMatrixAt(n++, this.dummy.matrix);
+      this.drops.setMatrixAt(drops++, this.dummy.matrix);
+    };
+    const stream = (path, shape) => {
+      if (streams >= STREAMS || shape.head - shape.tail < 0.03) return;
+      this.streams[streams++].set(streamRings({ ...shape, time: t }), path, t);
     };
     const jet = f.move && jetOf(f.moveId, f.stateFrame + alpha);
     const unit = this.model.unit;
@@ -264,33 +291,73 @@ export class JuiceGauge {
         : this.hand('R').add(this.hand('L')).multiplyScalar(0.5);
       const [x0, y0, z0] = [from.x, from.y, from.z];
       const [x1, y1] = [jet.to[0] * size, jet.to[1] * size];
-      const len = Math.hypot(x1 - x0, y1 - y0) || 1;
-      const [px, py] = [-(y1 - y0) / len, (x1 - x0) / len];
-      const count = Math.min(jet.n, DROPS - 8);
-      for (let i = 0; i < count; i++) {
-        const u = (i / count + t * 0.045 + scatter(i, 3) * 0.02 + 1) % 1;
-        if (u > jet.head || u < jet.tail) continue;
-        const wide = scatter(i, 1) * jet.spread * u * u;
-        const r = lerp(jet.r0, jet.r1, u) * (0.7 + 0.3 * Math.abs(scatter(i, 2))) * size;
-        put(lerp(x0, x1, u) + px * wide * size, lerp(y0, y1, u) + (py * wide - (jet.out === 'seat' ? 0 : 9 * u * u)) * size, z0 * (1 - u) + scatter(i, 4) * (3 + jet.spread * u) * size, r);
+      const length = Math.hypot(x1 - x0, y1 - y0) || 1;
+      const [ax, ay] = [(x1 - x0) / length, (y1 - y0) / length]; // along it
+      const [px, py] = [-ay, ax]; // and across
+      const droop = jet.out === 'seat' ? 0 : 9 * size;
+      const wave = jet.spread * 0.24 * size;
+      const path = (u) => {
+        const w = wave * u * (0.65 * Math.sin(u * 8 - t * 0.7) + 0.35 * Math.sin(u * 17 - t * 1.2));
+        return [lerp(x0, x1, u) + px * w, lerp(y0, y1, u) + py * w - droop * u * u, z0 * (1 - u)];
+      };
+      const r0 = jet.r0 * size;
+      const r1 = jet.r1 * size;
+      stream(path, { head: jet.head, tail: jet.tail, r0: r0 * 0.85, r1: r1 * 0.8, length });
+      // The big ones throw off ribbons that wind round the main stream.
+      if (jet.r1 >= 13) {
+        for (const side of [-1, 1]) {
+          const ribbon = (u) => {
+            const [x, y, z] = path(u);
+            const turn = u * 7.5 - t * 0.55 + side * 1.4;
+            const out = side * (r0 * 0.4 + r1 * 1.15 * u) * Math.sin(turn);
+            return [x + px * out, y + py * out, z + side * r1 * 0.7 * u * Math.cos(turn)];
+          };
+          stream(ribbon, { head: jet.head * 0.93, tail: Math.min(0.97, jet.tail + 0.1), r0: r0 * 0.22, r1: r1 * 0.24, length });
+        }
       }
-      // The head of the stream splashes.
-      if (jet.tail < 0.6) {
-        const at = jet.head;
-        for (let i = 0; i < 8; i++) {
-          const r = jet.r1 * size;
-          put(lerp(x0, x1, at) + scatter(i, 5 + Math.floor(t / 2)) * r, lerp(y0, y1, at) + scatter(i, 6 + Math.floor(t / 2)) * r * 1.4, scatter(i, 7) * r, r * (0.45 + 0.35 * Math.abs(scatter(i, 8))) * (1 - jet.tail));
+      if (jet.tail < 0.75) {
+        // Spray bursting off the head,
+        const [hx, hy, hz] = path(jet.head);
+        const heading = Math.atan2(ay, ax);
+        for (let i = 0; i < 16; i++) {
+          const age = (t * 0.9 + i * 3.7) % 9;
+          const angle = heading + scatter(i, 1) * 1.15;
+          const speed = (2.2 + 3 * Math.abs(scatter(i, 2))) * size;
+          const [vx, vy] = [Math.cos(angle) * speed, Math.sin(angle) * speed];
+          drop(hx + vx * age, hy + vy * age - 0.25 * age * age * size, hz + scatter(i, 3) * age * 1.5 * size,
+            r1 * 0.3 * (0.5 + Math.abs(scatter(i, 4))) * (1 - age / 9) * (1 - jet.tail), vx, vy - 0.5 * age * size);
+        }
+        // and drops flicked off its sides.
+        for (let i = 0; i < 12; i++) {
+          const age = (t * 0.8 + i * 4.3) % 11;
+          const u = jet.tail + (jet.head - jet.tail) * ((i * 0.618) % 1);
+          const side = i % 2 ? 1 : -1;
+          const thick = lerp(r0, r1, u);
+          const [x, y, z] = path(u);
+          const out = side * (thick * 0.8 + age * (1.1 + Math.abs(scatter(i, 5))) * size);
+          drop(x + px * out + ax * age * 2 * size, y + py * out + ay * age * 2 * size - 0.2 * age * age * size, z,
+            thick * 0.24 * (1 - age / 11), (ax * 3 + px * side * 1.5) * size, (ay * 3 + py * side * 1.5 - 0.4 * age) * size);
         }
       }
     } else if (this.pop >= 0) {
+      // A fountain out of the open neck: arcs that shoot up, break off and fall back.
       const neck = this.anchor(NECK);
       const age = this.pop + alpha;
-      for (let i = 0; i < 46; i++) {
+      FOUNTAIN.forEach(([vx, vy], i) => {
+        const path = (u) => {
+          const k = u * 30;
+          return [neck.x + vx * k * size, neck.y + (vy * k - 0.32 * k * k) * size, neck.z + (i - 2) * 0.25 * k * size];
+        };
+        // Heavier at the leading end, so each flies as a gob trailing a neck.
+        stream(path, { head: clamp(age / 17, 0, 1), tail: clamp((age - 6 - i) / 18, 0, 1), r0: 4.5 * size, r1: 7.5 * size, length: 150 * size });
+      });
+      for (let i = 0; i < 40; i++) {
         const k = age - (i % 12);
         if (k < 0) continue;
-        const vx = scatter(i, 1) * 3.2;
-        const vy = 5 + Math.abs(scatter(i, 2)) * 5;
-        put(neck.x + vx * k * size, neck.y + (vy * k - 0.32 * k * k) * size, neck.z + scatter(i, 4) * 2 * k * size, 5.5 * (1 - k / POP_FRAMES) * size);
+        const vx = scatter(i, 1) * 3.4;
+        const vy = 5 + Math.abs(scatter(i, 2)) * 5.5;
+        drop(neck.x + vx * k * size, neck.y + (vy * k - 0.32 * k * k) * size, neck.z + scatter(i, 4) * 2 * k * size,
+          4.2 * (1 - k / POP_FRAMES) * size, vx, vy - 0.64 * k);
       }
     } else if (this.full) {
       // Slopping over the lip.
@@ -298,10 +365,14 @@ export class JuiceGauge {
       for (let i = 0; i < 7; i++) {
         const k = (t * 0.028 + i / 7) % 1;
         const side = scatter(i, 2);
-        put(neck.x + side * 0.19 * unit, neck.y - 1.1 * k * k * unit, neck.z + (0.2 + 0.05 * Math.abs(side)) * unit, (1 - k * 0.6) * 0.045 * unit);
+        drop(neck.x + side * 0.19 * unit, neck.y - 1.1 * k * k * unit, neck.z + (0.2 + 0.05 * Math.abs(side)) * unit,
+          (1 - k * 0.6) * 0.042 * unit, 0, -1 - k * 6);
       }
     }
-    this.drops.count = n;
+    this.streams.forEach((s, i) => {
+      if (i >= streams) s.mesh.visible = false;
+    });
+    this.drops.count = drops;
     this.drops.instanceMatrix.needsUpdate = true;
   }
 
@@ -311,7 +382,8 @@ export class JuiceGauge {
 
   flash(on) {
     for (const m of this.materials) {
-      if (m === this.juice.material || m === this.surface.material) continue; // they glow on their own
+      // The juice glows on its own, and in the air it isn't him: it doesn't flash when he does.
+      if (m === this.juice.material || m === this.surface.material || this.airborne.includes(m)) continue;
       if (m.userData.glow === undefined) m.userData.glow = [m.emissive.getHex(), m.emissiveIntensity];
       const [hex, intensity] = on ? [0xffffff, 0.35] : m.userData.glow;
       m.emissive.setHex(hex);
