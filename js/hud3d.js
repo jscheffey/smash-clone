@@ -117,10 +117,11 @@ export class Hud3D {
   }
 
   /**
-   * Redraw the overlay. `hud` false (menus) leaves out the words, as in 2D. `tallOf(f)` is how
-   * tall that fighter's 3D rig stands (wu), so its tag sits just over its head.
+   * Redraw the overlay. `hud` false (menus, the replay) leaves out the words, as in 2D. `tallOf(f)`
+   * is how tall that fighter's 3D rig stands (wu), so its tag sits just over its head. `punch` is
+   * the KO hit being shown (and `holding`, its freeze); `replay` puts the replay's frame on.
    */
-  draw(game, alpha, toScreen, hud = true, tallOf = () => undefined) {
+  draw(game, alpha, toScreen, hud = true, tallOf = () => undefined, { punch = null, holding = false, replay = false } = {}) {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = game.frame + alpha;
@@ -147,9 +148,8 @@ export class Hud3D {
     drawParticles(ctx, this.particles, alpha, () => true);
     for (const e of this.flares) drawEffect(ctx, e, Math.max(0, t - e.frame), game.stage);
 
-    if (!hud) return;
     this.screen();
-    for (const f of onScreen) {
+    for (const f of hud ? onScreen : []) {
       this.place(lerp(f.prevX, f.x, alpha), lerp(f.prevY, f.y, alpha), toScreen);
       // drawTag puts the name over the 2D art's head: move it to the rig's.
       this.oy += (heightOf(f) - (tallOf(f) ?? heightOf(f))) * this.scale;
@@ -157,12 +157,26 @@ export class Hud3D {
       // A human in a combo with a wriggle left gets the prompt (it teaches the escape).
       if (f.kind === 'player' && f.canEscape) this.drawEscapePrompt(f, alpha, t);
     }
+    if (punch) this.drawKoHit(game, alpha, toScreen, punch, holding);
+    this.screen();
+    if (replay) this.drawReplayFrame(t, true);
+    if (!hud) return;
     // The clock the size it is under the 2D view's cards.
     if (game.stocks !== null) this.drawClock(game, t, CLOCK_TOP, clamp(this.w * 0.13, 84, 136) * 0.62);
     this.drawBanner(game, t);
   }
+
+  /** The KO hit's flash and action lines, converging on where the victim is on screen. */
+  drawKoHit(game, alpha, toScreen, punch, holding) {
+    const v = game.fighters.find((f) => f.id === punch.id);
+    this.place(v ? lerp(v.prevX, v.x, alpha) : punch.x, v ? lerp(v.prevY, v.y, alpha) : punch.y, toScreen);
+    this.screen();
+    this.punch = punch;
+    this.holding = holding;
+    this.drawPunch(game, alpha);
+  }
 }
 
-// The words, confetti and tags are the 2D renderer's own drawing code.
-const SHARED = ['rand', 'addParticle', 'burst', 'spawnParticles', 'stepParticles', 'drawTag', 'drawEscapePrompt', 'drawClock', 'drawBanner'];
+// The words, confetti, tags, KO flash and replay frame are the 2D renderer's own drawing code.
+const SHARED = ['rand', 'addParticle', 'burst', 'spawnParticles', 'stepParticles', 'drawTag', 'drawEscapePrompt', 'drawClock', 'drawBanner', 'drawPunch', 'drawReplayFrame'];
 for (const name of SHARED) Object.defineProperty(Hud3D.prototype, name, Object.getOwnPropertyDescriptor(Renderer.prototype, name));

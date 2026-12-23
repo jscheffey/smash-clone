@@ -248,6 +248,7 @@ function gauntletResults() {
 let matches = 0; // a new CPU seed each match, so rematches play out differently
 let slowTick = 0;
 let replayed = false; // the final KO's instant replay has played (main step loop)
+let clipFrom = canvas; // what the KO clip copies (the 3D view composes its layers on another canvas)
 const screens = createScreens(app);
 
 /** After a new game is set: reset what belonged to the old one and show the match. */
@@ -716,7 +717,7 @@ const loop = startLoop({
     if (screen === 'match' && game.phase === 'over' && game.frame - game.overFrame >= MATCH.resultsDelayFrames) {
       // Then the instant replay of the KO (once), then the winner screen.
       if (replayed || !renderer.startReplay(game)) showResults();
-      else clips.start(canvas, sound.stream());
+      else clips.start((clipFrom = renderer.clipSource?.() ?? canvas), sound.stream());
       replayed = true;
       return;
     }
@@ -726,7 +727,7 @@ const loop = startLoop({
   },
   render(alpha, now) {
     renderer.draw(app.game, alpha);
-    if (clips.recording) clips.frame(canvas);
+    if (clips.recording) clips.frame(clipFrom);
     if (app.screen === 'select') screens.drawPortraits(now / (1000 / 60));
     debug.onFrame(now, renderer, app.game, alpha);
   },

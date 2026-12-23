@@ -14,7 +14,7 @@ import { Fx3D } from './fx3d.js';
 import { Hud3D, ghostAlpha, setGhost } from './hud3d.js';
 import { HAZARDS } from './config.js';
 import { Ragdoll } from './ragdoll.js';
-import { PUNCH, Renderer, clampShot, heightOf, ledgeCorner, surfaceBelow } from './render.js';
+import { PUNCH, REPLAY, Renderer, clampShot, heightOf, ledgeCorner, surfaceBelow } from './render.js';
 import { Scene3D, THEMES } from './scene3d.js';
 import { surfaceTop } from './stage.js';
 
@@ -812,7 +812,9 @@ export class Renderer3D {
     this.followCam = true;
     this.showBoxes = false;
     this.allowHold = true; // a KO punch-in may freeze the game (off online)
+    this.history = []; // the last few seconds of steps, for the instant replay (as in render.js)
     this.replay = null;
+    this.clipCanvas = null; // the layers composed, for the KO clip
     // KO moments, run by the 2D renderer's own rules (see SHARED below).
     this.punch = null;
     this.finalAt = null;
@@ -925,20 +927,16 @@ export class Renderer3D {
   }
 
   reset() {
+    this.history.length = 0;
+    if (this.replay) this.hud = this.replay.hud;
+    this.replay = null;
     if (!this.scene) return;
     if (this.stageObj) {
       this.scene.remove(this.stageObj.group);
       disposeObject(this.stageObj.group);
       this.stageObj = null;
     }
-    for (const r of this.fighters.values()) {
-      this.scene.remove(r.root);
-      disposeObject(r.root);
-    }
-    this.fighters.clear();
-    this.ragdolls.clear();
-    this.fx?.reset();
-    this.hud3d.reset();
+    this.clearForReplay();
     for (const m of this.projectiles.values()) {
       this.scene.remove(m);
       disposeObject(m);
@@ -949,35 +947,48 @@ export class Renderer3D {
       disposeObject(m);
     }
     this.items.clear();
-    for (const p of this.particles) {
-      this.scene.remove(p.mesh);
-      disposeObject(p.mesh);
-    }
-    this.particles = [];
-    for (const ring of this.rings) {
-      this.scene.remove(ring.mesh);
-      disposeObject(ring.mesh);
-    }
-    this.rings = [];
     for (const w of this.hitWirePool) {
       this.scene.remove(w);
       disposeObject(w);
     }
     this.hitWirePool = [];
-    this.shake = 0;
-    this.punch = null;
     this.finalAt = null;
-    this.kick = null;
     this.cues = [];
-    this.effects.length = 0;
-    this.replay = null;
-    this.shot = null;
     if (this.squeeze) this.squeeze.group.visible = false;
     this.overlayEl.innerHTML = this.overlayHtml = '';
   }
 
+  /**
+   * Drop everything in motion (a new match, or the instant replay, which rebuilds it all from the
+   * recorded events): the fighters' rigs and their springs, ragdolls, trails, sparks and the camera.
+   */
+  clearForReplay() {
+    for (const r of this.fighters.values()) {
+      this.scene.remove(r.root);
+      disposeObject(r.root);
+    }
+    this.fighters.clear();
+    this.ragdolls.clear();
+    this.fx?.reset();
+    this.hud3d.reset();
+    for (const p of [...this.particles, ...this.rings]) {
+      this.scene.remove(p.mesh);
+      disposeObject(p.mesh);
+    }
+    this.particles = [];
+    this.rings = [];
+    this.effects.length = 0;
+    this.shake = 0;
+    this.punch = null;
+    this.kick = null;
+    this.shot = null;
+  }
+
   addEvents(events, frame, game = null) {
     if (!this.ready) return;
+    // Keep the step for the instant replay, while it still matters (as render.js does).
+    const over = game?.phase === 'over' && game.frame - game.overFrame > REPLAY.after;
+    if (game && !this.replay && !over) this.record(game, events ?? []);
     this.stepEffects(); // once per simulation step, so effects run at 60 Hz whatever the display rate
     // A KO hit starts a punch-in (flash, shockwave, boom); it and other strong hits kick the camera.
     for (const e of events ?? []) {
@@ -1156,16 +1167,34 @@ export class Renderer3D {
     this.punch.held++;
   }
 
-  startReplay() {
-    return false;
+  /**
+   * What the KO clip records: the 3D picture, the words over it and the models' credit (a condition
+   * of their licence) on one canvas. main.js asks as the replay starts; draw() then keeps it up to
+   * date, because a WebGL picture can only be read back just after it is drawn.
+   */
+  clipSource() {
+    if (!this.ready || !this.replay) return this.canvas;
+    this.clipCanvas ??= document.createElement('canvas');
+    this.draw(this.replay.game, 0); // draws the replay's first frame, and composes it
+    return this.clipCanvas;
   }
 
-  replayStep() {
-    return null;
-  }
-
-  endReplay() {
-    this.replay = null;
+  composeClip() {
+    const out = this.clipCanvas;
+    const ctx = out?.getContext('2d');
+    if (!ctx) return;
+    const { width, height } = this.canvas;
+    if (out.width !== width || out.height !== height) Object.assign(out, { width, height });
+    ctx.drawImage(this.canvas, 0, 0);
+    ctx.drawImage(this.hud3d.canvas, 0, 0, width, height);
+    // Bottom left: the clip's own tag (clip.js) is bottom right.
+    const size = Math.max(9, Math.round(height * 0.017));
+    ctx.font = `600 ${size}px system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    const lines = this.banner.textContent.split('\n');
+    lines.forEach((line, i) => ctx.fillText(line, size, height - size * 0.6 - (lines.length - 1 - i) * size * 1.3));
   }
 
   updateHud(game) {
@@ -1195,6 +1224,13 @@ export class Renderer3D {
 
   draw(game, alpha = 0) {
     if (!this.ready || !game) return;
+    // During the instant replay, draw its recorded step instead of the live game.
+    const replay = this.replay?.view ? this.replay : null;
+    if (replay) {
+      game = replay.view;
+      // The replay advances every REPLAY.slow steps: glide between them.
+      if (!this.holding) alpha = (replay.sub + alpha) / REPLAY.slow;
+    }
     const THREE = this.THREE;
     const t = game.frame + alpha;
 
@@ -1398,9 +1434,14 @@ export class Renderer3D {
 
     this.syncSqueeze(game, t);
     this.syncOverlay(game, alpha, t);
-    this.hud3d.draw(game, alpha, this.toScreen, this.hud, (f) => this.fighters.get(f.id)?.tall);
+    this.hud3d.draw(game, alpha, this.toScreen, this.hud, (f) => this.fighters.get(f.id)?.tall, {
+      punch: this.punch,
+      holding: this.holding,
+      replay: !!replay,
+    });
     this.updateHud(game);
     this.three.render(this.scene, this.camera);
+    if (replay) this.composeClip();
   }
 
   /** Move the camera one step toward its shot (camera3d.js), or the punch-in's while one is on. */
@@ -1438,41 +1479,6 @@ export class Renderer3D {
     this.camera.position.set(position[0] + kx + Math.sin(t * 2.3) * amp, position[1] + ky + Math.cos(t * 2.7) * amp * 0.7, position[2]);
     this.camera.lookAt(look[0] + kx, look[1] + ky, look[2]);
     this.camera.updateMatrixWorld();
-  }
-
-  /**
-   * A KO hit, over the picture: a sharp white flash for the first PUNCH.flash steps; for the
-   * match-winning hit also action lines bursting toward the victim, which fade as play goes on.
-   */
-  punchMarkup(game, alpha) {
-    const p = this.punch;
-    const k = p.held + game.frame - p.frame + alpha; // steps since the hit, the hold included
-    let html = '';
-    if (k < PUNCH.flash) {
-      const a = ((p.final ? 0.6 : 0.42) * (1 - k / PUNCH.flash)).toFixed(2);
-      html += `<div style="position:absolute;inset:0;background:#fff;opacity:${a}"></div>`;
-    }
-    const after = this.holding ? 0 : Math.max(0, game.frame - p.frame - 1 + alpha); // steps since it let go
-    const fade = clamp(1 - after / PUNCH.linger, 0, 1);
-    if (!p.final || !fade) return html;
-    const v = game.fighters.find((f) => f.id === p.id);
-    const x = v ? lerp(v.prevX, v.x, alpha) : p.x;
-    const y = v ? lerp(v.prevY, v.y, alpha) - heightOf(v) / 2 : p.y;
-    const { left: cx, top: cy } = this.screenBox(x, y, x, y);
-    // Wedges from the screen's edge toward the victim, leaving a clear ring round it.
-    const r0 = Math.min(this.width, this.height) * 0.2;
-    const r1 = Math.sqrt(this.width * this.width + this.height * this.height);
-    const point = (a, r) => `${Math.round(cx + Math.cos(a) * r)} ${Math.round(cy + Math.sin(a) * r)}`;
-    let path = '';
-    for (let i = 0; i < 28; i++) {
-      // Fixed jitter per line, so the burst holds still while the game does.
-      const j = ((i * 7919 + p.frame * 31) % 97) / 97;
-      const a = (i / 28) * Math.PI * 2 + j * 0.15;
-      const da = 0.012 + j * 0.02;
-      path += `M${point(a, r0 * (1 + j * 0.6))}L${point(a - da, r1)}L${point(a + da, r1)}Z`;
-    }
-    html += `<svg width="${this.width}" height="${this.height}" style="position:absolute;left:0;top:0"><path d="${path}" fill="rgb(255,251,230)" fill-opacity="${(0.3 * fade).toFixed(2)}"/></svg>`;
-    return html;
   }
 
   /** Where a sim-coordinate point at the fighters' depth is on screen (CSS px): [x, y]. */
@@ -1537,8 +1543,8 @@ export class Renderer3D {
 
   /** Point at anyone (and a swinging wrecking ball) off the screen; redden the edges in overtime. */
   syncOverlay(game, alpha, t) {
-    let html = this.punch ? this.punchMarkup(game, alpha) : '';
-    if (this.hud) {
+    let html = '';
+    if (this.hud || this.replay) {
       if (game.squeezing) {
         const glow = (0.45 + 0.2 * Math.sin(t * 0.18)).toFixed(2);
         html += `<div style="position:absolute;inset:0;box-shadow:inset 0 0 90px 22px rgba(255,40,70,${glow})"></div>`;
@@ -1567,5 +1573,6 @@ export class Renderer3D {
 
 // The KO rules are the 2D renderer's own, so both views punch in, hold, kick and slow down on
 // exactly the same hits: which hit KOs, the match-winning one, and the sound cue (PUNCH, render.js).
-const SHARED = ['holding', 'maybePunch', 'slowMotion', 'addKick', 'kickFor', 'takeCues'];
+// The instant replay too: what is recorded and how it plays back.
+const SHARED = ['holding', 'maybePunch', 'slowMotion', 'addKick', 'kickFor', 'takeCues', 'record', 'startReplay', 'replayStep', 'endReplay'];
 for (const name of SHARED) Object.defineProperty(Renderer3D.prototype, name, Object.getOwnPropertyDescriptor(Renderer.prototype, name));

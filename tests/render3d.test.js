@@ -176,3 +176,83 @@ test('each credited 3D model gets its own line, and the label sits under the tou
   assert.match(read('style.css'), /\.touch-ui:not\(\.on-screen\) #credit3d \{[^}]*top: [^;]*--btn-toggle/);
   assert.match(read('js/touch.js'), /classList\.toggle\('touch-ui'/);
 });
+
+/** A Renderer3D without a browser: the replay's bookkeeping, not its picture. */
+async function bareRenderer3D() {
+  const { Renderer3D } = await import('../js/render3d.js');
+  const none = () => {};
+  return Object.assign(Object.create(Renderer3D.prototype), {
+    ready: false, // addEvents returns at once: nothing to animate
+    history: [], replay: null, hud: true, allowHold: true, punch: null, kick: null, shake: 0, shot: {}, effects: [],
+    particles: [], rings: [], fighters: new Map(), ragdolls: new Map(), scene: { remove: none },
+    fx: { reset: none }, hud3d: { reset: none },
+  });
+}
+
+test('3D plays the instant replay of the last KO, as 2D does', async () => {
+  const { REPLAY } = await import('../js/render.js');
+  const { Game } = await import('../js/game.js');
+  const r = await bareRenderer3D();
+  const game = new Game({ opponent: 'cpu', countdownFrames: 0 });
+  assert.equal(r.startReplay(game), false, 'no KO yet');
+  for (let i = 0; i < 100; i++) {
+    game.step([]);
+    r.record(game, i === 80 ? [{ type: 'ko', id: 'cpu', x: 900, y: 0 }] : []);
+  }
+  r.shake = 9;
+  assert.equal(r.startReplay(game), true);
+  assert.equal(r.hud, false, 'no damage cards or name tags over it');
+  assert.equal(r.shake, 0, 'starts still');
+  assert.equal(r.replay.steps.length, REPLAY.before + 100 - 80, 'from a second before the KO');
+  assert.equal(r.replay.view.phase, 'play');
+  let steps = 0;
+  let kos = 0;
+  for (let events = r.replayStep(); events; events = r.replayStep(), steps++) {
+    kos += events.filter((e) => e.type === 'ko').length;
+    assert.ok(steps < 1000);
+  }
+  assert.equal(kos, 1, 'the KO is heard once');
+  assert.equal(r.replay, null);
+  assert.equal(r.hud, true);
+});
+
+test('3D puts the replay frame and the KO flash over the picture, where the victim is', async () => {
+  const { Hud3D } = await import('../js/hud3d.js');
+  const { Game } = await import('../js/game.js');
+  const game = new Game({ opponent: 'cpu', countdownFrames: 0 });
+  const { canvas, written } = notingCanvas();
+  const hud = new Hud3D(canvas);
+  hud.resize(1280, 720, 1);
+  const lines = [];
+  canvas.getContext().moveTo = (x, y) => lines.push([x, y]);
+  const toScreen = (x, y) => [640 + x, 500 + y];
+  const victim = game.fighters[1];
+  const punch = { id: victim.id, x: 0, y: 0, final: true, frame: game.frame, held: 0 };
+  hud.draw(game, 0, toScreen, false, undefined, { punch, holding: true, replay: true });
+  const texts = written.map((w) => w.text);
+  assert.ok(texts.includes('REPLAY') && texts.includes('attack or jump to skip'), texts.join());
+  assert.ok(!texts.includes('CPU'), 'no name tags during the replay');
+  // The action lines ring the victim's middle.
+  assert.equal(lines.length, 28);
+  const mean = (i) => lines.reduce((sum, p) => sum + p[i], 0) / lines.length;
+  assert.ok(Math.abs(mean(0) - toScreen(victim.x, victim.y)[0]) < 30, `${mean(0)}`);
+  assert.ok(Math.abs(mean(1) - toScreen(victim.x, victim.y - 40)[1]) < 50, `${mean(1)}`);
+});
+
+test('the 3D KO clip carries the picture, the words and the model credits', async () => {
+  const r = await bareRenderer3D();
+  const { canvas: words, written } = notingCanvas();
+  const drawn = [];
+  words.getContext().drawImage = (source) => drawn.push(source);
+  r.canvas = { width: 1280, height: 720 };
+  r.hud3d = { canvas: { name: 'words' } };
+  r.banner = { textContent: '3D PROTOTYPE · Chud: CC BY 4.0\nJuice Boy: CC BY 4.0' };
+  r.clipCanvas = { width: 0, height: 0, getContext: words.getContext };
+  r.composeClip();
+  assert.deepEqual([r.clipCanvas.width, r.clipCanvas.height], [1280, 720]);
+  assert.deepEqual(drawn, [r.canvas, r.hud3d.canvas]);
+  assert.deepEqual(written.map((w) => w.text), ['3D PROTOTYPE · Chud: CC BY 4.0', 'Juice Boy: CC BY 4.0']);
+  assert.ok(written[0].y < written[1].y && written[1].y < 720);
+  assert.match(read('js/main.js'), /clips\.start\(\(clipFrom = renderer\.clipSource\?\.\(\) \?\? canvas\)/);
+  assert.match(read('js/main.js'), /clips\.frame\(clipFrom\)/);
+});
