@@ -12,6 +12,9 @@ const MAX_BODIES = 520;
 const SINK = 36; // frames an old piece takes to shrink away
 const FLOOR = -1100; // wu: gone below this
 const THUD = 6.5; // m/s: a lump that stops from faster than this lands with a puff and a thump
+const LINGER = 280; // steps a lump may lie still before it can be cleared away
+const LITTER = 55; // loose lumps left lying about once that time is up
+const KICK = 2.4; // wu/step: a fighter going faster than this scatters what is at their feet
 
 /** A blow's velocity (sim wu/frame, +y down) as scene m/s. */
 const metres = (v) => (v * 60) / M;
@@ -105,6 +108,7 @@ export class Debris {
   /** Bodies of the fighters (and the wrecking ball) shoulder the rubble aside. */
   setFighters(list) {
     for (const f of list) {
+      this.kick(f.x, f.y, f.vx ?? 0, f.vy ?? 0, f.halfW + 26);
       let body = this.fighters.get(f.id);
       if (!body) {
         body = this.world.createRigidBody(this.R.RigidBodyDesc.kinematicPositionBased().setTranslation(f.x / M, f.y / M, 0));
@@ -113,6 +117,26 @@ export class Debris {
         this.fighters.set(f.id, body);
       }
       this.steer(body, f.x, f.y + f.height / 2, 0);
+    }
+  }
+
+  /**
+   * A fighter tearing through (feet at x, y; vx, vy in scene wu/step) kicks what is loose there
+   * off along the way and out toward the front and back of the deck, at whatever depth it lies.
+   */
+  kick(x, y, vx, vy, reach) {
+    const speed = Math.hypot(vx, vy);
+    if (speed < KICK) return;
+    for (const b of this.bodies) {
+      if (b.mesh) continue; // slabs are too heavy
+      const t = b.body.translation();
+      const dy = t.y * M - y;
+      if (dy < -24 || dy > 40 || Math.abs(t.x * M - x) > reach || Math.abs(t.z * M) > 130) continue;
+      const v = b.body.linvel();
+      if (Math.abs(v.x) + Math.abs(v.y) > 5) continue; // already on its way
+      const out = Math.sign(t.z) || (Math.random() < 0.5 ? -1 : 1);
+      b.body.setLinvel({ x: metres(vx) * (0.3 + Math.random() * 0.5), y: 2 + Math.random() * speed * 0.5, z: out * (2 + Math.random() * 5) }, true);
+      b.body.setAngvel({ x: (Math.random() - 0.5) * 20, y: (Math.random() - 0.5) * 20, z: (Math.random() - 0.5) * 20 }, true);
     }
   }
 
@@ -168,7 +192,7 @@ export class Debris {
     this.world.createCollider(shape.setRestitution(0.06).setFriction(0.8).setDensity(2), body);
     // How much of a thump it makes: a slab's chunk a lot, a brick a little, a crumb none.
     const heft = mesh ? 1 : pool === 'brick' ? 0.3 : 0;
-    const piece = { body, pool, index, mesh, size, sink: 0, drawn: false, heft, vy: vel[1] };
+    const piece = { body, pool, index, mesh, size, sink: 0, drawn: false, heft, vy: vel[1], still: 0 };
     if (mesh) this.scene.add(mesh);
     this.bodies.push(piece);
   }
@@ -219,11 +243,20 @@ export class Debris {
     }
   }
 
+  /** Too much lying about hides feet and looks like a toy box: the oldest of it goes. */
+  tidy() {
+    const lying = this.bodies.filter((b) => !b.mesh && !b.sink && b.still > LINGER);
+    for (let i = 0; i < lying.length - LITTER; i++) this.retire(lying[i]);
+  }
+
   step() {
     this.world.step();
     this.thuds.length = 0;
+    this.steps = (this.steps ?? 0) + 1;
+    if (this.steps % 20 === 0) this.tidy();
     for (let i = this.bodies.length - 1; i >= 0; i--) {
       const b = this.bodies[i];
+      b.still = b.body.isSleeping() ? b.still + 1 : 0;
       if (b.heft && !b.body.isSleeping()) {
         const vy = b.body.linvel().y;
         if (b.vy < -THUD && vy > b.vy * 0.4) {
@@ -280,17 +313,23 @@ export class Debris {
     return [vx * share * (0.6 + Math.random() * 0.5) + jitter() * 4, vy * share * 0.7 + Math.random() * lift, (z / 40) * 2 + jitter() * 6];
   }
 
-  /** The bricks of a course that just broke (`list` from pieces.js). */
+  /**
+   * The bricks of a course that just broke (`list` from pieces.js). Few come out of a wall whole:
+   * most are snapped short or to stubs, and all are dulled by dust, with mortar coming away.
+   */
   breakWall(e, list, color) {
-    for (const b of list) {
+    for (const [i, b] of list.entries()) {
+      const snap = Math.random(); // whole, broken or a stub
+      const dust = 0.45 + Math.random() * 0.28;
       this.spawn({
         pool: 'brick',
-        size: [b.w, b.h, b.d],
-        color: color(b),
+        size: [Math.min(b.w, 22) * (snap < 0.35 ? 1 : snap < 0.75 ? 0.72 : 0.45), b.h * (snap < 0.75 ? 0.92 : 0.75), b.d * (snap < 0.35 ? 0.7 : 0.5)],
+        color: color(b).multiplyScalar(dust),
         at: [b.x, b.y, b.z],
         vel: this.fling(e, b.x, b.y, b.z),
         spin: [(Math.random() - 0.5) * 7, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 7],
       });
+      if (i % 3 === 0) this.crumbs(b.x, b.y, b.z, metres(e.vx ?? 0) * 0.5, 0, 1, 'rubble', [4, 11]);
     }
   }
 
@@ -307,20 +346,23 @@ export class Debris {
     }
   }
 
-  /** A scaffold board snaps: each of its three boards in two. */
+  /** A scaffold board snaps: each of its three boards in two, thin and weathered, with splinters. */
   breakPlank(e, boards) {
     for (const b of boards) {
       const cut = b.left + (b.right - b.left) * b.cut;
       for (const [a, c] of [[b.left, cut], [cut, b.right]]) {
         const x = (a + c) / 2;
+        const tone = 0.42 + Math.random() * 0.2;
         this.spawn({
           pool: 'wood',
-          size: [c - a - 3, 13, b.d],
+          size: [c - a - 3, 5, b.d * 0.8],
+          color: new this.THREE.Color(tone, tone * 0.9, tone * 0.82),
           at: [x, b.y, b.z],
           vel: this.fling(e, x, b.y, b.z, 3),
           spin: [(Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 10],
         });
       }
+      this.crumbs(cut, b.y, b.z, metres(e.vx ?? 0) * 0.5, 0, 2, 'wood', [3, 7]);
     }
   }
 
