@@ -1,16 +1,25 @@
 # The Demolition Site (test page)
 
-`demolition.html` is a separate test version: a 3D match, Chud against Juice Boy, on a construction
-site that breaks apart. Nothing else loads it: the game, `?render=3d` and online play are unchanged.
+`demolition.html` is a separate test version: a 3D match, four fighters (or a duel) of Chud and
+Juice Boy, on a construction site that breaks apart. Nothing else loads it: the game, `?render=3d` and online play are unchanged.
 It waits on John's verdict before any of it moves into the main game.
 
 ## Running it
 
 `python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|2p|watch`
-(skip the menu), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it starts high on
+(skip the menu), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it starts high on
 desktop, medium on touch, and steps down if frames run slow), `?seed=N` (the CPU's seed), `?mute`,
 `?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button). For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
 It needs WebGL 2 and no fallback: without it the page says it couldn't start.
+
+## Four fighters
+
+The default. CPUs fill the places nobody plays (`MODES` in main.js: a `lineup` for `Game`); the
+second Chud and Juice Boy wear the other colours, and ring and tag colour say whose slot is whose.
+Each fighter's swings wear the site 2 / fighters as hard, so the floor lasts about as long as in a
+duel (median over 40 CPU matches: 55 s against 50 s, about 6 of 7 slabs standing at 30 s). The
+cards shrink to a row along the bottom (beside the clock on a phone) and the camera keeps more
+room under the fighters (`CROWD`, view.js).
 
 ## Simulation (js/demolition/site.js, pure; numbers in its `SITE`)
 
@@ -103,4 +112,4 @@ are drawn: about 320–345 draw calls and 160–190k triangles a frame with shad
 ## Not checked or not built
 
 Frame rate on real hardware and phones (only software rendering here). Safari. Slugger, Pip and the
-Looksmaxxer (no 3D models). Items, mutators, more than two fighters, online, the instant replay.
+Looksmaxxer (no 3D models). Items, mutators, online, the instant replay.

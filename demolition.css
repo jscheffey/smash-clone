@@ -89,6 +89,13 @@ body.demolition { background: #14111f; font-family: var(--font); }
 #hud .stocks { display: flex; gap: 5px; }
 #hud .pip { width: 11px; height: 11px; border-radius: 50%; background: var(--slot); }
 
+/* Three or four fighters: a slim row along the bottom edge. */
+#hud .cards.crowd { justify-content: center; bottom: calc(6px + var(--safe-bottom)); gap: clamp(8px, 2.2vw, 30px); }
+#hud .crowd .card { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; column-gap: 8px; min-width: clamp(112px, 24vmin, 180px); padding: 2px 10px 3px; border-bottom-width: 3px; }
+#hud .crowd .who { grid-column: 1 / -1; }
+#hud .crowd .percent { font-size: clamp(22px, 5vmin, 40px); }
+#hud .crowd .pip { width: 8px; height: 8px; }
+
 #hud .tag {
   position: absolute;
   top: 0;
@@ -128,6 +135,14 @@ body.demolition { background: #14111f; font-family: var(--font); }
 body.touch #hud .cards { top: calc(44px + var(--safe-top)); bottom: auto; padding: 0 calc(64px + var(--safe-right)) 0 calc(64px + var(--safe-left)); }
 body.touch #hud .card { padding: 4px 10px; min-width: 108px; }
 body.touch #hud .percent { font-size: 26px; }
+/* On a phone they share the top row with the clock, two each side of it, clear of the fight. */
+body.touch #hud .cards.crowd { top: calc(5px + var(--safe-top)); bottom: auto; gap: 6px; padding: 0 8px; }
+body.touch #hud .crowd .card { min-width: 92px; padding: 1px 7px 2px; column-gap: 4px; }
+body.touch #hud .crowd .card:nth-child(2) { margin-right: 72px; }
+body.touch #hud .crowd .name { font-size: 10px; letter-spacing: 0.04em; }
+body.touch #hud .crowd .label { display: none; }
+body.touch #hud .crowd .percent { font-size: 20px; }
+body.touch #hud .crowd .pip { width: 6px; height: 6px; }
 body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 
 /* ---- Menu and results --------------------------------------------------- */

@@ -1,5 +1,5 @@
-// demolition.html: the destructible 3D showpiece, a test version on its own page. Chud against
-// Juice Boy on a construction site that comes apart. The fight is the game's own simulation on the
+// demolition.html: the destructible 3D showpiece, a test version on its own page. Chud and Juice
+// Boy, two of them or two of each, on a construction site that comes apart. The fight is the game's own simulation on the
 // breakable stage (site.js); everything else here is the page around it. The other pages of the game
 // don't load any of this.
 import * as THREE from '../vendor/three.module.js';
@@ -31,12 +31,17 @@ const RULES = {
   squeezeLaunch: MATCH.squeezeLaunch,
 };
 
+// Who fights: `first` takes slot one and the two characters alternate from there (a second of the
+// same wears the other colours); the first `players` slots are people, the rest CPUs.
 const MODES = {
-  chud: { characters: ['brawler', 'kettle'], players: 1, labels: ['You', 'CPU'] },
-  kettle: { characters: ['kettle', 'brawler'], players: 1, labels: ['You', 'CPU'] },
-  '2p': { characters: ['brawler', 'kettle'], players: 2, labels: ['P1', 'P2'] },
-  watch: { characters: ['brawler', 'kettle'], players: 0, labels: ['CPU', 'CPU'] },
+  chud: { first: 'brawler', players: 1, labels: ['You'] },
+  kettle: { first: 'kettle', players: 1, labels: ['You'] },
+  '2p': { first: 'brawler', players: 2, labels: ['P1', 'P2'] },
+  watch: { first: 'brawler', players: 0, labels: [] },
 };
+const PAIR = ['brawler', 'kettle'];
+let count = params.get('fighters') === '2' ? 2 : 4;
+const labelsFor = (key, n) => Array.from({ length: n }, (_, i) => MODES[key].labels[i] ?? 'CPU');
 
 const touch = matchMedia('(pointer: coarse)').matches || params.get('touch') === '1';
 document.body.classList.toggle('touch', touch);
@@ -64,16 +69,26 @@ let slowThird = 0;
 function newGame(key, extra = {}) {
   const spec = MODES[key];
   matches++;
+  const from = PAIR.indexOf(spec.first);
   return new Game({
     ...RULES,
     ...extra,
     stage: createSiteStage(),
-    characters: spec.characters.map((c) => CHARACTERS[c]),
-    players: spec.players,
-    ...(spec.players === 1 && { opponent: 'cpu', dummy: false }),
-    cpuLevel: level,
+    lineup: Array.from({ length: count }, (_, i) => ({
+      kind: i < spec.players ? 'player' : 'cpu',
+      character: CHARACTERS[PAIR[(from + i) % 2]],
+      level,
+    })),
     cpuSeed: matches,
   });
+}
+
+/** The menu's words for who you'd be up against. */
+function describeModes() {
+  const four = count === 4;
+  const said = { chud: four ? 'against three CPUs' : 'against the CPU', kettle: four ? 'against three CPUs' : 'against the CPU', '2p': four ? 'one keyboard, two CPUs join' : 'one keyboard', watch: four ? 'four CPUs' : 'CPU against CPU' };
+  for (const b of document.querySelectorAll('[data-start]')) b.querySelector('small').textContent = said[b.dataset.start];
+  for (const b of document.querySelectorAll('[data-count]')) b.classList.toggle('on', Number(b.dataset.count) === count);
 }
 
 function setBindings() {
@@ -112,7 +127,7 @@ function startMatch(key) {
   game = newGame(key);
   overFor = 0;
   view.reset(game);
-  hud.reset(game, MODES[key].labels);
+  hud.reset(game, labelsFor(key, game.fighters.length));
   $('hint').innerHTML = key === '2p'
     ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>Esc</kbd> menu'
     : '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>Esc</kbd> menu';
@@ -123,7 +138,7 @@ function results() {
   const winner = game.fighters.find((f) => f.id === game.winner);
   const i = game.fighters.indexOf(winner);
   $('winner').textContent = winner ? `${winner.p.name} wins` : 'Draw';
-  $('winner-sub').textContent = winner ? `${MODES[mode].labels[i]} · ${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left · ${game.site.broken} pieces wrecked` : `${game.site.broken} pieces wrecked`;
+  $('winner-sub').textContent = winner ? `${labelsFor(mode, game.fighters.length)[i]} · ${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left · ${game.site.broken} pieces wrecked` : `${game.site.broken} pieces wrecked`;
   show('results');
   $('again').focus();
 }
@@ -182,7 +197,11 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.start) startMatch(b.dataset.start);
   else if (b.dataset.fps !== undefined) setMeter(!meterOn);
-  else if (b.dataset.level) {
+  else if (b.dataset.count) {
+    count = Number(b.dataset.count);
+    describeModes();
+    attract(); // the fight behind the menu shows what was chosen
+  } else if (b.dataset.level) {
     level = b.dataset.level;
     for (const other of document.querySelectorAll('[data-level]')) other.classList.toggle('on', other.dataset.level === level);
   } else if (b.id === 'again') startMatch(mode);
@@ -283,6 +302,7 @@ async function boot() {
     },
   });
   for (const b of document.querySelectorAll('[data-level]')) b.classList.toggle('on', b.dataset.level === level);
+  describeModes();
   setMeter(meterOn);
   if (MODES[params.get('mode')]) {
     screen = 'menu';

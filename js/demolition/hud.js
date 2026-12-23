@@ -35,6 +35,7 @@ export class Hud {
   /** `labels`: what to call each slot ('You', 'CPU', 'P2'). */
   reset(game, labels) {
     this.cards.textContent = '';
+    this.cards.classList.toggle('crowd', game.fighters.length > 2); // slimmer cards, clear of the deck
     this.tags.textContent = '';
     this.shownCount = '';
     this.players = game.fighters.map((f, i) => {
