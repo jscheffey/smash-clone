@@ -3,7 +3,7 @@
 // the game; `step` once per simulation step, `draw` once per screen frame.
 import { CAMERA3D, cameraPose, mixShot, stepShot, view3d } from '../camera3d.js';
 import { Fx3D } from '../fx3d.js';
-import { frameFighters, heightOf } from '../render.js';
+import { clampShot, frameFighters, heightOf, koForecast } from '../render.js';
 import { BALL } from './ball.js';
 import { JIB, jibPoint } from './jib.js';
 import { Crane } from './crane.js';
@@ -94,10 +94,44 @@ export class DemolitionView {
     this.darken = 0;
     this.clock = 0;
     this.puffs = [];
+    this.finisher = null; // { id, age }: the blow that is about to win the match
+    this.sting = false; // it has just landed (main.js plays the sound)
+    this.finished = false; // the match ended on it: the bars stay for the knockout
+    this.koAt = null; // { x, y, age }: where the last knockout burst
+  }
+
+  /** The match-winning blow is in the air: main.js runs it slowly. */
+  get finishing() {
+    return !!this.finisher;
+  }
+
+  /** Spot the blow that will end the match as it lands, by flying a copy of its victim. */
+  findFinisher(game) {
+    this.sting = false;
+    if (this.finisher) {
+      const f = game.fighters.find((o) => o.id === this.finisher.id);
+      // Over, saved by a flail or a ledge, or taking too long to get there.
+      if (game.phase === 'over') this.finished = true;
+      if (game.phase !== 'play' || !f || f.out || f.state !== 'hitstun' || ++this.finisher.age > 90) this.finisher = null;
+      return;
+    }
+    if (game.phase !== 'play' || this.attract) return;
+    for (const e of game.events) {
+      if (e.type !== 'hit') continue;
+      const f = game.fighters.find((o) => o.id === e.id);
+      if (!f || f.stocks !== 1 || game.fighters.filter((o) => o.stocks > 0).length !== 2 || !koForecast(game, f.id)) continue;
+      this.finisher = { id: f.id, age: 0 };
+      this.sting = true;
+      this.zoom(e.x, -e.y, 0.12, 50);
+      this.aberration = 0.014;
+      return;
+    }
   }
 
   /** A new match (or the attract fight behind the menu). */
   reset(game) {
+    this.finisher = this.koAt = null;
+    this.finished = this.sting = false;
     this.resetCamera();
     this.debris.reset();
     this.particles.reset();
@@ -334,12 +368,9 @@ export class DemolitionView {
     const x = clamp(e.x, -620, 620);
     const y = -clamp(e.y, -560, 320);
     const back = Math.atan2((e.vy ?? 0), -(e.vx ?? 0));
-    this.particles.flash(x, y, 420, color, 16);
-    this.particles.sparks(x, y, 90, 22, { color, dir: back, spread: 0.55, life: 48, size: 5 });
-    this.particles.ring(x, y, 20, 300, 28, color.getHex(), 0.5);
-    this.particles.lampAt(x, y, 900);
+    this.koAt = { x, y: -y, age: 0 };
+    this.particles.plume(x, y, color, back);
     this.shake(0.9);
-    this.wave(x, y, 0.018);
     this.flashAmount = 0.1;
   }
 
@@ -390,6 +421,7 @@ export class DemolitionView {
     this.land(this.debris.thuds);
     this.particles.step();
 
+    this.findFinisher(game);
     this.stepCamera(game);
     this.trauma = Math.max(0, this.trauma - 0.022);
     this.flashAmount *= 0.8;
@@ -397,7 +429,8 @@ export class DemolitionView {
     for (const w of this.waves) w.age++;
     this.waves = this.waves.filter((w) => w.age < w.life);
     const overtime = game.squeeze && game.clock >= game.squeeze.start;
-    this.darken += ((overtime ? 0.16 + 0.05 * Math.sin(this.clock * 0.08) : 0) - this.darken) * 0.05;
+    const dim = this.finisher ? 0.34 : overtime ? 0.16 + 0.05 * Math.sin(this.clock * 0.08) : 0;
+    this.darken += (dim - this.darken) * (this.finisher ? 0.2 : 0.05);
   }
 
   stepCamera(game) {
@@ -414,9 +447,14 @@ export class DemolitionView {
       const tip = jibPoint(jib.angle, JIB.length);
       framed.push({ x: clamp(tip.x, -620, 620), y: clamp(tip.y, -520, 200), out: false, ball: true }, { x: -430, y: -420, out: false, ball: true });
     }
-    const target = frameFighters(framed, view, aspect, (f) => (f.ball ? BALL.radius : heightOf(f)), FRAMING);
+    // After the last knockout, keep its burst in the picture for a moment.
+    if (this.koAt && game.phase === 'over' && ++this.koAt.age < 80) framed.push({ x: this.koAt.x, y: this.koAt.y, out: false, ball: true });
+    let target = frameFighters(framed, view, aspect, (f) => (f.ball ? BALL.radius : heightOf(f)), FRAMING);
+    // The winning blow: close on whoever is flying.
+    const flying = this.finisher && game.fighters.find((o) => o.id === this.finisher.id);
+    if (flying) target = clampShot({ x: flying.x, y: flying.y - 50, w: CAMERA3D.punchWidth + 40 }, view, aspect);
     this.prevShot = this.shot ?? target;
-    this.shot = this.shot ? stepShot(this.shot, target, view, aspect) : target;
+    this.shot = this.shot ? stepShot(this.shot, target, view, aspect, flying ? 0.3 : 0) : target;
     if (this.punch && ++this.punch.age >= this.punch.life) this.punch = null;
   }
 
@@ -501,8 +539,11 @@ export class DemolitionView {
     this.pieces.sync(game.site, game.frame, alpha);
     for (const f of game.fighters) {
       const view = this.fighters.of(f, game);
+      // A hit's freeze lasts three times as long in the slow finish, too long to be flashing white.
+      view.calm = !!this.finisher && this.finisher.age > 3;
       view.draw(f, game, alpha, t);
-      if (f.out) this.fx.dropTrails(f.id);
+      // Smears too: held for the whole of a slowed freeze, they read as shards of glass.
+      if (f.out || this.finisher) this.fx.dropTrails(f.id);
       else this.fx.trail(f, view, t);
     }
     this.drawProjectiles(game, alpha);

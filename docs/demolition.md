@@ -73,6 +73,14 @@ chain, trolley and the falling jib · `world.js` scenery and lights · `pieces.j
 distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
 `textures.js` every surface painted on canvases · `geo.js`.
 
+**The finish:** as a blow lands on somebody's last life, `findFinisher` (view.js) flies a copy of
+them (`koForecast`, render.js). If they will not come back, the page steps the fight at a third of
+the speed while they fly, the camera closes on them, black bars slide in, the light drops, a low
+sting plays, and the hit flash and attack smears are dropped (held that long they looked washed out
+and like glass). The knockout itself then plays at half speed for a second. Only the page's step
+loop is slowed; the simulation is untouched. A knockout anywhere throws a geyser in the loser's
+colour back the way they left (`plume`, particles.js).
+
 Rubble and ragdolls are scenery: the fight never reads them, so they may differ between screens.
 Online play of this stage is not built; the simulation side is ready for it.
 

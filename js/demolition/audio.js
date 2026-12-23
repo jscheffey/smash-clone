@@ -116,6 +116,14 @@ export class SiteAudio {
     this.last = new Map(); // type → frame it last played
   }
 
+  /** The winning blow: the bottom drops out of the sound. */
+  sting() {
+    const s = this.sound;
+    if (!s.ready) return;
+    s.tone({ f0: 180, f1: 34, dur: 1.5, gain: 0.45 });
+    s.noise({ filter: 'lowpass', f0: 2400, f1: 80, dur: 1.2, gain: 0.3 });
+  }
+
   /** Rubble coming down, `weight` 0..1. */
   thud(weight, frame) {
     const s = this.sound;

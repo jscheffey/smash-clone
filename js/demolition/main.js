@@ -59,6 +59,7 @@ let level = CPU_LEVEL_NAMES.includes(params.get('cpu')) ? params.get('cpu') : 'n
 let matches = Number(params.get('seed')) || 1;
 let overFor = 0;
 let slowParity = 0;
+let slowThird = 0;
 
 function newGame(key, extra = {}) {
   const spec = MODES[key];
@@ -131,7 +132,8 @@ function step() {
   if (!view) return;
   menuPads(gamepads.poll());
   if (screen === 'loading') return;
-  // The winning knockout plays at half speed.
+  // The blow that wins the match flies at a third of the speed, and the knockout itself at half.
+  if (view.finishing && (slowThird = (slowThird + 1) % 3)) return;
   if (game.phase === 'over' && overFor < MATCH.slowMoFrames && (slowParity ^= 1)) return;
 
   let frames = [NO_INPUT, NO_INPUT];
@@ -140,7 +142,9 @@ function step() {
   else if (game.players === 2) game.step(frames);
   else game.step(frames[0]);
   view.step(game);
+  document.body.classList.toggle('finisher', view.finishing || (view.finished && overFor < MATCH.slowMoFrames));
   siteAudio.play(game.events, game.frame);
+  if (view.sting) siteAudio.sting();
   siteAudio.thud(view.thud, game.frame);
   music.update(screen === 'menu' ? 'menu' : game.phase === 'over' ? null : 'construction', game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);
 
@@ -256,7 +260,7 @@ function render(alpha, now) {
   watchSpeed(now);
   readMeter(now);
   const slowed = game.phase === 'over' && overFor < MATCH.slowMoFrames;
-  view.draw(game, slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
+  view.draw(game, view.finishing ? (alpha + slowThird) / 3 : slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
   if (screen !== 'menu') hud.draw(game, view.toScreen, alpha);
 }
 

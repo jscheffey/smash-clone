@@ -243,3 +243,21 @@ body.touch .d-keys { display: none; }
   .d-menu h1 { flex-direction: row; gap: 0.25em; }
   .d-menu .d-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(460px, 82vw); }
 }
+
+/* The winning blow plays letterboxed: two bars slide in under the HUD. */
+#bars::before,
+#bars::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  height: 8vh;
+  background: #000;
+  pointer-events: none;
+  transition: transform 0.25s ease-out;
+}
+#bars::before { top: 0; transform: translateY(-101%); }
+#bars::after { bottom: 0; transform: translateY(101%); }
+body.finisher #bars::before,
+body.finisher #bars::after { transform: none; }

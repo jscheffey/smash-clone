@@ -179,6 +179,8 @@ barrels explode, a load of beams drops, and big hits knock fighters limp. See
 - John (2026-12-23): the direction is good, keep iterating until he says it's good. First round:
   the wrecking ball is now a real pendulum on a crane (it was a scripted sweep), matches are two
   lives and about 54 s with the wreckage building toward the end, and there is a frame-rate readout.
+- Fifth round: the match-winning blow plays slowly with the camera on whoever is flying, and a
+  knockout is a burst of their colour rather than a glassy ring.
 - Fourth round: drums go up as fireballs that cool into smoke, a big hit flashes as a ragged
   burst rather than a ring, and the camera sits closer.
 - Third round: a finale. About 40 s in, the tower crane groans, its jib comes down across the
