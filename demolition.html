@@ -29,6 +29,7 @@
       <button type="button" data-start="kettle"><b>Play Juice Boy</b><small>against the CPU</small></button>
       <button type="button" data-start="2p" class="d-keys"><b>Two players</b><small>one keyboard</small></button>
       <button type="button" data-start="watch"><b>Watch</b><small>CPU against CPU</small></button>
+      <button type="button" data-start="online"><b>Play online</b><small>with friends, by link</small></button>
     </div>
     <div class="d-levels" aria-label="Fighters and CPU level">
       <span>Fighters</span>
@@ -44,14 +45,54 @@
     <p class="d-credit">Chud and Juice Boy models made with Meshy (CC BY 4.0), modified. Rubble physics: Rapier.</p>
   </div>
 
+  <!-- Online: make a room or join one, then who's here (online.js shows one part at a time). -->
+  <div id="rooms" class="d-screen d-menu d-online" hidden>
+    <h2>Play online</h2>
+    <section data-view="home">
+      <p class="d-tag">Make a room and send the link to up to three friends.</p>
+      <div class="d-choices"><button type="button" data-online="create"><b>Create a room</b><small>get a link to send</small></button></div>
+      <div class="d-code">
+        <input class="d-codeinput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" placeholder="ROOM CODE" aria-label="Room code">
+        <button type="button" data-online="join-code">Join</button>
+      </div>
+    </section>
+    <section data-view="join" hidden>
+      <p class="d-tag">You're invited to room <b class="d-joincode"></b>.</p>
+      <div class="d-choices"><button type="button" data-online="join"><b>Join room</b><small>fight your friends</small></button></div>
+    </section>
+    <section data-view="busy" hidden><p class="d-busy"></p></section>
+    <section data-view="error" hidden>
+      <p class="d-error"></p>
+      <div class="d-choices"><button type="button" data-online="home"><b>Try again</b></button></div>
+    </section>
+    <section data-view="lobby" hidden>
+      <div class="d-link"><span>Room <b class="d-roomcode"></b></span><button type="button" data-online="copy">Copy link</button></div>
+      <p class="d-url"></p>
+      <ol class="d-seats"></ol>
+      <div class="d-levels"><span>You play</span><button type="button" data-fighter="brawler">Chud</button><button type="button" data-fighter="kettle">Juice Boy</button></div>
+      <div class="d-levels d-rules">
+        <span>Empty places</span><button type="button" data-fill="1">CPUs</button><button type="button" data-fill="0">Nobody</button>
+        <span>CPU</span><button type="button" data-cpu="easy">Easy</button><button type="button" data-cpu="normal">Normal</button><button type="button" data-cpu="hard">Hard</button>
+      </div>
+      <div class="d-choices"><button type="button" data-online="go"><b>Ready</b></button></div>
+      <p class="d-wait"></p>
+    </section>
+    <p class="d-note d-ip">Online play connects each player's browser straight to the browser of whoever made the room, so <b>you and they can see each other's IP address</b> (roughly where you are and who your internet provider is). Only play with people you trust. If a direct connection fails, the game goes through our server instead.</p>
+    <div class="d-choices d-back"><button type="button" data-online="menu"><b>Back</b></button></div>
+  </div>
+
   <div id="results" class="d-screen d-results" hidden>
     <h2 id="winner"></h2>
     <p id="winner-sub"></p>
     <div class="d-choices">
       <button type="button" id="again"><b>Again</b></button>
+      <button type="button" id="to-lobby" hidden><b>Change fighter</b></button>
       <button type="button" id="to-menu"><b>Menu</b></button>
     </div>
+    <p id="rematch" hidden></p>
   </div>
+
+  <p id="net" class="d-net" hidden></p>
 
   <p id="hint" class="d-hint" hidden></p>
 

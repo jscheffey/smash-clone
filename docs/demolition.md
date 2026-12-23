@@ -1,7 +1,7 @@
 # The Demolition Site (test page)
 
 `demolition.html` is a separate test version: a 3D match, four fighters (or a duel) of Chud and
-Juice Boy, on a construction site that breaks apart. Nothing else loads it: the game, `?render=3d` and online play are unchanged.
+Juice Boy, on a construction site that breaks apart, offline or online. Nothing else loads it: the game, `?render=3d` and the main game's online play are unchanged.
 It waits on John's verdict before any of it moves into the main game.
 
 ## Running it
@@ -9,7 +9,8 @@ It waits on John's verdict before any of it moves into the main game.
 `python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|2p|watch`
 (skip the menu), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it starts high on
 desktop, medium on touch, and steps down if frames run slow), `?seed=N` (the CPU's seed), `?mute`,
-`?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button). For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
+`?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button), `?room=CODE` (a friend's
+room), `?server=…` and `?rtc=0` as for the main game. For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
 It needs WebGL 2 and no fallback: without it the page says it couldn't start.
 
 ## Four fighters
@@ -20,6 +21,25 @@ Each fighter's swings wear the site 2 / fighters as hard, so the floor lasts abo
 duel (median over 40 CPU matches: 55 s against 50 s, about 6 of 7 slabs standing at 30 s). The
 cards shrink to a row along the bottom (beside the clock on a phone) and the camera keeps more
 room under the fighters (`CROWD`, view.js).
+
+## Online
+
+PLAY ONLINE on the menu makes a room or joins one; `demolition.html?room=CODE` is the link. It is
+the main game's online play (the same room server, `OnlineSession` and rollback; see
+[online.md](online.md)) with this page's stage: up to four people, each Chud or Juice Boy, and the
+host fills the empty places with CPUs (or leaves them empty), sets the CPU level and presses Start.
+Someone who drops is taken over by a CPU. No restart, slow motion or half-speed knockout online:
+everyone keeps the same pace. Esc (or the touch menu button) leaves the room.
+
+- `match.js` (pure) builds the game from the host's `start` message (`onlineSiteGame`), lists the
+  characters with a model (`SITE_ROSTER`) and stamps the build (`SITE_BUILD`), so this page only
+  pairs with the same version of itself, never with the main game. **Bump `SITE_PROTOCOL` when the
+  site's rules change in code**; changes to `SITE`, `BALL`, `JIB`, `RULES` or the game's numbers
+  change the stamp by themselves.
+- `online.js` is the room screen and the connections. The destruction is simulation state
+  (`game.site`), so a rollback puts broken pieces back and the stage's surfaces with them; the
+  renderer is given each event once (`view.step(game, events)`). Rubble and ragdolls may differ
+  from screen to screen.
 
 ## Simulation (js/demolition/site.js, pure; numbers in its `SITE`)
 
@@ -94,7 +114,6 @@ colour back the way they left (`plume`, particles.js).
 anim3d.js; `FighterView.cheer`), the camera closes on them, and the results sit low under them.
 
 Rubble and ragdolls are scenery: the fight never reads them, so they may differ between screens.
-Online play of this stage is not built; the simulation side is ready for it.
 
 **Weight:** rubble falls under 34 m/s² (about 3.5 times real, so that it reads at this scale) and
 barely bounces; a slab or brick that stops hard puffs a little dust, thumps and nudges the camera
@@ -112,4 +131,5 @@ are drawn: about 320–345 draw calls and 160–190k triangles a frame with shad
 ## Not checked or not built
 
 Frame rate on real hardware and phones (only software rendering here). Safari. Slugger, Pip and the
-Looksmaxxer (no 3D models). Items, mutators, online, the instant replay.
+Looksmaxxer (no 3D models). Items, mutators, the instant replay. Online has only been played
+between headless browsers against a local room server (direct and relayed), not between homes.

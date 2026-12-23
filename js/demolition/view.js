@@ -109,7 +109,7 @@ export class DemolitionView {
   }
 
   /** Spot the blow that will end the match as it lands, by flying a copy of its victim. */
-  findFinisher(game) {
+  findFinisher(game, events = game.events) {
     this.sting = false;
     if (this.finisher) {
       const f = game.fighters.find((o) => o.id === this.finisher.id);
@@ -119,7 +119,7 @@ export class DemolitionView {
       return;
     }
     if (game.phase !== 'play' || this.attract) return;
-    for (const e of game.events) {
+    for (const e of events) {
       if (e.type !== 'hit') continue;
       const f = game.fighters.find((o) => o.id === e.id);
       if (!f || f.stocks !== 1 || game.fighters.filter((o) => o.stocks > 0).length !== 2 || !koForecast(game, f.id)) continue;
@@ -409,8 +409,8 @@ export class DemolitionView {
 
   // ---- One simulation step --------------------------------------------------------------------
 
-  step(game) {
-    const events = game.events;
+  /** One step's worth of show. `events`: the step's, or (online) the ones not shown before. */
+  step(game, events = game.events) {
     this.clock++;
     // Gone pieces stop holding rubble up before the rubble is made.
     this.debris.syncSite(game.site);
@@ -426,7 +426,7 @@ export class DemolitionView {
     this.land(this.debris.thuds);
     this.particles.step();
 
-    this.findFinisher(game);
+    this.findFinisher(game, events);
     this.stepCamera(game);
     this.trauma = Math.max(0, this.trauma - 0.022);
     this.flashAmount *= 0.8;

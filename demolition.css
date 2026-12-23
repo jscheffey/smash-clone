@@ -236,6 +236,9 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
   z-index: 2;
 }
 
+/* With three or four fighting, the cards take the bottom edge: the keys go under the clock. */
+body.demolition:has(#hud .cards.crowd) #hint { top: calc(48px + var(--safe-top)); bottom: auto; left: 90px; right: 90px; color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+
 body.demolition #hint {
   position: fixed;
   top: auto;
@@ -253,11 +256,53 @@ body.demolition #hint {
 
 body.touch .d-keys { display: none; }
 
+/* ---- Online ------------------------------------------------------------- */
+
+.d-online { justify-content: safe center; text-align: left; }
+.d-online h2 { font-style: italic; text-transform: uppercase; font-size: clamp(28px, 7vmin, 60px); }
+.d-online section { display: flex; flex-direction: column; align-items: flex-start; gap: clamp(6px, 1.8vmin, 14px); max-width: min(480px, 90vw); }
+.d-online .d-choices button:disabled { opacity: 0.45; cursor: default; }
+.d-online .d-levels { flex-wrap: wrap; }
+.d-back button { padding: 6px 18px; }
+.d-code { display: flex; gap: 8px; }
+.d-code input { width: 14ch; padding: 8px 12px; font: inherit; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #fff; background: rgba(14, 10, 24, 0.86); border: 2px solid rgba(255, 255, 255, 0.24); border-radius: 10px; }
+.d-code input:focus { outline: none; border-color: var(--accent); }
+.d-code input.bad { border-color: #ff4d4d; }
+.d-error { color: #ff8a7a; font-size: 16px; }
+.d-code button, .d-link button { padding: 6px 16px; }
+.d-link { display: flex; align-items: center; gap: 14px; font-size: clamp(16px, 3vmin, 24px); }
+.d-link b { font-size: 1.3em; letter-spacing: 0.16em; color: var(--accent); }
+.d-link button { font-size: 14px; }
+.d-url { font-size: 12px; color: #b9aec6; user-select: all; -webkit-user-select: all; word-break: break-all; }
+.d-seats { margin: 0; padding: 0; list-style: none; width: min(380px, 86vw); display: grid; gap: 4px; }
+.d-seats li { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 10px; align-items: center; padding: clamp(3px, 0.9vmin, 7px) 12px; background: rgba(20, 17, 34, 0.82); border-left: 4px solid var(--slot); border-radius: 6px; font-size: clamp(13px, 2.3vmin, 16px); }
+.d-seats li:nth-child(1) { --slot: #ff4d6d; }
+.d-seats li:nth-child(2) { --slot: #3da5ff; }
+.d-seats li:nth-child(3) { --slot: #ffc93c; }
+.d-seats li:nth-child(4) { --slot: #4be07a; }
+.d-seats li.me { background: rgba(70, 46, 40, 0.92); }
+.d-seats li.empty { opacity: 0.5; }
+.d-seats .who { font-weight: 800; }
+.d-seats .state { color: #c9bfd6; font-size: 0.86em; }
+.d-wait { min-height: 1.3em; font-size: 13px; color: #ffd08a; }
+.d-online .d-ip { font-size: clamp(10px, 1.5vmin, 12px); }
+#rematch { font-size: 14px; color: #ffd08a; }
+
+/* Ping and passing notes, online only. */
+.d-net { position: fixed; top: calc(10px + var(--safe-top)); left: calc(10px + var(--safe-left)); z-index: 4; margin: 0; padding: 2px 9px; font-size: 11px; font-weight: 700; white-space: pre-line; color: rgba(255, 255, 255, 0.8); background: rgba(0, 0, 0, 0.45); border-radius: 6px; pointer-events: none; }
+.d-net.slow { color: #ffb347; }
+body.touch .d-net { top: auto; bottom: calc(2px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); text-align: center; font-size: 10px; }
+
 @media (max-height: 480px) {
   .d-tag { display: none; }
   .d-screen { gap: 6px; }
   .d-menu h1 { flex-direction: row; gap: 0.25em; }
   .d-menu .d-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(460px, 82vw); }
+  .d-online h2 { font-size: 24px; }
+  .d-online .d-choices { display: flex; width: auto; }
+  .d-online .d-choices button { padding: 5px 16px; }
+  .d-online .d-levels button { padding: 2px 10px; }
+  .d-online .d-seats li { padding: 1px 10px; }
 }
 
 /* The winning blow plays letterboxed: two bars slide in under the HUD. */

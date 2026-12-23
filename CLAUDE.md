@@ -110,6 +110,8 @@ demolition.html, demolition.css  the destructible 3D test page (docs/demolition.
 js/demolition/site.js  the breakable stage: the simulation side (pure)
 js/demolition/ball.js  its wrecking ball on a crane: pendulum physics (pure)
 js/demolition/jib.js   the finale: that crane's jib falling across the site (pure)
+js/demolition/match.js how its matches are set up, offline and online; the online build stamp (pure)
+js/demolition/online.js its online room screen and connections (session.js + online.js glue)
 js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, ragdoll3, fighters, particles, post, hud, audio, textures, geo)
 js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
@@ -137,7 +139,7 @@ tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-C
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, ball and jib)
+**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, ball, jib and match)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.

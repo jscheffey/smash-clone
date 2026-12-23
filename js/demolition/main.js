@@ -5,7 +5,6 @@
 import * as THREE from '../vendor/three.module.js';
 import * as RAPIER from '../vendor/rapier.mjs';
 import { CHARACTERS, CPU_LEVEL_NAMES, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, STEP_MS, UI_KEYS } from '../config.js';
-import { Game } from '../game.js';
 import { Gamepads } from '../gamepad.js';
 import { InputState, NO_INPUT, attachKeyboard } from '../input.js';
 import { startLoop } from '../loop.js';
@@ -15,21 +14,12 @@ import { Sound } from '../sound.js';
 import { attachTouchControls } from '../touch.js';
 import { SiteAudio } from './audio.js';
 import { Hud } from './hud.js';
-import { createSiteStage } from './site.js';
+import { siteGame } from './match.js';
+import { Lobby } from './online.js';
 import { DemolitionView, QUALITY } from './view.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
-
-const RULES = {
-  stocks: MATCH.stocks,
-  countdownFrames: MATCH.countdownFrames,
-  invincibleFrames: MATCH.respawnInvincibleFrames,
-  squeezeStart: MATCH.squeezeStart,
-  squeezeFrames: MATCH.squeezeFrames,
-  squeezeMin: { left: -500, right: 500, top: -420, bottom: 340 },
-  squeezeLaunch: MATCH.squeezeLaunch,
-};
 
 // Who fights: `first` takes slot one and the two characters alternate from there (a second of the
 // same wears the other colours); the first `players` slots are people, the rest CPUs.
@@ -59,7 +49,7 @@ const hud = new Hud($('hud'));
 let view = null;
 let game = null;
 let mode = null; // key of MODES while a match is on
-let screen = 'loading'; // 'loading' | 'menu' | 'match' | 'results'
+let screen = 'loading'; // 'loading' | 'menu' | 'online' (the room) | 'match' | 'results'
 let level = CPU_LEVEL_NAMES.includes(params.get('cpu')) ? params.get('cpu') : 'normal';
 let matches = Number(params.get('seed')) || 1;
 let overFor = 0;
@@ -70,16 +60,14 @@ function newGame(key, extra = {}) {
   const spec = MODES[key];
   matches++;
   const from = PAIR.indexOf(spec.first);
-  return new Game({
-    ...RULES,
+  return siteGame({
     ...extra,
-    stage: createSiteStage(),
     lineup: Array.from({ length: count }, (_, i) => ({
       kind: i < spec.players ? 'player' : 'cpu',
       character: CHARACTERS[PAIR[(from + i) % 2]],
       level,
     })),
-    cpuSeed: matches,
+    seed: matches,
   });
 }
 
@@ -87,12 +75,12 @@ function newGame(key, extra = {}) {
 function describeModes() {
   const four = count === 4;
   const said = { chud: four ? 'against three CPUs' : 'against the CPU', kettle: four ? 'against three CPUs' : 'against the CPU', '2p': four ? 'one keyboard, two CPUs join' : 'one keyboard', watch: four ? 'four CPUs' : 'CPU against CPU' };
-  for (const b of document.querySelectorAll('[data-start]')) b.querySelector('small').textContent = said[b.dataset.start];
+  for (const b of document.querySelectorAll('[data-start]')) if (said[b.dataset.start]) b.querySelector('small').textContent = said[b.dataset.start];
   for (const b of document.querySelectorAll('[data-count]')) b.classList.toggle('on', Number(b.dataset.count) === count);
 }
 
 function setBindings() {
-  const two = game?.players === 2 && screen === 'match';
+  const two = mode === '2p' && screen === 'match';
   const maps = two ? KEY_BINDINGS_2P : [KEY_BINDINGS, {}];
   keyboards.forEach((k, i) => k.setBindings(maps[i]));
 }
@@ -100,12 +88,13 @@ function setBindings() {
 function show(name) {
   screen = name;
   $('menu').hidden = name !== 'menu';
+  $('rooms').hidden = name !== 'online';
   $('results').hidden = name !== 'results';
   $('loading').hidden = name !== 'loading';
-  $('hud').hidden = name === 'menu' || name === 'loading';
+  $('hud').hidden = name === 'menu' || name === 'online' || name === 'loading';
   $('touch').hidden = !(touch && name === 'match');
   $('hint').hidden = name !== 'match' || touch;
-  view.attract = name === 'menu';
+  view.attract = name === 'menu' || name === 'online';
   setBindings();
   for (const input of inputs) {
     input.releaseSource('keyboard');
@@ -114,11 +103,18 @@ function show(name) {
   }
 }
 
-/** The fight that plays behind the title. */
-function attract() {
+/** The fight that plays behind the title and the room screen. */
+function backdrop() {
   mode = null;
   game = newGame('watch', { stocks: null, countdownFrames: 0, squeezeStart: null });
   view.reset(game);
+  document.body.classList.remove('finisher');
+}
+
+/** To the menu (leaving an online room, if in one). */
+function attract() {
+  lobby.leave();
+  backdrop();
   show('menu');
 }
 
@@ -134,19 +130,101 @@ function startMatch(key) {
   show('match');
 }
 
+/** What each slot of an online match is called here. */
+const onlineLabels = (session) => session.spec.players.map((p, i) => (p.seat === null ? 'CPU' : p.seat === session.seat ? 'You' : `P${i + 1}`));
+
 function results() {
+  const online = mode === 'online';
+  const labels = online ? onlineLabels(lobby.session) : labelsFor(mode, game.fighters.length);
   const winner = game.fighters.find((f) => f.id === game.winner);
   const i = game.fighters.indexOf(winner);
   $('winner').textContent = winner ? `${winner.p.name} wins` : 'Draw';
-  $('winner-sub').textContent = winner ? `${labelsFor(mode, game.fighters.length)[i]} · ${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left · ${game.site.broken} pieces wrecked` : `${game.site.broken} pieces wrecked`;
+  $('winner-sub').textContent = winner ? `${labels[i]} · ${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left · ${game.site.broken} pieces wrecked` : `${game.site.broken} pieces wrecked`;
+  $('to-lobby').hidden = !online;
+  $('to-menu').querySelector('b').textContent = online ? 'Leave' : 'Menu';
+  $('rematch').hidden = !online;
+  $('rematch').textContent = '';
+  $('again').disabled = false;
   show('results');
   $('again').focus();
+}
+
+/** Online results: who has asked for another. */
+function rematchStatus(session) {
+  const others = session.people.filter((p) => !p.me);
+  const ready = others.filter((p) => p.in).length;
+  $('again').disabled = session.me.again;
+  $('rematch').textContent = session.me.again
+    ? `Waiting for the others (${ready} of ${others.length} ready)`
+    : ready ? `${ready} of ${others.length} want another` : '';
+}
+
+const lobby = new Lobby($('rooms'), $('net'), params, {
+  level: () => level,
+  show() {
+    if (screen === 'online') return;
+    if (screen !== 'menu') backdrop();
+    show('online');
+  },
+  start(session) {
+    mode = 'online';
+    game = session.game;
+    overFor = 0;
+    view.reset(game);
+    hud.reset(game, onlineLabels(session));
+    document.body.classList.remove('finisher');
+    $('hint').innerHTML = '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>Esc</kbd> leave';
+    document.activeElement?.blur?.(); // Space and Enter are the fighter's now, not a button's
+    show('match');
+  },
+  back() {
+    backdrop();
+    show('online');
+  },
+  left() {
+    attract();
+    document.querySelector('#menu button[data-start]').focus();
+  },
+  gone(slot) {
+    hud.setLabel(slot, 'CPU');
+  },
+  results(session) {
+    if (screen === 'results') rematchStatus(session);
+  },
+});
+
+/** Show what one step of `game` did (its `events`), in picture and sound. */
+function present(events) {
+  view.step(game, events);
+  document.body.classList.toggle('finisher', view.finishing || (view.finished && overFor < MATCH.slowMoFrames));
+  siteAudio.play(events, game.frame);
+  if (view.sting) siteAudio.sting();
+  siteAudio.thud(view.thud, game.frame);
+  // The key reminder gets out of the way once the fight is going.
+  if (screen === 'match' && game.frame >= 60 * 12) $('hint').hidden = true;
+  music.update(screen === 'menu' || screen === 'online' ? 'menu' : game.phase === 'over' ? null : 'construction', game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);
+}
+
+/** An online match: the session steps the game (and rolls it back), everyone at the same pace. */
+function stepOnline(session) {
+  const out = session.step(screen === 'match' ? inputs[0].sample() : NO_INPUT);
+  overFor = game.phase === 'over' ? game.frame - game.overFrame : 0;
+  if (out.stepped || out.events.length) present(out.events);
+  lobby.tick(); // send, and act on what arrived
+  if (lobby.session !== session || session.game !== game) return;
+  if (screen === 'match' && overFor > MATCH.resultsDelayFrames) {
+    session.showResults();
+    results();
+    rematchStatus(session);
+    lobby.tick();
+  }
 }
 
 function step() {
   if (!view) return;
   menuPads(gamepads.poll());
   if (screen === 'loading') return;
+  if (lobby.session && game === lobby.session.game) return stepOnline(lobby.session);
   // The blow that wins the match flies at a third of the speed, and the knockout itself at half.
   if (view.finishing && (slowThird = (slowThird + 1) % 3)) return;
   if (game.phase === 'over' && overFor < MATCH.slowMoFrames && (slowParity ^= 1)) return;
@@ -156,25 +234,16 @@ function step() {
   if (game.players === 0) game.step([]);
   else if (game.players === 2) game.step(frames);
   else game.step(frames[0]);
-  view.step(game);
-  document.body.classList.toggle('finisher', view.finishing || (view.finished && overFor < MATCH.slowMoFrames));
-  siteAudio.play(game.events, game.frame);
-  if (view.sting) siteAudio.sting();
-  siteAudio.thud(view.thud, game.frame);
-  music.update(screen === 'menu' ? 'menu' : game.phase === 'over' ? null : 'construction', game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);
+  present(game.events);
 
-  if (screen === 'menu' && (game.site.broken > 16 || game.frame > 60 * 50)) {
-    game = newGame('watch', { stocks: null, countdownFrames: 0, squeezeStart: null });
-    view.reset(game);
-  }
-  // The key reminder gets out of the way once the fight is going.
-  if (screen === 'match' && game.frame === 60 * 12) $('hint').hidden = true;
+  if (mode === null && (game.site.broken > 16 || game.frame > 60 * 50)) backdrop();
   if (screen === 'match' && game.phase === 'over' && ++overFor > MATCH.resultsDelayFrames) results();
 }
 
 // ---- Menus -------------------------------------------------------------------------------------
 
-const visibleButtons = () => [...document.querySelectorAll(`#${screen === 'results' ? 'results' : 'menu'} button`)];
+const SCREEN_IDS = { results: 'results', online: 'rooms' };
+const visibleButtons = () => [...document.querySelectorAll(`#${SCREEN_IDS[screen] ?? 'menu'} button`)].filter((b) => b.offsetParent && !b.disabled);
 
 function moveFocus(by) {
   const list = visibleButtons();
@@ -184,7 +253,7 @@ function moveFocus(by) {
 
 function menuPads(edges) {
   for (const e of edges) {
-    if (screen === 'menu' || screen === 'results') {
+    if (screen === 'menu' || screen === 'online' || screen === 'results') {
       if (e.left || e.up) moveFocus(-1);
       if (e.right || e.down) moveFocus(1);
       if (e.attack || e.start) document.activeElement?.click?.();
@@ -194,8 +263,9 @@ function menuPads(edges) {
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b) return;
-  if (b.dataset.start) startMatch(b.dataset.start);
+  if (!b || b.closest('#rooms')) return; // the room screen's buttons are online.js's
+  if (b.dataset.start === 'online') lobby.open();
+  else if (b.dataset.start) startMatch(b.dataset.start);
   else if (b.dataset.fps !== undefined) setMeter(!meterOn);
   else if (b.dataset.count) {
     count = Number(b.dataset.count);
@@ -204,8 +274,15 @@ document.addEventListener('click', (e) => {
   } else if (b.dataset.level) {
     level = b.dataset.level;
     for (const other of document.querySelectorAll('[data-level]')) other.classList.toggle('on', other.dataset.level === level);
-  } else if (b.id === 'again') startMatch(mode);
-  else if (b.id === 'to-menu') attract();
+  } else if (b.id === 'again') {
+    if (mode !== 'online') return startMatch(mode);
+    lobby.session?.again();
+    lobby.tick(); // the host's press may start the next one at once
+    if (screen === 'results' && lobby.session) rematchStatus(lobby.session);
+  } else if (b.id === 'to-lobby') {
+    lobby.session?.back();
+    lobby.tick();
+  } else if (b.id === 'to-menu') attract();
 });
 
 window.addEventListener('keydown', (e) => {
@@ -214,8 +291,9 @@ window.addEventListener('keydown', (e) => {
   else if (UI_KEYS.music.includes(e.code)) music.setEnabled(!music.enabled);
   else if (UI_KEYS.debug.includes(e.code)) setMeter(!meterOn);
   else if (e.code === 'Escape' && screen !== 'menu') attract();
-  else if (e.code === 'KeyR' && screen !== 'menu') startMatch(mode);
-  else if (screen === 'menu' || screen === 'results') {
+  else if (e.code === 'KeyR' && screen !== 'menu') {
+    if (mode !== null && mode !== 'online') startMatch(mode); // no restarting an online match
+  } else if (screen === 'menu' || screen === 'online' || screen === 'results') {
     if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') moveFocus(-1);
     else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') moveFocus(1);
     else if (e.code === 'KeyJ') document.activeElement?.click?.();
@@ -278,9 +356,10 @@ function render(alpha, now) {
   if (!view || screen === 'loading') return;
   watchSpeed(now);
   readMeter(now);
-  const slowed = game.phase === 'over' && overFor < MATCH.slowMoFrames;
-  view.draw(game, view.finishing ? (alpha + slowThird) / 3 : slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
-  if (screen !== 'menu') hud.draw(game, view.toScreen, alpha);
+  const paced = mode !== 'online'; // online never slows down: everyone keeps the same pace
+  const slowed = paced && game.phase === 'over' && overFor < MATCH.slowMoFrames;
+  view.draw(game, paced && view.finishing ? (alpha + slowThird) / 3 : slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
+  if (screen !== 'menu' && screen !== 'online') hud.draw(game, view.toScreen, alpha);
 }
 
 function resize() {
@@ -304,7 +383,11 @@ async function boot() {
   for (const b of document.querySelectorAll('[data-level]')) b.classList.toggle('on', b.dataset.level === level);
   describeModes();
   setMeter(meterOn);
-  if (MODES[params.get('mode')]) {
+  if (params.has('room')) {
+    backdrop();
+    screen = 'menu';
+    lobby.open(params.get('room'));
+  } else if (MODES[params.get('mode')]) {
     screen = 'menu';
     startMatch(params.get('mode'));
   } else {
@@ -317,6 +400,7 @@ async function boot() {
     loop,
     view,
     inputs,
+    lobby,
     get game() {
       return game;
     },
@@ -330,7 +414,7 @@ async function boot() {
     },
     draw(alpha = 1) {
       view.draw(game, alpha);
-      if (screen !== 'menu') hud.draw(game, view.toScreen, alpha);
+      if (screen !== 'menu' && screen !== 'online') hud.draw(game, view.toScreen, alpha);
     },
   };
 }

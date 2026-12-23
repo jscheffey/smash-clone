@@ -48,9 +48,17 @@ export class Hud {
       const stocks = el(card, 'stocks');
       const tag = el(this.tags, 'tag', labels[i] ?? '');
       tag.style.setProperty('--slot', COLOURS[f.slot % 4]);
-      return { card, percent, stocks, tag, shown: -1, lives: -1, arrow: el(this.tags, 'arrow') };
+      return { card, head, percent, stocks, tag, shown: -1, lives: -1, arrow: el(this.tags, 'arrow') };
     });
     for (const [i, f] of game.fighters.entries()) this.players[i].arrow.style.setProperty('--slot', COLOURS[f.slot % 4]);
+  }
+
+  /** Call slot `i` something else (online, when a CPU takes someone's fighter over). */
+  setLabel(i, label) {
+    const p = this.players[i];
+    if (!p) return;
+    p.head.querySelector('.label').textContent = label;
+    p.tag.textContent = label;
   }
 
   /** `toScreen(x, y)`: CSS px of a point of the fighting plane (sim coordinates). */

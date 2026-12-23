@@ -8,6 +8,7 @@ import test from 'node:test';
 
 import { ONLINE, STEP_MS } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
+import { SITE_BUILD, SITE_ROSTER, onlineSiteGame } from '../js/demolition/match.js';
 import { FakeLink } from '../js/fakenet.js';
 import { NO_INPUT } from '../js/input.js';
 import { BUILD, OnlineSession, onlineGameOptions } from '../js/session.js';
@@ -394,4 +395,48 @@ test('onlineGameOptions builds a stock match from a start message', () => {
   assert.deepEqual(o.items, { rate: 'lots' });
   assert.equal(o.cpuSeed, 3);
   assert.equal(o.itemSeed, 3);
+});
+
+// demolition.html plays through the same sessions with its own stage, characters and build stamp.
+const SITE = { build: SITE_BUILD, roster: SITE_ROSTER, makeGame: onlineSiteGame };
+
+test('the Demolition Site online: two people and two CPUs end identical as the site comes apart', () => {
+  const env = room({ rtt: 100, jitter: 60, loss: 0.04, seed: 11, opts: [SITE, SITE] });
+  env.host.setRules({ cpus: 3 });
+  env.s[1].setPick('slugger', true); // no 3D model for it here
+  env.run(200);
+  assert.equal(env.host.people[1].ready, false);
+  begin(env, ['brawler', 'kettle']);
+  for (const i of env.present) {
+    const g = env.s[i].game;
+    assert.equal(g.fighters.length, 4);
+    assert.equal(g.stage.key, 'demolition');
+    assert.ok(g.fighters.every((f) => ['brawler', 'kettle'].includes(env.s[i].spec.players[f.slot].character)));
+  }
+  playOut(env);
+  const broken = env.host.game.site.broken;
+  assert.ok(broken > 0, 'something broke');
+  assert.equal(env.s[1].game.site.broken, broken);
+  assert.ok(env.s[1].stats.rollbacks > 0, 'and it was rolled back on the way');
+});
+
+test('the Demolition Site online: when a guest of three leaves, a CPU takes over and the rest stay in step', () => {
+  const env = room({ guests: 2, rtt: 80, seed: 13, opts: [SITE, SITE, SITE] });
+  env.host.setRules({ cpus: 3 });
+  begin(env, ['kettle', 'brawler', 'kettle']);
+  env.run(6000, 'cpu');
+  env.s[2].leave();
+  for (const { msg, ch } of env.s[2].drain()) env.links[2].up[ch].send(env.now, msg);
+  env.run(500, 'cpu');
+  env.present.delete(2);
+  assert.ok(env.notes[1].includes('gone'));
+  playOut(env);
+});
+
+test('a Demolition Site page and a main-game page do not play each other', () => {
+  const env = room({ opts: [SITE, {}] });
+  assert.notEqual(SITE_BUILD, BUILD);
+  assert.equal(env.s[1].state, 'mismatch');
+  assert.equal(env.host.state, 'pick', 'the room stays open for another guest');
+  assert.equal(env.host.people.length, 1);
 });
