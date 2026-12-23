@@ -51,7 +51,7 @@ platforms and ledges from it, and `snapshot.restore` calls it, so it rolls back.
 
 | Piece | Breaks by |
 |---|---|
-| 7 deck slabs | launched bodies, hard landings, bounces, attacks (ground pounds ×3), blasts, the ball, the load |
+| 7 deck slabs | launched bodies, hard landings, bounces, attacks (ground pounds ×3, anything from underneath ×5), blasts, the ball, the load |
 | 2 walls, 3 courses each | a body through them, or damage; courses above a gap fall |
 | 2 scaffold boards | a body through them, attacks, the ball or its chain |
 | the hung load | enough damage cuts it loose: it hits fighters and goes through the deck to the base |
@@ -61,6 +61,11 @@ The base under it all never breaks. **Wear:** what fighters do to the floor and 
 the start, rising to ×1.0 by 45 s (`SITE.wear`), so the floor mostly lasts until the finale. Matches
 are the main game's 2 lives and 48 s squeeze; CPU matches run about 51 s (60 measured: 6.8 of 7
 slabs left at 15 s, 6 at 30 s, 1 at 45 s).
+
+**Down below:** a fighter under the deck gets back through a hole, round the ends, or by hitting a
+slab from underneath until it gives (`SITE.damage.under`). A CPU whose opponent is up top walks
+under the nearest hole and jumps; with no hole it punches through the weakest slab overhead
+(`climbFromBase`, `climbAir`, site.js). Before this it mostly waited for somebody to come down.
 
 ## The finale (js/demolition/jib.js, pure; numbers in `JIB`)
 
