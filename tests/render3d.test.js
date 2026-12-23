@@ -21,7 +21,8 @@ test('no js module imports from a remote URL', () => {
 test('main.js imports the 3D renderer only behind ?render=3d', () => {
   const main = read('js/main.js');
   assert.doesNotMatch(main, /^import .*render3d/m);
-  assert.match(main, /params\.get\('render'\) === '3d'\s*\?\s*new \(await import\('\.\/render3d\.js'\)\)/);
+  assert.match(main, /if \(params\.get\('render'\) === '3d'\) \{\s*try \{\s*renderer = new \(await import\('\.\/render3d\.js'\)\)/);
+  assert.equal(main.match(/render3d\.js'/g).length, 1, 'nowhere else');
 });
 
 test('the 3D renderer loads the vendored Three.js', () => {

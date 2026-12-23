@@ -808,8 +808,12 @@ function disposeObject(obj) {
 }
 
 export class Renderer3D {
-  constructor(canvas) {
+  /** `options.fallback`: refuse software graphics, so main.js can carry on in 2D (fallback.js). */
+  constructor(canvas, { fallback = false } = {}) {
+    this.is3d = true;
     this.canvas = canvas;
+    this.fallback = fallback;
+    this.onFail = null; // (reason: 'load' or 'lost') main.js switches to 2D
     this.followCam = true;
     this.showBoxes = false;
     this.allowHold = true; // a KO punch-in may freeze the game (off online)
@@ -882,7 +886,13 @@ export class Renderer3D {
       const [THREE, models] = await Promise.all([import(THREE_URL), loadModels()]);
       this.models = models;
       this.THREE = THREE;
-      const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false });
+      // With a 2D view to fall back on, software graphics are not worth trying: too slow to play.
+      const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, failIfMajorPerformanceCaveat: this.fallback });
+      this.lost = (e) => {
+        e.preventDefault();
+        this.onFail?.('lost');
+      };
+      this.canvas.addEventListener('webglcontextlost', this.lost);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -911,7 +921,17 @@ export class Renderer3D {
       this.banner.textContent = '3D load failed (check network) — use default URL for 2D';
       this.banner.style.background = 'rgba(153,27,27,0.88)';
       console.error('Renderer3D failed to load Three.js:', err);
+      this.onFail?.('load');
     }
+  }
+
+  /** Take the 3D view down for good: main.js is going back to 2D. */
+  dispose() {
+    this.ready = false;
+    this.canvas.removeEventListener('webglcontextlost', this.lost);
+    if (this.scene) this.reset();
+    this.three?.dispose();
+    for (const el of [this.hudEl, this.overlayEl, this.hud3d.canvas, this.banner]) el.remove();
   }
 
   resize(width, height, dpr = 1) {

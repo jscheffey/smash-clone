@@ -43,7 +43,7 @@ export class DebugOverlay {
       this.windowStart = now;
     }
     if (!this.enabled) return;
-    this.drawWorld(renderer, game, alpha);
+    if (renderer.ctx) this.drawWorld(renderer, game, alpha); // the 3D view has no 2D world to draw on
     if (now - this.lastText >= 100) {
       this.lastText = now;
       this.el.textContent = this.describe(game);

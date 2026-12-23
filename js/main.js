@@ -3,6 +3,7 @@
 import { CHARACTERS, DEFAULT_CHARACTER, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, ROSTER, RENDER, STEP_MS, UI_KEYS, cpuParams } from './config.js';
 import { CpuController } from './cpu.js';
 import { DebugOverlay } from './debug.js';
+import { FrameWatch, NOTICES } from './fallback.js';
 import { setArt } from './figure.js';
 import { Game } from './game.js';
 import { Gamepads } from './gamepad.js';
@@ -64,14 +65,25 @@ let stats = null; // this match's MatchStats while ?stats is on
 // ?art=classic draws the fighters with the original rig art instead of the bobbleheads.
 if (params.get('art') === 'classic') setArt('classic');
 
-const canvas = document.getElementById('game');
+let canvas = document.getElementById('game'); // replaced if 3D falls back to 2D
 const inputs = [new InputState(), new InputState(), new InputState(), new InputState()]; // one per slot
 const input = inputs[0]; // player 1 (online: this person): keyboard and touch
 // ?render=3d: the experimental Three.js renderer (js/render3d.js + js/vendor/three.module.js),
-// imported only then, so the default Canvas 2D page never downloads it.
-const renderer = params.get('render') === '3d'
-  ? new (await import('./render3d.js')).Renderer3D(canvas)
-  : new Renderer(canvas);
+// imported only then, so the default Canvas 2D page never downloads it. If 3D can't load or runs
+// too slowly, the page carries on in 2D (fallback.js); ?fallback=0 keeps 3D regardless.
+const fallback = flag('fallback') !== false;
+let renderer;
+let failed3d = false; // ?render=3d, but its code didn't even load
+if (params.get('render') === '3d') {
+  try {
+    renderer = new (await import('./render3d.js')).Renderer3D(canvas, { fallback });
+  } catch (err) {
+    console.error('The 3D renderer failed to load:', err);
+    failed3d = true;
+  }
+}
+renderer ??= new Renderer(canvas);
+const frameWatch = fallback && renderer.is3d ? new FrameWatch() : null;
 // ?camera=0 keeps the whole stage in view instead of framing the fighters.
 renderer.followCam = flag('camera') !== false;
 const debug = new DebugOverlay(document.getElementById('debug'), { enabled: flag('debug') === true });
@@ -647,8 +659,42 @@ window.addEventListener('touchstart', () => (app.device = 'touch'), { capture: t
 function resize() {
   renderer.resize(canvas.clientWidth, canvas.clientHeight, Math.min(window.devicePixelRatio || 1, RENDER.maxDpr));
 }
-new ResizeObserver(resize).observe(canvas);
+const resizes = new ResizeObserver(resize);
+resizes.observe(canvas);
 resize();
+
+/** A short line over the game. */
+function showNotice(text) {
+  const el = document.createElement('div');
+  el.id = 'notice';
+  el.textContent = text;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 7000);
+}
+
+/** Give up on 3D (`reason`: a key of NOTICES) and carry on in the 2D renderer, mid-match or not. */
+function fallBackTo2D(reason) {
+  if (!renderer.is3d) return;
+  const old = renderer;
+  // A canvas that has had a WebGL context can't give a 2D one: swap in a fresh one.
+  const fresh = canvas.cloneNode();
+  canvas.replaceWith(fresh);
+  resizes.unobserve(canvas);
+  canvas = fresh;
+  resizes.observe(canvas);
+  clips.cancel();
+  renderer = app.renderer = new Renderer(canvas);
+  const { followCam, allowHold, showBoxes } = old;
+  Object.assign(renderer, { followCam, allowHold, showBoxes, hud: old.replay ? old.replay.hud : old.hud });
+  old.dispose();
+  resize();
+  showNotice(NOTICES[reason]);
+}
+if (renderer.is3d && fallback) {
+  renderer.onFail = fallBackTo2D;
+  if (renderer.failed) fallBackTo2D('load'); // it gave up before we were listening
+}
+if (failed3d) showNotice(NOTICES.load);
 
 /** One real step of the game: offline, ?netsim or online. Returns the events to show. */
 function stepGame(sampled, frames) {
@@ -728,6 +774,8 @@ const loop = startLoop({
   render(alpha, now) {
     renderer.draw(app.game, alpha);
     if (clips.recording) clips.frame(clipFrom);
+    const watching = renderer.ready && app.screen === 'match' && !document.hidden;
+    if (renderer.is3d && frameWatch?.frame(now, watching)) fallBackTo2D('slow');
     if (app.screen === 'select') screens.drawPortraits(now / (1000 / 60));
     debug.onFrame(now, renderer, app.game, alpha);
   },
@@ -747,7 +795,9 @@ window.__game = {
   },
   input,
   inputs,
-  renderer,
+  get renderer() {
+    return renderer;
+  },
   sound,
   music,
   clips,
