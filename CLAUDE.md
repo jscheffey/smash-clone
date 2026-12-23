@@ -83,6 +83,7 @@ js/render.js   Renderer: camera that frames the fighters, KO punch-in (koForecas
                lines), box view, name tags, HUD cards, match clock, overtime frame,
                countdown/GAME! banner, respawn bubble, off-screen marker; reset() per match
 js/render3d.js Renderer3D: experimental Three.js renderer behind ?render=3d (imported only then); same interface as Renderer
+js/camera3d.js the 3D renderer's camera: closer framing than the 2D one, edge markers (pure, cosmetic); render3d.js only
 js/scene3d.js  Scene3D: the 3D renderer's sky, backdrop and lighting per stage (THEMES), painted on canvases; render3d.js only
 js/fx3d.js     Fx3D: the 3D renderer's smear trails on attacks and dust puffs (swingWindow, strokesOf are pure); render3d.js only
 js/chudmodel.js  ChudModel: loads assets/chud.glb (skinned, vertex-coloured) and poses it; render3d.js only

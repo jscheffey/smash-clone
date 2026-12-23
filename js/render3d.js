@@ -6,12 +6,14 @@
 // main.js imports this module (and it imports the vendored Three.js in js/vendor/) only when
 // `?render=3d` is set, so the default Canvas 2D page never downloads either.
 import { bobbleKey } from './bobble.js';
+import { cameraPose, edgeMarker, mixShot, shot3d, stepShot, view3d } from './camera3d.js';
 import { layoutOf, poseFigure } from './figure.js';
 import { loadClips } from './chudclips.js';
 import { ChudModel, loadChud } from './chudmodel.js';
 import { Fx3D } from './fx3d.js';
+import { HAZARDS } from './config.js';
 import { Ragdoll } from './ragdoll.js';
-import { ledgeCorner, surfaceBelow } from './render.js';
+import { heightOf, ledgeCorner, surfaceBelow } from './render.js';
 import { Scene3D, THEMES } from './scene3d.js';
 import { surfaceTop } from './stage.js';
 
@@ -21,6 +23,7 @@ const THREE_URL = './vendor/three.module.js'; // Three.js r170, MIT, vendored: n
 const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
 const SLOT_CSS = ['#ff4d6d', '#3da5ff', '#ffc93c', '#4be07a'];
 
+const SHORT_SCREEN = 500; // CSS px: under this (a phone on its side) the damage cards shrink
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -716,6 +719,37 @@ function buildStageGroup(THREE, stage) {
   return { group, seesawMesh, ballMesh, chainMesh, stageKey: stage.key };
 }
 
+/** A marker at the edge of the screen: an arrow toward `m.angle`, or a "!" badge for a hazard. */
+function markerSvg(m, color, badge = false) {
+  const deg = Math.round((m.angle * 180) / Math.PI);
+  const arrow = `<path d="M${badge ? '22 0 L12 -9 L12 9' : '17 0 L-7 -13 L-7 13'} Z" transform="rotate(${deg})" fill="${color}" stroke="#1c1b2e" stroke-width="3" stroke-linejoin="round"/>`;
+  const sign = badge
+    ? `<circle r="12" fill="${color}" stroke="#1c1b2e" stroke-width="3"/><text y="6" text-anchor="middle" fill="#fff" style="font:900 17px system-ui,sans-serif">!</text>`
+    : '';
+  return `<svg width="48" height="48" viewBox="-24 -24 48 48" style="position:absolute;left:${Math.round(m.x - 24)}px;top:${Math.round(m.y - 24)}px;overflow:visible">${arrow}${sign}</svg>`;
+}
+
+/** Overtime's closing blast zone: hazard-striped bands along it and a red tint beyond, drawn on top. */
+function buildSqueeze(THREE) {
+  const group = new THREE.Group();
+  const over = { transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false };
+  const tints = [];
+  const bands = [];
+  for (let i = 0; i < 4; i++) {
+    const tint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xff3250, ...over }));
+    const tex = makeHazardTexture(THREE);
+    if (tex) tex.colorSpace = THREE.SRGBColorSpace;
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, ...over }));
+    tint.renderOrder = 900;
+    band.renderOrder = 901;
+    group.add(tint, band);
+    tints.push(tint);
+    bands.push(band);
+  }
+  group.visible = false;
+  return { group, tints, bands };
+}
+
 /** Recursively dispose geometries and materials under a Three.js Object3D. */
 function disposeObject(obj) {
   obj?.traverse?.((child) => {
@@ -753,7 +787,10 @@ export class Renderer3D {
     this.particles = [];
     this.rings = [];
     this.hitWirePool = [];
-    this.camTarget = { x: 0, y: 80, z: 680 };
+    this.shot = null; // where the camera is (camera3d.js), and where it was a step ago
+    this.prevShot = null;
+    this.shotFrame = 0;
+    this.squeeze = null; // the overtime frame
     this.shake = 0;
     this.ready = false;
     this.failed = false;
@@ -765,6 +802,11 @@ export class Renderer3D {
     this.hudEl = document.createElement('div');
     this.hudEl.style.cssText = 'position:fixed;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:18px;pointer-events:none;z-index:5;font-family:system-ui,-apple-system,sans-serif;';
     canvas.parentElement?.appendChild(this.hudEl);
+    // Off-screen markers and overtime's red edges: over the canvas, under the touch controls.
+    this.overlayHtml = '';
+    this.overlayEl = document.createElement('div');
+    this.overlayEl.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:1;';
+    canvas.parentElement?.appendChild(this.overlayEl);
 
     this.banner = document.createElement('div');
     this.banner.style.cssText = 'position:fixed;top:10px;right:12px;padding:4px 10px;border-radius:999px;background:rgba(15,23,42,0.76);color:#e2e8f0;font:600 11px system-ui,sans-serif;pointer-events:none;z-index:6;';
@@ -808,6 +850,8 @@ export class Renderer3D {
 
       this.scenery = new Scene3D(THREE, renderer, scene);
       this.fx = new Fx3D(THREE, scene);
+      this.squeeze = buildSqueeze(THREE);
+      scene.add(this.squeeze.group);
 
       this.ready = true;
       // The credit is a licence condition of the model (CC BY 4.0, see CREDITS.md): keep it on screen.
@@ -824,6 +868,7 @@ export class Renderer3D {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
     this.dpr = dpr;
+    this.shot = null; // the view changed shape: cut to the new framing
     if (!this.three || !this.camera) return;
     this.three.setPixelRatio(dpr);
     this.three.setSize(this.width, this.height, false);
@@ -873,6 +918,9 @@ export class Renderer3D {
     this.shake = 0;
     this.holding = false;
     this.replay = null;
+    this.shot = null;
+    if (this.squeeze) this.squeeze.group.visible = false;
+    this.overlayEl.innerHTML = this.overlayHtml = '';
   }
 
   addEvents(events, frame, game = null) {
@@ -1033,15 +1081,20 @@ export class Renderer3D {
   }
 
   hudMarkup(game) {
+    // Small cards on a short screen, so they don't hide the fighters' feet.
+    const short = this.height < SHORT_SCREEN;
+    const [card, nameSize, percentSize, dotSize] = short
+      ? ['min-width:64px;padding:2px 8px;', 9, 15, 8]
+      : ['min-width:96px;padding:6px 12px;', 10, 22, 11];
     return game.fighters
       .map((f, i) => {
         const col = SLOT_CSS[i % SLOT_CSS.length];
         const pct = Math.round(f.percent);
         const stocks = f.stocks !== null ? '●'.repeat(Math.max(0, f.stocks)) : '∞';
-        return `<div style="min-width:96px;padding:6px 12px;border-radius:10px;background:rgba(12,18,34,0.8);border-bottom:3px solid ${col};color:#f8fafc;text-align:center;">
-          <div style="font:700 10px system-ui,sans-serif;letter-spacing:.06em;color:${col};text-transform:uppercase;">${f.p?.name ?? f.id}</div>
-          <div style="font:800 22px/1.1 system-ui,sans-serif;">${pct}%</div>
-          <div style="font-size:11px;letter-spacing:2px;color:${col};min-height:14px;">${stocks}</div>
+        return `<div style="${card}border-radius:10px;background:rgba(12,18,34,0.8);border-bottom:3px solid ${col};color:#f8fafc;text-align:center;">
+          <div style="font:700 ${nameSize}px system-ui,sans-serif;letter-spacing:.06em;color:${col};text-transform:uppercase;">${f.p?.name ?? f.id}</div>
+          <div style="font:800 ${percentSize}px/1.1 system-ui,sans-serif;">${pct}%</div>
+          <div style="font-size:${dotSize}px;line-height:1.2;letter-spacing:2px;color:${col};min-height:${dotSize + 3}px;">${stocks}</div>
         </div>`;
       })
       .join('');
@@ -1062,6 +1115,7 @@ export class Renderer3D {
       this.scene.add(this.stageObj.group);
       this.scenery.setStage(game.stage);
       this.fx.tint = (THEMES[game.stage.key] ?? THEMES.arena).dust;
+      this.shot = null;
     }
 
     // Update Construction Site hazards.
@@ -1245,37 +1299,114 @@ export class Renderer3D {
       }
     }
 
-    // Smooth 3D framing camera with hit shake & slight elevation to show platform tops.
-    const live = game.fighters.filter((f) => !f.out);
-    let tx = 0;
-    let ty = 110;
-    let tz = 760;
-    if (this.followCam && live.length) {
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (const f of live) {
-        minX = Math.min(minX, f.x);
-        maxX = Math.max(maxX, f.x);
-        minY = Math.min(minY, f.y - 80);
-        maxY = Math.max(maxY, f.y);
-      }
-      tx = clamp((minX + maxX) / 2, -260, 260);
-      ty = clamp(toY((minY + maxY) / 2) + 30, 50, 260);
-      const span = Math.max(maxX - minX, (maxY - minY) * 1.4, 240);
-      tz = clamp(420 + span * 0.95, 500, 1080);
-    }
-    this.camTarget.x = lerp(this.camTarget.x, tx, 0.08);
-    this.camTarget.y = lerp(this.camTarget.y, ty, 0.08);
-    this.camTarget.z = lerp(this.camTarget.z, tz, 0.07);
-    const sx = this.shake > 0.2 ? Math.sin(t * 2.3) * this.shake : 0;
-    const sy = this.shake > 0.2 ? Math.cos(t * 2.7) * this.shake * 0.7 : 0;
-    this.camera.position.set(this.camTarget.x + sx, this.camTarget.y + 72 + sy, this.camTarget.z);
-    this.camera.lookAt(this.camTarget.x, this.camTarget.y - 10, 0);
+    this.moveCamera(game, alpha, t);
     this.scenery.update(this.camera, t);
 
+    this.syncSqueeze(game, t);
+    this.syncOverlay(game, alpha, t);
     this.updateHud(game);
     this.three.render(this.scene, this.camera);
+  }
+
+  /** Frame the fighters (camera3d.js), eased once per simulation step, shaken by hits. */
+  moveCamera(game, alpha, t) {
+    const aspect = this.width / this.height;
+    const view = view3d(game.stage, aspect);
+    const target = shot3d(game.fighters, view, aspect, heightOf, this.followCam);
+    if (!this.shot || !this.followCam) this.shot = this.prevShot = target;
+    else {
+      for (let i = clamp(game.frame - this.shotFrame, 0, 6); i > 0; i--) {
+        this.prevShot = this.shot;
+        this.shot = stepShot(this.shot, target, view, aspect);
+      }
+    }
+    this.shotFrame = game.frame;
+    const { position, target: look } = cameraPose(mixShot(this.prevShot, this.shot, alpha), aspect);
+    // The same shake on screen however close the camera is.
+    const amp = this.shake > 0.2 ? (this.shake * position[2]) / 760 : 0;
+    this.camera.position.set(position[0] + Math.sin(t * 2.3) * amp, position[1] + Math.cos(t * 2.7) * amp * 0.7, position[2]);
+    this.camera.lookAt(look[0], look[1], look[2]);
+    this.camera.updateMatrixWorld();
+  }
+
+  /** Where a sim-coordinate rectangle at the fighters' depth lands on the screen (CSS px). */
+  screenBox(left, top, right, bottom) {
+    const v = new this.THREE.Vector3();
+    const xs = [];
+    const ys = [];
+    for (const [x, y] of [[left, top], [right, bottom]]) {
+      v.set(x, toY(y), 0).project(this.camera);
+      xs.push(((v.x + 1) / 2) * this.width);
+      ys.push(((1 - v.y) / 2) * this.height);
+    }
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  }
+
+  /** Overtime: put the striped frame on the closing blast zone (game.blastZone). */
+  syncSqueeze(game, t) {
+    const { group, tints, bands } = this.squeeze;
+    group.visible = !!game.squeezing;
+    if (!game.squeezing) return;
+    const bz = game.blastZone;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 0.18);
+    const far = 4000;
+    const width = 22;
+    const place = (mesh, x0, y0, x1, y1) => {
+      const upright = y1 - y0 > x1 - x0;
+      mesh.position.set((x0 + x1) / 2, toY((y0 + y1) / 2), 0);
+      mesh.rotation.z = upright ? Math.PI / 2 : 0;
+      mesh.scale.set(upright ? y1 - y0 : x1 - x0, upright ? x1 - x0 : y1 - y0, 1);
+    };
+    [
+      [-far, -far, bz.left, far],
+      [bz.right, -far, far, far],
+      [bz.left, -far, bz.right, bz.top],
+      [bz.left, bz.bottom, bz.right, far],
+    ].forEach((r, i) => {
+      // The tint covers everything outside the zone: never turned on its side.
+      tints[i].position.set((r[0] + r[2]) / 2, toY((r[1] + r[3]) / 2), 0);
+      tints[i].scale.set(r[2] - r[0], r[3] - r[1], 1);
+      tints[i].material.opacity = 0.14 + 0.08 * pulse;
+    });
+    [
+      [bz.left, bz.top, bz.left + width, bz.bottom],
+      [bz.right - width, bz.top, bz.right, bz.bottom],
+      [bz.left, bz.top, bz.right, bz.top + width],
+      [bz.left, bz.bottom - width, bz.right, bz.bottom],
+    ].forEach((r, i) => {
+      place(bands[i], ...r);
+      const map = bands[i].material.map;
+      if (!map) return;
+      map.repeat.x = bands[i].scale.x / 160; // four stripes to a repeat: one every 40 wu
+      map.offset.x = -((t * 0.8) / 160) % 1; // crawling along
+      bands[i].material.opacity = 0.75 + 0.25 * pulse;
+    });
+  }
+
+  /** Point at anyone (and a swinging wrecking ball) off the screen; redden the edges in overtime. */
+  syncOverlay(game, alpha, t) {
+    let html = '';
+    if (this.hud) {
+      if (game.squeezing) {
+        const glow = (0.45 + 0.2 * Math.sin(t * 0.18)).toFixed(2);
+        html += `<div style="position:absolute;inset:0;box-shadow:inset 0 0 90px 22px rgba(255,40,70,${glow})"></div>`;
+      }
+      const point = (box) => edgeMarker(box, this.width, this.height, 26, this.height < SHORT_SCREEN ? 70 : 110, 56);
+      for (const f of game.fighters) {
+        if (f.out) continue;
+        const x = lerp(f.prevX ?? f.x, f.x, alpha);
+        const y = lerp(f.prevY ?? f.y, f.y, alpha);
+        const half = f.p.ecbWidth / 2;
+        const m = point(this.screenBox(x - half, y - heightOf(f), x + half, y));
+        if (m) html += markerSvg(m, SLOT_CSS[f.slot % SLOT_CSS.length]);
+      }
+      const ball = game.hazards?.ball;
+      if (ball && (ball.phase === 'warn' || ball.phase === 'swing')) {
+        const r = HAZARDS.ball.radius;
+        const m = point(this.screenBox(ball.x - r, ball.y - r, ball.x + r, ball.y + r));
+        if (m) html += markerSvg(m, '#ff4d3d', true);
+      }
+    }
+    if (html !== this.overlayHtml) this.overlayEl.innerHTML = this.overlayHtml = html; // only touch the DOM on change
   }
 }

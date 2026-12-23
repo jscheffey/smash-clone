@@ -64,3 +64,12 @@ test('only fast steps of a limb smear, and a short one is drawn out to be seen',
   assert.ok(Math.max(...xs) - Math.min(...xs) >= 40, `a 10 wu jab draws a longer streak: ${xs}`);
   assert.ok(Math.abs(xs.at(-1) - 20) < 1e-6, 'ending at the fist');
 });
+
+test('the damage cards show the percent at full size and on a short screen', async () => {
+  const { Renderer3D } = await import('../js/render3d.js');
+  const game = { fighters: [{ id: 'p1', percent: 42.4, stocks: 2, p: { name: 'Chud' } }] };
+  for (const [height, size] of [[720, 22], [343, 15]]) {
+    const html = Renderer3D.prototype.hudMarkup.call({ height }, game);
+    assert.match(html, new RegExp(`font:800 ${size}px[^>]*>42%<`), `${height} px tall`);
+  }
+});

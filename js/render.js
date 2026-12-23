@@ -231,8 +231,9 @@ export function fullView(box, w, h) {
 /**
  * Where the camera wants to be: { x, y, w } (centre and view width, wu) for a w/h `aspect` screen,
  * framing `fighters` (those not out) inside `view` (fullView), at least CAMERA.minWidth wide.
+ * `cam` sets the room kept around them (the 3D camera passes its own, camera3d.js).
  */
-export function frameFighters(fighters, view, aspect, heightOf = () => 80) {
+export function frameFighters(fighters, view, aspect, heightOf = () => 80, cam = CAMERA) {
   const maxW = view.right - view.left;
   let left = Infinity;
   let right = -Infinity;
@@ -243,13 +244,13 @@ export function frameFighters(fighters, view, aspect, heightOf = () => 80) {
     // Someone flying off is followed to the edge of the view, no further.
     const x = Math.max(view.left, Math.min(view.right, f.x));
     const y = Math.max(view.top, Math.min(view.bottom, f.y));
-    left = Math.min(left, x - CAMERA.padX);
-    right = Math.max(right, x + CAMERA.padX);
-    top = Math.min(top, y - heightOf(f) - CAMERA.padTop);
-    bottom = Math.max(bottom, y + CAMERA.padBottom);
+    left = Math.min(left, x - cam.padX);
+    right = Math.max(right, x + cam.padX);
+    top = Math.min(top, y - heightOf(f) - cam.padTop);
+    bottom = Math.max(bottom, y + cam.padBottom);
   }
   if (left === Infinity) return clampShot({ x: (view.left + view.right) / 2, y: (view.top + view.bottom) / 2, w: maxW }, view, aspect);
-  const w = Math.min(maxW, Math.max(CAMERA.minWidth, right - left, (bottom - top) * aspect));
+  const w = Math.min(maxW, Math.max(cam.minWidth, right - left, (bottom - top) * aspect));
   return clampShot({ x: (left + right) / 2, y: (top + bottom) / 2, w }, view, aspect);
 }
 
@@ -265,7 +266,7 @@ export function clampShot(shot, view, aspect) {
 // Name tags (P1, CPU...) sit this far above the top of the body (wu), clear of the dummy's antenna
 // and a kettle's lid.
 const TAG_GAP = 18;
-const heightOf = (f) => (f.kind === 'dummy' ? 78 : layoutOf(f).drawnHeight);
+export const heightOf = (f) => (f.kind === 'dummy' ? 78 : layoutOf(f).drawnHeight);
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 export const nameOf = (f) =>
   f.kind === 'cpu' ? (f.id === 'cpu' ? 'CPU' : `CPU ${f.slot + 1}`) : f.kind === 'dummy' ? 'DUMMY' : `P${f.slot + 1}`;
