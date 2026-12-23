@@ -2,6 +2,7 @@
 // body (ragdoll3.js) taking over while one is limp, a shield bubble, a player-colour ring on the
 // floor below and the smear trails off their attacks. Cosmetic only: reads the game.
 import { layoutOf } from '../figure.js';
+import { CHEER_RATE } from '../anim3d.js';
 import { FighterModel } from '../model3d.js';
 import { Ragdoll } from '../ragdoll.js';
 import { ledgeCorner, surfaceBelow } from '../render.js';
@@ -62,6 +63,7 @@ class FighterView {
   constructor(THREE, models, f, scene, alt) {
     this.THREE = THREE;
     this.id = f.id;
+    this.cheer = null; // steps into the win dance
     this.key = f.p.art ?? 'brawler';
     const L = layoutOf(f);
     this.L = L;
@@ -131,7 +133,11 @@ class FighterView {
     else if (held) extra = { grip: [held.x - f.x, held.y - f.y + layoutOf(held).centreY] };
     const rollK = clamp(f.stateFrame / (f.p.rollIntangible?.[1] ?? 1), 0, 1);
     const roll = f.state === 'roll' ? f.dodgeDir * f.facing * (1 - (1 - rollK) * (1 - rollK)) * Math.PI * 2 : 0;
-    this.model.step(f, L, game.frame, { extra, rag: flail.active ? flail.pose(1) : null, roll });
+    // The winner dances, whenever they're stood still after the match.
+    const still = f.grounded && !f.move && (f.state === 'idle' || f.state === 'run') && Math.abs(f.vx) < 1.5 && !flail.active;
+    const won = game.phase === 'over' && game.winner === f.id && game.frame - game.overFrame > 14;
+    this.cheer = won && still ? (this.cheer === null ? 0 : this.cheer + 1) : null;
+    this.model.step(f, L, game.frame, { extra, rag: flail.active ? flail.pose(1) : null, roll, cheer: this.cheer });
 
     const body = this.limp;
     const limp = (f.limp ?? 0) > 0 && f.state === 'hitstun';
@@ -164,7 +170,8 @@ class FighterView {
     const x = lerp(f.prevX ?? f.x, f.x, alpha);
     const y = lerp(f.prevY ?? f.y, f.y, alpha);
     const jitter = f.hitpause > 0 ? Math.sin(t * 2.9) * 3.5 : 0;
-    this.root.position.set(x + jitter, -y, 0);
+    const hop = this.cheer === null ? 0 : Math.max(0, Math.sin((this.cheer + alpha - 1) * CHEER_RATE)) * 24;
+    this.root.position.set(x + jitter, -y + hop, 0);
     this.facing.scale.x = f.facing >= 0 ? 1 : -1;
     if (this.model) {
       const body = this.limp;

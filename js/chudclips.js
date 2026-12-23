@@ -51,8 +51,8 @@ export class ChudClips {
   }
 
   /** The clip this fighter should be in, or null to leave the procedural pose alone. */
-  choose(f, { extra = null, rag = null, roll = 0 } = {}) {
-    if (extra || rag || roll) return null;
+  choose(f, { extra = null, rag = null, roll = 0, cheer = null } = {}) {
+    if (extra || rag || roll || cheer !== null) return null; // the win dance is all procedural
     const { clips } = this.data;
     if (f.move) {
       const m = MOVE_CLIPS[f.moveId];

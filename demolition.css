@@ -147,7 +147,8 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 }
 
 .d-menu { background: linear-gradient(90deg, rgba(14, 10, 24, 0.86), rgba(14, 10, 24, 0.55) 34%, rgba(14, 10, 24, 0) 62%); }
-.d-results { align-items: center; background: rgba(14, 10, 24, 0.55); }
+/* The results sit low, under the winner's dance. */
+#results.d-results { align-items: center; justify-content: flex-end; background: linear-gradient(to top, rgba(14, 10, 24, 0.9) 18%, rgba(14, 10, 24, 0) 58%); }
 
 .d-screen h1 {
   font-style: italic;

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { FighterModel, readGlb } from '../js/model3d.js';
 import { MODELS_3D } from '../js/models3d.js';
 import { ChudClips, moveTime, MOVE_CLIPS } from '../js/chudclips.js';
-import { Animator, elbowBend, kneeBend, gait, movePose } from '../js/anim3d.js';
+import { Animator, elbowBend, kneeBend, gait, movePose, CHEER_RATE } from '../js/anim3d.js';
 import { NO_INPUT } from '../js/input.js';
 import { CHUD_MOVES } from '../js/chudmoves.js';
 import { JUICE_MOVES } from '../js/juicemoves.js';
@@ -86,6 +86,19 @@ for (const [key, spec] of Object.entries(MODELS_3D)) {
     }
   });
 }
+
+test('the winner dances with both hands up, in either model', () => {
+  for (const key of Object.keys(MODELS_3D)) {
+    const { f, L, m } = stand(key);
+    const beat = Math.round(Math.PI / 2 / CHEER_RATE); // top of a hop
+    for (let t = 0; t <= 60; t++) m.step(f, L, t, { cheer: t });
+    for (let t = 61; t <= 90 + beat; t++) m.step(f, L, t, { cheer: t });
+    m.pose(f, L, 1);
+    m.object.updateMatrixWorld(true);
+    for (const side of ['R', 'L']) assert.ok(at(m, `hand${side}`).y > at(m, `upperArm${side}`).y, `${key} hand${side}`);
+    for (const b of Object.values(m.bones)) assert.ok(b.matrixWorld.elements.every(Number.isFinite), b.name);
+  }
+});
 
 test('limbs fold as the pose shortens them', () => {
   assert.ok(elbowBend(8, 15) > elbowBend(15, 15) && elbowBend(15, 15) > elbowBend(40, 15));
