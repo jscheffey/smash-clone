@@ -38,23 +38,34 @@ export const NETPLAY = {
   syncSmoothing: 1 / 8, // the lead difference is an average over about this many steps (1/x)
   // Inputs and snapshots older than this many frames behind the confirmed frame are forgotten.
   keepFrames: 120,
+  // Three or four people: a guest's inputs reach another guest through the host (two legs), so the
+  // game allows more delay and deeper rollbacks instead of stalling. A rollback this deep costs a
+  // few milliseconds. With 8, four people at 150 ms to the host stalled a quarter of the time.
+  group: { inputDelay: 3, maxRollback: 14 },
 };
 
 /**
- * Online 1v1 from a room link (js/session.js, js/online.js, server/). Times in milliseconds of
+ * Online matches of up to four from a room link (js/session.js, js/online.js, server/). Times in milliseconds of
  * real time: these are the page's and the network's, not the simulation's.
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 3,
+  protocol: 4,
+  maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
   server: 'https://platform-fighter-rooms.joscheffey.workers.dev',
   roomCodeLength: 6, // the server's codes: 6 characters from ROOM_ALPHABET (no 0/O, 1/I/L)
   pingEvery: 1000, // each side pings the other this often; the readout shows the round trip
   lostAfter: 5000, // nothing heard from the other side for this long: the connection is lost
+  // Host: a guest whose inputs have held the match up for this many of the host's own steps (5 s)
+  // is left out of it, and a CPU plays their fighter so the others can carry on.
+  dropAfter: 300,
   rtcTimeout: 8000, // the direct (WebRTC) channel didn't open in this long: relay through the server
   relayBatch: 3, // through the server, game messages go out every this many steps (saves requests)
+  // The server says a page left but its channels still look open: gone if this long passes with
+  // nothing over them either.
+  goneAfter: 1500,
 };
 export const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 

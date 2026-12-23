@@ -179,6 +179,16 @@ barrels explode, a load of beams drops, and big hits knock fighters limp. See
 - Waits on John's verdict: whether the look and the limp knockdowns are the direction, whether it
   is fun, and whether it runs smoothly on his machine and phone.
 
+**Four-player online (2026-12-23):** up to four people join one room from a link (a star round
+the host), pick on one select, and the host fills empty places with CPUs and presses START.
+Someone who drops is taken over by a CPU; a late joiner is in the next match; 2D and 3D pages
+play together. See [online.md](online.md). Tested with four Chromium pages against `wrangler
+dev`, not across homes.
+- **The four-seat room server isn't deployed yet** (needs John's yes); until then the live game
+  seats two.
+- Needs a real test: three or four homes, how 100-150 ms feels with four, Safari on a phone.
+- Not built: host migration (the host leaving ends the room), TURN, spectating.
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.

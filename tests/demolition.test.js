@@ -197,10 +197,10 @@ test('an online match on the site, with lag and loss, ends identical on both sid
   for (let guard = 0; guard < stop * 3 && !peers.every((p) => p.game.frame === stop && p.settled === stop && !p.syncWait); guard++) {
     now += 1000 / 60;
     peers.forEach((peer, i) => {
-      for (const msg of links[1 - i].receive(now)) peer.receive(msg);
+      for (const msg of links[1 - i].receive(now)) peer.receive(msg, 1 - i);
       const g = peer.game;
       peer.tick(brains[i].think(g.fighters[i], g.fighters[1 - i], g.stage, g));
-      for (const msg of peer.flush()) links[i].send(now, msg);
+      for (const { msg } of peer.flush()) links[i].send(now, msg);
     });
   }
   assert.equal(peers[0].stats.desyncs, 0);

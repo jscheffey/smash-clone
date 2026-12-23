@@ -45,7 +45,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
 | [docs/stages.md](docs/stages.md) | stages, the stage pick, tilted platforms, the Construction Site's wrecking ball, seesaw and girders (stage.js, hazards.js, site.js, `HAZARDS`) |
 | [docs/input.md](docs/input.md) | actions, key bindings, gamepads, touch controls, iPhone |
 | [docs/netplay.md](docs/netplay.md) | snapshots (`game.snapshot/restore`), rollback netcode, checksums/resync, the fake network, `?netsim`, cross-browser determinism (snapshot.js, netplay.js, fakenet.js) |
-| [docs/online.md](docs/online.md) | online play: room links, the room server (server/), WebRTC and the relay, the online session, pick, rematch, ping, connection lost (session.js, online.js, server/) |
+| [docs/online.md](docs/online.md) | online play for up to four: room links, the room server (server/), WebRTC and the relay, the online session, pick, leaving and late joiners, rematch, ping (session.js, online.js, server/) |
 | [docs/status.md](docs/status.md) | what each milestone built, what awaits a playtest, what is deliberately not built |
 
 ## Run and test
@@ -55,7 +55,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Add or update a test for every gameplay change.
 - Numbers: `node tools/numbers.js` (jump and KO numbers), `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`.
   Gauntlet: `node tools/gauntlet.js [runs] [seed] [pilot]` (clear rate and run length).
-  Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]` (seeded matches over a fake network; must end identical).
+  Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss] [people]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
   `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
   `?gauntlet` (`=6`: from the boss), `?fallback=0` (3D never hands over to 2D), `?netsim=120` (VS CPU as an online match over a fake 120 ms link), `?server=http://127.0.0.1:8787` (a local room server), `?room=CODE`, `?rtc=0`.
@@ -126,8 +126,8 @@ js/tutorial.js Lesson + LESSON: the 60-second tutorial's steps and their complet
 js/snapshot.js snapshotGame/restoreGame (Game.snapshot/restore), cloneData, encode/decodeSnapshot, checksum (pure)
 js/netplay.js  NetPeer: rollback netcode (input delay, prediction, rollback, checksums, resync, frame advantage), input encoding, EventDedupe (pure)
 js/fakenet.js  FakeLink / linkPair: seeded fake network (latency, jitter, loss) for tests, tools/netsim.js and ?netsim (pure)
-js/session.js  OnlineSession: one side of an online 1v1 (hello/version, picks, host rules, start, NetPeer, rematch, ping, lost) (pure)
-js/online.js   RoomLink: the room server's WebSocket, WebRTC data channels, relay fallback; createRoom, cleanCode
+js/session.js  OnlineSession: one page of an online match of up to four (hello/version, who is here, picks, host rules, CPUs, start, NetPeer, drops, rematch, ping, lost) (pure)
+js/online.js   RoomLink: the room server's WebSocket, a WebRTC connection per peer (guests only to the host), relay fallback; createRoom, cleanCode
 server/        the room server (Cloudflare Worker + Durable Object; deployed by hand, not by Pages): worker.js, room.js, wrangler.toml
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
 tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), measure.js; never loaded by the page
@@ -170,7 +170,7 @@ word-free fight HUD and dark menu style, the
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
 Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU follow-ups/edge-guards
 with retuned pace, and Sprint 2's rollback netcode core (snapshots, netplay.js, fake-network harness,
-`?netsim`), workstream C's online play from a room link (screens.js, session.js, online.js, server/; the room server is deployed on Cloudflare, STUN only), workstream D's Gauntlet (six-fight solo run with continues, score and a double-size Kettle boss), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
+`?netsim`), workstream C's online play from a room link (screens.js, session.js, online.js, server/; the room server is deployed on Cloudflare, STUN only), now for up to four with CPUs in empty places (the four-seat server waits on John's yes to deploy), workstream D's Gauntlet (six-fight solo run with continues, score and a double-size Kettle boss), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
 (no comic words; KO flash/kick/boom; zoom and slow motion only on the match-winning hit), and workstream F's
 KO clips (the final replay as a video to save) and music (a loop per stage, faster in overtime). Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
 crouch, more than two stages, teams (beyond the Gauntlet's 2-v-1), holding items. History and open playtest
