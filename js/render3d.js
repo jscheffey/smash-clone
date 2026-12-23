@@ -10,7 +10,7 @@ import { CAMERA3D, cameraPose, edgeMarker, mixShot, shot3d, stepShot, view3d } f
 import { layoutOf, poseFigure } from './figure.js';
 import { FighterModel } from './model3d.js';
 import { loadModels } from './models3d.js';
-import { Fx3D } from './fx3d.js';
+import { Fx3D, HeatCard } from './fx3d.js';
 import { Hud3D, ghostAlpha, setGhost } from './hud3d.js';
 import { HAZARDS } from './config.js';
 import { Ragdoll } from './ragdoll.js';
@@ -801,6 +801,7 @@ function buildSqueeze(THREE) {
 function disposeObject(obj) {
   obj?.traverse?.((child) => {
     child.geometry?.dispose?.();
+    child.userData?.texture?.dispose(); // a canvas texture of its own (HeatCard)
     if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose?.());
     else child.material?.dispose?.();
   });
@@ -1003,7 +1004,7 @@ export class Renderer3D {
       this.stepCamera(game);
       this.stepRagdolls(events ?? [], game);
       this.fx.step(game, events ?? []);
-      this.hud3d.step(events ?? [], game.frame, this.toScreen);
+      this.hud3d.step(events ?? [], game.frame, this.toScreen, game);
     }
     if (!events?.length) return;
     const THREE = this.THREE;
@@ -1259,7 +1260,9 @@ export class Renderer3D {
       const wb = game.stage.wreckingBall;
       const px = wb.pivotX;
       const py = toY(wb.pivotY);
-      const bx = b.x;
+      // It strains against the hook before it goes (as drawBall does in 2D).
+      const strain = b.phase === 'warn' ? Math.min(1, b.phaseFrame / HAZARDS.ball.warnFrames) : 0;
+      const bx = b.x + Math.sin(t * 1.3) * 6 * strain;
       const by = toY(b.y);
       this.stageObj.ballMesh.position.set(bx, by, 0);
       this.stageObj.chainMesh.position.set((px + bx) / 2, (py + by) / 2, 0);
@@ -1307,6 +1310,12 @@ export class Renderer3D {
 
       this.fx.trail(f, rig, t);
       setGhost(rig.facing, ghostAlpha(f));
+      // Flames behind a fighter in a combo.
+      if (f.rally >= 2) {
+        if (!rig.heat) rig.root.add((rig.heat = new HeatCard(THREE)).mesh);
+        rig.heat.update(f, alpha, t);
+      }
+      if (rig.heat) rig.heat.mesh.visible = f.rally >= 2;
       const hitboxes = f.activeHitboxes(); // for the ?boxes view
 
       // Chud's 2-segment scarf whip.

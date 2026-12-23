@@ -256,3 +256,45 @@ test('the 3D KO clip carries the picture, the words and the model credits', asyn
   assert.match(read('js/main.js'), /clips\.start\(\(clipFrom = renderer\.clipSource\?\.\(\) \?\? canvas\)/);
   assert.match(read('js/main.js'), /clips\.frame\(clipFrom\)/);
 });
+
+test('3D says POWER GLOVE, JUICED and LOOK OUT!, and counts a combo, as 2D does', async () => {
+  const { Hud3D } = await import('../js/hud3d.js');
+  const { Game } = await import('../js/game.js');
+  const game = new Game({ opponent: 'cpu', countdownFrames: 0, stage: 'construction' });
+  const [p1, p2] = game.fighters;
+  const { canvas, written } = notingCanvas();
+  const hud = new Hud3D(canvas);
+  hud.resize(1280, 720, 1);
+  const toScreen = (x, y) => [640 + x, 500 + y];
+  const texts = () => {
+    written.length = 0;
+    hud.draw(game, 0, toScreen, false);
+    return written.map((w) => w.text);
+  };
+  const { frame } = game;
+  hud.step([
+    { type: 'powerup', id: p1.id, x: p1.x, y: p1.y },
+    { type: 'juice', id: p2.id, x: p2.x, y: p2.y, facing: -1 },
+    { type: 'ballwarn', x: 0, y: -100, side: 1 },
+    { type: 'boom', id: 'item1', x: 0, y: 0, radius: 90 },
+    { type: 'hit', id: p2.id, rally: 3 },
+  ], frame, toScreen, game);
+  assert.deepEqual(hud.effects.map((e) => e.type), ['powerup', 'word', 'juice', 'word', 'word', 'boom']);
+  p2.rally = 3;
+  const said = texts();
+  for (const word of ['POWER GLOVE', 'JUICED', 'LOOK OUT!', 'x3', 'RALLY!']) assert.ok(said.includes(word), `${word}: ${said}`);
+  // The ball's warning comes from far above the fighters: it is kept on screen.
+  const ctx = canvas.getContext();
+  let matrix = [1, 0, 0, 1, 0, 0];
+  let at = 0;
+  const seen = {};
+  ctx.setTransform = (...m) => (matrix = m);
+  ctx.translate = (x, y) => (at = y);
+  ctx.fillText = (text) => (seen[text] = matrix[5] + matrix[3] * at);
+  hud.draw(game, 0, (x, y) => [640 + x * 2, 500 + y * 2], false);
+  assert.ok(seen['LOOK OUT!'] >= 140 && seen['LOOK OUT!'] <= 720, `${seen['LOOK OUT!']}`);
+  ctx.fillText = (text, x, y) => written.push({ text, x, y });
+  game.frame += 200;
+  p2.rally = 0;
+  assert.deepEqual(texts(), [], 'they pass');
+});

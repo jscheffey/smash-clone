@@ -3,6 +3,7 @@
 // rigs, never changes them. Trails are sampled per drawn frame but aged in simulation frames, so
 // they look the same at any refresh rate, and they hold still through hit-pause.
 import { layoutOf } from './figure.js';
+import { drawRallyHeat } from './render.js';
 
 const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -22,6 +23,45 @@ const MAX_PUFFS = 140;
 const BODY_MOVES = new Set(['dash', 'rise', 'slam']);
 // A skinned model's limbs (every model uses these bone names): the pivot an arc turns about, and the tip.
 const BONES = [['upperArmR', 'fingersR'], ['upperArmL', 'fingersL'], ['thighR', 'footR'], ['thighL', 'footL']];
+
+const HEAT_SIZE = 200; // wu square of flames round a size-1 fighter
+const HEAT_PIXELS = 256;
+
+/**
+ * Rally heat: the 2D renderer's own flames (drawRallyHeat), on a card behind the fighter's rig, so
+ * the model stands in front of them as the 2D art does. A child of the rig's root (at its feet).
+ */
+export class HeatCard {
+  constructor(THREE) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = HEAT_PIXELS;
+    this.ctx = canvas.getContext('2d');
+    this.texture = new THREE.CanvasTexture(canvas);
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, depthWrite: false, toneMapped: false }),
+    );
+    this.mesh.userData.texture = this.texture; // disposed with the rig
+  }
+
+  /** Paint this frame's flames. */
+  update(f, alpha, t) {
+    const L = f.kind === 'dummy' ? null : layoutOf(f);
+    const size = HEAT_SIZE * (L ? Math.max(0.7, L.height / 78) : 1);
+    const centre = L ? L.centreY : -40;
+    const k = HEAT_PIXELS / size;
+    const x = f.prevX + (f.x - f.prevX) * alpha;
+    const y = f.prevY + (f.y - f.prevY) * alpha + centre;
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.clearRect(0, 0, HEAT_PIXELS, HEAT_PIXELS);
+    this.ctx.setTransform(k, 0, 0, k, HEAT_PIXELS / 2 - x * k, HEAT_PIXELS / 2 - y * k);
+    drawRallyHeat(this.ctx, f, alpha, t);
+    this.texture.needsUpdate = true;
+    this.mesh.scale.set(size, size, 1);
+    this.mesh.position.set(0, -centre, -40);
+  }
+}
 
 /**
  * The part of `f`'s current move that swings: { from, to } in state frames and `heavy` (0 a tap,

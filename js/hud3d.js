@@ -1,15 +1,22 @@
 // What the ?render=3d view writes over the picture: the countdown, GAME! and overtime calls, the
-// match clock (with the mutator's name), name tags, the break-free prompt, the respawn bubble and
-// the KO flare with its confetti. It is a 2D canvas over the WebGL one, drawn by the 2D renderer's
-// own code, so both views say the same things at the same moments. Also how see-through a fighter
-// is (respawn blink, dodge). Cosmetic: reads the game, never writes it. render3d.js only.
+// match clock (with the mutator's name), name tags, the break-free prompt, the respawn bubble, the
+// power-up rings, words and bursts, the combo counter, the KO flare with its confetti, the KO
+// flash and the replay frame. It is a 2D canvas over the WebGL one, drawn by the 2D renderer's own
+// code, so both views say the same things at the same moments. Also how see-through a fighter is
+// (respawn blink, dodge). Cosmetic: reads the game, never writes it. render3d.js only.
 
-import { EFFECTS, Renderer, drawEffect, drawParticles, drawShield, heightOf } from './render.js';
+import {
+  EFFECTS, Renderer, drawEffect, drawParticles, drawPowerAura, drawRallyCounter, drawShield, heightOf, sizeOf,
+} from './render.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // The clock sits under the 3D view's corner credit, which reaches the middle of a phone screen.
 const CLOCK_TOP = 36;
+// Words and the combo counter are sized in world units for the 2D camera; the 3D one sits closer.
+const TEXT_SIZE = 0.8;
+// One-off bursts from power-ups and items (render.js's EFFECTS of the same name).
+const BURSTS = new Set(['powerup', 'juice', 'boom', 'spring', 'slip', 'clang']);
 
 /** How solid a fighter is drawn, as in 2D: blinking after a respawn, see-through while dodging. */
 export function ghostAlpha(f) {
@@ -51,6 +58,8 @@ export class Hud3D {
     this.oy = 0;
     this.particles = []; // KO confetti
     this.flares = []; // KO flares
+    this.effects = []; // words and bursts, placed in the world
+    this.rallyPop = new Map(); // fighter id → frame its combo counter last went up
     this.seed = 12345;
     this.cam = true; // spawnParticles: clamp the confetti to viewRect()
   }
@@ -66,6 +75,8 @@ export class Hud3D {
   reset() {
     this.particles.length = 0;
     this.flares.length = 0;
+    this.effects.length = 0;
+    this.rallyPop.clear();
     this.ctx?.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx?.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
@@ -84,9 +95,14 @@ export class Hud3D {
     return { left: -x, top: -y, right: x, bottom: y };
   }
 
-  /** One simulation step: start the flare and confetti of any KO, move the confetti on. */
-  step(events, frame, toScreen) {
+  /** One simulation step: start any words, bursts and KO flares, move the confetti on. */
+  step(events, frame, toScreen, game) {
     this.stepParticles();
+    for (const e of events) {
+      if ((e.type === 'hit' || e.type === 'throw') && (e.rally ?? 0) >= 2) this.rallyPop.set(e.id, frame);
+      if (BURSTS.has(e.type)) this.effects.push({ ...e, frame, size: sizeOf(game, e.id) });
+      this.announce(e, frame, game); // POWER GLOVE, JUICED, LOOK OUT!
+    }
     const kos = events
       .filter((e) => e.type === 'ko')
       .map((e) => {
@@ -98,10 +114,13 @@ export class Hud3D {
     for (const e of kos) this.flares.push({ ...e, frame, view: this.viewRect() });
   }
 
-  /** Map the fighters' plane around (x, y) to the screen: sets scale, ox and oy. */
-  place(x, y, toScreen) {
+  /**
+   * Map the fighters' plane around (x, y) to the screen: sets scale, ox and oy. `size` draws what
+   * is there smaller or larger about that point.
+   */
+  place(x, y, toScreen, size = 1) {
     const [sx, sy] = toScreen(x, y);
-    this.scale = (toScreen(x + 100, y)[0] - sx) / 100;
+    this.scale = ((toScreen(x + 100, y)[0] - sx) / 100) * size;
     this.ox = sx - x * this.scale;
     this.oy = sy - y * this.scale;
     return [sx, sy];
@@ -137,16 +156,24 @@ export class Hud3D {
       // Off the screen, the 3D renderer points at them instead.
       if (sx + half < 0 || sx - half > this.w || sy < 0 || sy - tall > this.h) continue;
       onScreen.push(f);
-      if (f.invincible > 0) {
-        this.world();
-        drawShield(ctx, f, alpha, t);
-      }
+      this.world();
+      if (f.invincible > 0) drawShield(ctx, f, alpha, t);
+      this.drawAuras(f, alpha, t, tallOf(f));
     }
 
     this.flares = this.flares.filter((e) => t - e.frame < EFFECTS.ko.frames);
     this.ctx.setTransform(this.dpr * this.unit, 0, 0, this.dpr * this.unit, (this.dpr * this.w) / 2, (this.dpr * this.h) / 2);
     drawParticles(ctx, this.particles, alpha, () => true);
     for (const e of this.flares) drawEffect(ctx, e, Math.max(0, t - e.frame), game.stage);
+
+    this.effects = this.effects.filter((e) => t - e.frame < EFFECTS[e.type].frames);
+    for (const e of this.effects) this.drawEffectAt(e, Math.max(0, t - e.frame), toScreen, game.stage);
+    for (const f of onScreen) {
+      if (!(f.rally >= 2)) continue;
+      this.place(lerp(f.prevX, f.x, alpha), lerp(f.prevY, f.y, alpha), toScreen, TEXT_SIZE);
+      this.world();
+      drawRallyCounter(ctx, f, alpha, t, t - (this.rallyPop.get(f.id) ?? -Infinity));
+    }
 
     this.screen();
     for (const f of hud ? onScreen : []) {
@@ -166,6 +193,27 @@ export class Hud3D {
     this.drawBanner(game, t);
   }
 
+  /** The power-up rings (the glove, the Juice, the glow-up), sized to the 3D rig. */
+  drawAuras(f, alpha, t, tall) {
+    const grow = (tall ?? heightOf(f)) / heightOf(f);
+    if (f.powerFrames > 0) drawPowerAura(this.ctx, f, alpha, t, f.powerFrames, '255, 80, 80', grow);
+    if (f.juiceFrames > 0) drawPowerAura(this.ctx, f, alpha, t, f.juiceFrames, '156, 255, 63', grow * f.p.juice.scale);
+    if (f.glowFrames > 0) drawPowerAura(this.ctx, f, alpha, t, f.glowFrames, '255, 214, 120', grow);
+  }
+
+  /** A word or burst where its spot in the world is on screen. Words are kept inside the view. */
+  drawEffectAt(e, age, toScreen, stage) {
+    const [sx, sy] = this.place(e.x, e.y, toScreen, e.type === 'word' ? TEXT_SIZE : 1);
+    if (e.type === 'word') {
+      // The 3D camera is closer than the 2D one, so a word could be off the top or a side.
+      const half = Math.min(this.w / 2, e.word.length * (20 + e.size * 1.8) * 0.34 * this.scale);
+      this.ox += clamp(sx, half, this.w - half) - sx;
+      this.oy += clamp(sy, Math.min(140, this.h * 0.3), this.h - 40) - sy;
+    }
+    this.world();
+    drawEffect(this.ctx, e, age, stage);
+  }
+
   /** The KO hit's flash and action lines, converging on where the victim is on screen. */
   drawKoHit(game, alpha, toScreen, punch, holding) {
     const v = game.fighters.find((f) => f.id === punch.id);
@@ -178,5 +226,8 @@ export class Hud3D {
 }
 
 // The words, confetti, tags, KO flash and replay frame are the 2D renderer's own drawing code.
-const SHARED = ['rand', 'addParticle', 'burst', 'spawnParticles', 'stepParticles', 'drawTag', 'drawEscapePrompt', 'drawClock', 'drawBanner', 'drawPunch', 'drawReplayFrame'];
+const SHARED = [
+  'rand', 'addParticle', 'burst', 'spawnParticles', 'stepParticles', 'announce', 'addWord',
+  'drawTag', 'drawEscapePrompt', 'drawClock', 'drawBanner', 'drawPunch', 'drawReplayFrame',
+];
 for (const name of SHARED) Object.defineProperty(Hud3D.prototype, name, Object.getOwnPropertyDescriptor(Renderer.prototype, name));
