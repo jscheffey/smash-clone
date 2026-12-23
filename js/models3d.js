@@ -8,6 +8,8 @@ import { CHUD_MOVES } from './chudmoves.js';
 import { JuiceAnimator } from './juiceanim.js';
 import { JuiceGauge } from './juicegauge.js';
 import { loadGlb } from './model3d.js';
+import { SluggerAnimator } from './sluggeranim.js';
+import { SluggerProps } from './sluggerprops.js';
 
 export const MODELS_3D = {
   brawler: {
@@ -38,6 +40,17 @@ export const MODELS_3D = {
       cap: 0xf0c23a, capshade: 0xc99a22, spoutcap: 0xf0c23a, band: 0xf0c23a, bandshade: 0xc99a22,
       shorts: 0xe9b92f, shoe: 0x46306e, juice: 0xd5268c,
     },
+  },
+  slugger: {
+    name: 'Slugger',
+    credit: 'Slugger model made with Meshy (CC BY 4.0), modified',
+    url: new URL('../assets/slugger.glb', import.meta.url),
+    animator: () => new SluggerAnimator(),
+    attach: (THREE, model, opts) => new SluggerProps(THREE, model, opts), // bat, syringe, ball, dreads
+    finish: (model, world, c, f) => model.extra.finish(world, c, f), // where the bat arm goes
+    stance: 1.2,
+    tuck: 0.3, // his arms stay clear of that chest
+    alt: { jersey: 0x1f6fc4, cuff: 0x1f6fc4, cap: 0x175aa0, shoe: 0x175aa0, belt: 0x0d2446 },
   },
 };
 

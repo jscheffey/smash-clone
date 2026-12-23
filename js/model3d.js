@@ -107,7 +107,7 @@ export class FighterModel {
     this.anim = spec.animator();
     this.body = this.anim.body;
     this.clips = clips && new ChudClips(clips);
-    this.extra = spec.attach?.(THREE, this, { alt, json }) ?? null; // what the skinned mesh can't do
+    this.extra = spec.attach?.(THREE, this, { alt, json, accessor }) ?? null; // what the skinned mesh can't do
   }
 
   altColors(accessor, json, prim) {

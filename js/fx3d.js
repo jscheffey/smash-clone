@@ -376,11 +376,13 @@ export class Fx3D {
   /** The limb tips to follow this frame, in scene coordinates, each with its pivot. */
   sources(f, rig, fr, swing) {
     if (rig.model) {
-      const { bones } = rig.model;
-      return BONES.filter(([a, b]) => bones[a] && bones[b]).map(([a, b]) => {
-        const pivot = bones[a].getWorldPosition(this.vec);
+      const { bones, extra } = rig.model;
+      // Hands and feet, and whatever else the model swings (the Slugger's bat).
+      const limbs = BONES.filter(([a, b]) => bones[a] && bones[b]).map(([a, b]) => [bones[a], bones[b]]);
+      return [...limbs, ...(extra?.smears?.() ?? [])].map(([from, to]) => {
+        const pivot = from.getWorldPosition(this.vec);
         const [px, py] = [pivot.x, pivot.y];
-        const tip = bones[b].getWorldPosition(this.vec);
+        const tip = to.getWorldPosition(this.vec);
         return { px, py, x: tip.x, y: tip.y, z: tip.z };
       });
     }

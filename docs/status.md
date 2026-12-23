@@ -209,3 +209,9 @@ dev`, not across homes.
 - Crouch.
 - More than two stages; moving platforms other than the seesaw.
 - Teams outside the Gauntlet's 2-v-1; holding and throwing items (items act on touch or when hit).
+
+**The Slugger in 3D (2026-12-23):** John's sculpt is in `?render=3d` as the third skinned model,
+with his bat, syringe, fungo ball and tied-back dreads built by the game and key poses for his
+moves. See [presentation.md](presentation.md).
+- Awaiting John's verdict. The 2D art and the select screen still show the old red bobblehead.
+
