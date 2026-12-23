@@ -1,0 +1,640 @@
+// The Demolition Site: a stage that breaks apart during the match (demolition.html). This is the
+// simulation side, pure like the rest of it (no DOM, clock or Math.random), so it rolls back and
+// replays the same way every time: the four-player online work can use it as it is.
+//
+// What is where (sim coordinates, +y down, origin at the middle of the main deck's top):
+//   deck     seven concrete slabs side by side, y 0. Each breaks on its own, leaving a hole.
+//   walls    a brick wall on each end of the deck, three courses high. Punch out a low course and
+//            the ones above come down after it.
+//   planks   two wooden scaffold boards, pass-through.
+//   load     a bundle of steel beams hung over the middle. Hit it and the cables go: it drops
+//            through whatever is under it.
+//   barrels  fuel drums. They explode, and the crane lowers a new one later.
+//   base     the foundation under it all, unbreakable, with a pit off each side.
+//   ball     the wrecking ball (hazards.js), which here also smashes whatever it swings into.
+//
+// The state is plain data on `game.site`; the collision surfaces on the stage are rebuilt from it
+// (sync), so a snapshot restores them too. Big hits also knock fighters limp (`fighter.limp`).
+
+import { itemHit } from '../items.js';
+
+export const SITE = {
+  deck: { count: 7, width: 120, left: -420, top: 0, thick: 36, hp: 52, smashSpeed: 11, keep: 0.62 },
+  wall: { inner: 392, outer: 432, courses: 3, course: 77, hp: 40, smashSpeed: 8.5, keep: 0.68 },
+  plank: { spans: [[-300, -140], [140, 300]], top: -175, thick: 14, hp: 16, smashSpeed: 8, keep: 0.8 },
+  load: { halfW: 84, top: -312, thick: 34, hp: 18, gravity: 0.7, maxFall: 17 },
+  base: { left: -330, right: 330, top: 240, thick: 70 },
+  barrel: { w: 34, h: 50, hp: 14, fuse: 34, chainFuse: 9, radius: 160, respawn: 1560, lower: 3.5 },
+  barrelSpots: [{ x: -334, y: 0 }, { x: 334, y: 0 }, { x: -262, y: 240 }],
+  // Hits: what each source does to a piece (hp).
+  damage: {
+    attack: { deck: 1.1, wall: 0.55, plank: 1.4, load: 1.2, barrel: 1 }, // × the move's damage
+    landSpeed: 9, // a landing this fast or faster hurts the floor...
+    landPer: 7, // ... by this much per wu/frame over landSpeed - 1
+    bounce: 2.6, // per wu/frame of a launched body's bounce
+    splat: 14,
+    // The ball and a blast crack brickwork and concrete rather than clearing them, so that most
+    // walls go with somebody flying through them.
+    ball: { deck: 90, wall: 22, plank: 90, load: 90, barrel: 90 },
+    boom: { deck: 34, wall: 22, plank: 80, load: 80, barrel: 80 },
+  },
+  crackFrom: 0.2, // shows damage once this share of a piece's hp is gone
+  collapseDelay: 7, // frames between a support going and the next piece up coming down
+  // A big hit knocks a fighter limp: no control for base + per × (speed − minSpeed) frames.
+  limp: { minSpeed: 12.5, base: 62, per: 5, max: 118, smashMin: 70, getupInvincible: 26 },
+  boomHit: { damage: 17, baseKnockback: 9, knockbackGrowth: 0.07, angle: 58 },
+  loadHit: { damage: 20, baseKnockback: 8, knockbackGrowth: 0.06, angle: 62 },
+  ballRadius: 46, // HAZARDS.ball.radius
+  ballMinSpeed: 6,
+};
+
+const deckRect = (i, c = SITE.deck) => ({ left: c.left + i * c.width, right: c.left + (i + 1) * c.width, top: c.top, bottom: c.top + c.thick });
+const wallRect = (side, j, c = SITE.wall) => ({
+  left: side < 0 ? -c.outer : c.inner,
+  right: side < 0 ? -c.inner : c.outer,
+  top: -c.course * (j + 1),
+  bottom: -c.course * j,
+});
+const plankRect = (i, c = SITE.plank) => ({ left: c.spans[i][0], right: c.spans[i][1], top: c.top, bottom: c.top + c.thick });
+const loadRect = (load, c = SITE.load) => ({ left: load.x - c.halfW, right: load.x + c.halfW, top: load.y, bottom: load.y + c.thick });
+const barrelRect = (b, c = SITE.barrel) => ({ left: b.x - c.w / 2, right: b.x + c.w / 2, top: b.y - c.h, bottom: b.y });
+
+export const pieceRects = { deck: deckRect, wall: wallRect, plank: plankRect, load: loadRect, barrel: barrelRect };
+
+/** A fresh, unbroken site. */
+export function createSiteState() {
+  return {
+    deck: new Array(SITE.deck.count).fill(SITE.deck.hp), // hp; 0 = gone
+    wallL: new Array(SITE.wall.courses).fill(SITE.wall.hp),
+    wallR: new Array(SITE.wall.courses).fill(SITE.wall.hp),
+    planks: SITE.plank.spans.map(() => SITE.plank.hp),
+    load: { state: 'hung', hp: SITE.load.hp, x: 0, y: SITE.load.top, vy: 0, hit: [] },
+    barrels: SITE.barrelSpots.map((s) => ({ state: 'idle', hp: SITE.barrel.hp, x: s.x, y: s.y, vy: 0, fuse: 0, timer: 0 })),
+    falling: [], // { wall: 'wallL'|'wallR', j, in }: courses about to come down
+    struck: [], // 'who:use:piece', so one attack hits a piece once
+    ballSwing: 0,
+    ballStruck: [],
+    broken: 0, // pieces destroyed so far
+  };
+}
+
+// ---- Collision surfaces ----------------------------------------------------------------------
+
+/** Rebuild the stage's solids, platforms, ledges and lookup from the state. */
+export function syncSite(stage, st) {
+  const solids = [];
+  const platforms = [];
+  const ledges = [];
+  const d = SITE.deck;
+  // The deck: neighbouring slabs that are still there make one seamless surface.
+  for (let i = 0; i < d.count; i++) {
+    if (st.deck[i] <= 0) continue;
+    let j = i;
+    while (j + 1 < d.count && st.deck[j + 1] > 0) j++;
+    const left = d.left + i * d.width;
+    solids.push({
+      id: `deck${i}`,
+      kind: 'deck',
+      left,
+      right: d.left + (j + 1) * d.width,
+      top: d.top,
+      bottom: d.top + d.thick,
+      oneWay: false,
+      smash: { speed: d.smashSpeed, keep: d.keep },
+    });
+    i = j;
+  }
+  // The walls: each is as tall as its unbroken courses from the bottom up.
+  for (const [name, side] of [['wallL', -1], ['wallR', 1]]) {
+    const courses = st[name];
+    let j = 0;
+    while (j < courses.length) {
+      if (courses[j] <= 0) {
+        j++;
+        continue;
+      }
+      let k = j;
+      while (k + 1 < courses.length && courses[k + 1] > 0) k++;
+      const low = wallRect(side, j);
+      const high = wallRect(side, k);
+      const solid = { id: `${name}:${j}`, kind: 'wall', side, left: low.left, right: low.right, top: high.top, bottom: low.bottom, oneWay: false, smash: { speed: SITE.wall.smashSpeed, keep: SITE.wall.keep } };
+      solids.push(solid);
+      const x = side < 0 ? solid.left : solid.right;
+      ledges.push({ id: `${solid.id}:ledge`, x, y: solid.top, side, surfaceId: solid.id });
+      j = k + 1;
+    }
+  }
+  const b = SITE.base;
+  solids.push({ id: 'base', kind: 'base', left: b.left, right: b.right, top: b.top, bottom: b.top + b.thick, oneWay: false });
+
+  st.planks.forEach((hp, i) => {
+    if (hp <= 0) return;
+    platforms.push({ id: `plank${i}`, kind: 'plank', ...plankRect(i), oneWay: true, smash: { speed: SITE.plank.smashSpeed, keep: SITE.plank.keep } });
+  });
+  if (st.load.state !== 'falling') platforms.push({ id: 'load', kind: 'load', ...loadRect(st.load), oneWay: true });
+
+  // Ledges on the ends of each stretch of floor, unless a wall stands on that end.
+  for (const s of solids) {
+    if (s.kind !== 'deck' && s.kind !== 'base') continue;
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? s.left : s.right;
+      const walled = solids.some((w) => w.kind === 'wall' && w.bottom === s.top && x >= w.left - 1 && x <= w.right + 1);
+      if (walled) continue;
+      ledges.push({ id: `${s.id}:${side < 0 ? 'l' : 'r'}`, x, y: s.top, side, surfaceId: s.id });
+    }
+  }
+
+  stage.solids = solids;
+  stage.platforms = platforms;
+  stage.ledges = ledges;
+  stage.byId = {};
+  for (const s of [...solids, ...platforms]) stage.byId[s.id] = s;
+  return stage;
+}
+
+/** The surface a fighter with its feet at (x, y) stands on or would fall to, or null. */
+export function surfaceUnder(stage, x, y, halfW = 0) {
+  let best = null;
+  for (const s of [...stage.solids, ...stage.platforms]) {
+    if (x + halfW <= s.left || x - halfW >= s.right || s.top < y - 0.5) continue;
+    if (!best || s.top < best.top) best = s;
+  }
+  return best;
+}
+
+/**
+ * The floor the CPU treats as "the stage" (cpu.js): the stretch under it, else the nearest one, so
+ * that fighting on the lower level doesn't read as being off the stage.
+ */
+function groundFor(stage, self) {
+  let ground = null;
+  if (self.grounded) ground = stage.byId[self.groundId];
+  if (!ground || ground.kind === 'wall' || ground.kind === 'plank' || ground.kind === 'load') {
+    const floors = stage.solids.filter((s) => s.kind === 'deck' || s.kind === 'base');
+    ground =
+      floors.filter((s) => self.x >= s.left && self.x <= s.right && s.top >= self.y - 0.5).sort((a, b) => a.top - b.top)[0] ??
+      floors.filter((s) => s.top >= self.y - 120).sort((a, b) => gap(a, self.x) - gap(b, self.x) || a.top - b.top)[0] ??
+      stage.byId.base;
+  }
+  // The nearest ledge first: recovering takes the first one on its side.
+  const far = (l) => Math.abs(l.x - self.x) + Math.abs(l.y - self.y);
+  return { id: ground.id, left: ground.left, right: ground.right, top: ground.top, ledges: [...stage.ledges].sort((a, b) => far(a) - far(b)) };
+}
+
+const gap = (s, x) => Math.max(0, s.left - x, x - s.right);
+
+/**
+ * The CPU's extra sense for a floor with holes in it: hop a gap instead of walking into it, and
+ * when the other fighter is a level below, ground-pound the floor out from under itself or walk
+ * to the nearest hole.
+ */
+function adjustCpu(stage, brain, self, target, want) {
+  if (!self.grounded || (self.state !== 'idle' && self.state !== 'run')) return;
+  const here = stage.byId[self.groundId];
+  if (!here || here.kind !== 'deck') return;
+  const below = target && !target.out && target.y > here.top + 120 && target.y < SITE.base.top + 40;
+  if (below) {
+    // Over them: smash down. Otherwise head for the end of this stretch on their side.
+    const over = Math.abs(target.x - self.x) < 46;
+    if (over && brain.tick % 24 === 0) {
+      want.special = true;
+      want.dirY = 1;
+      want.dirX = 0;
+      return;
+    }
+    if (!over) {
+      const dir = Math.sign(target.x - self.x) || 1;
+      const edge = dir > 0 ? here.right : here.left;
+      const wall = stage.solids.some((w) => w.kind === 'wall' && w.bottom === here.top && edge >= w.left - 1 && edge <= w.right + 1);
+      want.dirX = wall && Math.abs(edge - self.x) < 70 ? 0 : dir;
+      want.jump = want.holdJump = false;
+    }
+    return;
+  }
+  if (!want.dirX) return;
+  const edge = want.dirX > 0 ? here.right : here.left;
+  const room = (edge - self.x) * want.dirX;
+  if (room > 34) return;
+  const beyond = stage.solids.some((s) => s.kind === 'deck' && s !== here && (want.dirX > 0 ? s.left >= edge && s.left - edge < 260 : s.right <= edge && edge - s.right < 260));
+  if (beyond) want.jump = want.holdJump = true;
+}
+
+/** The stage for Game. One per Game: its surfaces change as the match goes on. */
+export function createSiteStage() {
+  const stage = {
+    key: 'demolition',
+    spawn: { x: 0, groundId: 'main' },
+    dummySpawn: { x: 160, groundId: 'main', facing: -1 },
+    duelSpawns: [
+      { x: -170, groundId: 'main', facing: 1 },
+      { x: 170, groundId: 'main', facing: -1 },
+    ],
+    respawn: { x: 0, y: -430 },
+    blastZone: { left: -1000, right: 1000, top: -820, bottom: 600 },
+    camera: { left: -640, right: 640, top: -620, bottom: 350 },
+    wreckingBall: { pivotX: 0, pivotY: -600, length: 520 },
+  };
+  syncSite(stage, createSiteState());
+  stage.byId.main = stage.byId.deck0; // the spawns name it (also spawnsFor's)
+  stage.createState = createSiteState;
+  stage.sync = (state) => syncSite(stage, state);
+  stage.step = (game, events) => stepSite(game, events);
+  stage.groundFor = (self) => groundFor(stage, self);
+  stage.adjustCpu = (brain, self, target, want) => adjustCpu(stage, brain, self, target, want);
+  return stage;
+}
+
+// ---- One step ----------------------------------------------------------------------------------
+
+const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+const circleHits = (cx, cy, r, rect) => {
+  const x = Math.max(rect.left, Math.min(cx, rect.right));
+  const y = Math.max(rect.top, Math.min(cy, rect.bottom));
+  return (cx - x) * (cx - x) + (cy - y) * (cy - y) <= r * r;
+};
+
+/** Every piece still standing: { key, kind, rect, ...where }. */
+export function livePieces(st) {
+  const out = [];
+  st.deck.forEach((hp, i) => hp > 0 && out.push({ key: `deck${i}`, kind: 'deck', i, rect: deckRect(i) }));
+  for (const [name, side] of [['wallL', -1], ['wallR', 1]]) {
+    st[name].forEach((hp, j) => hp > 0 && out.push({ key: `${name}${j}`, kind: 'wall', wall: name, side, j, rect: wallRect(side, j) }));
+  }
+  st.planks.forEach((hp, i) => hp > 0 && out.push({ key: `plank${i}`, kind: 'plank', i, rect: plankRect(i) }));
+  if (st.load.state === 'hung') out.push({ key: 'load', kind: 'load', rect: loadRect(st.load) });
+  st.barrels.forEach((b, i) => (b.state === 'idle' || b.state === 'falling' || b.state === 'lowering') && out.push({ key: `barrel${i}`, kind: 'barrel', i, rect: barrelRect(b) }));
+  return out;
+}
+
+const hpOf = (st, p) => (p.kind === 'deck' ? st.deck[p.i] : p.kind === 'wall' ? st[p.wall][p.j] : p.kind === 'plank' ? st.planks[p.i] : p.kind === 'load' ? st.load.hp : st.barrels[p.i].hp);
+export const maxHp = (kind) => SITE[kind].hp;
+
+function setHp(st, p, hp) {
+  if (p.kind === 'deck') st.deck[p.i] = hp;
+  else if (p.kind === 'wall') st[p.wall][p.j] = hp;
+  else if (p.kind === 'plank') st.planks[p.i] = hp;
+  else if (p.kind === 'load') st.load.hp = hp;
+  else st.barrels[p.i].hp = hp;
+}
+
+/**
+ * Take `amount` hp off piece `p`. `blow` says where and how: { x, y, vx, vy, cause }, for the
+ * debris. Emits `crack`, or `break` once it is gone.
+ */
+function damage(game, st, p, amount, blow, events) {
+  const before = hpOf(st, p);
+  if (before <= 0 || amount <= 0) return false;
+  if (p.kind === 'barrel' && st.barrels[p.i].state === 'fused') return false;
+  const max = maxHp(p.kind);
+  const hp = Math.max(0, before - amount);
+  setHp(st, p, hp);
+  const info = { kind: p.kind, piece: p.key, i: p.i, j: p.j, side: p.side, rect: p.rect, ...blow };
+  if (hp > 0) {
+    if (hp < max * (1 - SITE.crackFrom)) events.push({ type: 'crack', ...info, left: hp / max, amount });
+    return false;
+  }
+  if (p.kind === 'load') {
+    st.load.state = 'falling';
+    st.load.vy = 0;
+    st.load.hit = [];
+    events.push({ type: 'cablesnap', ...info });
+    return true;
+  }
+  if (p.kind === 'barrel') {
+    const b = st.barrels[p.i];
+    b.state = 'fused';
+    b.fuse = blow.cause === 'boom' ? SITE.barrel.chainFuse : SITE.barrel.fuse;
+    events.push({ type: 'fuse', ...info, x: b.x, y: b.y - SITE.barrel.h / 2 });
+    return true;
+  }
+  st.broken++;
+  events.push({ type: 'break', ...info });
+  // Whatever this course or slab was holding up comes down after it.
+  if (p.kind === 'wall') topple(st, p.wall, p.j + 1);
+  if (p.kind === 'deck') {
+    if (p.i === 0) topple(st, 'wallL', 0);
+    if (p.i === SITE.deck.count - 1) topple(st, 'wallR', 0);
+  }
+  return true;
+}
+
+/** Courses of `wall` from `from` up lose their support: they come down one after another. */
+function topple(st, wall, from) {
+  let delay = SITE.collapseDelay;
+  for (let j = from; j < SITE.wall.courses; j++) {
+    if (st[wall][j] <= 0 || st.falling.some((f) => f.wall === wall && f.j === j)) continue;
+    st.falling.push({ wall, j, in: delay });
+    delay += SITE.collapseDelay;
+  }
+}
+
+/** Has this attack (or projectile) already had its go at `key`? Remembers it if not. */
+function once(st, key) {
+  if (st.struck.includes(key)) return false;
+  st.struck.push(key);
+  if (st.struck.length > 48) st.struck.shift();
+  return true;
+}
+
+export function stepSite(game, events) {
+  const st = game.site;
+  const stage = game.stage;
+  const live = game.fighters.filter((f) => !f.out);
+  const before = st.broken + (st.load.state === 'falling' ? 1 : 0);
+  const seen = events.length; // only this step's own events are read, not the ones added below
+
+  for (let n = 0; n < seen; n++) impactDamage(game, st, events[n], events);
+  attackDamage(game, st, live, events);
+  stepCollapse(game, st, events);
+  stepBall(game, st, events);
+  stepLoad(game, st, live, events);
+  stepBarrels(game, st, live, events);
+
+  // Anything gone (or come to rest): rebuild the surfaces, then put everyone on solid ground.
+  syncSite(stage, st);
+  for (const f of live) settle(stage, f);
+  stepLimp(game, st, events, seen);
+  return before;
+}
+
+/** Damage from bodies hitting things: smashing through, hard landings, bounces and splats. */
+function impactDamage(game, st, e, events) {
+  const f = e.id ? game.fighters.find((o) => o.id === e.id) : null;
+  if (!f) return;
+  const c = SITE.damage;
+  const hw = f.p.ecbWidth / 2;
+  const body = { left: f.x - hw, right: f.x + hw, top: f.y - f.p.ecbHeight, bottom: f.y };
+  if (e.type === 'crashthrough') {
+    // Everything of those surfaces that the body went through is gone.
+    const reach = { left: body.left - 14, right: body.right + 14, top: body.top - 6, bottom: body.bottom + 6 };
+    if (e.ny) {
+      reach.top -= 40;
+      reach.bottom += 40;
+    } else {
+      reach.left -= 26;
+      reach.right += 26;
+    }
+    for (const p of livePieces(st)) {
+      if (!e.kinds.includes(p.kind) || !overlaps(reach, p.rect)) continue;
+      damage(game, st, p, hpOf(st, p), { x: e.x, y: e.y - f.p.ecbHeight / 2, vx: e.vx, vy: e.vy, cause: 'smash', by: f.id }, events);
+    }
+    return;
+  }
+  let amount = 0;
+  let cause = e.type;
+  let reach = null;
+  if (e.type === 'land' && e.speed >= c.landSpeed) {
+    amount = (e.speed - c.landSpeed + 1) * c.landPer;
+    reach = { left: body.left, right: body.right, top: f.y - 2, bottom: f.y + 4 };
+  } else if (e.type === 'bounce' || e.type === 'splat') {
+    amount = e.type === 'splat' ? c.splat : e.strength * c.bounce;
+    reach = e.nx
+      ? { left: e.nx < 0 ? body.right - 2 : body.left - 6, right: e.nx < 0 ? body.right + 6 : body.left + 2, top: body.top, bottom: body.bottom - 1 }
+      : { left: body.left, right: body.right, top: e.ny < 0 ? f.y - 2 : body.top - 6, bottom: e.ny < 0 ? f.y + 6 : body.top + 2 };
+  }
+  if (!reach) return;
+  for (const p of livePieces(st)) {
+    if (p.kind === 'barrel' || p.kind === 'load' || !overlaps(reach, p.rect)) continue;
+    damage(game, st, p, amount, { x: f.x, y: f.y, vx: 0, vy: e.speed ?? 0, cause, by: f.id }, events);
+  }
+}
+
+/** Attacks and projectiles that reach a piece. */
+function attackDamage(game, st, live, events) {
+  const c = SITE.damage;
+  for (const f of live) {
+    // A launched body that runs into a drum sets it off.
+    if (f.state === 'hitstun' && Math.abs(f.vx) + Math.abs(f.vy) >= 6) {
+      const body = f.hurtboxRect();
+      for (const p of livePieces(st)) {
+        if (p.kind === 'barrel' && overlaps(body, p.rect)) damage(game, st, p, maxHp('barrel'), { x: f.x, y: f.y, vx: f.vx, vy: f.vy, cause: 'smash' }, events);
+      }
+    }
+    const boxes = f.activeHitboxes();
+    if (!boxes.length || f.frozen) continue;
+    for (const p of livePieces(st)) {
+      const floor = p.kind === 'deck';
+      for (const { rect, data } of boxes) {
+        // A low blow reaches the floor it is standing on.
+        if (!overlaps(floor ? { ...rect, bottom: rect.bottom + 6 } : rect, p.rect)) continue;
+        if (!once(st, `${f.id}:${f.attackSeq}:${p.key}`)) break;
+        // Ground pounds and down aerials go for the floor.
+        const pound = floor && /dspecial|dair/.test(f.moveId ?? '') ? 3 : 1;
+        const amount = (data.damage ?? 0) * f.chargeMul * c.attack[p.kind] * pound;
+        const x = Math.max(p.rect.left, Math.min((rect.left + rect.right) / 2, p.rect.right));
+        const y = Math.max(p.rect.top, Math.min((rect.top + rect.bottom) / 2, p.rect.bottom));
+        damage(game, st, p, amount, { x, y, vx: f.facing * data.damage * 0.8, vy: floor ? 6 : -3, cause: 'attack', by: f.id }, events);
+        break;
+      }
+    }
+  }
+  for (const pr of game.projectiles) {
+    if (pr.dead) continue;
+    const r = pr.hitboxRect();
+    const reach = { left: r.left - 5, right: r.right + 5, top: r.top - 5, bottom: r.bottom + 5 };
+    for (const p of livePieces(st)) {
+      if (!overlaps(reach, p.rect) || !once(st, `${pr.id}:${p.key}`)) continue;
+      damage(game, st, p, pr.damage * c.attack[p.kind], { x: pr.x, y: pr.y, vx: pr.vx, vy: pr.vy, cause: 'attack', by: pr.owner }, events);
+    }
+  }
+}
+
+function stepCollapse(game, st, events) {
+  if (!st.falling.length) return;
+  const due = [];
+  for (const f of st.falling) if (--f.in <= 0) due.push(f);
+  st.falling = st.falling.filter((f) => f.in > 0);
+  for (const { wall, j } of due) {
+    const side = wall === 'wallL' ? -1 : 1;
+    if (st[wall][j] <= 0) continue;
+    const rect = wallRect(side, j);
+    damage(game, st, { key: `${wall}${j}`, kind: 'wall', wall, side, j, rect }, st[wall][j], { x: (rect.left + rect.right) / 2, y: rect.bottom, vx: -side * 0.6, vy: 1, cause: 'collapse' }, events);
+  }
+}
+
+/** The wrecking ball flattens whatever it swings through, once per swing. */
+function stepBall(game, st, events) {
+  const ball = game.hazards?.ball;
+  if (!ball || ball.phase !== 'swing') return;
+  const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+  if (speed < SITE.ballMinSpeed) return;
+  if (st.ballSwing !== ball.swings) {
+    st.ballSwing = ball.swings;
+    st.ballStruck = [];
+  }
+  for (const p of livePieces(st)) {
+    if (st.ballStruck.includes(p.key) || !circleHits(ball.x, ball.y, SITE.ballRadius, p.rect)) continue;
+    st.ballStruck.push(p.key);
+    damage(game, st, p, SITE.damage.ball[p.kind], { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, cause: 'ball' }, events);
+  }
+}
+
+/** The dropped beams: gravity, a hit on anyone under them, through the deck, onto the base. */
+function stepLoad(game, st, live, events) {
+  const load = st.load;
+  if (load.state !== 'falling') return;
+  const c = SITE.load;
+  const bottom0 = load.y + c.thick;
+  load.vy = Math.min(c.maxFall, load.vy + c.gravity);
+  load.y += load.vy;
+  const rect = loadRect(load);
+  if (load.vy >= 4) {
+    for (const f of live) {
+      if (load.hit.includes(f.id) || f.intangible || f.invincible > 0 || !overlaps(rect, f.hurtboxRect())) continue;
+      load.hit.push(f.id);
+      itemHit(game, f, SITE.loadHit, Math.sign(f.x - load.x) || f.facing, { x: f.x, y: rect.bottom, item: 'load' }, events);
+    }
+  }
+  for (const p of livePieces(st)) {
+    if (p.kind === 'load' || !overlaps(rect, p.rect)) continue;
+    const gone = damage(game, st, p, hpOf(st, p), { x: load.x, y: rect.bottom, vx: 0, vy: load.vy, cause: 'load' }, events);
+    if (gone && p.kind === 'deck' && bottom0 <= p.rect.top + 1) load.vy *= 0.72;
+  }
+  const floor = SITE.base.top;
+  if (load.y + c.thick >= floor) {
+    const speed = load.vy;
+    load.y = floor - c.thick;
+    load.vy = 0;
+    load.state = 'rest';
+    events.push({ type: 'loadland', x: load.x, y: floor, strength: speed, rect: loadRect(load) });
+  }
+}
+
+function stepBarrels(game, st, live, events) {
+  const c = SITE.barrel;
+  st.barrels.forEach((b, i) => {
+    if (b.state === 'gone') {
+      if (--b.timer <= 0) {
+        // The crane lowers a new one onto the same spot.
+        const spot = SITE.barrelSpots[i];
+        Object.assign(b, { state: 'lowering', hp: c.hp, x: spot.x, y: -560, vy: c.lower });
+        events.push({ type: 'barreldrop', x: b.x, y: b.y });
+      }
+      return;
+    }
+    if (b.state === 'fused') {
+      if (--b.fuse > 0) return;
+      explode(game, st, live, b, events);
+      return;
+    }
+    const under = surfaceUnder(game.stage, b.x, b.y - (b.state === 'idle' ? 1 : b.vy), 8);
+    const top = under ? under.top : Infinity;
+    if (b.state === 'idle') {
+      // What it stood on is gone (or a plank moved): it falls.
+      if (!under || top > b.y + 0.5) {
+        b.state = 'falling';
+        b.vy = 0;
+      }
+      return;
+    }
+    if (b.state === 'falling') b.vy = Math.min(16, b.vy + 0.7);
+    b.y += b.vy;
+    if (b.y >= top) {
+      const speed = b.vy;
+      b.y = top;
+      b.vy = 0;
+      const hard = b.state === 'falling' && speed >= 8;
+      b.state = 'idle';
+      if (hard) damage(game, st, { key: `barrel${i}`, kind: 'barrel', i, rect: barrelRect(b) }, b.hp, { x: b.x, y: b.y, vx: 0, vy: speed, cause: 'land' }, events);
+      else events.push({ type: 'barrelland', x: b.x, y: b.y, strength: speed });
+    } else if (b.y > game.stage.blastZone.bottom) {
+      b.state = 'gone';
+      b.timer = c.respawn;
+    }
+  });
+}
+
+function explode(game, st, live, barrel, events) {
+  const c = SITE.barrel;
+  const x = barrel.x;
+  const y = barrel.y - c.h / 2;
+  barrel.state = 'gone';
+  barrel.timer = c.respawn;
+  st.broken++;
+  events.push({ type: 'boom', x, y, radius: c.radius });
+  for (const f of live) {
+    if (f.intangible || f.invincible > 0 || !circleHits(x, y, c.radius, f.hurtboxRect())) continue;
+    itemHit(game, f, SITE.boomHit, Math.sign(f.x - x) || -f.facing, { x: f.x, y: f.y - f.p.ecbHeight / 2, item: 'fuel' }, events);
+  }
+  for (const p of livePieces(st)) {
+    if (!circleHits(x, y, c.radius * 0.7, p.rect)) continue;
+    const px = (p.rect.left + p.rect.right) / 2;
+    const py = (p.rect.top + p.rect.bottom) / 2;
+    const d = Math.sqrt((px - x) * (px - x) + (py - y) * (py - y)) || 1;
+    damage(game, st, p, SITE.damage.boom[p.kind], { x, y, vx: ((px - x) / d) * 14, vy: ((py - y) / d) * 14 - 4, cause: 'boom' }, events);
+  }
+}
+
+/** After the surfaces changed: nobody stands, climbs or sticks on something that isn't there. */
+function settle(stage, f) {
+  const hw = f.p.ecbWidth / 2;
+  const on = (top) =>
+    [...stage.solids, ...stage.platforms].find((s) => Math.abs(s.top - top) < 1 && f.x + hw > s.left && f.x - hw < s.right);
+  if (f.groundId) {
+    const s = stage.byId[f.groundId];
+    if (!s || Math.abs(s.top - f.y) > 1 || f.x + hw <= s.left || f.x - hw >= s.right) {
+      const next = on(f.y);
+      if (next) f.groundId = next.id;
+      else {
+        // leaveGround() would keep a stale id in places: the floor is simply gone.
+        f.groundId = null;
+        if (f.state === 'attack') f.attackAerial = true;
+        else if (f.state !== 'hitstun' && f.state !== 'roll' && f.state !== 'grabbed') {
+          f.holding = null;
+          f.setState('air');
+        }
+      }
+    }
+  }
+  if (f.climb && !stage.byId[f.climb.surfaceId]) {
+    const next = [...stage.solids].find((s) => Math.abs(s.top - f.climb.toY) < 1 && f.climb.toX >= s.left - hw && f.climb.toX <= s.right + hw);
+    if (next) f.climb.surfaceId = next.id;
+    else {
+      f.climb = null;
+      f.setState('air');
+    }
+  }
+  if (f.splat > 0) {
+    const touch = { left: f.x - hw - 3, right: f.x + hw + 3, top: f.y - f.p.ecbHeight - 3, bottom: f.y - 1 };
+    if (!stage.solids.some((s) => overlaps(touch, s))) f.splat = 1; // the wall it stuck to is gone
+  }
+}
+
+/**
+ * Big hits knock a fighter limp. It stays in hitstun for as long as there is floor under it (so
+ * that someone sent out over the pit can still recover as usual), lies where it lands, and gets
+ * back up with a moment of invincibility.
+ */
+function stepLimp(game, st, events, seen) {
+  const c = SITE.limp;
+  const limpFor = (speed) => Math.min(c.max, Math.round(c.base + (speed - c.minSpeed) * c.per));
+  for (let n = 0; n < seen; n++) {
+    const e = events[n];
+    if (e.type !== 'hit' && e.type !== 'throw' && e.type !== 'crashthrough') continue;
+    const f = game.fighters.find((o) => o.id === e.id);
+    if (!f || f.out || f.state !== 'hitstun') continue;
+    let frames = 0;
+    if (e.type === 'crashthrough') frames = c.smashMin;
+    else if (e.strength >= c.minSpeed) frames = limpFor(e.strength);
+    if (frames > (f.limp ?? 0)) {
+      if (!f.limp) events.push({ type: 'limp', id: f.id, x: f.x, y: f.y });
+      f.limp = frames;
+    }
+  }
+  for (const f of game.fighters) {
+    if (!f.limp) continue;
+    if (f.out || f.state !== 'hitstun') {
+      // Grabbed, caught on a ledge, back after a KO, or flew long enough to get its wits back.
+      f.limp = 0;
+      continue;
+    }
+    if (f.frozen || f.hitpause > 0) continue;
+    f.limp--;
+    const floor = f.grounded || surfaceUnder(game.stage, f.x, f.y, f.p.ecbWidth / 2);
+    if (floor && f.limp > 0) f.hitstunFrames = Math.max(f.hitstunFrames, f.stateFrame + 2);
+    if (f.limp === 0 && f.grounded) {
+      f.invincible = Math.max(f.invincible, c.getupInvincible);
+      events.push({ type: 'getup', id: f.id, x: f.x, y: f.y });
+    }
+  }
+}

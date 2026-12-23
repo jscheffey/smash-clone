@@ -92,6 +92,7 @@ export function restoreGame(game, snap) {
     if (brain) assignFields(brain, state, STATIC.cpu);
   }
   syncStage(game.stage, game.hazards); // the seesaw plank's slope lives on the stage
+  game.stage.sync?.(game.site); // a breakable stage's surfaces, too
   return game;
 }
 
