@@ -11,6 +11,7 @@ import { layoutOf, poseFigure } from './figure.js';
 import { FighterModel } from './model3d.js';
 import { loadModels } from './models3d.js';
 import { Fx3D } from './fx3d.js';
+import { Hud3D, ghostAlpha, setGhost } from './hud3d.js';
 import { HAZARDS } from './config.js';
 import { Ragdoll } from './ragdoll.js';
 import { PUNCH, Renderer, clampShot, heightOf, ledgeCorner, surfaceBelow } from './render.js';
@@ -659,8 +660,12 @@ function buildFighterRig(THREE, fighter, models = {}) {
   hurtWire.visible = false;
   root.add(hurtWire);
 
+  // How tall this rig stands (wu), for its name tag: the 2D art (heightOf) has a bigger head.
+  const tall = model ? L.height : new THREE.Box3().setFromObject(facing).max.y;
+
   return {
     model,
+    tall,
     root,
     facing,
     bodyPivot,
@@ -753,6 +758,12 @@ function buildStageGroup(THREE, stage) {
   }
 
   return { group, seesawMesh, ballMesh, chainMesh, stageKey: stage.key };
+}
+
+/** The corner label, with a line for each model that has to be credited. */
+export function creditText(credits) {
+  const [first, ...rest] = credits;
+  return [first ? `3D PROTOTYPE (Three.js) · ${first}` : '3D PROTOTYPE (Three.js)', ...rest].join('\n');
 }
 
 /** A marker at the edge of the screen: an arrow toward `m.angle`, or a "!" badge for a hazard. */
@@ -849,9 +860,14 @@ export class Renderer3D {
     this.overlayEl = document.createElement('div');
     this.overlayEl.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:1;';
     canvas.parentElement?.appendChild(this.overlayEl);
+    // The words, tags and KO flare (hud3d.js): a 2D canvas over all of that.
+    const top = document.createElement('canvas');
+    top.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;';
+    canvas.parentElement?.appendChild(top);
+    this.hud3d = new Hud3D(top, this.reduceMotion);
 
     this.banner = document.createElement('div');
-    this.banner.style.cssText = 'position:fixed;top:10px;right:12px;padding:4px 10px;border-radius:999px;background:rgba(15,23,42,0.76);color:#e2e8f0;font:600 11px system-ui,sans-serif;pointer-events:none;z-index:6;';
+    this.banner.id = 'credit3d'; // placed by style.css, clear of the touch buttons
     this.banner.textContent = '3D PROTOTYPE · loading Three.js…';
     canvas.parentElement?.appendChild(this.banner);
 
@@ -885,9 +901,8 @@ export class Renderer3D {
       scene.add(this.squeeze.group);
 
       this.ready = true;
-      // The credit is a licence condition of the model (CC BY 4.0, see CREDITS.md): keep it on screen.
-      const names = Object.values(models).map((m) => m.spec.name);
-      this.banner.textContent = `3D PROTOTYPE (Three.js)${names.length ? ` · ${names.join(' and ')} made with Meshy (CC BY 4.0), modified` : ''}`;
+      // A model's credit is a condition of its licence (CC BY 4.0, see CREDITS.md): one per model.
+      this.banner.textContent = creditText(Object.values(models).map((m) => m.spec.credit));
     } catch (err) {
       this.failed = true;
       this.banner.textContent = '3D load failed (check network) — use default URL for 2D';
@@ -901,6 +916,7 @@ export class Renderer3D {
     this.height = Math.max(1, height);
     this.dpr = dpr;
     this.shot = null; // the view changed shape: cut to the new framing
+    this.hud3d.resize(this.width, this.height, dpr);
     if (!this.three || !this.camera) return;
     this.three.setPixelRatio(dpr);
     this.three.setSize(this.width, this.height, false);
@@ -922,6 +938,7 @@ export class Renderer3D {
     this.fighters.clear();
     this.ragdolls.clear();
     this.fx?.reset();
+    this.hud3d.reset();
     for (const m of this.projectiles.values()) {
       this.scene.remove(m);
       disposeObject(m);
@@ -975,6 +992,7 @@ export class Renderer3D {
       this.stepCamera(game);
       this.stepRagdolls(events ?? [], game);
       this.fx.step(game, events ?? []);
+      this.hud3d.step(events ?? [], game.frame, this.toScreen);
     }
     if (!events?.length) return;
     const THREE = this.THREE;
@@ -1133,6 +1151,7 @@ export class Renderer3D {
   /** One step of the punch-in freeze: the game stands still, the camera keeps snapping in. */
   holdStep(game) {
     this.stepEffects();
+    this.hud3d.stepParticles();
     this.stepCamera(game);
     this.punch.held++;
   }
@@ -1251,6 +1270,7 @@ export class Renderer3D {
       }
 
       this.fx.trail(f, rig, t);
+      setGhost(rig.facing, ghostAlpha(f));
       const hitboxes = f.activeHitboxes(); // for the ?boxes view
 
       // Chud's 2-segment scarf whip.
@@ -1378,6 +1398,7 @@ export class Renderer3D {
 
     this.syncSqueeze(game, t);
     this.syncOverlay(game, alpha, t);
+    this.hud3d.draw(game, alpha, this.toScreen, this.hud, (f) => this.fighters.get(f.id)?.tall);
     this.updateHud(game);
     this.three.render(this.scene, this.camera);
   }
@@ -1454,6 +1475,12 @@ export class Renderer3D {
     return html;
   }
 
+  /** Where a sim-coordinate point at the fighters' depth is on screen (CSS px): [x, y]. */
+  toScreen = (x, y) => {
+    const { left, top } = this.screenBox(x, y, x, y);
+    return [left, top];
+  };
+
   /** Where a sim-coordinate rectangle at the fighters' depth lands on the screen (CSS px). */
   screenBox(left, top, right, bottom) {
     const v = new this.THREE.Vector3();
@@ -1516,7 +1543,9 @@ export class Renderer3D {
         const glow = (0.45 + 0.2 * Math.sin(t * 0.18)).toFixed(2);
         html += `<div style="position:absolute;inset:0;box-shadow:inset 0 0 90px 22px rgba(255,40,70,${glow})"></div>`;
       }
-      const point = (box) => edgeMarker(box, this.width, this.height, 26, this.height < SHORT_SCREEN ? 70 : 110, 56);
+      // Markers stay above the damage cards and below the credit (lower down with touch buttons).
+      const top = document.body?.classList.contains('touch-ui') ? 100 : 56;
+      const point = (box) => edgeMarker(box, this.width, this.height, 26, this.height < SHORT_SCREEN ? 70 : 110, top);
       for (const f of game.fighters) {
         if (f.out) continue;
         const x = lerp(f.prevX ?? f.x, f.x, alpha);

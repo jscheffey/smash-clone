@@ -12,6 +12,7 @@ import { loadGlb } from './model3d.js';
 export const MODELS_3D = {
   brawler: {
     name: 'Chud',
+    credit: 'Chud model made with Meshy (CC BY 4.0), modified',
     url: new URL('../assets/chud.glb', import.meta.url),
     clips: CLIPS_URL, // hand-animated run, guard, jab and more (chudclips.js)
     animator: () => new Animator({ body: CHUD_BODY, moves: CHUD_MOVES }),
@@ -21,6 +22,7 @@ export const MODELS_3D = {
   },
   kettle: {
     name: 'Juice Boy',
+    credit: 'Juice Boy model made with Meshy (CC BY 4.0), modified',
     url: new URL('../assets/juiceboy.glb', import.meta.url),
     animator: () => new JuiceAnimator(),
     attach: (THREE, model, opts) => new JuiceGauge(THREE, model, opts),

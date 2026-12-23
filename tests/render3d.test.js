@@ -97,3 +97,82 @@ test('3D gives the Gauntlet boss the jug and the training dummy its own rig', as
   assert.equal(rigKey(boss), 'kettle');
   assert.equal(rigKey(dummy), 'dummy');
 });
+
+test('3D fighters blink after a respawn and go see-through while dodging, then turn solid again', async () => {
+  const { ghostAlpha, setGhost } = await import('../js/hud3d.js');
+  assert.equal(ghostAlpha({ respawnTimer: 0, intangible: false }), 1);
+  assert.equal(ghostAlpha({ respawnTimer: 8, intangible: false }), 0.4);
+  assert.equal(ghostAlpha({ respawnTimer: 4, intangible: false }), 1);
+  assert.equal(ghostAlpha({ respawnTimer: 0, intangible: true }), 0.55);
+  const solid = { transparent: false, opacity: 1, userData: {} };
+  const glass = { transparent: true, opacity: 0.44, userData: {} };
+  const rig = { traverse: (fn) => [{ material: solid }, { material: [glass] }, {}].forEach(fn) };
+  setGhost(rig, 0.4);
+  setGhost(rig, 0.4);
+  assert.deepEqual([solid.transparent, solid.opacity], [true, 0.4]);
+  assert.equal(glass.opacity, 0.44 * 0.4);
+  setGhost(rig, 1);
+  assert.deepEqual([solid.transparent, solid.opacity, glass.transparent, glass.opacity], [false, 1, true, 0.44]);
+});
+
+/** A canvas that only notes what is written on it, and where. */
+function notingCanvas() {
+  const written = [];
+  const ctx = new Proxy({}, {
+    get: (o, name) => {
+      if (name in o) return o[name];
+      if (name === 'fillText') return (text, x, y) => written.push({ text, x, y });
+      if (name === 'measureText') return () => ({ width: 100 });
+      if (name.startsWith('create')) return () => ({ addColorStop() {} });
+      return () => {};
+    },
+  });
+  return { canvas: { getContext: () => ctx }, written };
+}
+
+test('3D writes the countdown, clock, name tags, GAME! and the KO flare as 2D does', async () => {
+  const { Hud3D } = await import('../js/hud3d.js');
+  const { Game } = await import('../js/game.js');
+  const { heightOf } = await import('../js/render.js');
+  const game = new Game({ opponent: 'cpu', stocks: 2, countdownFrames: 180 });
+  const { canvas, written } = notingCanvas();
+  const hud = new Hud3D(canvas);
+  hud.resize(1280, 720, 1);
+  const toScreen = (x, y) => [640 + x, 500 + y];
+  const texts = (hudOn = true, tall) => {
+    written.length = 0;
+    hud.draw(game, 0, toScreen, hudOn, tall);
+    return written.map((w) => w.text);
+  };
+  assert.deepEqual(texts(), ['P1', 'CPU', '0:00', '3']);
+  assert.deepEqual(texts(false), [], 'menus: no words');
+
+  // The tag sits over the 3D rig's head, not the 2D art's.
+  texts();
+  const art = written.find((w) => w.text === 'P1').y;
+  texts(true, () => heightOf(game.fighters[0]) - 30);
+  assert.equal(Math.round(written.find((w) => w.text === 'P1').y - art), 30);
+
+  game.phase = 'over';
+  game.overFrame = game.frame;
+  game.fighters[1].out = true;
+  assert.deepEqual(texts(), ['P1', '0:00', 'GAME!']);
+
+  hud.step([{ type: 'ko', id: 'cpu', x: 2000, y: -100 }], game.frame, toScreen);
+  assert.equal(hud.particles.length, 36, 'confetti');
+  assert.ok(texts().includes('KO!'));
+  assert.ok(hud.particles.every((p) => Math.abs(p.x) <= hud.viewRect().right + 1), 'from the screen edge');
+  hud.reset();
+  assert.ok(!texts().includes('KO!'));
+});
+
+test('each credited 3D model gets its own line, and the label sits under the touch buttons', async () => {
+  const { creditText } = await import('../js/render3d.js');
+  assert.equal(creditText([]), '3D PROTOTYPE (Three.js)');
+  assert.equal(creditText(['Chud: CC BY 4.0', 'Juice Boy: CC BY 4.0']), '3D PROTOTYPE (Three.js) · Chud: CC BY 4.0\nJuice Boy: CC BY 4.0');
+  assert.match(read('js/render3d.js'), /creditText\(Object\.values\(models\)\.map\(\(m\) => m\.spec\.credit\)\)/);
+  const { MODELS_3D } = await import('../js/models3d.js');
+  for (const { name, credit } of Object.values(MODELS_3D)) assert.equal(credit, `${name} model made with Meshy (CC BY 4.0), modified`);
+  assert.match(read('style.css'), /\.touch-ui:not\(\.on-screen\) #credit3d \{[^}]*top: [^;]*--btn-toggle/);
+  assert.match(read('js/touch.js'), /classList\.toggle\('touch-ui'/);
+});

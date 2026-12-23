@@ -889,6 +889,31 @@ kbd {
   pointer-events: none;
 }
 
+/* ?render=3d's label and model credits (a licence condition: always on screen), a line each. */
+#credit3d {
+  position: fixed;
+  top: calc(10px + var(--safe-top));
+  right: calc(12px + var(--safe-right));
+  z-index: 6;
+  max-width: calc(100% - 24px);
+  padding: 4px 10px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.76);
+  color: #e2e8f0;
+  font: 600 11px/1.35 system-ui, sans-serif;
+  text-align: right;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+/* In a match with touch controls it sits under the sound and hitbox buttons, not on them. */
+.touch-ui:not(.on-screen) #credit3d {
+  top: calc(var(--edge) + var(--safe-top) + var(--btn-toggle) + 6px);
+  right: calc(var(--edge) + var(--safe-right));
+  padding: 2px 7px;
+  font-size: 9px;
+}
+
 #rotate {
   display: none;
   position: fixed;

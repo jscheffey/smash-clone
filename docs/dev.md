@@ -67,7 +67,7 @@ tests/chud-juiceboy.test.js  Chud's Tackle and hip thrust, Juice Boy's jug (fill
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
 tests/model3d.test.js  the skinned 3D models (Chud, Juice Boy): file size, skin weights, credit, posing, animator, key poses, the juice gauge
-tests/render3d.test.js  the ?render=3d prototype: no remote imports, main.js loads it only behind the flag, vendored Three.js, a sky theme per stage, which frames and limb steps smear, damage cards, the KO rules shared with 2D, the boss and dummy rigs
+tests/render3d.test.js  the ?render=3d prototype: no remote imports, main.js loads it only behind the flag, vendored Three.js, a sky theme per stage, which frames and limb steps smear, damage cards, the KO rules shared with 2D, the boss and dummy rigs, the blink, and the words and KO flare drawn over it
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
 tests/characters.test.js  data-driven characters, self-hits, same-frame hits on one victim
 tests/match.test.js    stocks, four-sided blast zone, respawn invincibility, countdown, winner, draw

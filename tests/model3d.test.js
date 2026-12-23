@@ -53,7 +53,7 @@ for (const [key, spec] of Object.entries(MODELS_3D)) {
     assert.match(read('CREDITS.md').toString(), new RegExp(`${spec.name}[^\n]*Meshy|Meshy[\\s\\S]*CC BY 4\\.0`));
     assert.ok(read('CREDITS.md').toString().includes(path(spec)), 'the file is credited by name');
     assert.match(load(key).json.asset.copyright, /Meshy.*CC BY 4\.0/);
-    assert.match(read('js/render3d.js').toString(), /Meshy \(CC BY 4\.0\)/);
+    assert.match(spec.credit, /Meshy \(CC BY 4\.0\)/); // the on-screen line (render3d.js creditText)
   });
 
   test(`${spec.name}: posing gives finite bones, upright, with both feet on the floor`, () => {
