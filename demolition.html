@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="Test version: a destructible 3D stage for Platform Fighter.">
+  <meta name="theme-color" content="#14111f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Demolition Site (test)</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="demolition.css">
+  <script type="module" src="./js/demolition/main.js"></script>
+</head>
+<body class="demolition">
+  <canvas id="game" aria-label="Game view"></canvas>
+
+  <div id="hud" hidden></div>
+
+  <div id="loading">Building the site…</div>
+
+  <div id="menu" class="d-screen d-menu" hidden>
+    <h1><span>DEMOLITION</span><span>SITE</span></h1>
+    <p class="d-tag">Three lives each. Nothing here is built to last.</p>
+    <div class="d-choices">
+      <button type="button" data-start="chud"><b>Play Chud</b><small>against the CPU</small></button>
+      <button type="button" data-start="kettle"><b>Play Juice Boy</b><small>against the CPU</small></button>
+      <button type="button" data-start="2p" class="d-keys"><b>Two players</b><small>one keyboard</small></button>
+      <button type="button" data-start="watch"><b>Watch</b><small>CPU against CPU</small></button>
+    </div>
+    <div class="d-levels" aria-label="CPU level">
+      <span>CPU</span>
+      <button type="button" data-level="easy">Easy</button>
+      <button type="button" data-level="normal">Normal</button>
+      <button type="button" data-level="hard">Hard</button>
+    </div>
+    <p class="d-note">A test version on its own page. <a href="./">The regular game</a> is unchanged.</p>
+    <p class="d-credit">Chud and Juice Boy models made with Meshy (CC BY 4.0), modified. Rubble physics: Rapier.</p>
+  </div>
+
+  <div id="results" class="d-screen d-results" hidden>
+    <h2 id="winner"></h2>
+    <p id="winner-sub"></p>
+    <div class="d-choices">
+      <button type="button" id="again"><b>Again</b></button>
+      <button type="button" id="to-menu"><b>Menu</b></button>
+    </div>
+  </div>
+
+  <p id="hint" class="d-hint" hidden></p>
+
+  <div id="touch" hidden>
+    <div class="cluster left">
+      <div class="btn" data-action="left" aria-label="Move left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5 7 12l8.5 7z"/></svg></div>
+      <div class="btn small up" data-action="up" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15.5h14L12 7z"/></svg></div>
+      <div class="btn small down" data-action="down" aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h14L12 17z"/></svg></div>
+      <div class="btn" data-action="right" aria-label="Move right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5 17 12l-8.5 7z"/></svg></div>
+    </div>
+    <div class="cluster right">
+      <div class="btn shield" data-action="shield" aria-label="Shield">SHIELD</div>
+      <div class="btn attack" data-action="attack" aria-label="Attack">ATTACK</div>
+      <div class="btn special" data-action="special" aria-label="Special">SPECIAL</div>
+      <div class="btn big jump" data-action="jump" aria-label="Jump">JUMP</div>
+    </div>
+    <div class="btn toggle menu" data-toggle="menu" role="button" aria-label="Back to the menu">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+    </div>
+  </div>
+</body>
+</html>

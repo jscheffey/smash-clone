@@ -1,0 +1,227 @@
+// A floppy body for a fighter that has been knocked limp: points at the joints of its 3D model,
+// held together by distance constraints and dropped on the stage's surfaces, then used to turn the
+// model's bones. The simulation still says where the fighter is (the hips follow it in the air);
+// this only decides how the body hangs from there. Cosmetic: nothing in the fight reads it.
+//
+// Positions are in scene units (wu, +y up), depth (z) included.
+
+const GRAVITY = 0.8; // wu/frame², as the fighters fall
+const SUBSTEPS = 2;
+const ITERATIONS = 7;
+const DEPTH = 26; // wu either side of the fighting plane
+
+// Joint: which bone it starts at, and how big it is (model units) for collisions.
+const JOINTS = {
+  hips: ['hips', 0.2], chest: [null, 0.24], neck: ['head', 0.17], crown: [null, 0.2],
+  shR: ['upperArmR', 0.11], elR: ['foreArmR', 0.08], haR: ['handR', 0.1],
+  shL: ['upperArmL', 0.11], elL: ['foreArmL', 0.08], haL: ['handL', 0.1],
+  hjR: ['thighR', 0.13], knR: ['shinR', 0.1], ftR: ['footR', 0.11],
+  hjL: ['thighL', 0.13], knL: ['shinL', 0.1], ftL: ['footL', 0.11],
+};
+const NAMES = Object.keys(JOINTS);
+const TORSO = ['hips', 'chest', 'neck', 'shR', 'shL', 'hjR', 'hjL'];
+const BONES = [['neck', 'crown'], ['shR', 'elR'], ['elR', 'haR'], ['shL', 'elL'], ['elL', 'haL'], ['hjR', 'knR'], ['knR', 'ftR'], ['hjL', 'knL'], ['knL', 'ftL']];
+// Never closer than this share of their resting distance: stops joints folding through each other.
+const APART = [
+  ['chest', 'crown', 0.85], ['shR', 'haR', 0.45], ['shL', 'haL', 0.45], ['hjR', 'ftR', 0.55], ['hjL', 'ftL', 0.55],
+  ['chest', 'haR', 0.5], ['chest', 'haL', 0.5], ['chest', 'knR', 0.55], ['chest', 'knL', 0.55], ['knR', 'knL', 0.8], ['ftR', 'ftL', 0.6],
+];
+
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+export class Ragdoll3 {
+  constructor(THREE, model, key) {
+    this.THREE = THREE;
+    this.model = model;
+    const unit = model.unit;
+    const rest = model.rest;
+    const at = (bone) => rest[bone].toArray();
+    const resting = {};
+    for (const [name, [bone]] of Object.entries(JOINTS)) if (bone) resting[name] = at(bone);
+    resting.chest = resting.shR.map((v, i) => (v + resting.shL[i]) / 2);
+    resting.crown = [resting.neck[0], resting.neck[1] + (key === 'kettle' ? 0.14 : 0.3), resting.neck[2]];
+    this.rest = resting;
+    // The jug is a lot of body.
+    const wide = key === 'kettle' ? { hips: 1.6, chest: 1.6, neck: 1.2, crown: 0.6 } : {};
+    this.radius = Object.fromEntries(Object.entries(JOINTS).map(([name, [, r]]) => [name, r * (wide[name] ?? 1) * unit]));
+    this.links = [];
+    const link = (a, b, k, min = false) => this.links.push([a, b, distance(resting[a], resting[b]) * unit * k, min]);
+    for (let i = 0; i < TORSO.length; i++) for (let j = i + 1; j < TORSO.length; j++) link(TORSO[i], TORSO[j], 1);
+    for (const [a, b] of BONES) link(a, b, 1);
+    for (const [a, b, k] of APART) link(a, b, k, true);
+    this.p = Object.fromEntries(NAMES.map((n) => [n, new THREE.Vector3()]));
+    this.prev = Object.fromEntries(NAMES.map((n) => [n, new THREE.Vector3()]));
+    this.depth = {};
+    this.weight = 0;
+    this.active = false;
+    this.v = new THREE.Vector3();
+    this.q = new THREE.Quaternion();
+  }
+
+  /** Take over from the pose the model is in now, moving at (vx, vy) (scene, wu/frame) and spinning. */
+  start(vx, vy, spin) {
+    const { bones, mesh } = this.model;
+    mesh.parent.updateWorldMatrix(true, true);
+    for (const [name, [bone]] of Object.entries(JOINTS)) if (bone) bones[bone].getWorldPosition(this.p[name]);
+    this.p.chest.copy(this.p.shR).add(this.p.shL).multiplyScalar(0.5);
+    const up = this.v.copy(this.p.neck).sub(this.p.chest);
+    if (up.lengthSq() < 1) up.set(0, 1, 0);
+    this.p.crown.copy(this.p.neck).addScaledVector(up.normalize(), distance(this.rest.neck, this.rest.crown) * this.model.unit);
+    const centre = this.p.hips.clone().add(this.p.chest).multiplyScalar(0.5);
+    for (const name of NAMES) {
+      const p = this.p[name];
+      const rx = p.x - centre.x;
+      const ry = p.y - centre.y;
+      this.prev[name].set(p.x - (vx - spin * ry), p.y - (vy + spin * rx), p.z);
+      this.depth[name] = Math.max(-DEPTH, Math.min(DEPTH, p.z));
+    }
+    this.active = true;
+    this.weight = Math.max(this.weight, 0.35);
+    this.lowest = 0;
+  }
+
+  /** A fresh shove while already limp. */
+  kick(vx, vy, spin) {
+    const c = this.p.chest;
+    for (const name of NAMES) {
+      const p = this.p[name];
+      const rx = p.x - c.x;
+      const ry = p.y - c.y;
+      this.prev[name].x = p.x - (vx - spin * ry) * 0.8;
+      this.prev[name].y = p.y - (vy + spin * rx) * 0.8;
+    }
+  }
+
+  /**
+   * One simulation step. `pin`: where the hips belong ({ x, y }, scene), `held` true in the air
+   * (they are carried exactly) and false lying down (only nudged along). `solids` from the stage.
+   */
+  step(pin, held, solids, platforms) {
+    const floor = [];
+    for (const s of solids) floor.push([s.left, s.right, -s.bottom, -s.top, false]);
+    for (const s of platforms) floor.push([s.left, s.right, -s.bottom, -s.top, true]);
+    const h = 1 / SUBSTEPS;
+    for (let step = 0; step < SUBSTEPS; step++) {
+      for (const name of NAMES) {
+        const p = this.p[name];
+        const prev = this.prev[name];
+        const x = p.x;
+        const y = p.y;
+        const z = p.z;
+        p.x += (p.x - prev.x) * 0.992;
+        p.y += (p.y - prev.y) * 0.992 - GRAVITY * h * h;
+        p.z += (p.z - prev.z) * 0.9 + (this.depth[name] - p.z) * 0.05;
+        prev.set(x, y, z);
+      }
+      if (pin) {
+        const hips = this.p.hips;
+        const k = held ? 1 : 0.035;
+        const dx = (pin.x - hips.x) * k;
+        const dy = held ? (pin.y - hips.y) * k : 0;
+        // In the air the whole body is carried most of the way, so that limbs trail, not stretch.
+        for (const name of NAMES) {
+          const carry = held ? (name === 'hips' ? 1 : 0.8) : 1;
+          this.p[name].x += dx * carry;
+          this.p[name].y += dy * carry;
+          this.prev[name].x += dx * carry * (held ? 0.85 : 0.6);
+          this.prev[name].y += dy * carry * (held ? 0.85 : 0.6);
+        }
+      }
+      for (let i = 0; i < ITERATIONS; i++) {
+        for (const [a, b, len, min] of this.links) {
+          const p = this.p[a];
+          const q = this.p[b];
+          const d = this.v.copy(q).sub(p);
+          const now = d.length() || 1e-6;
+          if (min && now >= len) continue;
+          const k = ((now - len) / now) * 0.5;
+          p.addScaledVector(d, k);
+          q.addScaledVector(d, -k);
+        }
+        for (const name of NAMES) this.collide(name, floor);
+      }
+    }
+  }
+
+  collide(name, floor) {
+    const p = this.p[name];
+    const prev = this.prev[name];
+    const r = this.radius[name];
+    p.z = Math.max(-DEPTH, Math.min(DEPTH, p.z));
+    for (const [left, right, bottom, top, oneWay] of floor) {
+      if (p.x + r <= left || p.x - r >= right || p.y - r >= top || p.y + r <= bottom) continue;
+      if (oneWay && prev.y - r < top - 4) continue;
+      const up = top - (p.y - r);
+      const down = p.y + r - bottom;
+      const west = p.x + r - left;
+      const east = right - (p.x - r);
+      const least = oneWay ? up : Math.min(up, down, west, east);
+      if (least === up) {
+        p.y += up;
+        prev.y += (p.y - prev.y) * 0.75; // no bounce to speak of
+        prev.x += (p.x - prev.x) * 0.22; // and it drags to a stop
+      } else if (least === down) p.y -= down;
+      else if (least === west) p.x -= west;
+      else p.x += east;
+    }
+  }
+
+  /** Turn the posed model toward this body by `weight` (0 the animation, 1 limp). */
+  apply(rootGroup, weight) {
+    const THREE = this.THREE;
+    const model = this.model;
+    const { object, spin, mesh, bones } = model;
+    const W = model.world;
+    // The animation's squash and spin fade out with it.
+    object.scale.x += (1 - object.scale.x) * weight;
+    object.scale.y += (1 - object.scale.y) * weight;
+    object.scale.z += (1 - object.scale.z) * weight;
+    const turn = Math.atan2(Math.sin(spin.rotation.z), Math.cos(spin.rotation.z));
+    spin.rotation.z = turn * (1 - weight);
+    spin.position.multiplyScalar(1 - weight);
+    rootGroup.updateWorldMatrix(true, true);
+    const p = {};
+    for (const name of NAMES) p[name] = mesh.worldToLocal(this.p[name].clone());
+
+    const sub = (a, b) => p[a].clone().sub(p[b]);
+    // The rotation that carries the model's up (+y) and left (+x) to these directions.
+    const torso = (up, left) => {
+      const y = up.normalize();
+      const x = left.addScaledVector(y, -left.dot(y)).normalize();
+      const z = new THREE.Vector3().crossVectors(x, y);
+      return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    };
+    const want = {};
+    want.hips = torso(sub('chest', 'hips'), sub('hjL', 'hjR'));
+    want.chest = torso(sub('neck', 'hips'), sub('shL', 'shR'));
+    want.spine = want.hips.clone().slerp(want.chest, 0.5);
+    want.head = torso(sub('crown', 'neck'), sub('shL', 'shR'));
+    want.scarf = want.chest;
+    const limb = (bone, from, to, body) => {
+      const dir = sub(to, from).normalize();
+      let front = new THREE.Vector3(0, 0, 1).applyQuaternion(body);
+      if (Math.abs(front.dot(dir)) > 0.96) front = new THREE.Vector3(0, 1, 0).applyQuaternion(body);
+      return model.basis(dir, front).multiply(model.frames[bone]);
+    };
+    for (const [S, sh, el, ha, hj, kn, ft] of [['R', 'shR', 'elR', 'haR', 'hjR', 'knR', 'ftR'], ['L', 'shL', 'elL', 'haL', 'hjL', 'knL', 'ftL']]) {
+      want[`upperArm${S}`] = limb(`upperArm${S}`, sh, el, want.chest);
+      want[`foreArm${S}`] = limb(`foreArm${S}`, el, ha, want.chest);
+      want[`hand${S}`] = want[`foreArm${S}`];
+      want[`fingers${S}`] = want[`foreArm${S}`];
+      want[`thigh${S}`] = limb(`thigh${S}`, hj, kn, want.hips);
+      want[`shin${S}`] = limb(`shin${S}`, kn, ft, want.hips);
+      want[`foot${S}`] = want[`shin${S}`];
+    }
+    for (const [name, q] of Object.entries(W)) if (want[name]) q.slerp(want[name], weight);
+    // Juice Boy's screw cap goes where the jug goes.
+    if (model.spec.finish) W.head.copy(W.chest);
+    bones.hips.position.lerp(p.hips, weight);
+    for (const [name, bone] of Object.entries(bones)) {
+      if (name !== 'head') bone.scale.setScalar(bone.scale.x + (1 - bone.scale.x) * weight);
+      const parent = W[bone.parent?.name];
+      if (!W[name]) continue;
+      bone.quaternion.copy(W[name]);
+      if (parent) bone.quaternion.premultiply(this.q.copy(parent).invert());
+    }
+  }
+}

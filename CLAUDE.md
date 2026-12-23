@@ -41,6 +41,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
 | [docs/presentation.md](docs/presentation.md) | anything cosmetic: ragdoll, comic effects, bobblehead art, particles, poses, sound |
 | [docs/party.md](docs/party.md) | free-for-all lineups, items, mutators, the tutorial, the character select |
 | [docs/gauntlet.md](docs/gauntlet.md) | the Gauntlet solo run (gauntlet.js, `GAUNTLET`), lineup teams, the Big Kettle boss, tools/gauntlet.js |
+| [docs/demolition.md](docs/demolition.md) | the destructible 3D test page (`demolition.html`, js/demolition/): breaking, limp ragdolls, rubble, its renderer |
 | [docs/stages.md](docs/stages.md) | stages, the stage pick, tilted platforms, the Construction Site's wrecking ball, seesaw and girders (stage.js, hazards.js, site.js, `HAZARDS`) |
 | [docs/input.md](docs/input.md) | actions, key bindings, gamepads, touch controls, iPhone |
 | [docs/netplay.md](docs/netplay.md) | snapshots (`game.snapshot/restore`), rollback netcode, checksums/resync, the fake network, `?netsim`, cross-browser determinism (snapshot.js, netplay.js, fakenet.js) |
@@ -105,6 +106,10 @@ js/juiceliquid.js the sprays as liquid: streamRings (the shape, pure) and Liquid
 js/vendor/three.module.js  Three.js r170 (MIT), vendored as one file: no CDN, no build step; loaded only by render3d.js
 js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles, incl. ledge hang/climb and
                grab/hold/pummel/throw via its `extra` { hand, grip }), drawFigure, drawRagdollFigure
+demolition.html, demolition.css  the destructible 3D test page (docs/demolition.md); nothing else loads js/demolition/
+js/demolition/site.js  the breakable stage: the simulation side (pure)
+js/demolition/*.js     its page and renderer (main, view, world, pieces, debris, ragdoll3, fighters, particles, post, hud, audio, textures, geo)
+js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
 js/bobble.js   bobblehead art: every roster character as a caricature bobblehead (the Slugger's bat and syringe, the Looksmaxxer's phone, stick and ring light too), drawn from figure.js's pose
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
@@ -130,7 +135,7 @@ tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-C
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config)
+**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.

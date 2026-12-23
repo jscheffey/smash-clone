@@ -1,0 +1,395 @@
+// Every surface on the Demolition Site is painted here, on canvases: no image files. Each material
+// gets a colour map and, from a height painting, a normal map, so light catches the grain.
+// Cosmetic only.
+
+/** A repeatable random stream, so the site looks the same every visit. */
+export function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function canvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** Tileable value noise: a function (x, y in 0..1) → 0..1 with `cells` features across. */
+function valueNoise(seed, cells) {
+  const R = seeded(seed);
+  const grid = Array.from({ length: cells * cells }, () => R());
+  const at = (i, j) => grid[(((j % cells) + cells) % cells) * cells + (((i % cells) + cells) % cells)];
+  return (x, y) => {
+    const gx = x * cells;
+    const gy = y * cells;
+    const i = Math.floor(gx);
+    const j = Math.floor(gy);
+    let u = gx - i;
+    let v = gy - j;
+    u = u * u * (3 - 2 * u);
+    v = v * v * (3 - 2 * v);
+    return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+  };
+}
+
+/** Several octaves of value noise. */
+function fbm(seed, cells, octaves = 4) {
+  const layers = Array.from({ length: octaves }, (_, i) => valueNoise(seed + i * 101, cells << i));
+  return (x, y) => {
+    let sum = 0;
+    let amp = 0.5;
+    for (const n of layers) {
+      sum += n(x, y) * amp;
+      amp *= 0.5;
+    }
+    return sum / (1 - amp * 2);
+  };
+}
+
+/** Fill a canvas pixel by pixel: `pixel(x, y in 0..1, i, j)` → [r, g, b] 0..255. */
+function paint(w, h, pixel) {
+  const c = canvas(w, h);
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const d = img.data;
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const [r, g, b] = pixel(i / w, j / h, i, j);
+      const k = (j * w + i) * 4;
+      d[k] = r;
+      d[k + 1] = g;
+      d[k + 2] = b;
+      d[k + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/** The normal map of a height canvas (its red channel), tileable. */
+function normalFrom(height, strength) {
+  const { width: w, height: h } = height;
+  const src = height.getContext('2d').getImageData(0, 0, w, h).data;
+  const at = (i, j) => src[((((j % h) + h) % h) * w + (((i % w) + w) % w)) * 4] / 255;
+  return paint(w, h, (x, y, i, j) => {
+    const dx = (at(i + 1, j) - at(i - 1, j)) * strength;
+    const dy = (at(i, j + 1) - at(i, j - 1)) * strength;
+    const len = Math.sqrt(dx * dx + dy * dy + 1);
+    return [(-dx / len) * 127 + 128, (dy / len) * 127 + 128, (1 / len) * 127 + 128];
+  });
+}
+
+function texture(THREE, source, { srgb = true, repeat = null } = {}) {
+  const tex = new THREE.CanvasTexture(source);
+  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  if (repeat) tex.repeat.set(...repeat);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+/** Poured concrete: mottled, pitted, with a few stains and hairline cracks. */
+function concrete(THREE, seed, base = [150, 146, 140]) {
+  const size = 512;
+  const big = fbm(seed, 4, 5);
+  const fine = fbm(seed + 7, 64, 2);
+  const R = seeded(seed + 3);
+  const pits = new Float32Array(size * size);
+  for (let n = 0; n < 1400; n++) {
+    const cx = Math.floor(R() * size);
+    const cy = Math.floor(R() * size);
+    const r = 1 + Math.floor(R() * R() * 4);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy > r * r) continue;
+        pits[((cy + dy + size) % size) * size + ((cx + dx + size) % size)] = 1;
+      }
+    }
+  }
+  const height = paint(size, size, (x, y, i, j) => {
+    const v = 150 + (big(x, y) - 0.5) * 90 + (fine(x, y) - 0.5) * 70 - pits[j * size + i] * 90;
+    return [v, v, v];
+  });
+  const color = paint(size, size, (x, y, i, j) => {
+    const m = (big(x, y) - 0.5) * 70 + (fine(x, y) - 0.5) * 34 - pits[j * size + i] * 36;
+    const stain = clamp((big(y * 0.7 + 0.3, x * 0.7 + 0.1) - 0.56) * 4, 0, 1);
+    return mix(base.map((v) => v + m), [88, 80, 72], stain * 0.45);
+  });
+  const ctx = color.getContext('2d');
+  ctx.strokeStyle = 'rgba(40, 36, 34, 0.32)';
+  for (let n = 0; n < 5; n++) {
+    let x = R() * size;
+    let y = R() * size;
+    let a = R() * Math.PI * 2;
+    ctx.lineWidth = 0.7 + R();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let k = 0; k < 16; k++) {
+      a += (R() - 0.5) * 1.1;
+      x += Math.cos(a) * 9;
+      y += Math.sin(a) * 9;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  return { map: texture(THREE, color), normalMap: texture(THREE, normalFrom(height, 2.4), { srgb: false }) };
+}
+
+/** One brick face: fired clay, speckled, a paler worn edge. */
+function brick(THREE, seed) {
+  const size = 128;
+  const big = fbm(seed, 3, 4);
+  const fine = fbm(seed + 5, 32, 2);
+  const edge = (x, y) => Math.min(x, y, 1 - x, 1 - y);
+  const height = paint(size, size, (x, y) => {
+    const v = 120 + (fine(x, y) - 0.5) * 120 + (big(x, y) - 0.5) * 80 - (edge(x, y) < 0.05 ? 90 : 0);
+    return [v, v, v];
+  });
+  const color = paint(size, size, (x, y) => {
+    const m = (big(x, y) - 0.5) * 80 + (fine(x, y) - 0.5) * 46;
+    const worn = edge(x, y) < 0.06 ? 0.5 : 0;
+    return mix([146 + m, 80 + m * 0.6, 64 + m * 0.5], [176, 146, 130], worn * (0.4 + big(y, x) * 0.6));
+  });
+  return { map: texture(THREE, color), normalMap: texture(THREE, normalFrom(height, 2.6), { srgb: false }) };
+}
+
+/** Sawn boards: long grain, knots, grime. */
+function wood(THREE, seed) {
+  const w = 512;
+  const h = 128;
+  const R = seeded(seed);
+  const wander = fbm(seed + 2, 4, 3);
+  const fine = fbm(seed + 9, 64, 2);
+  const knots = Array.from({ length: 4 }, () => [R(), R(), 0.012 + R() * 0.02]);
+  const grain = (x, y) => {
+    let warp = wander(x, y) * 0.34;
+    let knot = 0;
+    for (const [kx, ky, r] of knots) {
+      const dx = (x - kx) * 4;
+      const dy = y - ky;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      warp += Math.max(0, 1 - d / (r * 8)) * 0.08;
+      if (d < r * 4) knot = 1;
+    }
+    return { ring: 0.5 + 0.5 * Math.sin((y + warp) * 90 + fine(x * 0.2, y) * 4), knot };
+  };
+  const height = paint(w, h, (x, y) => {
+    const g = grain(x, y);
+    const v = 130 + g.ring * 70 + (fine(x, y * 4) - 0.5) * 60 - g.knot * 30;
+    return [v, v, v];
+  });
+  const color = paint(w, h, (x, y) => {
+    const g = grain(x, y);
+    const m = (fine(x, y * 4) - 0.5) * 40;
+    const base = mix([178, 134, 82], [132, 92, 56], g.ring * 0.8);
+    return mix(base.map((v) => v + m), [70, 44, 26], g.knot * 0.75);
+  });
+  return { map: texture(THREE, color), normalMap: texture(THREE, normalFrom(height, 1.6), { srgb: false }) };
+}
+
+/** Painted structural steel: brush marks, scratches, rust bleeding through. */
+function steel(THREE, seed, paintColor, rust = 0.5) {
+  const size = 256;
+  const big = fbm(seed, 5, 5);
+  const fine = fbm(seed + 4, 64, 2);
+  const rusty = (x, y) => clamp((big(x, y) - (0.68 - rust * 0.2)) * 7, 0, 1);
+  const height = paint(size, size, (x, y) => {
+    const v = 128 + (fine(x, y) - 0.5) * 40 + rusty(x, y) * (fine(y, x) - 0.3) * 160;
+    return [v, v, v];
+  });
+  const color = paint(size, size, (x, y) => {
+    const m = (fine(x * 0.25, y * 4) - 0.5) * 30 + (big(y, x) - 0.5) * 34;
+    const r = rusty(x, y);
+    return mix(paintColor.map((v) => v + m), [128 + m * 2, 62 + m, 30], r);
+  });
+  const rough = paint(size, size, (x, y) => {
+    const v = 110 + rusty(x, y) * 120 + (fine(x, y) - 0.5) * 40;
+    return [v, v, v];
+  });
+  return {
+    map: texture(THREE, color),
+    normalMap: texture(THREE, normalFrom(height, 1.6), { srgb: false }),
+    roughnessMap: texture(THREE, rough, { srgb: false }),
+  };
+}
+
+/** Packed earth with stones. */
+function dirt(THREE, seed) {
+  const size = 512;
+  const big = fbm(seed, 6, 5);
+  const fine = fbm(seed + 3, 64, 2);
+  const height = paint(size, size, (x, y) => {
+    const v = 110 + (big(x, y) - 0.5) * 160 + Math.max(0, fine(x, y) - 0.62) * 420;
+    return [v, v, v];
+  });
+  const color = paint(size, size, (x, y) => {
+    const m = (big(x, y) - 0.5) * 80 + (fine(x, y) - 0.5) * 50;
+    const stone = clamp((fine(x, y) - 0.66) * 9, 0, 1);
+    return mix([98 + m, 70 + m * 0.8, 52 + m * 0.6], [152, 138, 122], stone);
+  });
+  return { map: texture(THREE, color), normalMap: texture(THREE, normalFrom(height, 2), { srgb: false }) };
+}
+
+/** Yellow and black warning stripes, scuffed. */
+function stripes(THREE) {
+  const c = canvas(256, 64);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f2b705';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#1b1d24';
+  for (let x = -64; x < 320; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 64);
+    ctx.lineTo(x + 32, 64);
+    ctx.lineTo(x + 96, 0);
+    ctx.lineTo(x + 64, 0);
+    ctx.fill();
+  }
+  const R = seeded(31);
+  for (let n = 0; n < 500; n++) {
+    ctx.fillStyle = `rgba(60, 50, 40, ${R() * 0.35})`;
+    ctx.fillRect(R() * 256, R() * 64, 1 + R() * 7, 1 + R() * 2);
+  }
+  return texture(THREE, c);
+}
+
+/** A tower block's face at dusk: a grid of windows, some lit. Returns colour and glow maps. */
+function windows(THREE, seed, wall, lit) {
+  const R = seeded(seed);
+  const map = canvas(128, 256);
+  const glow = canvas(128, 256);
+  const a = map.getContext('2d');
+  const b = glow.getContext('2d');
+  a.fillStyle = wall;
+  a.fillRect(0, 0, 128, 256);
+  b.fillStyle = '#000';
+  b.fillRect(0, 0, 128, 256);
+  for (let y = 8; y < 250; y += 16) {
+    for (let x = 8; x < 122; x += 15) {
+      const on = R() < 0.2;
+      a.fillStyle = on ? lit : 'rgba(20, 22, 40, 0.55)';
+      a.fillRect(x, y, 9, 10);
+      if (on) {
+        b.fillStyle = lit;
+        b.globalAlpha = 0.5 + R() * 0.5;
+        b.fillRect(x, y, 9, 10);
+        b.globalAlpha = 1;
+      }
+    }
+  }
+  return { map: texture(THREE, map), emissiveMap: texture(THREE, glow) };
+}
+
+/** Cracks spreading over a face, on clear: three of them, worse each time. */
+function cracks(THREE, seed, stage) {
+  const size = 256;
+  const c = canvas(size, size);
+  const ctx = c.getContext('2d');
+  const R = seeded(seed);
+  ctx.strokeStyle = 'rgba(14, 10, 10, 0.92)';
+  ctx.lineCap = 'round';
+  const walk = (x, y, a, len, width) => {
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let k = 0; k < len; k++) {
+      a += (R() - 0.5) * 1.2;
+      x += Math.cos(a) * 12;
+      y += Math.sin(a) * 12;
+      ctx.lineTo(x, y);
+      if (R() < 0.18 && width > 1.4) {
+        ctx.stroke();
+        walk(x, y, a + (R() < 0.5 ? 1 : -1) * (0.6 + R()), Math.floor(len * 0.5), width * 0.6);
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+      }
+    }
+    ctx.stroke();
+  };
+  const origin = [size * (0.3 + R() * 0.4), size * (0.3 + R() * 0.4)];
+  for (let n = 0; n < 2 + stage * 2; n++) walk(origin[0], origin[1], R() * Math.PI * 2, 6 + stage * 4, 1.6 + stage * 1.3);
+  return texture(THREE, c);
+}
+
+/** A soft, lumpy puff (white on clear) for dust, smoke and fire. */
+function puff(THREE, seed) {
+  const size = 256;
+  const n = fbm(seed, 5, 4);
+  const c = canvas(size, size);
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const x = i / size;
+      const y = j / size;
+      const d = Math.sqrt((x - 0.5) * (x - 0.5) + (y - 0.5) * (y - 0.5)) * 2;
+      const a = clamp((1 - d - (n(x, y) - 0.5) * 0.9) * 1.7, 0, 1) * clamp((1 - d) * 4, 0, 1);
+      const k = (j * size + i) * 4;
+      const shade = 200 + (n(x + 0.37, y + 0.11) - 0.5) * 160 + (0.5 - y) * 80;
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = clamp(shade, 0, 255);
+      img.data[k + 3] = a * 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return texture(THREE, c);
+}
+
+/** A round glow, white fading out. */
+export function glow(THREE, hard = 0.35) {
+  const c = canvas(128, 128);
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(hard, 'rgba(255,255,255,0.45)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return texture(THREE, c);
+}
+
+/** Every texture and shared material of the site. */
+export function createMaterials(THREE) {
+  const std = (maps, extra = {}) => new THREE.MeshStandardMaterial({ ...maps, ...extra });
+  const conc = concrete(THREE, 2);
+  const concDark = concrete(THREE, 9, [112, 108, 106]);
+  const bricks = brick(THREE, 4);
+  const planks = wood(THREE, 6);
+  const red = steel(THREE, 12, [150, 58, 40], 0.45);
+  const grey = steel(THREE, 14, [96, 102, 114], 0.3);
+  const yellow = steel(THREE, 16, [224, 160, 24], 0.35);
+  const earth = dirt(THREE, 8);
+  const tape = stripes(THREE);
+  return {
+    concrete: std(conc, { roughness: 0.92 }),
+    concreteDark: std(concDark, { roughness: 0.95 }),
+    // Fresh breaks: the rough, paler inside of a slab.
+    rubble: std({ map: concDark.map, normalMap: conc.normalMap }, { roughness: 1, color: 0xd9d2c8, flatShading: true }),
+    brick: std(bricks, { roughness: 0.88 }),
+    mortar: std({ map: conc.map }, { color: 0xc9bfb0, roughness: 1 }),
+    wood: std(planks, { roughness: 0.78 }),
+    steelRed: std(red, { metalness: 0.55, roughness: 1 }),
+    steelGrey: std(grey, { metalness: 0.65, roughness: 0.9 }),
+    steelYellow: std(yellow, { metalness: 0.45, roughness: 0.9 }),
+    black: std({}, { color: 0x20222a, metalness: 0.7, roughness: 0.45 }),
+    dirt: std(earth, { roughness: 1 }),
+    stripes: std({ map: tape }, { roughness: 0.6, metalness: 0.2 }),
+    rebar: std({}, { color: 0x6b3d28, metalness: 0.7, roughness: 0.6 }),
+    cracks: [0, 1, 2].map((i) => new THREE.MeshBasicMaterial({ map: cracks(THREE, 40 + i, i), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
+    windows: (seed, wall, lit) => windows(THREE, seed, wall, lit),
+    puff: puff(THREE, 21),
+    glow: glow(THREE),
+    stripeMap: tape,
+  };
+}
