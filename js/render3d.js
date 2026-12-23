@@ -6,14 +6,14 @@
 // main.js imports this module (and it imports the vendored Three.js in js/vendor/) only when
 // `?render=3d` is set, so the default Canvas 2D page never downloads either.
 import { bobbleKey } from './bobble.js';
-import { cameraPose, edgeMarker, mixShot, shot3d, stepShot, view3d } from './camera3d.js';
+import { CAMERA3D, cameraPose, edgeMarker, mixShot, shot3d, stepShot, view3d } from './camera3d.js';
 import { layoutOf, poseFigure } from './figure.js';
 import { FighterModel } from './model3d.js';
 import { loadModels } from './models3d.js';
 import { Fx3D } from './fx3d.js';
 import { HAZARDS } from './config.js';
 import { Ragdoll } from './ragdoll.js';
-import { heightOf, ledgeCorner, surfaceBelow } from './render.js';
+import { PUNCH, Renderer, clampShot, heightOf, ledgeCorner, surfaceBelow } from './render.js';
 import { Scene3D, THEMES } from './scene3d.js';
 import { surfaceTop } from './stage.js';
 
@@ -369,6 +369,37 @@ function buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras) 
   };
 }
 
+/** Which rig draws a fighter. The boss has no art of its own: it is the jug at twice the size. */
+export function rigKey(f) {
+  if (f.kind === 'dummy') return 'dummy';
+  return bobbleKey(f) ?? (f.p?.jug ? 'kettle' : (f.p?.art ?? 'brawler'));
+}
+
+/** The training dummy: a padded post with a target, the 2D one's colours. */
+function buildDummy(THREE, s, group, flashMats) {
+  const body = toyMat(THREE, 0x8fa6d6, { roughness: 0.34 });
+  const base = toyMat(THREE, 0x3b4366, { roughness: 0.5 });
+  const red = toyMat(THREE, 0xff5e7a, { roughness: 0.3 });
+  const white = toyMat(THREE, 0xf4f7ff, { roughness: 0.3 });
+  flashMats.push(body, base, red, white);
+  const add = (mesh, x, y, z) => {
+    mesh.position.set(x * s, y * s, z * s);
+    mesh.castShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  const disc = (r, h, mat) => new THREE.Mesh(new THREE.CylinderGeometry(r * s, r * s, h * s, 24), mat);
+  add(disc(23, 8, base), 0, 4, 0);
+  add(makeCapsule(THREE, 17 * s, 30 * s, body), 0, 40, 0);
+  // The target faces the camera.
+  [[11, red], [7.5, white], [4, red]].forEach(([r, mat], i) => {
+    add(disc(r, 1.5, mat), 0, 34, 17 + i * 0.8).rotation.x = Math.PI / 2;
+  });
+  add(makeBox(THREE, 22 * s, 7 * s, 4 * s, base), 0, 56, 14.5);
+  add(disc(1.2, 10, base), 0, 76, 0);
+  add(makeSphere(THREE, 3.6 * s, toyMat(THREE, 0xffd84a, { emissive: 0xffb300, emissiveIntensity: 0.6 })), 0, 82, 0);
+}
+
 /**
  * Build a chunky 3D fighter rig.
  * Pivot hierarchy (facing +X, origin at feet, +Y up):
@@ -378,7 +409,7 @@ function buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras) 
 function buildFighterRig(THREE, fighter, models = {}) {
   const L = layoutOf(fighter);
   const s = L.scale;
-  const key = bobbleKey(fighter) ?? fighter.p?.art ?? 'brawler';
+  const key = rigKey(fighter);
   const alt = fighter.slot % 2 === 1;
   const slotColor = SLOT_COLORS[fighter.slot % SLOT_COLORS.length];
 
@@ -413,6 +444,8 @@ function buildFighterRig(THREE, fighter, models = {}) {
   let limbStyle;
   if (model) {
     limbStyle = null; // the model has its own limbs
+  } else if (key === 'dummy') {
+    buildDummy(THREE, s, torsoGroup, flashMats);
   } else if (key === 'brawler') {
     limbStyle = buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras);
   } else {
@@ -600,10 +633,12 @@ function buildFighterRig(THREE, fighter, models = {}) {
     return pivot;
   };
 
-  const frontArm = model ? null : makeArm(key === 'brawler' ? 13.5 : 11);
-  const backArm = model ? null : makeArm(key === 'brawler' ? -13.5 : -11);
-  const frontLeg = model ? null : makeLeg(6.4);
-  const backLeg = model ? null : makeLeg(-6.4);
+  // The dummy has no limbs: empty pivots, so posing it needs no special case.
+  const limb = (make, z) => (model ? null : key === 'dummy' ? new THREE.Group() : make(z));
+  const frontArm = limb(makeArm, key === 'brawler' ? 13.5 : 11);
+  const backArm = limb(makeArm, key === 'brawler' ? -13.5 : -11);
+  const frontLeg = limb(makeLeg, 6.4);
+  const backLeg = limb(makeLeg, -6.4);
 
   // Shield bubble
   const shield = makeSphere(
@@ -765,9 +800,16 @@ export class Renderer3D {
     this.canvas = canvas;
     this.followCam = true;
     this.showBoxes = false;
-    this.allowHold = true;
-    this.holding = false;
+    this.allowHold = true; // a KO punch-in may freeze the game (off online)
     this.replay = null;
+    // KO moments, run by the 2D renderer's own rules (see SHARED below).
+    this.punch = null;
+    this.finalAt = null;
+    this.kick = null;
+    this.cues = [];
+    this.effects = []; // 'impact' entries from maybePunch, turned into shockwave rings
+    this.reduceMotion =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     this.width = 1280;
     this.height = 720;
@@ -790,7 +832,6 @@ export class Renderer3D {
     this.hitWirePool = [];
     this.shot = null; // where the camera is (camera3d.js), and where it was a step ago
     this.prevShot = null;
-    this.shotFrame = 0;
     this.squeeze = null; // the overtime frame
     this.shake = 0;
     this.ready = false;
@@ -907,7 +948,11 @@ export class Renderer3D {
     }
     this.hitWirePool = [];
     this.shake = 0;
-    this.holding = false;
+    this.punch = null;
+    this.finalAt = null;
+    this.kick = null;
+    this.cues = [];
+    this.effects.length = 0;
     this.replay = null;
     this.shot = null;
     if (this.squeeze) this.squeeze.group.visible = false;
@@ -917,7 +962,17 @@ export class Renderer3D {
   addEvents(events, frame, game = null) {
     if (!this.ready) return;
     this.stepEffects(); // once per simulation step, so effects run at 60 Hz whatever the display rate
+    // A KO hit starts a punch-in (flash, shockwave, boom); it and other strong hits kick the camera.
+    for (const e of events ?? []) {
+      if (e.type !== 'hit' && e.type !== 'throw') continue;
+      const punched = !this.punch && (this.maybePunch(e, frame, game), !!this.punch);
+      this.kickFor(e, punched, frame);
+    }
+    for (const e of this.effects) this.addShockwave(e);
+    this.effects.length = 0;
+    if (this.punch && !this.holding && frame - this.punch.frame > PUNCH.linger) this.punch = null;
     if (game) {
+      this.stepCamera(game);
       this.stepRagdolls(events ?? [], game);
       this.fx.step(game, events ?? []);
     }
@@ -1034,8 +1089,11 @@ export class Renderer3D {
       const r = this.rings[i];
       r.life--;
       const k = Math.max(0, r.life / r.maxLife);
-      r.mesh.material.opacity = k * 0.9;
-      r.mesh.scale.addScalar(r.grow);
+      if (r.wave) this.shapeShockwave(r, 1 - k);
+      else {
+        r.mesh.material.opacity = k * 0.9;
+        r.mesh.scale.addScalar(r.grow);
+      }
       if (r.life <= 0) {
         this.scene.remove(r.mesh);
         disposeObject(r.mesh);
@@ -1044,14 +1102,39 @@ export class Renderer3D {
     }
   }
 
-  takeCues() {
-    return [];
+  /** A KO hit's shockwave: a thick white ring racing out from the blow, a spark ring inside it. */
+  addShockwave(e) {
+    // Three quarters of the 2D ring's size: the 3D camera sits closer.
+    const size = 0.75 * Math.max(1, Math.min(2.4, e.strength / 10)) * (e.final ? 1.3 : 1);
+    for (const inner of [false, true]) {
+      const mesh = new this.THREE.Mesh(
+        new this.THREE.RingGeometry(1, 2, 48),
+        new this.THREE.MeshBasicMaterial({ color: inner ? 0xffdf6b : 0xffffff, transparent: true, side: this.THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false }),
+      );
+      mesh.renderOrder = 800;
+      mesh.position.set(e.x, toY(e.y), 24);
+      const ring = { mesh, life: 20, maxLife: 20, wave: { size, inner } };
+      this.shapeShockwave(ring, 0);
+      this.scene.add(mesh);
+      this.rings.push(ring);
+    }
   }
 
-  holdStep() {}
+  /** The shockwave at `k` (0 to 1) of its life: wider and thinner, fading. */
+  shapeShockwave({ mesh, wave: { size, inner } }, k) {
+    const ease = 1 - (1 - k) * (1 - k);
+    const radius = (inner ? 8 + 70 * ease : 14 + 110 * ease) * size;
+    const thick = (inner ? 3 * (1 - k) + 0.5 : 8 * (1 - k) + 1) * size;
+    mesh.geometry.dispose();
+    mesh.geometry = new this.THREE.RingGeometry(Math.max(0.1, radius - thick / 2), radius + thick / 2, 48);
+    mesh.material.opacity = (inner ? 0.8 : 0.95) * (1 - k);
+  }
 
-  slowMotion() {
-    return false;
+  /** One step of the punch-in freeze: the game stands still, the camera keeps snapping in. */
+  holdStep(game) {
+    this.stepEffects();
+    this.stepCamera(game);
+    this.punch.held++;
   }
 
   startReplay() {
@@ -1083,7 +1166,7 @@ export class Renderer3D {
         const pct = Math.round(f.percent);
         const stocks = f.stocks !== null ? '●'.repeat(Math.max(0, f.stocks)) : '∞';
         return `<div style="${card}border-radius:10px;background:rgba(12,18,34,0.8);border-bottom:3px solid ${col};color:#f8fafc;text-align:center;">
-          <div style="font:700 ${nameSize}px system-ui,sans-serif;letter-spacing:.06em;color:${col};text-transform:uppercase;">${f.p?.name ?? f.id}</div>
+          <div style="font:700 ${nameSize}px system-ui,sans-serif;letter-spacing:.06em;color:${col};text-transform:uppercase;">${f.kind === 'dummy' ? 'Dummy' : (f.p?.name ?? f.id)}</div>
           <div style="font:800 ${percentSize}px/1.1 system-ui,sans-serif;">${pct}%</div>
           <div style="font-size:${dotSize}px;line-height:1.2;letter-spacing:2px;color:${col};min-height:${dotSize + 3}px;">${stocks}</div>
         </div>`;
@@ -1299,25 +1382,76 @@ export class Renderer3D {
     this.three.render(this.scene, this.camera);
   }
 
-  /** Frame the fighters (camera3d.js), eased once per simulation step, shaken by hits. */
-  moveCamera(game, alpha, t) {
+  /** Move the camera one step toward its shot (camera3d.js), or the punch-in's while one is on. */
+  stepCamera(game) {
     const aspect = this.width / this.height;
     const view = view3d(game.stage, aspect);
-    const target = shot3d(game.fighters, view, aspect, heightOf, this.followCam);
-    if (!this.shot || !this.followCam) this.shot = this.prevShot = target;
-    else {
-      for (let i = clamp(game.frame - this.shotFrame, 0, 6); i > 0; i--) {
-        this.prevShot = this.shot;
-        this.shot = stepShot(this.shot, target, view, aspect);
-      }
+    const p = this.punch;
+    // The match-winning hit: zoomed in while held and while the victim is frozen in its hit-pause.
+    const frozen = p?.final && (this.holding || (game.fighters.find((f) => f.id === p.id)?.hitpause ?? 0) > 0);
+    const punching = frozen && !this.reduceMotion;
+    const target = punching
+      ? clampShot({ x: p.x, y: p.y, w: CAMERA3D.punchWidth }, view, aspect)
+      : shot3d(game.fighters, view, aspect, heightOf, this.followCam);
+    if (!this.shot || !this.followCam) {
+      this.shot = this.prevShot = target;
+      return;
     }
-    this.shotFrame = game.frame;
-    const { position, target: look } = cameraPose(mixShot(this.prevShot, this.shot, alpha), aspect);
+    this.prevShot = this.shot;
+    this.shot = stepShot(this.shot, target, view, aspect, punching ? PUNCH.snap : 0);
+  }
+
+  /** Place the camera for this drawn frame: between the last two steps' shots, shaken and kicked. */
+  moveCamera(game, alpha, t) {
+    if (!this.shot) this.stepCamera(game); // a new match, stage or screen shape: cut to it
+    const aspect = this.width / this.height;
+    const shot = mixShot(this.prevShot, this.shot, alpha);
+    const { position, target: look } = cameraPose(shot, aspect);
     // The same shake on screen however close the camera is.
-    const amp = this.shake > 0.2 ? (this.shake * position[2]) / 760 : 0;
-    this.camera.position.set(position[0] + Math.sin(t * 2.3) * amp, position[1] + Math.cos(t * 2.7) * amp * 0.7, position[2]);
-    this.camera.lookAt(look[0], look[1], look[2]);
+    const amp = this.shake > 0.2 && !this.reduceMotion ? (this.shake * position[2]) / 760 : 0;
+    // The kick: the world jolts along the launch and springs back (holds while frozen).
+    const left = this.kick && !this.reduceMotion ? clamp(1 - (t - this.kick.at) / PUNCH.kickFrames, 0, 1) : 0;
+    const kick = left ? (this.kick.mag * left * left * left * shot.w) / this.width : 0; // CSS px → wu
+    const kx = left ? -this.kick.ux * kick : 0;
+    const ky = left ? this.kick.uy * kick : 0;
+    this.camera.position.set(position[0] + kx + Math.sin(t * 2.3) * amp, position[1] + ky + Math.cos(t * 2.7) * amp * 0.7, position[2]);
+    this.camera.lookAt(look[0] + kx, look[1] + ky, look[2]);
     this.camera.updateMatrixWorld();
+  }
+
+  /**
+   * A KO hit, over the picture: a sharp white flash for the first PUNCH.flash steps; for the
+   * match-winning hit also action lines bursting toward the victim, which fade as play goes on.
+   */
+  punchMarkup(game, alpha) {
+    const p = this.punch;
+    const k = p.held + game.frame - p.frame + alpha; // steps since the hit, the hold included
+    let html = '';
+    if (k < PUNCH.flash) {
+      const a = ((p.final ? 0.6 : 0.42) * (1 - k / PUNCH.flash)).toFixed(2);
+      html += `<div style="position:absolute;inset:0;background:#fff;opacity:${a}"></div>`;
+    }
+    const after = this.holding ? 0 : Math.max(0, game.frame - p.frame - 1 + alpha); // steps since it let go
+    const fade = clamp(1 - after / PUNCH.linger, 0, 1);
+    if (!p.final || !fade) return html;
+    const v = game.fighters.find((f) => f.id === p.id);
+    const x = v ? lerp(v.prevX, v.x, alpha) : p.x;
+    const y = v ? lerp(v.prevY, v.y, alpha) - heightOf(v) / 2 : p.y;
+    const { left: cx, top: cy } = this.screenBox(x, y, x, y);
+    // Wedges from the screen's edge toward the victim, leaving a clear ring round it.
+    const r0 = Math.min(this.width, this.height) * 0.2;
+    const r1 = Math.sqrt(this.width * this.width + this.height * this.height);
+    const point = (a, r) => `${Math.round(cx + Math.cos(a) * r)} ${Math.round(cy + Math.sin(a) * r)}`;
+    let path = '';
+    for (let i = 0; i < 28; i++) {
+      // Fixed jitter per line, so the burst holds still while the game does.
+      const j = ((i * 7919 + p.frame * 31) % 97) / 97;
+      const a = (i / 28) * Math.PI * 2 + j * 0.15;
+      const da = 0.012 + j * 0.02;
+      path += `M${point(a, r0 * (1 + j * 0.6))}L${point(a - da, r1)}L${point(a + da, r1)}Z`;
+    }
+    html += `<svg width="${this.width}" height="${this.height}" style="position:absolute;left:0;top:0"><path d="${path}" fill="rgb(255,251,230)" fill-opacity="${(0.3 * fade).toFixed(2)}"/></svg>`;
+    return html;
   }
 
   /** Where a sim-coordinate rectangle at the fighters' depth lands on the screen (CSS px). */
@@ -1376,7 +1510,7 @@ export class Renderer3D {
 
   /** Point at anyone (and a swinging wrecking ball) off the screen; redden the edges in overtime. */
   syncOverlay(game, alpha, t) {
-    let html = '';
+    let html = this.punch ? this.punchMarkup(game, alpha) : '';
     if (this.hud) {
       if (game.squeezing) {
         const glow = (0.45 + 0.2 * Math.sin(t * 0.18)).toFixed(2);
@@ -1401,3 +1535,8 @@ export class Renderer3D {
     if (html !== this.overlayHtml) this.overlayEl.innerHTML = this.overlayHtml = html; // only touch the DOM on change
   }
 }
+
+// The KO rules are the 2D renderer's own, so both views punch in, hold, kick and slow down on
+// exactly the same hits: which hit KOs, the match-winning one, and the sound cue (PUNCH, render.js).
+const SHARED = ['holding', 'maybePunch', 'slowMotion', 'addKick', 'kickFor', 'takeCues'];
+for (const name of SHARED) Object.defineProperty(Renderer3D.prototype, name, Object.getOwnPropertyDescriptor(Renderer.prototype, name));
