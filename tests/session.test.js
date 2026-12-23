@@ -403,15 +403,15 @@ const SITE = { build: SITE_BUILD, roster: SITE_ROSTER, makeGame: onlineSiteGame 
 test('the Demolition Site online: two people and two CPUs end identical as the site comes apart', () => {
   const env = room({ rtt: 100, jitter: 60, loss: 0.04, seed: 11, opts: [SITE, SITE] });
   env.host.setRules({ cpus: 3 });
-  env.s[1].setPick('slugger', true); // no 3D model for it here
+  env.s[1].setPick('pip', true); // no 3D model for it here
   env.run(200);
   assert.equal(env.host.people[1].ready, false);
-  begin(env, ['brawler', 'kettle']);
+  begin(env, ['slugger', 'kettle']);
   for (const i of env.present) {
     const g = env.s[i].game;
     assert.equal(g.fighters.length, 4);
     assert.equal(g.stage.key, 'demolition');
-    assert.ok(g.fighters.every((f) => ['brawler', 'kettle'].includes(env.s[i].spec.players[f.slot].character)));
+    assert.ok(g.fighters.every((f) => SITE_ROSTER.includes(env.s[i].spec.players[f.slot].character)));
   }
   playOut(env);
   const broken = env.host.game.site.broken;

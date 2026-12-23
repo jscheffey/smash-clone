@@ -1,5 +1,5 @@
-// demolition.html: the destructible 3D showpiece, a test version on its own page. Chud and Juice
-// Boy, two of them or two of each, on a construction site that comes apart. The fight is the game's own simulation on the
+// demolition.html: the destructible 3D showpiece, a test version on its own page. Chud, Juice Boy
+// and the Slugger, two or four at a time, on a construction site that comes apart. The fight is the game's own simulation on the
 // breakable stage (site.js); everything else here is the page around it. The other pages of the game
 // don't load any of this.
 import * as THREE from '../vendor/three.module.js';
@@ -14,22 +14,22 @@ import { Sound } from '../sound.js';
 import { attachTouchControls } from '../touch.js';
 import { SiteAudio } from './audio.js';
 import { Hud } from './hud.js';
-import { siteGame } from './match.js';
+import { SITE_ROSTER, siteGame } from './match.js';
 import { Lobby } from './online.js';
 import { DemolitionView, QUALITY } from './view.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 
-// Who fights: `first` takes slot one and the two characters alternate from there (a second of the
+// Who fights: `first` takes slot one and the characters take turns from there (a second of the
 // same wears the other colours); the first `players` slots are people, the rest CPUs.
 const MODES = {
   chud: { first: 'brawler', players: 1, labels: ['You'] },
   kettle: { first: 'kettle', players: 1, labels: ['You'] },
+  slugger: { first: 'slugger', players: 1, labels: ['You'] },
   '2p': { first: 'brawler', players: 2, labels: ['P1', 'P2'] },
   watch: { first: 'brawler', players: 0, labels: [] },
 };
-const PAIR = ['brawler', 'kettle'];
 let count = params.get('fighters') === '2' ? 2 : 4;
 const labelsFor = (key, n) => Array.from({ length: n }, (_, i) => MODES[key].labels[i] ?? 'CPU');
 
@@ -59,12 +59,12 @@ let slowThird = 0;
 function newGame(key, extra = {}) {
   const spec = MODES[key];
   matches++;
-  const from = PAIR.indexOf(spec.first);
+  const from = SITE_ROSTER.indexOf(spec.first);
   return siteGame({
     ...extra,
     lineup: Array.from({ length: count }, (_, i) => ({
       kind: i < spec.players ? 'player' : 'cpu',
-      character: CHARACTERS[PAIR[(from + i) % 2]],
+      character: CHARACTERS[SITE_ROSTER[(from + i) % SITE_ROSTER.length]],
       level,
     })),
     seed: matches,
@@ -74,7 +74,8 @@ function newGame(key, extra = {}) {
 /** The menu's words for who you'd be up against. */
 function describeModes() {
   const four = count === 4;
-  const said = { chud: four ? 'against three CPUs' : 'against the CPU', kettle: four ? 'against three CPUs' : 'against the CPU', '2p': four ? 'one keyboard, two CPUs join' : 'one keyboard', watch: four ? 'four CPUs' : 'CPU against CPU' };
+  const solo = four ? 'against three CPUs' : 'against the CPU';
+  const said = { chud: solo, kettle: solo, slugger: solo, '2p': four ? 'one keyboard, two CPUs join' : 'one keyboard', watch: four ? 'four CPUs' : 'CPU against CPU' };
   for (const b of document.querySelectorAll('[data-start]')) if (said[b.dataset.start]) b.querySelector('small').textContent = said[b.dataset.start];
   for (const b of document.querySelectorAll('[data-count]')) b.classList.toggle('on', Number(b.dataset.count) === count);
 }

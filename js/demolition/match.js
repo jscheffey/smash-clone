@@ -20,7 +20,7 @@ export const RULES = {
 };
 
 /** The fighters this page has a 3D model for. */
-export const SITE_ROSTER = ['brawler', 'kettle'];
+export const SITE_ROSTER = ['brawler', 'kettle', 'slugger'];
 
 /** A new match on a fresh site. `lineup` as Game takes it; `extra` overrides the rules. */
 export function siteGame({ lineup, seed, ...extra }) {
