@@ -1,6 +1,6 @@
 # Online play: snapshots and rollback netcode
 
-The simulation side of online 1v1 (Sprint 2 workstream A): saving and restoring a game, rollback
+The simulation side of online play for two to four: saving and restoring a game, rollback
 netcode, checksums and resync, a fake network, and the `?netsim` flag. The real network (room
 links, the room server, WebRTC, the online session) is in [online.md](online.md). Read
 before touching snapshot.js, netplay.js, fakenet.js or tools/netsim.js, or adding state to the
@@ -10,7 +10,7 @@ simulation.
 
 - `game.snapshot()` returns plain data: every field that changes during a match, for the game,
   each fighter, projectile, item, the item manager and each CPU. `game.restore(snap)` puts a game
-  back to it (a game built with the same options: both online peers build theirs from the same
+  back to it (a game built with the same options: every online page builds its from the same
   options). The snapshot is not changed by restoring, so it can be restored again.
 - The copy is generic: a field added to `Fighter`, `Projectile`, `Item`, `ItemManager` or
   `CpuController` later is saved and restored with no change here. Only fields holding shared,
@@ -42,54 +42,63 @@ Both peers must compute exactly the same match. Besides the rules in CLAUDE.md (
 
 ## Rollback netcode (js/netplay.js)
 
-`new NetPeer({ game, local })`: one side of a 1v1. `game` is a fresh `new Game({ players: 2, ... })`
-built from the same options on both sides; `local` is 0 (the host, player 1) or 1 (the guest).
-Every real step (60 a second):
+`new NetPeer({ game, local })`: one page's side. `game` is a fresh Game built from the same
+options on every page; the people are its non-CPU fighters (2-4, `slots`), `local` is this
+page's slot, and the lowest slot is the host's. Every real step (60 a second):
 
 ```js
-for (const msg of arrived) peer.receive(msg);
+for (const { from, msg } of arrived) peer.receive(msg, from); // from: the sender's slot
 const { stepped, rolledBack, events } = peer.tick(inputFrame); // this person's InputFrame
-for (const msg of peer.flush()) send(msg);                     // JSON-safe objects
-renderer.addEvents(events, peer.game.frame, peer.game);         // each event once
+for (const { to, msg } of peer.flush()) send(to, msg);         // JSON-safe objects
+renderer.addEvents(events, peer.game.frame, peer.game);        // each event once
 ```
 
+- **A star:** the host exchanges messages with every guest and passes on what it has of each
+  person's inputs; a guest only talks to the host (`from` defaults to it). The host ignores a
+  guest sending inputs for anyone else.
 - **Inputs on the wire:** `encodeInput` packs an InputFrame into 16 bits (dirX, dirY, six held
-  buttons, six presses; 0 is NO_INPUT). Both sides step with `decodeInput` of the same numbers.
-- **Input delay:** this person's input is used `inputDelay` (2) frames later, on both screens.
-  The first `inputDelay` frames are NO_INPUT on both sides.
-- **Prediction:** a frame whose remote input hasn't arrived uses the last known one with its
-  buttons still held and no new presses (`predictInput`).
-- **Rollback:** a remote input that differs from the guess makes the next `tick` restore the
-  snapshot before that frame and re-run to the present (one tick, no visible pause). The game
-  never runs more than `maxRollback` (8) frames past the last confirmed remote input: it stalls.
-- **Resending:** every `in` message carries all inputs the other side hasn't acknowledged, so a
+  buttons, six presses; 0 is NO_INPUT). Every page steps with `decodeInput` of the same numbers.
+  An `in` message holds a block per slot (`{ s, start, inputs }`) and `ack`, what the sender has.
+- **Input delay:** this person's input is used `inputDelay` frames later, on every screen. The
+  first `inputDelay` frames are NO_INPUT for everyone.
+- **Prediction:** a frame whose input from someone hasn't arrived uses their last known one with
+  its buttons still held and no new presses (`predictInput`).
+- **Rollback:** an input that differs from the guess makes the next `tick` restore the snapshot
+  before that frame and re-run to the present (one tick, no visible pause). The game never runs
+  more than `maxRollback` frames past the last frame confirmed from everyone: it stalls.
+- **Delay and depth by size:** two people use `inputDelay` 2, `maxRollback` 8. Three or four use
+  `NETPLAY.group` (3 and 14), because one guest's inputs reach another by two legs.
+- **Resending:** every `in` message carries all inputs the other end hasn't acknowledged, so a
   lost or late message costs nothing; messages may arrive in any order.
-- **Checksums and resync:** every `checksumEvery` (30) frames, once both inputs are known for it
-  (`settled`), each side hashes its snapshot and sends `{ t: 'sum' }`. On a mismatch the guest asks
-  for a resync (`{ t: 'resync' }`, retried every `resyncRetry` steps until answered); the host
-  sends its settled snapshot (`{ t: 'sync' }`), and the guest restores it and re-runs to the present.
-- **Frame advantage:** each side reports how far ahead of the other it thinks it is; the one that
-  is further ahead (smoothed, `syncSmoothing`) skips a step at most every `syncEvery` steps, so a
-  late joiner or a clock hiccup doesn't leave one side rolling back the whole match.
+- **Checksums and resync:** every `checksumEvery` (30) frames, once everyone's inputs are known
+  for it (`settled`), each page hashes its snapshot; a guest and the host compare. On a mismatch
+  the guest asks for a resync (`{ t: 'resync' }`, retried every `resyncRetry` steps); the host
+  sends its settled snapshot (`{ t: 'sync' }`), and the guest restores it and re-runs.
+- **Frame advantage:** each end of a link reports how far ahead of the other it thinks it is; the
+  one further ahead (smoothed, `syncSmoothing`) skips a step at most every `syncEvery` steps. The
+  match therefore runs at the pace of the slowest page.
+- **Taking over:** `takeOver(slot, source)` (host only) lets `source(game)` supply a vanished
+  person's inputs from then on; guests get them like any other person's.
 - **Effects once:** a rollback re-runs frames and their events. `EventDedupe` hands each event
-  out once per frame (keyed by type and ids, not position), so a hit's sound and effects play once.
-  An event that a rollback undoes has already been shown; it can't be taken back. Ragdolls are
+  out once per frame (keyed by type and ids), and a KO, game over, GO or squeeze only once within
+  30 frames, since a rollback can move one. An event that a rollback undoes has already been shown
+  and can't be taken back (so a predicted KO can still flash and then not happen). Ragdolls are
   renderer-side and may pop a little when a rollback moves a fighter.
 - `peer.stats`: steps, rollbacks, rolledFrames, maxRollback, depths (histogram), stalls, waits,
   checks, desyncs, resyncs. `peer.log` (with `log: true`): every settled frame's inputs, for replays.
 - Numbers live in `NETPLAY` in config.js.
 
 The page side: the match-winning hit can't hold an online match (`renderer.allowHold = false`)
-and its slow motion is skipped, because the other side won't wait. Stale-move queues and move
+and its slow motion is skipped, because the others won't wait. Stale-move queues and move
 cooldowns are plain fighter fields, so snapshots carry them.
 
 ## Fake network and harness
 
 - js/fakenet.js: `FakeLink` (one direction: latency + jitter × U[0,1) ms, loss, seeded, JSON text)
   and `linkPair({ rtt, jitter, loss, seed })`. Time is passed in, so it is pure.
-- `node tools/netsim.js [n=100] [seed=1] [rttMs=100] [jitterMs=150] [loss=0.05]`: n seeded
-  matches, each between two CPU-driven peers, with the guest joining up to 200 ms late and 2% of
-  steps hiccuping (a missed or doubled step). Characters, stage, items (every 3rd) and mutators
+- `node tools/netsim.js [n=100] [seed=1] [rttMs=100] [jitterMs=150] [loss=0.05] [people=2]`: n
+  seeded matches between CPU-driven peers (the round trip is guest to host), with guests joining
+  up to 200 ms late and 2% of steps hiccuping (a missed or doubled step). Characters, stage, items (every 3rd) and mutators
   (every 4th) rotate with the seed. Each match must end with both games byte-identical and equal
   to an offline replay of the confirmed inputs. Prints rollbacks, depth, stalls, waits and traffic.
 - Measured 2026-12-20 (100 matches each):
@@ -98,6 +107,16 @@ cooldowns are plain fighter fields, so snapshots carry them.
 |---|---|---|---|---|---|---|
 | 100 ms RTT, 150 ms jitter, 5% loss | 100/100 | 0 | 10.6 | 4.6 | 8 | 128 |
 | 100 ms RTT, 10 ms jitter, no loss | 100/100 | 0 | 14.5 | 2.1 | 3 | 0.7 |
+
+- Four people, 2026-12-23 (40 matches each, all identical, 0 desyncs):
+
+| Guest-to-host link | Rollbacks/s | Mean depth | p95 depth | Stalls/min | Host upload per match |
+|---|---|---|---|---|---|
+| 50 ms RTT, 10 ms jitter, 1% loss | 28 | 1.9 | 4 | 0 | 1.9 MB |
+| 100 ms RTT, 20 ms jitter, 2% loss | 56 | 3.8 | 7 | 0.9 | 2.3 MB |
+| 150 ms RTT, 60 ms jitter, 3% loss | 52 | 7.0 | 12 | 79 | 2.6 MB |
+
+  Rollbacks/s counts all four pages together. A snapshot with four fighters and items is ~37 KB.
 
   The deepest rollbacks (8) on a steady link are the first second, before frame advantage has
   evened out a late join. About 260–320 KB each way per match (JSON text; a binary format would be a tenth of that).

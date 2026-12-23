@@ -1,31 +1,60 @@
 # Online play: rooms, links and the room server
 
-Two people in different homes play a 1v1 from a link (Sprint 2 workstream C). The rollback
-netcode itself is [netplay.md](netplay.md); this file is everything around it: the room server,
-the connection, the session between two pages, and the screens. Read before touching
-server/, js/online.js, js/session.js or the room screen in js/screens.js.
+Up to four people in different homes play one match from a link. The rollback netcode itself is
+[netplay.md](netplay.md); this file is everything around it: the room server, the connections,
+the session between the pages, and the screens. Read before touching server/, js/online.js,
+js/session.js or the online parts of js/screens.js.
+
+## Who connects to whom
+
+A star round the host (the page that made the room). Each guest has one WebRTC connection, to the
+host; guests never connect to each other, so a guest only ever sees the host's IP address, and the
+host sees every guest's. The host keeps the list of who is in and what they picked, and passes
+everyone's inputs on to everyone else.
+
+A **seat** is a place in the room (0 = host, 1-3 = guests). A match's **fighter slots** are the
+people in seat order, then the CPUs. CPUs are part of the Game on every page, so they need no
+messages.
 
 ## How a match gets going
 
 1. Title → **ONLINE** → **CREATE ROOM**. The page asks the room server for a room
-   (`POST /rooms` → `{ code, key }`) and shows a 6-character code and a link,
-   `…/smash-clone/?room=K7QX2M`. COPY LINK copies it (on a phone it opens the share sheet).
-2. The friend opens the link, reads the IP notice and presses **JOIN ROOM**. (Nothing connects
-   until they press it: joining shows them your IP address and you theirs.) A code can also be
-   typed on the ONLINE screen.
-3. Both pages open a WebSocket into the room. The host starts a WebRTC offer; the handshake goes
-   through the room. Two data channels open straight between the browsers: `ctl` (reliable, in
-   order) and `net` (unordered, no retransmits).
-4. Both are on the character select. Each picks for their own slot (YOU / THEM badges show both
-   cursors live); the host's STAGE / ITEMS / MUTATOR buttons set the rules, the guest sees them
-   greyed. When both have confirmed, the host sends `start` and both build the same Game.
-5. Winner screen: **REMATCH** (starts when both have pressed it; the button says when the other
-   person wants one), **CHANGE FIGHTER** (both go back to the select), **MENU** (leaves).
-6. Losing the other person (they left, closed the tab, or nothing heard for 5 s) shows
-   "Your opponent left." or "Connection lost." with TRY AGAIN.
+   (`POST /rooms` → `{ code, key }`) and goes straight to the character select, which shows the
+   6-character code and **COPY LINK** (on a phone it opens the share sheet). The link is
+   `…/smash-clone/?room=K7QX2M`, plus `render=3d` if the host is playing in 3D.
+2. A friend opens the link, reads the IP notice and presses **JOIN ROOM**. (Nothing connects
+   until they press it.) A code can also be typed on the ONLINE screen. Each guest is on the
+   select as soon as their channel opens; more can come while others are picking.
+3. Everyone picks. Badges on the cards and the panels under them show all picks live (YOU, P2,
+   P3, P4 by fighter slot), and the empty places. Only the host can change STAGE / ITEMS /
+   MUTATOR / **ADD CPUS** (CPUs fill empty places; their level is the CPU level rule) and each
+   CPU's fighter.
+4. When everyone has confirmed, the host presses **START**. Every page builds the same Game.
+5. Winner screen: **REMATCH** (starts when the host and everyone else have pressed it),
+   **CHANGE FIGHTER** (the host takes everyone back to the select; a guest goes alone and is in
+   the next match), **MENU** (leaves).
 
 The top-left readout shows `PING 45 ms · DIRECT` (or `VIA TURN`, `VIA SERVER`); yellow over 150 ms.
-With the debug overlay on (`), it adds rollbacks, stalls and desyncs.
+The host's is its slowest guest, the worst route. With the debug overlay on (`), it adds
+rollbacks, stalls and desyncs. Notes about people coming and going go on its second line, never
+over the fight.
+
+## Leaving, joining late, stalling
+
+| What happens | What the others see |
+|---|---|
+| A guest leaves mid-match (menu, closed tab) | A CPU takes their fighter (`P3 LEFT · A CPU PLAYS ON`, tagged CPU) and the match goes on. A closed tab says `bye`; one that just vanishes is noticed `ONLINE.goneAfter` (1.5 s) after the room server says so, with the others frozen until then |
+| A guest's page stops sending inputs (frozen or backgrounded tab) | After `ONLINE.dropAfter` of the host's steps (5 s) the host drops them the same way. They stay in the room and are in the next match |
+| Nothing at all heard for `ONLINE.lostAfter` (5 s) | As if they left |
+| Every guest leaves mid-match | The host goes back to the select with the room still open |
+| The host leaves or vanishes | The room is over: "The host left, so the room has closed." |
+| Someone opens the link mid-match | They wait on the select and are in the next one |
+| A fifth person | "That room is already full." |
+| A guest on a different version | Turned away ("reload"); the room carries on |
+
+**An old room server** (one that seats two; it sends no `v` in `welcome`) still works for one
+host and one guest: the select shows one open place, a third person is told the room is full,
+and the room ends when the guest leaves.
 
 ## The pieces
 
@@ -33,44 +62,52 @@ With the debug overlay on (`), it adds rollbacks, stalls and desyncs.
 |---|---|---|
 | server/worker.js | the Worker's routes and the `Room` Durable Object | no (Workers runtime) |
 | server/room.js | `RoomCore`: a room's rules (seats, key, expiry, what is passed on); `codeFrom` | yes |
-| js/online.js | `RoomLink`: WebSocket to the room, WebRTC, data channels, relay fallback; `createRoom`, `cleanCode` | no (browser) |
-| js/session.js | `OnlineSession`: hello/version check, picks, rules, start, the NetPeer, rematch, back, ping, lost; `matchRules`, `onlineGameOptions`, `BUILD` | yes |
-| js/screens.js | the room screen's parts (`#online [data-view]`), the select in mode `'online'`, the results' rematch state | no |
+| js/online.js | `RoomLink`: WebSocket to the room, one WebRTC connection per peer, data channels, relay fallback; `createRoom`, `cleanCode` | no (browser) |
+| js/session.js | `OnlineSession`: hello/version check, who is here, picks, rules, CPUs, start, the NetPeer, drops, rematch, back, ping, lost; `matchRules`, `onlineGameOptions`, `BUILD` | yes |
+| js/screens.js | the room screen's parts (`#online [data-view]`), the select in mode `'online'`, the results' rematch count | no |
 | js/main.js | glue: `connect`, `pump` (session ↔ link), `startOnlineMatch`, `leaveOnline`, the readout | no |
 
 ### The session (js/session.js)
 
-`new OnlineSession({ role: 'host' | 'guest', character, rules })`. The host is slot 0 (P1).
-Call `begin(now)` when the link opens, `receive(ch, msg, now)` for each message, `update(now)`
-a few times a second (main.js: every 250 ms, also in a background tab), and `step(input)` every
-real step while a match is on. Send what `drain()` returns; react to `takeNotes()`
-(`pick`, `rules`, `start`, `again`, `back`, `lost`, `mismatch`).
+`new OnlineSession({ role: 'host' | 'guest', character, rules })`. The host calls `open()` once
+it is in the room and `join(seat, now)` when a guest's channel opens; a guest calls
+`setSeat(seat, capacity)` and `begin(now)`. The two ends of a channel don't open at the same
+moment, so a `hello` that arrives first does the same as `join` / `begin`. Then
+`receive(seat, ch, msg, now)` for each message, `gone(seat)` when a channel closes,
+`update(now)` a few times a second (main.js: every 250 ms, also in a background tab) and
+`step(input)` every real step while a match is on. Send what `drain()` returns
+(`{ to: seat, ch, msg }`); react to `takeNotes()` (`lobby`, `start`, `back`, `gone`, `dropped`,
+`alone`, `kick`, `refused`, `lost`, `mismatch`).
 
 Messages (all JSON):
-- `ctl`: `hello { build, role }`, `pick { character, ready, rules? }` (rules from the host only),
-  `start { n, seed, characters, stage, items, mutator }` (host only), `again`, `back`, `bye`,
-  `ping { at }` / `pong { at }`.
+- `ctl`, guest → host: `hello { build, role }`, `pick { character, ready }`, `again`, `back`, `bye`.
+- `ctl`, host → guest: `hello { build, role, seat, capacity }`, `lobby { people, cpus, rules,
+  playing }` (the whole list, after any change), `start { n, seed, players, stage, items, mutator,
+  level }`, `gone { slot }`, `dropped`, `back`, `bye`.
+- `ctl`, both ways: `ping { at }` / `pong { at }`.
 - `net`: `{ t: 'net', m, d }`: a NetPeer message `d` for match `m`. Messages for another match
   number are dropped, so a late one from the last match can't reach the next.
 
 `BUILD` is a hash of `ONLINE.protocol` and every tunable the simulation reads (CHARACTERS,
-COMBAT, MECHANICS, MATCH, NETPLAY, PROJECTILES, items, mutators, hazards, stages). Pages with
-different builds refuse to play ("different versions: both reload"). It does not see code
-changes outside config.js: **bump `ONLINE.protocol` when a change to the simulation's code
-(not its numbers) would make two versions disagree**, or when the messages change.
+COMBAT, MECHANICS, MATCH, NETPLAY, PROJECTILES, items, mutators, hazards, stages, CPU and
+CPU_LEVELS). Pages with different builds refuse to play. It does not see code changes outside
+config.js: **bump `ONLINE.protocol` when a change to the simulation's code (not its numbers)
+would make two versions disagree**, or when the messages change.
 
-A guest trusts nothing: unknown characters, stages, items or mutators in `pick` / `start` are
-replaced or ignored (tests/session.test.js).
+A guest trusts nothing: unknown characters, stages, items or mutators in `lobby` / `start` are
+replaced or ignored (tests/session.test.js). A player-facing name ('YOU', 'CPU' for a taken-over
+fighter) is set with render.js's `setNameTags`, never on the fighter: that is simulation state.
 
 ### The transport (js/online.js)
 
 - `RoomLink.connect({ code, role, key })` opens `wss://<server>/rooms/CODE?role=…`.
 - ICE servers come from `GET /ice` (STUN, plus TURN credentials when the server has a TURN key);
   if that fails, Cloudflare's and Google's free STUN.
-- If both data channels aren't open `ONLINE.rtcTimeout` (8 s) after both are in the room, or
-  the direct route dies later, messages go through the room's WebSocket instead (`VIA SERVER`).
-  `net` messages are then batched every `ONLINE.relayBatch` (3) steps, keeping only the newest
-  input message (each carries every unacknowledged input), to save the server's request allowance.
+- Each peer connection has its own two data channels, `ctl` (reliable, in order) and `net`
+  (unordered, no retransmits), and its own fallback: if they aren't open `ONLINE.rtcTimeout`
+  (8 s) after both are in the room, or the direct route dies later, that peer's messages go
+  through the room's WebSocket instead (`VIA SERVER`). `net` messages are then batched every
+  `ONLINE.relayBatch` (3) steps, keeping only the newest input message.
 - The WebSocket stays open the whole time (the room hibernates, so it costs nothing) and pings
   every 20 s; the server answers `pong` without waking.
 - `?rtc=0` skips WebRTC and relays from the start (for testing the fallback).
@@ -89,11 +126,13 @@ site and not deployed by merging**: changes to server/ go live only when someone
 | `GET /` | a one-line hello |
 
 Rules (server/room.js, `ROOM`):
-- Each room has two seats, each taken once; the host seat needs the key, so nobody can take it
-  before its creator. A third person gets "That room is already full."
-- Once both have joined and both have left, the room is spent. A room nobody joins closes after
-  15 minutes; any room after 6 hours.
-- Only `signal` (the handshake) and `relay` messages are passed on, up to 64 KB each.
+- Each room has four seats. The host's (0) is taken once and needs the key, so nobody can take
+  it before its creator. A guest's (1-3) is free again when its guest leaves (a reload, say).
+- Once a host and a guest have been in and everyone has left, the room is spent. A room nobody
+  joins closes after 15 minutes; any room after 6 hours.
+- Only `signal` (the handshake), `relay` and the host's `kick` are acted on, up to 256 KB each. A
+  guest's messages only ever go to the host; the host names the guest (`to`). The server sends
+  `welcome { v: 2, role, seat, peers }` and `peer { on, seat }`.
 - Only pages from `ALLOWED_ORIGINS` (wrangler.toml: the Pages site and localhost:8000) may call
   it. Per-IP rate limits (Workers rate-limiting binding, per Cloudflare location): 10 rooms a
   minute (`CREATE_LIMIT`) and 40 joins or ICE requests a minute (`JOIN_LIMIT`), so codes can't be
@@ -101,10 +140,11 @@ Rules (server/room.js, `ROOM`):
 - Refusals arrive as `{ t: 'error', reason }` on an accepted-then-closed WebSocket (browsers
   hide the status of a refused upgrade): `not-found`, `full`, `expired`, `rate`, `origin`.
 
-Cost: $0 on the free plan. A match uses a handful of Durable Object requests (create, two joins,
-~12 handshake messages at 1/20 of a request each). Only the relay fallback sends game traffic
-through it: ~20 messages a second per side, so 100,000 requests a day is ~14 hours of relayed
-play a day. TURN (if set up) is free up to 1,000 GB a month; a match is well under 1 MB.
+Cost: $0 on the free plan. A match on direct channels uses a handful of Durable Object requests
+(create, the joins, the handshakes at 1/20 of a request a message). Only the relay fallback sends
+game traffic through it: ~20 messages a second from each relayed guest and as many back, each 1/20
+of a request incoming, so 100,000 requests a day is many hours of relayed play. TURN (if set up)
+is free up to 1,000 GB a month; a four-player match is about 2-3 MB of the host's upload.
 
 ### Running it locally
 
@@ -127,17 +167,23 @@ npx wrangler secret put TURN_KEY_API_TOKEN
 Then set `ONLINE.server` in js/config.js to the printed URL and merge (an empty `server` turns
 the ONLINE screen into "isn't set up yet"). Deployed 2026-12-20 with John's yes, STUN only:
 `https://platform-fighter-rooms.joscheffey.workers.dev`. A later `npx wrangler deploy` from
-server/ updates it in place (rooms are per-code Durable Objects; no data to migrate).
+server/ updates it in place (rooms are per-code Durable Objects; no data to migrate). **The
+four-seat server in server/ is not deployed yet** (2026-12-23): until it is, the live game seats
+two.
 
 ## Tests
 
-- tests/session.test.js: two sessions over fake links: hello, picks, host rules, a whole match
-  at 100 ms / 120 ms jitter / 5% loss ending byte-identical, rematch, back to the pick, stale
-  messages from the last match, version mismatch, leaving, going quiet, a guest rejecting bad data.
-- tests/server.test.js: codes, RoomCore's seats and expiry, routing, the Worker's routes, Origin
-  check, rate limits and TURN credentials, with fake bindings.
-- By hand with `wrangler dev` and two Playwright Chromium pages (2026-12-20): create → link →
-  join → pick → match over a real WebRTC data channel (`DIRECT`) and with `?rtc=0` (`VIA SERVER`),
-  both 0 desyncs over 25 checksums; a full CPU-driven match, rematch, then the guest's tab closed
-  ("Connection lost." after ~5 s); bad code, dead server; iPhone SE and 14 Pro landscape layouts.
-  Not tested here: two real homes, TURN, Safari.
+- tests/session.test.js: sessions over fake links: hello (including one that beats the other
+  end's "open"), picks, host rules, CPUs, a whole match at 100 ms / 120 ms jitter / 5% loss ending
+  byte-identical, four people, rematch, a late joiner, a leaver and a frozen tab, everyone
+  leaving, an old two-seat server, version mismatch, leaving, going quiet, a guest rejecting bad
+  data.
+- tests/server.test.js: codes, RoomCore's seats and expiry, routing, a fake Durable Object seating
+  four, the Worker's routes, Origin check, rate limits and TURN credentials.
+- By hand with `wrangler dev` and Playwright Chromium (2026-12-23): four pages from one link over
+  real data channels, with 40 ms + 30 ms jitter and 3% loss added to every send: a whole match, 0
+  desyncs, no stalls, rematch; a fifth refused; a guest vanishing and one closing the tab; the
+  host leaving; two of the four pages in 3D; `?rtc=0`; iPhone SE and 14 Pro landscape; the new
+  page against the old two-seat server. Not tested: separate homes, TURN, Safari, a real phone.
+  Software-rendered 3D slowed those pages enough to stall the others: a slow machine slows
+  everyone, since all simulate every frame.

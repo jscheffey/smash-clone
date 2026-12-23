@@ -104,11 +104,11 @@ tests/hazards.test.js  stage keys, the tilted seesaw plank, seesaw tip/slam/cata
 tests/snapshot.test.js Game.snapshot/restore round trips: every character pair, both stages, items, mutators, free-for-all, KOs and match end; text form; checksums
 tests/determinism.test.js lint of the pure modules: no Math.hypot, **, unrounded trig/exp/log/pow, Math.random, time or DOM
 tests/netplay.test.js  input encoding, prediction, event dedupe, perfect link, seeded matches over a bad fake network, rollback depth at 100 ms, desync → resync, KOs shown once
-tests/session.test.js  online sessions over fake links: picks, host rules, a whole lossy match identical on both sides, rematch, back, stale messages, version mismatch, leaving, silence, bad data
+tests/session.test.js  online sessions of 2-4 over fake links: picks, host rules, CPUs, lossy matches identical on every page, late joiner, leaver and frozen tab, old server, version mismatch, silence, bad data
 tests/music.test.js    music tracks: pattern shapes, notes per step, track per screen, overtime tempo
 tests/clip.test.js     KO clips: container pick (WebM, MP4 fallback) and clip size
 tests/server.test.js   the room server: codes, seats, key, expiry, what is relayed, routes, Origin check, rate limits, TURN credentials (fake bindings)
-tools/netsim.js        `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss]`: n online CPU-vs-CPU matches over a fake network; identical end state, rollback/stall stats
+tools/netsim.js        `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss] [people]`: n online CPU matches (2-4 people) over a fake network; identical end state, rollback/stall stats
 tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvantage, throwResult/throwKoPercent); not loaded by the page
 tools/spambot.js       `node tools/spambot.js [n] [seed] [kind|all] [stage]`: a bot that spams one move vs the normal CPU (anti-spam proof)
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
