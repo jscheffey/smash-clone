@@ -264,8 +264,8 @@ function cranes(THREE, mats, group, lamps) {
   const gold = boxBatch(THREE, mats.steelYellow);
   // The one carrying the wrecking ball: mast off to the left, jib across the top of the fight.
   lattice(gold, -860, -990, -860, 660, -60, 52);
-  lattice(gold, -990, 662, 300, 662, -20, 34);
-  gold.bar(-860, 820, -20, -990, 670, -20, 4).bar(-860, 820, -20, 260, 678, -20, 3);
+  lattice(gold, -990, 662, 560, 662, -20, 34);
+  gold.bar(-860, 820, -20, -990, 670, -20, 4).bar(-860, 820, -20, 540, 678, -20, 3);
   // Two far ones.
   const far = boxBatch(THREE, mats.steelRed);
   lattice(far, 1150, -340, 1150, 1180, -1300, 64);
@@ -273,9 +273,6 @@ function cranes(THREE, mats, group, lamps) {
   lattice(far, -1500, -340, -1500, 980, -1750, 64);
   lattice(far, -1850, 980, -760, 980, -1750, 40);
   group.add(gold.build(), far.build());
-  const trolley = box(THREE, 70, 26, 48, mats.black, 0, 628, -12);
-  group.add(trolley);
-  group.add(box(THREE, 8, 34, 8, mats.black, 0, 604, -4));
   group.add(box(THREE, 120, 70, 70, mats.concrete, -960, 640, -20));
   lamps.push([1150, 1215, -1300], [-1500, 1015, -1750], [-860, 830, -20]);
 }

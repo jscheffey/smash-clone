@@ -108,7 +108,8 @@ js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb an
                grab/hold/pummel/throw via its `extra` { hand, grip }), drawFigure, drawRagdollFigure
 demolition.html, demolition.css  the destructible 3D test page (docs/demolition.md); nothing else loads js/demolition/
 js/demolition/site.js  the breakable stage: the simulation side (pure)
-js/demolition/*.js     its page and renderer (main, view, world, pieces, debris, ragdoll3, fighters, particles, post, hud, audio, textures, geo)
+js/demolition/ball.js  its wrecking ball on a crane: pendulum physics (pure)
+js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, ragdoll3, fighters, particles, post, hud, audio, textures, geo)
 js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
 js/bobble.js   bobblehead art: every roster character as a caricature bobblehead (the Slugger's bat and syringe, the Looksmaxxer's phone, stick and ring light too), drawn from figure.js's pose
@@ -135,7 +136,7 @@ tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-C
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site)
+**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site and ball)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.

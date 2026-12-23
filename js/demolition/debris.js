@@ -3,6 +3,7 @@
 // (game.site) never reads it, so it costs nothing to roll back and may differ between screens.
 //
 // Positions are given in scene units (wu, +y up); Rapier works in metres.
+import { BALL } from './ball.js';
 import { SITE, pieceRects } from './site.js';
 
 const M = 45; // wu per metre
@@ -115,7 +116,7 @@ export class Debris {
   setBall(x, y, on) {
     if (!this.ball) {
       this.ball = this.world.createRigidBody(this.R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 40, 0));
-      this.world.createCollider(this.R.ColliderDesc.ball(SITE.ballRadius / M), this.ball);
+      this.world.createCollider(this.R.ColliderDesc.ball(BALL.radius / M), this.ball);
     }
     this.steer(this.ball, x, on ? y : 2000, 0);
   }

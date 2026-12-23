@@ -9,7 +9,7 @@ It waits on John's verdict before any of it moves into the main game.
 `python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|2p|watch`
 (skip the menu), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it starts high on
 desktop, medium on touch, and steps down if frames run slow), `?seed=N` (the CPU's seed), `?mute`,
-`?touch=1`. For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
+`?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button). For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
 It needs WebGL 2 and no fallback: without it the page says it couldn't start.
 
 ## Simulation (js/demolition/site.js, pure; numbers in its `SITE`)
@@ -23,11 +23,29 @@ platforms and ledges from it, and `snapshot.restore` calls it, so it rolls back.
 |---|---|
 | 7 deck slabs | launched bodies, hard landings, bounces, attacks (ground pounds ×3), blasts, the ball, the load |
 | 2 walls, 3 courses each | a body through them, or damage; courses above a gap fall |
-| 2 scaffold boards | a body through them, attacks, the ball |
+| 2 scaffold boards | a body through them, attacks, the ball or its chain |
 | the hung load | enough damage cuts it loose: it hits fighters and goes through the deck to the base |
 | 3 fuel drums | any hit: a fuse, then a blast that hurts and breaks; a crane lowers a new one |
 
-The base under it all never breaks. **Limp:** a launch of speed `limp.minSpeed` (16.5) or more, or
+The base under it all never breaks. **Wear:** what fighters do to the floor and walls counts ×0.4 at
+the start, rising to ×1.7 by 45 s (`SITE.wear`), so the wreckage builds toward the end. Matches are
+the main game's 2 lives and 48 s squeeze; CPU matches run about 54 s (60 measured: 6.4 of 7 slabs
+left at 15 s, 5 at 30 s, 2 at 45 s).
+
+## The wrecking ball (js/demolition/ball.js, pure; numbers in `BALL`)
+
+State in `game.site.ball`. A pendulum on a chain under a crane trolley, in a cycle: **hang** hoisted
+at one side → **haul** (the warning: winched out and down by a drag line) → **swing** (let go; gravity
+only, about 11 wu/frame at the bottom, three passes) → **hoist** (caught, lifted, trolley run to the
+other side). The first swing comes at about 14 s, then every 16 s, alternating sides, with more chain
+out as the match goes on: the third ploughs into the floor. It goes through whatever it touches and
+keeps a share of its speed each time (`keep`); the chain cuts the scaffold boards and the hung load.
+Faster than `hitSpeed` it launches fighters the way it is going and knocks them limp; slower, it
+only shoves them aside. The CPU walks out of its half when the horn goes and shields a late one,
+about two times in three. `crane.js` draws it (the chain's bow and shudder are cosmetic). The
+Construction Site's ball (hazards.js) is a different, simpler one and is unchanged.
+
+**Limp:** a launch of speed `limp.minSpeed` (16.5) or more, or
 crashing through something, takes control away for 1–2 s: in the air until it lands, then at least
 `limp.lie` frames on the floor, then a moment of invincibility. `fighter.limp` exists only on this
 stage.
@@ -37,8 +55,8 @@ Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with
 
 ## Look (cosmetic, js/demolition/)
 
-`main.js` the page and matches · `view.js` scene, camera, events → effects · `world.js` scenery
-and lights · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
+`main.js` the page and matches · `view.js` scene, camera, events → effects · `crane.js` the ball,
+chain and trolley · `world.js` scenery and lights · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `ragdoll3.js` verlet floppy body driving the skinned model ·
 `fighters.js` the two models (model3d.js, as ?render=3d) · `particles.js` · `post.js` bloom,
 distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·

@@ -22,10 +22,10 @@ const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 
 const RULES = {
-  stocks: 3,
+  stocks: MATCH.stocks,
   countdownFrames: MATCH.countdownFrames,
   invincibleFrames: MATCH.respawnInvincibleFrames,
-  squeezeStart: 4500, // 75 s: there is a site to wreck first
+  squeezeStart: MATCH.squeezeStart,
   squeezeFrames: MATCH.squeezeFrames,
   squeezeMin: { left: -500, right: 500, top: -420, bottom: 340 },
   squeezeLaunch: MATCH.squeezeLaunch,
@@ -176,6 +176,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.start) startMatch(b.dataset.start);
+  else if (b.dataset.fps !== undefined) setMeter(!meterOn);
   else if (b.dataset.level) {
     level = b.dataset.level;
     for (const other of document.querySelectorAll('[data-level]')) other.classList.toggle('on', other.dataset.level === level);
@@ -187,6 +188,7 @@ window.addEventListener('keydown', (e) => {
   if (screen === 'loading' || e.ctrlKey || e.metaKey || e.altKey) return;
   if (UI_KEYS.mute.includes(e.code)) sound.setMuted(!sound.muted);
   else if (UI_KEYS.music.includes(e.code)) music.setEnabled(!music.enabled);
+  else if (UI_KEYS.debug.includes(e.code)) setMeter(!meterOn);
   else if (e.code === 'Escape' && screen !== 'menu') attract();
   else if (e.code === 'KeyR' && screen !== 'menu') startMatch(mode);
   else if (screen === 'menu' || screen === 'results') {
@@ -218,9 +220,40 @@ function watchSpeed(now) {
   drawn = slow = 0;
 }
 
+// The frame-rate readout (the ` key, the menu button or ?fps=1), to report how it runs.
+let meterOn = params.get('fps') === '1';
+const meter = { last: null, since: 0, frames: 0, worst: 0 };
+
+function setMeter(on) {
+  meterOn = on;
+  meter.last = null;
+  $('fps').textContent = 'measuring…';
+  for (const b of document.querySelectorAll('[data-fps]')) b.classList.toggle('on', on);
+}
+
+function readMeter(now) {
+  $('fps').hidden = !meterOn || document.hidden;
+  if (!meterOn) return;
+  if (meter.last === null) {
+    meter.since = now;
+    meter.frames = meter.worst = 0;
+  } else {
+    meter.frames++;
+    meter.worst = Math.max(meter.worst, now - meter.last);
+  }
+  meter.last = now;
+  const span = now - meter.since;
+  if (span < 1000) return;
+  const { width, height } = $('game');
+  $('fps').textContent = `${Math.round((meter.frames * 1000) / span)} fps · slowest frame ${Math.round(meter.worst)} ms · ${view.quality} quality ${width}×${height}`;
+  meter.since = now;
+  meter.frames = meter.worst = 0;
+}
+
 function render(alpha, now) {
   if (!view || screen === 'loading') return;
   watchSpeed(now);
+  readMeter(now);
   const slowed = game.phase === 'over' && overFor < MATCH.slowMoFrames;
   view.draw(game, slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
   if (screen !== 'menu') hud.draw(game, view.toScreen, alpha);
@@ -245,6 +278,7 @@ async function boot() {
     },
   });
   for (const b of document.querySelectorAll('[data-level]')) b.classList.toggle('on', b.dataset.level === level);
+  setMeter(meterOn);
   if (MODES[params.get('mode')]) {
     screen = 'menu';
     startMatch(params.get('mode'));

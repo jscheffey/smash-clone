@@ -176,8 +176,11 @@ A synthesised loop per stage and one for the menus, faster in overtime; N toggle
 of the Construction Site (Chud against Juice Boy): floors give way, walls can be smashed through,
 barrels explode, a load of beams drops, and big hits knock fighters limp. See
 [demolition.md](demolition.md).
-- Waits on John's verdict: whether the look and the limp knockdowns are the direction, whether it
-  is fun, and whether it runs smoothly on his machine and phone.
+- John (2026-12-23): the direction is good, keep iterating until he says it's good. First round:
+  the wrecking ball is now a real pendulum on a crane (it was a scripted sweep), matches are two
+  lives and about 54 s with the wreckage building toward the end, and there is a frame-rate readout.
+- Still to do: more weight in the beams, floor, barrels, rubble and floppy bodies; cheaper
+  rendering. Not known: how it runs on real hardware and phones.
 
 **Four-player online (2026-12-23):** up to four people join one room from a link (a star round
 the host), pick on one select, and the host fills empty places with CPUs and presses START.
