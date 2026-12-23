@@ -201,12 +201,14 @@ export class DemolitionView {
         const k = clamp((e.speed ?? 8) / 12, 0.4, 1.5);
         p.dust(x, y, Math.round(4 + 7 * k), 2.6 + 3 * k, 14 + 10 * k);
         if (k > 1.1) this.shake(0.06);
+        this.debris.explode(x, y - 6, 40 + 30 * k, 3 + 2 * k); // loose stuff jumps out from underfoot
         break;
       }
       case 'bounce':
       case 'splat': {
         const k = clamp((e.strength ?? 8) / 12, 0.5, 1.8);
         p.dust(x, y, Math.round(8 + 6 * k), 3 + 2 * k, 18 + 8 * k, { up: 1, z: 16 });
+        this.debris.explode(x, y - 6, 110 * k, 5 + 3 * k);
         this.debris.crumbs(x, y + 6, 0, 0, 4, Math.round(2 * k), 'rubble', [3, 7]);
         this.shake(0.12 * k);
         break;
@@ -413,7 +415,7 @@ export class DemolitionView {
     this.fighters.step(game, events);
     for (const e of events) this.handle(e, game);
 
-    this.debris.setFighters(game.fighters.map((f) => ({ id: f.id, x: f.x, y: f.out ? 2000 : -f.y, halfW: f.p.ecbWidth / 2, height: f.p.ecbHeight })));
+    this.debris.setFighters(game.fighters.map((f) => ({ id: f.id, x: f.x, y: f.out ? 2000 : -f.y, vx: f.vx, vy: -f.vy, halfW: f.p.ecbWidth / 2, height: f.p.ecbHeight })));
     const ball = game.site.ball;
     this.debris.setBall(ball.x, -ball.y, ball.mode !== 'gone');
     this.crane.step(ball);

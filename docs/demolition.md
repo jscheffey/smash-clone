@@ -90,7 +90,10 @@ Online play of this stage is not built; the simulation side is ready for it.
 **Weight:** rubble falls under 34 m/s² (about 3.5 times real, so that it reads at this scale) and
 barely bounces; a slab or brick that stops hard puffs a little dust, thumps and nudges the camera
 (at most one puff to a patch of floor, so the fight stays visible). The beams tilt as they fall,
-bounce and rock; drums tip. In the air a limp body's hips follow the simulation and the joints
+bounce and rock; drums tip. Walls come apart as snapped, dusty bricks and scaffold as thin splintered
+boards. Anyone tearing across the deck kicks the loose stuff off it (`Debris.kick`), landings make
+it jump, and what has lain still for about five seconds is cleared down to 55 lumps (`LINGER`,
+`LITTER`, debris.js). In the air a limp body's hips follow the simulation and the joints
 further out follow less (`CARRY` in ragdoll3.js), so limbs trail.
 
 **Cost:** still scenery is merged by material (`mergeStatic`, geo.js) and only rubble slots in use
