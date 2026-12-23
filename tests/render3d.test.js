@@ -68,10 +68,12 @@ test('only fast steps of a limb smear, and a short one is drawn out to be seen',
 
 test('the damage cards show the percent at full size and on a short screen', async () => {
   const { Renderer3D } = await import('../js/render3d.js');
-  const game = { fighters: [{ id: 'p1', percent: 42.4, stocks: 2, p: { name: 'Chud' } }] };
-  for (const [height, size] of [[720, 22], [343, 15]]) {
+  const game = { fighters: [{ id: 'p1', slot: 0, kind: 'player', percent: 42.4, stocks: 2, p: { name: 'Chud' } }] };
+  for (const [height, size] of [[720, 42], [343, 24]]) {
     const html = Renderer3D.prototype.hudMarkup.call({ height }, game);
-    assert.match(html, new RegExp(`font:800 ${size}px[^>]*>42%<`), `${height} px tall`);
+    assert.match(html, new RegExp(`font:800 ${size}px[^>]*>42<`), `${height} px tall`);
+    assert.match(html, />P1<\/span> <span[^>]*>Chud</);
+    assert.equal(html.match(/width:5px/g).length, 2, 'a bar per life');
   }
 });
 
@@ -131,7 +133,7 @@ function notingCanvas() {
   return { canvas: { getContext: () => ctx }, written };
 }
 
-test('3D writes the countdown, clock, name tags, GAME! and the KO flare as 2D does', async () => {
+test('3D writes the countdown, clock, name tags and GAME, and flares a KO without a word, as 2D does', async () => {
   const { Hud3D } = await import('../js/hud3d.js');
   const { Game } = await import('../js/game.js');
   const { heightOf } = await import('../js/render.js');
@@ -157,20 +159,21 @@ test('3D writes the countdown, clock, name tags, GAME! and the KO flare as 2D do
   game.phase = 'over';
   game.overFrame = game.frame;
   game.fighters[1].out = true;
-  assert.deepEqual(texts(), ['P1', '0:00', 'GAME!']);
+  assert.deepEqual(texts(), ['P1', '0:00', 'GAME']);
 
   hud.step([{ type: 'ko', id: 'cpu', x: 2000, y: -100 }], game.frame, toScreen);
-  assert.equal(hud.particles.length, 36, 'confetti');
-  assert.ok(texts().includes('KO!'));
+  assert.equal(hud.particles.length, 36, 'sparks');
+  assert.equal(hud.flares.length, 1);
+  assert.deepEqual(texts(), ['P1', '0:00', 'GAME'], 'no KO word');
   assert.ok(hud.particles.every((p) => Math.abs(p.x) <= hud.viewRect().right + 1), 'from the screen edge');
   hud.reset();
-  assert.ok(!texts().includes('KO!'));
+  assert.equal(hud.flares.length, 0);
 });
 
 test('each credited 3D model gets its own line, and the label sits under the touch buttons', async () => {
   const { creditText } = await import('../js/render3d.js');
-  assert.equal(creditText([]), '3D PROTOTYPE (Three.js)');
-  assert.equal(creditText(['Chud: CC BY 4.0', 'Juice Boy: CC BY 4.0']), '3D PROTOTYPE (Three.js) · Chud: CC BY 4.0\nJuice Boy: CC BY 4.0');
+  assert.equal(creditText([]), '');
+  assert.equal(creditText(['Chud: CC BY 4.0', 'Juice Boy: CC BY 4.0']), 'Chud: CC BY 4.0\nJuice Boy: CC BY 4.0');
   assert.match(read('js/render3d.js'), /creditText\(Object\.values\(models\)\.map\(\(m\) => m\.spec\.credit\)\)/);
   const { MODELS_3D } = await import('../js/models3d.js');
   for (const { name, credit } of Object.values(MODELS_3D)) assert.equal(credit, `${name} model made with Meshy (CC BY 4.0), modified`);
@@ -258,7 +261,7 @@ test('the 3D KO clip carries the picture, the words and the model credits', asyn
   assert.match(read('js/main.js'), /clips\.frame\(clipFrom\)/);
 });
 
-test('3D says POWER GLOVE, JUICED and LOOK OUT!, and counts a combo, as 2D does', async () => {
+test('no words pop up on power-ups, hazards, hits or combos: bursts and sparks only', async () => {
   const { Hud3D } = await import('../js/hud3d.js');
   const { Game } = await import('../js/game.js');
   const game = new Game({ opponent: 'cpu', countdownFrames: 0, stage: 'construction' });
@@ -266,36 +269,18 @@ test('3D says POWER GLOVE, JUICED and LOOK OUT!, and counts a combo, as 2D does'
   const { canvas, written } = notingCanvas();
   const hud = new Hud3D(canvas);
   hud.resize(1280, 720, 1);
-  const toScreen = (x, y) => [640 + x, 500 + y];
-  const texts = () => {
-    written.length = 0;
-    hud.draw(game, 0, toScreen, false);
-    return written.map((w) => w.text);
-  };
-  const { frame } = game;
   hud.step([
     { type: 'powerup', id: p1.id, x: p1.x, y: p1.y },
     { type: 'juice', id: p2.id, x: p2.x, y: p2.y, facing: -1 },
     { type: 'ballwarn', x: 0, y: -100, side: 1 },
     { type: 'boom', id: 'item1', x: 0, y: 0, radius: 90 },
     { type: 'hit', id: p2.id, rally: 3 },
-  ], frame, toScreen, game);
-  assert.deepEqual(hud.effects.map((e) => e.type), ['powerup', 'word', 'juice', 'word', 'word', 'boom']);
+  ], game.frame, (x, y) => [640 + x, 500 + y], game);
+  assert.deepEqual(hud.effects.map((e) => e.type), ['powerup', 'juice', 'boom']);
+  // Mid-combo with a wriggle in hand: the break-free prompt used to show here.
+  Object.assign(p1, { state: 'hitstun', rally: 3, escapes: 1 });
   p2.rally = 3;
-  const said = texts();
-  for (const word of ['POWER GLOVE', 'JUICED', 'LOOK OUT!', 'x3', 'RALLY!']) assert.ok(said.includes(word), `${word}: ${said}`);
-  // The ball's warning comes from far above the fighters: it is kept on screen.
-  const ctx = canvas.getContext();
-  let matrix = [1, 0, 0, 1, 0, 0];
-  let at = 0;
-  const seen = {};
-  ctx.setTransform = (...m) => (matrix = m);
-  ctx.translate = (x, y) => (at = y);
-  ctx.fillText = (text) => (seen[text] = matrix[5] + matrix[3] * at);
-  hud.draw(game, 0, (x, y) => [640 + x * 2, 500 + y * 2], false);
-  assert.ok(seen['LOOK OUT!'] >= 140 && seen['LOOK OUT!'] <= 720, `${seen['LOOK OUT!']}`);
-  ctx.fillText = (text, x, y) => written.push({ text, x, y });
-  game.frame += 200;
-  p2.rally = 0;
-  assert.deepEqual(texts(), [], 'they pass');
+  assert.equal(p1.canEscape, true);
+  hud.draw(game, 0, (x, y) => [640 + x, 500 + y], false);
+  assert.deepEqual(written, []);
 });

@@ -207,11 +207,10 @@ test('instant replay: plays the recorded KO (punch-in included) without touching
   assert.ok(steps > REPLAY.slow * 20);
 });
 
-test('no comic words on hits, bounces, splats, grabs or throws: only warnings and power-ups say anything', () => {
+test('no words through a whole brawl: nothing written pops up on anything', () => {
   const r = renderer();
   const g = new Game({ players: 0, cpuSeed: 3, stocks: 2, characters: ['kettle', 'pip'] });
   const seen = new Set();
-  const words = new Set();
   for (let i = 0; i < 3600 && g.phase !== 'over'; i++) {
     if (r.holding) {
       r.holdStep(g);
@@ -221,8 +220,7 @@ test('no comic words on hits, bounces, splats, grabs or throws: only warnings an
     for (const e of g.events) seen.add(e.type);
     r.addEvents(g.events, g.frame, g);
     r.takeCues();
-    for (const e of r.effects) if (e.type === 'word') words.add(e.word);
+    for (const e of r.effects) assert.equal(e.word, undefined, e.type);
   }
   assert.ok(seen.has('hit') && seen.has('bounce'), `a real fight (${[...seen].join(', ')})`);
-  assert.deepEqual([...words].filter((w) => !['LOOK OUT!', 'POWER GLOVE', 'JUICED'].includes(w)), []);
 });

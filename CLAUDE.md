@@ -15,11 +15,15 @@ Hard rules:
   imitate another game's characters, stages, logos, music or look. All art is currently drawn
   from canvas primitives; there are no image assets. The exception is the 3D models of Chud and
   Juice Boy (`assets/chud.glb`, `assets/juiceboy.glb`, only for `?render=3d`), made with Meshy under
-  CC BY 4.0: keep their credit (CREDITS.md).
+  CC BY 4.0: keep their credit (CREDITS.md). The interface's typeface is Barlow Condensed (SIL OFL,
+  `assets/fonts/`).
 
 **Design direction:** fun, arcade-like play with ragdoll, slapstick physics. It is not trying to
 copy Smash or be realistic. Prefer big launches, bounces, floppy bodies and comic hit effects over
 competitive-fighter systems (DI, techs, frame-perfect options are low priority).
+
+**Look:** clean and professional. **Never add words that pop up during a fight** (on hits, combos,
+power-ups, hazards or KOs): John has asked twice. The slapstick is in the physics, not in text.
 
 ## Read first, then only what you need
 
@@ -156,7 +160,8 @@ Built and merged to main: movement, combat, slapstick bounces and ragdolls, two 
 Juice, the Looksmaxxer with his glass face), two stages (Hover Deck and
 the Construction Site with a wrecking ball, seesaw and girder walls), stocks and the match
 loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle,
-overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, the
+overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, a
+word-free fight HUD and dark menu style, the
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
 Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU follow-ups/edge-guards
 with retuned pace, and Sprint 2's rollback netcode core (snapshots, netplay.js, fake-network harness,

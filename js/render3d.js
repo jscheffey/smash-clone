@@ -14,7 +14,7 @@ import { Fx3D, HeatCard } from './fx3d.js';
 import { Hud3D, ghostAlpha, setGhost } from './hud3d.js';
 import { HAZARDS } from './config.js';
 import { Ragdoll } from './ragdoll.js';
-import { PUNCH, REPLAY, Renderer, clampShot, heightOf, ledgeCorner, surfaceBelow } from './render.js';
+import { PUNCH, REPLAY, Renderer, clampShot, heightOf, ledgeCorner, nameOf, percentColor, surfaceBelow } from './render.js';
 import { Scene3D, THEMES } from './scene3d.js';
 import { surfaceTop } from './stage.js';
 
@@ -73,34 +73,54 @@ function makeHazardTexture(THREE) {
   return tex;
 }
 
-/** Generate a subtle brushed grid/panel texture for Hover Deck top surface. */
+/** The Hover Deck's plating: dark steel panels, fine seams and a scatter of wear. */
 function makeDeckTexture(THREE) {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 64;
+  c.width = 512;
+  c.height = 256;
   const ctx = c.getContext?.('2d');
   if (!ctx) return null;
-  ctx.fillStyle = '#24304a';
+  ctx.fillStyle = '#566079';
   ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = 'rgba(76, 201, 240, 0.22)';
-  ctx.lineWidth = 2;
-  for (let x = 0; x <= 256; x += 32) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 64);
-    ctx.stroke();
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255, 255, 255, 0.035)' : 'rgba(0, 0, 0, 0.09)';
+    ctx.fillRect(Math.random() * c.width, Math.random() * c.height, 1 + Math.random() * 3, 1);
   }
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  ctx.beginPath();
-  ctx.moveTo(0, 32);
-  ctx.lineTo(256, 32);
-  ctx.stroke();
+  // Two staggered rows of plates: a dark seam with a catch of light under it.
+  const seam = (x, y, w, h) => {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.fillRect(x + (w < h ? w : 0), y + (w < h ? 0 : h), w < h ? 2 : w, w < h ? h : 2);
+  };
+  seam(0, 0, c.width, 3);
+  seam(0, 128, c.width, 3);
+  seam(0, 0, 3, 128);
+  seam(256, 128, 3, 128);
   const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 1);
   return tex;
+}
+
+/** A soft round glow with a hot centre, for hit flashes. */
+function makeFlashTexture(THREE) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext?.('2d');
+  if (!ctx) return null;
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  g.addColorStop(0.22, 'rgba(255, 255, 255, 0.85)');
+  g.addColorStop(0.5, 'rgba(255, 255, 255, 0.22)');
+  g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
 }
 
 function makeCapsule(THREE, radius, length, mat, { castShadow = true, receiveShadow = false } = {}) {
@@ -708,13 +728,15 @@ function buildStageGroup(THREE, stage) {
     // Beveled glowing front rail / hazard stripe curb
     const trimMat = isConstruction && hazardTex
       ? new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.36, metalness: 0.12 })
-      : toyMat(THREE, isConstruction ? 0xf5b700 : 0x4cc9f0, {
-        roughness: 0.22,
-        emissive: isConstruction ? 0x664400 : 0x3aaee0,
-        emissiveIntensity: isConstruction ? 0.15 : 0.48,
+      : toyMat(THREE, isConstruction ? 0xf5b700 : 0xa9d8ee, {
+        roughness: 0.3,
+        metalness: 0.35,
+        emissive: isConstruction ? 0x664400 : 0x3f87ad,
+        emissiveIntensity: isConstruction ? 0.15 : 0.35,
       });
-    const trim = makeBox(THREE, w + 8, 10, d + 10, trimMat);
-    trim.position.set((s.left + s.right) / 2, toY(s.top + 5.8), 0); // just under the deck's top face, or they flicker
+    const tall = isConstruction ? 10 : 5; // the Hover Deck's edge is a thin light line
+    const trim = makeBox(THREE, w + 8, tall, d + 10, trimMat);
+    trim.position.set((s.left + s.right) / 2, toY(s.top + 0.8 + tall / 2), 0); // just under the deck's top face, or they flicker
     group.add(trim);
   }
 
@@ -733,6 +755,11 @@ function buildStageGroup(THREE, stage) {
     const plat = makeBox(THREE, w, 12, 114, mat);
     plat.position.set((p.left + p.right) / 2, toY(p.top + 6), 0);
     group.add(plat);
+    if (!isConstruction) {
+      const edge = makeBox(THREE, w + 2, 3, 116, toyMat(THREE, 0xa9d8ee, { emissive: 0x3f87ad, emissiveIntensity: 0.35 }));
+      edge.position.set((p.left + p.right) / 2, toY(p.top + 2.3), 0);
+      group.add(edge);
+    }
     if (isSeesaw) {
       seesawMesh = plat;
       // Grounded fulcrum pedestal under seesaw pivot
@@ -760,10 +787,9 @@ function buildStageGroup(THREE, stage) {
   return { group, seesawMesh, ballMesh, chainMesh, stageKey: stage.key };
 }
 
-/** The corner label, with a line for each model that has to be credited. */
+/** The corner label: a line for each model that has to be credited. */
 export function creditText(credits) {
-  const [first, ...rest] = credits;
-  return [first ? `3D PROTOTYPE (Three.js) · ${first}` : '3D PROTOTYPE (Three.js)', ...rest].join('\n');
+  return credits.join('\n');
 }
 
 /** A marker at the edge of the screen: an arrow toward `m.angle`, or a "!" badge for a hazard. */
@@ -875,7 +901,7 @@ export class Renderer3D {
 
     this.banner = document.createElement('div');
     this.banner.id = 'credit3d'; // placed by style.css, clear of the touch buttons
-    this.banner.textContent = '3D PROTOTYPE · loading Three.js…';
+    this.banner.textContent = 'Loading 3D…';
     canvas.parentElement?.appendChild(this.banner);
 
     this.init();
@@ -1027,48 +1053,67 @@ export class Renderer3D {
       this.hud3d.step(events ?? [], game.frame, this.toScreen, game);
     }
     if (!events?.length) return;
-    const THREE = this.THREE;
     for (const e of events) {
       if (e.type === 'hit' || e.type === 'shieldhit' || e.type === 'ko' || e.type === 'explode') {
-        const isKo = e.type === 'ko';
-        const isBig = isKo || e.type === 'explode';
-        const count = isKo ? 20 : e.type === 'explode' ? 14 : 8;
-        const color = e.type === 'shieldhit' ? 0x67e8f9 : isKo ? 0xff4d6d : 0xffdf6b;
-        const px = e.x ?? 0;
-        const py = toY(e.y ?? -40);
-        this.shake = Math.min(22, this.shake + (isKo ? 16 : e.type === 'explode' ? 10 : Math.min(8, (e.strength ?? 6) * 0.45)));
-
-        // Expanding impact shockwave ring
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(8, isBig ? 22 : 15, 24),
-          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
-        );
-        ring.position.set(px, py, 24);
-        this.scene.add(ring);
-        this.rings.push({ mesh: ring, life: isBig ? 20 : 12, maxLife: isBig ? 20 : 12, grow: isBig ? 0.34 : 0.2 });
-
-        for (let i = 0; i < count; i++) {
-          const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-          const spd = (isKo ? 13 : 6.5) + Math.random() * 6;
-          const mesh = makeSphere(
-            THREE,
-            isKo ? 7.5 : 4.5,
-            new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 }),
-            { seg: 8, castShadow: false },
-          );
-          mesh.position.set(px, py, (Math.random() - 0.5) * 28);
-          this.scene.add(mesh);
-          this.particles.push({
-            mesh,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            vz: (Math.random() - 0.5) * spd * 0.6,
-            life: isKo ? 28 : 14,
-            maxLife: isKo ? 28 : 14,
-          });
-        }
+        this.shake = Math.min(22, this.shake + (e.type === 'ko' ? 16 : e.type === 'explode' ? 10 : Math.min(8, (e.strength ?? 6) * 0.45)));
+        this.addImpact(e);
       }
     }
+  }
+
+  /**
+   * One hit's sparks: a hot flash where it landed and thin streaks flung the way the victim flies,
+   * bigger and more of them for harder hits. A ring only for the heavy ones.
+   */
+  addImpact(e) {
+    const THREE = this.THREE;
+    const isKo = e.type === 'ko';
+    const blocked = e.type === 'shieldhit';
+    const strength = isKo || e.type === 'explode' ? 20 : clamp(e.strength ?? 6, 3, 20);
+    const color = blocked ? 0x7fe7ff : isKo ? 0xff8a4d : 0xffc24a;
+    const x = e.x ?? 0;
+    const y = toY(e.y ?? -40);
+    const glow = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false };
+
+    this.flashMap ??= makeFlashTexture(THREE);
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashMap, color, opacity: 0.6, ...glow }));
+    flash.position.set(x, y, 34);
+    const size = 14 + strength * 3;
+    flash.scale.set(size, size, 1);
+    this.scene.add(flash);
+    this.particles.push({ mesh: flash, flash: size, vx: 0, vy: 0, vz: 0, life: 5, maxLife: 5 });
+
+    // Aimed along the launch (a shield throws them back at the attacker); a KO or blast all round.
+    const aimed = e.type === 'hit' || blocked;
+    const a = ((e.angle ?? 45) * Math.PI) / 180;
+    const aim = blocked ? (e.dir > 0 ? Math.PI : 0) : Math.atan2(Math.sin(a), (e.dir || 1) * Math.cos(a));
+    const count = isKo ? 26 : e.type === 'explode' ? 18 : 6 + Math.round(strength * 0.6);
+    for (let i = 0; i < count; i++) {
+      // Most go with the blow; every fourth anywhere, so it still reads as a burst.
+      const ang = aimed && i % 4 ? aim + (Math.random() - 0.5) * 1.3 : Math.random() * Math.PI * 2;
+      const spd = 5 + Math.random() * (4 + strength * 0.9);
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshBasicMaterial({ color: i % 3 ? color : 0xfff6d8, transparent: true, depthWrite: false, toneMapped: false }),
+      );
+      mesh.position.set(x, y, 24 + (Math.random() - 0.5) * 20);
+      mesh.rotation.z = ang;
+      const life = 8 + Math.floor(Math.random() * (isKo ? 18 : 7));
+      const len = 7 + spd * 1.6 + Math.random() * 6;
+      const thick = 1 + Math.random() * 1.2 + strength * 0.05;
+      mesh.scale.set(len, thick, thick);
+      this.scene.add(mesh);
+      this.particles.push({ mesh, len, thick, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, vz: 0, life, maxLife: life });
+    }
+
+    if (strength < 11 || blocked) return;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(13, 16, 40),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }),
+    );
+    ring.position.set(x, y, 24);
+    this.scene.add(ring);
+    this.rings.push({ mesh: ring, life: 10, maxLife: 10, grow: 0.15 });
   }
 
   /** Launches start (or kick) the ragdoll of a fighter with a skinned model, as in render.js. */
@@ -1123,12 +1168,14 @@ export class Renderer3D {
       p.mesh.position.x += p.vx;
       p.mesh.position.y += p.vy;
       p.mesh.position.z += p.vz;
-      p.vx *= 0.92;
-      p.vy *= 0.92;
+      p.vx *= 0.88;
+      p.vy *= 0.88;
       p.life--;
       const k = Math.max(0, p.life / p.maxLife);
-      p.mesh.material.opacity = k;
-      p.mesh.scale.setScalar(0.4 + 0.8 * k);
+      p.mesh.material.opacity = p.flash ? k * 0.6 : k;
+      // The flash swells as it dies; a streak shortens and thins to nothing.
+      if (p.flash) p.mesh.scale.set(p.flash * (1.5 - 0.5 * k), p.flash * (1.5 - 0.5 * k), 1);
+      else p.mesh.scale.set(p.len * (0.2 + 0.8 * k), p.thick * k, p.thick * k);
       if (p.life <= 0) {
         this.scene.remove(p.mesh);
         disposeObject(p.mesh);
@@ -1220,24 +1267,29 @@ export class Renderer3D {
 
   updateHud(game) {
     const html = this.hud && game?.fighters?.length ? this.hudMarkup(game) : '';
+    this.hudEl.style.gap = this.height < SHORT_SCREEN ? '6px' : '18px';
     if (html !== this.hudHtml) this.hudEl.innerHTML = this.hudHtml = html; // only touch the DOM on change
   }
 
   hudMarkup(game) {
     // Small cards on a short screen, so they don't hide the fighters' feet.
     const short = this.height < SHORT_SCREEN;
-    const [card, nameSize, percentSize, dotSize] = short
-      ? ['min-width:64px;padding:2px 8px;', 9, 15, 8]
-      : ['min-width:96px;padding:6px 12px;', 10, 22, 11];
+    const crowd = short && game.fighters.length > 2; // four names don't fit between the thumbs
+    const [width, nameSize, percentSize, barH] = short ? [crowd ? 62 : 88, 12, crowd ? 22 : 24, 9] : [176, 18, 42, 15];
     return game.fighters
       .map((f, i) => {
         const col = SLOT_CSS[i % SLOT_CSS.length];
-        const pct = Math.round(f.percent);
-        const stocks = f.stocks !== null ? '●'.repeat(Math.max(0, f.stocks)) : '∞';
-        return `<div style="${card}border-radius:10px;background:rgba(12,18,34,0.8);border-bottom:3px solid ${col};color:#f8fafc;text-align:center;">
-          <div style="font:700 ${nameSize}px system-ui,sans-serif;letter-spacing:.06em;color:${col};text-transform:uppercase;">${f.kind === 'dummy' ? 'Dummy' : (f.p?.name ?? f.id)}</div>
-          <div style="font:800 ${percentSize}px/1.1 system-ui,sans-serif;">${pct}%</div>
-          <div style="font-size:${dotSize}px;line-height:1.2;letter-spacing:2px;color:${col};min-height:${dotSize + 3}px;">${stocks}</div>
+        const who = f.kind === 'dummy' || crowd ? '' : f.p?.name ?? f.id;
+        const bars =
+          f.stocks === null
+            ? ''
+            : `<span style="display:inline-block;width:5px;height:${barH}px;margin-left:3px;background:${col};"></span>`.repeat(Math.max(0, f.stocks));
+        return `<div style="min-width:${width}px;padding:${short ? '2px 7px 3px 8px' : '4px 10px 6px 12px'};border-radius:4px;border-left:3px solid ${col};background:rgba(11,14,23,0.82);color:#f5f7fb;">
+          <div style="font:800 ${nameSize}px/1.2 var(--font);text-transform:uppercase;white-space:nowrap;"><span style="color:${col}">${nameOf(f)}</span> <span style="font-weight:600;color:#aab3c5">${who}</span></div>
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:${short ? 5 : 10}px;">
+            <div style="font:800 ${percentSize}px/1 var(--font);font-variant-numeric:tabular-nums;color:${percentColor(f.percent)}">${Math.round(f.percent)}<span style="font-size:${Math.round(percentSize / 2)}px">%</span></div>
+            <div style="line-height:0;padding-bottom:4px;">${bars}</div>
+          </div>
         </div>`;
       })
       .join('');

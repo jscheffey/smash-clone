@@ -83,6 +83,10 @@ if (params.get('render') === '3d') {
   }
 }
 renderer ??= new Renderer(canvas);
+// style.css lifts the key hints clear of the 3D view's damage cards, which sit at the bottom.
+document.body.classList.toggle('render-3d', !!renderer.is3d);
+// The canvas draws with the page's own face: fetch it before the first call needs it.
+for (const face of ['600', '700', '800', 'italic 800']) document.fonts?.load(`${face} 16px "Barlow Condensed"`);
 const frameWatch = fallback && renderer.is3d ? new FrameWatch() : null;
 // ?camera=0 keeps the whole stage in view instead of framing the fighters.
 renderer.followCam = flag('camera') !== false;
@@ -275,6 +279,16 @@ function enterMatch(split) {
   replayed = false;
   clips.clear();
   screens.show('match');
+  showHint();
+}
+
+// The key hints show as a match starts, then get out of the way (training and the lesson keep them).
+const hintEl = document.getElementById('hint');
+let hintTimer = 0;
+function showHint() {
+  clearTimeout(hintTimer);
+  hintEl.classList.remove('faded');
+  if (app.mode !== 'training' && app.mode !== 'tutorial') hintTimer = setTimeout(() => hintEl.classList.add('faded'), 9000);
 }
 
 /** Start a fresh match in `m`: 'cpu', 'party', '2p', 'training' or 'tutorial'. */
@@ -684,6 +698,7 @@ function fallBackTo2D(reason) {
   resizes.observe(canvas);
   clips.cancel();
   renderer = app.renderer = new Renderer(canvas);
+  document.body.classList.remove('render-3d');
   const { followCam, allowHold, showBoxes } = old;
   Object.assign(renderer, { followCam, allowHold, showBoxes, hud: old.replay ? old.replay.hud : old.hud });
   old.dispose();
@@ -721,6 +736,7 @@ const loop = startLoop({
     const game = app.game;
     const screen = app.screen;
     music.update(trackFor(screen, game, !!renderer.replay), musicPace(game));
+    if (!game) return; // ?gauntlet opens on its card before any match exists
     // The instant replay of the final KO: slow, skippable with attack or jump, then the results.
     if (screen === 'match' && renderer.replay) {
       const skip = inputs.map((s) => s.sample()).some((f) => f.attackPressed || f.jumpPressed);
@@ -772,12 +788,12 @@ const loop = startLoop({
     debug.onStep(frames);
   },
   render(alpha, now) {
-    renderer.draw(app.game, alpha);
+    if (app.game) renderer.draw(app.game, alpha);
     if (clips.recording) clips.frame(clipFrom);
     const watching = renderer.ready && app.screen === 'match' && !document.hidden;
     if (renderer.is3d && frameWatch?.frame(now, watching)) fallBackTo2D('slow');
     if (app.screen === 'select') screens.drawPortraits(now / (1000 / 60));
-    debug.onFrame(now, renderer, app.game, alpha);
+    if (app.game) debug.onFrame(now, renderer, app.game, alpha);
   },
 });
 
