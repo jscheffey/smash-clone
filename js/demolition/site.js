@@ -11,16 +11,18 @@
 //            through whatever is under it.
 //   barrels  fuel drums. They explode, and the crane lowers a new one later.
 //   base     the foundation under it all, unbreakable, with a pit off each side.
-//   ball     the wrecking ball (hazards.js), which here also smashes whatever it swings into.
+//   ball     the wrecking ball on its crane (ball.js): it smashes what it swings into and loses
+//            speed doing it, and its chain cuts the planks and the hung beams.
 //
 // The state is plain data on `game.site`; the collision surfaces on the stage are rebuilt from it
 // (sync), so a snapshot restores them too. Big hits also knock fighters limp (`fighter.limp`).
 
 import { itemHit } from '../items.js';
+import { BALL, ballSpeed, createBall, moveBall, swingAhead } from './ball.js';
 
 export const SITE = {
-  deck: { count: 7, width: 120, left: -420, top: 0, thick: 36, hp: 52, smashSpeed: 11, keep: 0.62 },
-  wall: { inner: 392, outer: 432, courses: 3, course: 77, hp: 40, smashSpeed: 8.5, keep: 0.68 },
+  deck: { count: 7, width: 120, left: -420, top: 0, thick: 36, hp: 95, smashSpeed: 11, keep: 0.62 },
+  wall: { inner: 392, outer: 432, courses: 3, course: 77, hp: 60, smashSpeed: 8.5, keep: 0.68 },
   plank: { spans: [[-300, -140], [140, 300]], top: -175, thick: 14, hp: 16, smashSpeed: 8, keep: 0.8 },
   load: { halfW: 84, top: -312, thick: 34, hp: 18, gravity: 0.7, maxFall: 17 },
   base: { left: -330, right: 330, top: 240, thick: 70 },
@@ -33,11 +35,13 @@ export const SITE = {
     landPer: 7, // ... by this much per wu/frame over landSpeed - 1
     bounce: 2.6, // per wu/frame of a launched body's bounce
     splat: 14,
-    // The ball and a blast crack brickwork and concrete rather than clearing them, so that most
-    // walls go with somebody flying through them.
-    ball: { deck: 90, wall: 22, plank: 90, load: 90, barrel: 90 },
+    // The ball goes through whatever it touches. A blast only cracks brickwork and concrete.
+    ball: { deck: 100, wall: 65, plank: 90, load: 90, barrel: 90 },
     boom: { deck: 34, wall: 22, plank: 80, load: 80, barrel: 80 },
   },
+  // The site wears out: fighters do this share of their damage to it at the start, rising to the
+  // second figure over `frames` of play, so that the wreckage builds toward the end.
+  wear: { from: 0.4, to: 1.7, frames: 2700 },
   crackFrom: 0.2, // shows damage once this share of a piece's hp is gone
   collapseDelay: 7, // frames between a support going and the next piece up coming down
   // A big hit knocks a fighter limp: no control for base + per × (speed − minSpeed) frames, and
@@ -45,8 +49,9 @@ export const SITE = {
   limp: { minSpeed: 16.5, base: 62, per: 5, max: 118, lie: 30, smashMin: 48, getupInvincible: 26 },
   boomHit: { damage: 17, baseKnockback: 9, knockbackGrowth: 0.07, angle: 58 },
   loadHit: { damage: 20, baseKnockback: 8, knockbackGrowth: 0.06, angle: 62 },
-  ballRadius: 46, // HAZARDS.ball.radius
-  ballMinSpeed: 6,
+  // The wrecking ball's hit at `speed` wu/frame or so; faster hits harder. It always knocks a
+  // fighter limp from `limpSpeed` of launch up.
+  ballHit: { damage: 14, baseKnockback: 13, knockbackGrowth: 0.07, speed: 10, limpSpeed: 8 },
 };
 
 const deckRect = (i, c = SITE.deck) => ({ left: c.left + i * c.width, right: c.left + (i + 1) * c.width, top: c.top, bottom: c.top + c.thick });
@@ -73,8 +78,7 @@ export function createSiteState() {
     barrels: SITE.barrelSpots.map((s) => ({ state: 'idle', hp: SITE.barrel.hp, x: s.x, y: s.y, vy: 0, fuse: 0, timer: 0 })),
     falling: [], // { wall: 'wallL'|'wallR', j, in }: courses about to come down
     struck: [], // 'who:use:piece', so one attack hits a piece once
-    ballSwing: 0,
-    ballStruck: [],
+    ball: createBall(),
     broken: 0, // pieces destroyed so far
   };
 }
@@ -190,7 +194,9 @@ const gap = (s, x) => Math.max(0, s.left - x, x - s.right);
  * to the nearest hole.
  */
 function adjustCpu(stage, brain, self, target, want) {
-  if (!self.grounded || (self.state !== 'idle' && self.state !== 'run')) return;
+  if (!self.grounded || (self.state !== 'idle' && self.state !== 'run' && self.state !== 'shield')) return;
+  const ball = brain.world?.site?.ball;
+  if (ball && dodgeBall(brain, self, ball, want)) return;
   const here = stage.byId[self.groundId];
   if (!here || here.kind !== 'deck') return;
   const below = target && !target.out && target.y > here.top + 120 && target.y < SITE.base.top + 40;
@@ -220,6 +226,38 @@ function adjustCpu(stage, brain, self, target, want) {
   if (beyond) want.jump = want.holdJump = true;
 }
 
+/**
+ * The horn has gone, or the ball is on its way: get out from under it. Like a person it sometimes
+ * misjudges it (one seeded throw per pass), and then it takes the hit.
+ */
+function dodgeBall(brain, self, ball, want) {
+  if (ball.mode !== 'haul' && ball.mode !== 'swing') return false;
+  const pass = `${ball.releases}.${ball.passes}`;
+  if (brain.ballPass !== pass) {
+    brain.ballPass = pass;
+    brain.ballHeeds = brain.random('defRngState') < 0.65;
+  }
+  if (!brain.ballHeeds) return false;
+  if (ball.mode === 'haul') {
+    // That half is about to be swept.
+    if (self.x * ball.side < 140) return false;
+    want.dirX = -ball.side;
+    return true;
+  }
+  const hw = self.p.ecbWidth / 2;
+  const body = { left: self.x - hw, right: self.x + hw, top: self.y - self.p.ecbHeight, bottom: self.y };
+  const soon = swingAhead(ball, 26).findIndex((p) => p.speed >= BALL.hitSpeed && circleHits(p.x, p.y, BALL.radius + 4, body));
+  if (soon < 0) return false;
+  if (soon < 12) {
+    want.shield = true;
+    want.dirX = 0;
+    want.jump = want.holdJump = want.attack = want.special = false;
+  } else {
+    want.dirX = -Math.sign(ball.x - self.x) || -ball.side;
+  }
+  return true;
+}
+
 /** The stage for Game. One per Game: its surfaces change as the match goes on. */
 export function createSiteStage() {
   const stage = {
@@ -233,7 +271,6 @@ export function createSiteStage() {
     respawn: { x: 0, y: -430 },
     blastZone: { left: -1000, right: 1000, top: -820, bottom: 600 },
     camera: { left: -640, right: 640, top: -620, bottom: 350 },
-    wreckingBall: { pivotX: 0, pivotY: -600, length: 520 },
   };
   syncSite(stage, createSiteState());
   stage.byId.main = stage.byId.deck0; // the spawns name it (also spawnsFor's)
@@ -286,6 +323,11 @@ function damage(game, st, p, amount, blow, events) {
   const before = hpOf(st, p);
   if (before <= 0 || amount <= 0) return false;
   if (p.kind === 'barrel' && st.barrels[p.i].state === 'fused') return false;
+  // (A body going clean through something is not a matter of wear.)
+  if (p.kind !== 'barrel' && blow.by && blow.cause !== 'smash') {
+    const { from, to, frames } = SITE.wear;
+    amount *= from + (to - from) * Math.min(1, game.clock / frames);
+  }
   const max = maxHp(p.kind);
   const hp = Math.max(0, before - amount);
   setHp(st, p, hp);
@@ -347,14 +389,14 @@ export function stepSite(game, events) {
   for (let n = 0; n < seen; n++) impactDamage(game, st, events[n], events);
   attackDamage(game, st, live, events);
   stepCollapse(game, st, events);
-  stepBall(game, st, events);
+  stepBall(game, st, live, events);
   stepLoad(game, st, live, events);
   stepBarrels(game, st, live, events);
 
   // Anything gone (or come to rest): rebuild the surfaces, then put everyone on solid ground.
   syncSite(stage, st);
   for (const f of live) settle(stage, f);
-  stepLimp(game, st, events, seen);
+  stepLimp(game, st, events, events.length); // the ball's, the drums' and the beams' hits too
   return before;
 }
 
@@ -453,21 +495,75 @@ function stepCollapse(game, st, events) {
   }
 }
 
-/** The wrecking ball flattens whatever it swings through, once per swing. */
-function stepBall(game, st, events) {
-  const ball = game.hazards?.ball;
-  if (!ball || ball.phase !== 'swing') return;
-  const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
-  if (speed < SITE.ballMinSpeed) return;
-  if (st.ballSwing !== ball.swings) {
-    st.ballSwing = ball.swings;
-    st.ballStruck = [];
+/**
+ * The wrecking ball: moves it, then whatever it (or its chain) runs into. Everything it breaks or
+ * launches takes some of its speed.
+ */
+function stepBall(game, st, live, events) {
+  const ball = st.ball;
+  if (game.phase !== 'play') {
+    ball.vx = ball.vy = 0;
+    return;
   }
-  for (const p of livePieces(st)) {
-    if (st.ballStruck.includes(p.key) || !circleHits(ball.x, ball.y, SITE.ballRadius, p.rect)) continue;
-    st.ballStruck.push(p.key);
-    damage(game, st, p, SITE.damage.ball[p.kind], { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, cause: 'ball' }, events);
+  moveBall(ball, events);
+  const speed = ballSpeed(ball);
+  const fast = speed >= BALL.hitSpeed;
+  const hit = (what, x, y) => {
+    events.push({ type: 'ballhit', what, x, y, vx: ball.vx, vy: ball.vy, strength: ballSpeed(ball) });
+    ball.vx *= BALL.keep[what];
+    ball.vy *= BALL.keep[what];
+  };
+  if (fast) {
+    for (const p of livePieces(st)) {
+      const chained = p.kind === 'plank' || p.kind === 'load' ? chainHits(ball, p.rect) : null;
+      const struck = circleHits(ball.x, ball.y, BALL.radius, p.rect);
+      if ((!struck && !chained) || ball.struck.includes(p.key)) continue;
+      ball.struck.push(p.key);
+      const amount = SITE.damage.ball[p.kind];
+      const at = struck ? { x: ball.x, y: ball.y } : chained;
+      damage(game, st, p, amount, { ...at, vx: ball.vx, vy: ball.vy, cause: 'ball' }, events);
+      hit(p.kind, at.x, at.y);
+    }
   }
+  for (const f of live) {
+    if (f.intangible || f.invincible > 0 || !circleHits(ball.x, ball.y, BALL.radius, f.hurtboxRect())) continue;
+    if (!fast) {
+      shove(game.stage, ball, f);
+      continue;
+    }
+    if (ball.hit.includes(f.id)) continue;
+    ball.hit.push(f.id);
+    const h = SITE.ballHit;
+    const k = Math.max(0.75, Math.min(1.3, speed / h.speed));
+    // It throws them the way it is going: low when it is level, up when it is rising.
+    const angle = Math.round(Math.max(12, Math.min(68, 26 - (ball.vy / speed) * 60)));
+    const data = { damage: Math.round(h.damage * k), baseKnockback: h.baseKnockback * k, knockbackGrowth: h.knockbackGrowth * k, angle };
+    itemHit(game, f, data, Math.sign(ball.vx) || -ball.side, { x: f.x, y: f.y - f.p.ecbHeight / 2, item: 'wreckingball' }, events);
+    hit('fighter', f.x, f.y - f.p.ecbHeight / 2);
+  }
+}
+
+/** Where the chain crosses `rect`, or null. */
+function chainHits(ball, rect) {
+  const dx = ball.x - ball.px;
+  const dy = ball.y - BALL.pivotY;
+  const len = Math.sqrt(dx * dx + dy * dy);
+  for (let d = 0; d < len - BALL.radius; d += 12) {
+    const x = ball.px + (dx * d) / len;
+    const y = BALL.pivotY + (dy * d) / len;
+    if (x > rect.left && x < rect.right && y > rect.top && y < rect.bottom) return { x, y };
+  }
+  return null;
+}
+
+/** Too slow to send anyone flying, it still weighs tonnes: it moves them out of its way. */
+function shove(stage, ball, f) {
+  if (!['idle', 'run', 'air', 'landing', 'jumpsquat', 'attack', 'shield', 'hitstun'].includes(f.state)) return;
+  const dir = Math.sign(f.x - ball.x) || -ball.side;
+  const x = f.x + dir * Math.min(7, Math.abs(ball.vx) + 1.5);
+  const hw = f.p.ecbWidth / 2;
+  const body = { left: x - hw, right: x + hw, top: f.y - f.p.ecbHeight, bottom: f.y - 1 };
+  if (!stage.solids.some((s) => overlaps(body, s))) f.x = x;
 }
 
 /** The dropped beams: gravity, a hit on anyone under them, through the deck, onto the base. */
@@ -617,6 +713,8 @@ function stepLimp(game, st, events, seen) {
     let frames = 0;
     if (e.type === 'crashthrough') frames = c.smashMin;
     else if (e.strength >= c.minSpeed) frames = limpFor(e.strength);
+    // Tonnes of steel: anybody it sends flying goes floppy.
+    else if (e.item === 'wreckingball' && e.strength >= SITE.ballHit.limpSpeed) frames = c.smashMin;
     if (frames > (f.limp ?? 0)) {
       if (!f.limp) events.push({ type: 'limp', id: f.id, x: f.x, y: f.y });
       f.limp = frames;

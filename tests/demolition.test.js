@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { MATCH } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
+import { BALL, ballSpeed } from '../js/demolition/ball.js';
 import { SITE, createSiteStage, createSiteState, syncSite } from '../js/demolition/site.js';
 import { linkPair } from '../js/fakenet.js';
 import { Game } from '../js/game.js';
@@ -105,6 +106,7 @@ test('walking from one slab to the next is seamless', () => {
 
 test('a drum that is hit goes off, and throws whoever is near', () => {
   const game = makeGame();
+  game.site.ball.wait = 1e9; // the wrecking ball would otherwise set off the new one
   const f = game.fighters[0];
   const spot = SITE.barrelSpots[0];
   f.x = f.prevX = spot.x + 70;
@@ -206,4 +208,85 @@ test('an online match on the site, with lag and loss, ends identical on both sid
   assert.equal(peers[0].stats.desyncs, 0);
   assert.equal(checksum(games[0].snapshot()), checksum(games[1].snapshot()));
   assert.ok(games[0].site.broken > 5, `broke ${games[0].site.broken} pieces`);
+});
+
+// ---- The wrecking ball (ball.js) -----------------------------------------------------------------
+
+/** Steps the game until `done` says so, keeping both fighters out of the way. */
+function until(game, done, limit = 2000) {
+  const events = [];
+  for (let i = 0; i < limit && !done(); i++) {
+    game.fighters.forEach((f, n) => {
+      if (game.keepHere) return;
+      f.x = f.prevX = n ? 60 : -60;
+      f.invincible = 10;
+    });
+    game.step([NO_INPUT, NO_INPUT]);
+    events.push(...game.events);
+  }
+  return events;
+}
+
+test('the ball hangs hoisted, is hauled out, then swings like a pendulum and loses height', () => {
+  const game = makeGame();
+  const ball = game.site.ball;
+  assert.equal(ball.mode, 'hang');
+  until(game, () => ball.mode === 'haul');
+  until(game, () => ball.mode === 'swing');
+  assert.ok(Math.abs(ball.x - ball.px) > 300, 'hauled well out');
+  const reach = Math.abs(ball.x - ball.px);
+  // Slow off the mark, fastest underneath: it accelerates rather than snapping across.
+  const speeds = [];
+  until(game, () => {
+    speeds.push(ballSpeed(ball));
+    return speeds.length > 1 && ball.passes >= 1;
+  });
+  assert.ok(speeds[5] < 3, `still gathering speed after 5 frames (${speeds[5]})`);
+  assert.ok(Math.max(...speeds) > 8 && Math.max(...speeds) < 14);
+  assert.ok(speeds.length > 45, 'a quarter swing takes most of a second or more');
+  // It follows through to the other side, a little short of where it started.
+  until(game, () => ball.vx * ball.side > 0);
+  const far = Math.abs(ball.x - ball.px);
+  assert.ok(far < reach && far > reach * 0.5, `follow-through ${far} of ${reach}`);
+  // Then the operator catches it and takes it to the other side.
+  until(game, () => ball.mode === 'hang');
+  assert.equal(ball.side, -1);
+  assert.equal(ball.px, -BALL.trolleyX);
+});
+
+test('the ball wrecks what it swings into, slowing each time, and its chain cuts the plank', () => {
+  const game = makeGame();
+  const ball = game.site.ball;
+  const events = until(game, () => ball.mode === 'hoist');
+  const hits = events.filter((e) => e.type === 'ballhit');
+  assert.ok(events.some((e) => e.type === 'break' && e.kind === 'wall' && e.cause === 'ball'), 'the wall on its side');
+  assert.ok(events.some((e) => e.type === 'break' && e.kind === 'plank' && e.cause === 'ball'), 'the plank in the way of the chain');
+  assert.ok(hits.length >= 2);
+  assert.equal(game.site.load.state, 'hung', 'the first swing stays clear of the beams');
+  assert.ok(game.site.deck.every((hp) => hp > 0), 'and passes over the floor');
+});
+
+test('later releases pay out more chain and plough into the floor', () => {
+  const game = makeGame();
+  const ball = game.site.ball;
+  until(game, () => ball.releases === 3 && ball.mode === 'hoist', 4000);
+  assert.equal(ball.releases, 3);
+  assert.ok(game.site.deck.some((hp) => hp <= 0), 'a slab is gone');
+});
+
+test('the ball launches a fighter the way it is going and knocks them limp', () => {
+  const game = makeGame();
+  const ball = game.site.ball;
+  until(game, () => ball.mode === 'swing');
+  game.keepHere = true;
+  const f = game.fighters[0];
+  game.fighters[1].x = -300;
+  f.x = f.prevX = 250;
+  f.invincible = 0;
+  const events = until(game, () => ball.x < 200, 200);
+  const hit = events.find((e) => e.type === 'hit' && e.item === 'wreckingball');
+  assert.ok(hit, 'hit');
+  assert.equal(hit.dir, -1, 'it came from the right');
+  assert.ok(events.some((e) => e.type === 'limp' && e.id === f.id));
+  assert.ok(f.percent > 0);
 });

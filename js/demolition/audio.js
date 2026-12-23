@@ -29,6 +29,21 @@ const BREAKS = {
 };
 
 const SITE_SOUNDS = {
+  // Tonnes of iron landing on something: a deep knock, a clank that rings, the chain rattling.
+  ballhit: (s, e) => {
+    const k = clamp((e.strength ?? 8) / 11, 0.35, 1);
+    s.tone({ f0: 74, f1: 30, dur: 0.55, gain: 0.6 * k });
+    for (const [f, d] of [[196, 0.9], [287, 0.7], [533, 0.4]]) s.tone({ type: 'triangle', f0: f, f1: f * 0.98, dur: d, gain: 0.1 * k });
+    s.noise({ filter: 'lowpass', f0: 1400, f1: 90, dur: 0.3, gain: 0.4 * k });
+    rattle(s, 7, 0.5, 0.14 * k, 3200, 0.06);
+  },
+  // The air it pushes, and the chain creaking under the load.
+  ballwhoosh: (s, e) => {
+    const k = clamp(Math.abs(e.vx ?? 8) / 11, 0.3, 1);
+    s.noise({ filter: 'bandpass', f0: 130, f1: 420, q: 0.9, dur: 0.75, gain: 0.3 * k });
+    s.tone({ type: 'sawtooth', f0: 58, f1: 47, dur: 0.5, gain: 0.05 * k });
+    rattle(s, 4, 0.45, 0.06, 2600, 0.1);
+  },
   break: (s, e) => BREAKS[e.kind]?.(s),
   crack: (s) => {
     s.noise({ filter: 'highpass', f0: 3200, f1: 1600, dur: 0.05, gain: 0.14 });
@@ -74,7 +89,7 @@ export class SiteAudio {
   play(events, frame) {
     const s = this.sound;
     // The blast has its own sound here.
-    s.playEvents(events.filter((e) => e.type !== 'boom'), frame);
+    s.playEvents(events.filter((e) => e.type !== 'boom' && e.type !== 'ballswing'), frame);
     if (!s.ready) return;
     for (const e of events) {
       const fn = SITE_SOUNDS[e.type];

@@ -2,9 +2,10 @@
 // and the effects together, moves the camera, and reacts to the simulation's events. It only reads
 // the game; `step` once per simulation step, `draw` once per screen frame.
 import { CAMERA3D, cameraPose, mixShot, shot3d, stepShot, view3d } from '../camera3d.js';
-import { HAZARDS } from '../config.js';
 import { Fx3D } from '../fx3d.js';
 import { heightOf } from '../render.js';
+import { BALL } from './ball.js';
+import { Crane } from './crane.js';
 import { Debris } from './debris.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
 import { box, mesh } from './geo.js';
@@ -43,7 +44,7 @@ export class DemolitionView {
     this.particles = new Particles(THREE, this.scene, this.mats);
     this.fx = new Fx3D(THREE, this.scene);
     this.post = new Post(THREE, renderer);
-    this.buildBall();
+    this.crane = new Crane(THREE, this.mats, this.scene);
     this.projectiles = new Map();
     this.ballGeo = new THREE.SphereGeometry(1, 20, 14);
     this.ballMat = new THREE.MeshStandardMaterial({ color: 0xd8362a, roughness: 0.3, metalness: 0.1, emissive: 0x340805 });
@@ -97,66 +98,13 @@ export class DemolitionView {
     this.particles.reset();
     this.fx.reset();
     this.fighters.reset();
+    this.crane.reset();
     for (const m of this.projectiles.values()) this.scene.remove(m);
     this.projectiles.clear();
     this.pieces.wallShown = {};
     this.pieces.sync(game.site, 0);
     this.debris.syncSite(game.site);
     this.fighters.step(game, []);
-  }
-
-  // ---- The wrecking ball ----------------------------------------------------------------------
-
-  buildBall() {
-    const { THREE, mats } = this;
-    const r = SITE.ballRadius;
-    const ball = new THREE.Group();
-    const iron = mats.steelGrey.clone();
-    iron.color.set(0x50525c);
-    ball.add(mesh(THREE, new THREE.SphereGeometry(r, 40, 28), iron));
-    const band = mesh(THREE, new THREE.TorusGeometry(r - 0.5, 2.6, 8, 56), mats.black);
-    ball.add(band);
-    const around = mesh(THREE, new THREE.TorusGeometry(r - 0.5, 2.6, 8, 56), mats.black);
-    around.rotation.y = Math.PI / 2;
-    ball.add(around);
-    ball.add(box(THREE, 16, 12, 16, mats.black, 0, r + 4, 0));
-    this.ball = ball;
-    this.scene.add(ball);
-    this.links = new THREE.InstancedMesh(new THREE.TorusGeometry(7, 2.2, 8, 16), mats.black, 70);
-    this.links.castShadow = true;
-    this.links.frustumCulled = false;
-    this.scene.add(this.links);
-    this.beacon = mesh(THREE, new THREE.SphereGeometry(9, 12, 10), new THREE.MeshStandardMaterial({ color: 0x300804, emissive: 0xff2a10, emissiveIntensity: 0 }), 0, 650, 0, { cast: false });
-    this.scene.add(this.beacon);
-  }
-
-  drawBall(game, alpha, t) {
-    const state = game.hazards?.ball;
-    if (!state) return;
-    const wb = game.stage.wreckingBall;
-    const x = state.x - state.vx * (1 - alpha);
-    const y = -(state.y - state.vy * (1 - alpha));
-    const warn = state.phase === 'warn' ? Math.min(1, state.phaseFrame / HAZARDS.ball.warnFrames) : 0;
-    const shudder = warn * Math.sin(t * 2.2) * 2.5;
-    const px = wb.pivotX;
-    const py = -wb.pivotY;
-    this.ball.position.set(x + shudder, y, 0);
-    const lean = Math.atan2(x - px, py - y);
-    this.ball.rotation.z = lean;
-    const length = Math.hypot(x - px, y - py) - SITE.ballRadius - 4;
-    const n = Math.min(this.links.count, Math.ceil(length / 10.5));
-    const o = (this.linkObject ??= new this.THREE.Object3D());
-    o.rotation.order = 'ZYX';
-    for (let i = 0; i < this.links.count; i++) {
-      const d = i * 10.5;
-      o.position.set(px + Math.sin(lean) * d + shudder * (d / length), py - Math.cos(lean) * d, 0);
-      o.rotation.set(0, i % 2 ? Math.PI / 2 : 0, lean);
-      o.scale.set(i < n ? 0.8 : 0, i < n ? 1.15 : 0, i < n ? 0.8 : 0);
-      o.updateMatrix();
-      this.links.setMatrixAt(i, o.matrix);
-    }
-    this.links.instanceMatrix.needsUpdate = true;
-    this.beacon.material.emissiveIntensity = state.phase === 'warn' ? (Math.floor(t / 8) % 2 ? 9 : 1) : state.phase === 'swing' ? 4 : 0;
   }
 
   // ---- Events ---------------------------------------------------------------------------------
@@ -267,6 +215,28 @@ export class DemolitionView {
         this.debris.explode(x, y, 150, 8);
         this.debris.crumbs(x, y + 24, 0, 0, 8, 18);
         break;
+      case 'ballhit': {
+        const force = Math.min(1, e.strength / 11);
+        const dir = Math.atan2(-e.vy, e.vx);
+        this.crane.kick(e.strength);
+        this.shake(0.25 + 0.45 * force);
+        p.sparks(x, y, Math.round(10 + 16 * force), 11, { dir, spread: 0.7 });
+        p.dust(x, y, 8, 4, 20, { alpha: 0.6 });
+        if (e.what === 'deck' || e.what === 'wall') {
+          this.wave(x, y, 0.022 * force);
+          this.zoom(x, y, 0.08, 36);
+        }
+        if (e.what === 'fighter') {
+          p.flash(x, y, 130, c.white, 5);
+          this.wave(x, y, 0.016);
+          this.zoom(x, y, 0.09, 30);
+        }
+        break;
+      }
+      case 'ballwhoosh':
+        // Low over the floor, it drags the dust up after it.
+        if (-y > -90) for (let i = -2; i <= 2; i++) p.dust(x + i * 30, 4, 3, Math.abs(e.vx) * 0.4, 16, { alpha: 0.4 });
+        break;
       case 'barrelland':
         p.dust(x, y, 6, 2.4, 14);
         break;
@@ -337,8 +307,9 @@ export class DemolitionView {
     for (const e of events) this.handle(e, game);
 
     this.debris.setFighters(game.fighters.map((f) => ({ id: f.id, x: f.x, y: f.out ? 2000 : -f.y, halfW: f.p.ecbWidth / 2, height: f.p.ecbHeight })));
-    const ball = game.hazards?.ball;
-    if (ball) this.debris.setBall(ball.x, -ball.y, true);
+    const ball = game.site.ball;
+    this.debris.setBall(ball.x, -ball.y, true);
+    this.crane.step(ball);
     this.debris.step();
     this.particles.step();
 
@@ -356,7 +327,10 @@ export class DemolitionView {
     const aspect = this.camera.aspect;
     const view = view3d(game.stage, aspect);
     const live = game.fighters.filter((f) => !f.out);
-    const target = shot3d(live.length ? live : game.fighters, view, aspect, heightOf);
+    const framed = live.length ? [...live] : [...game.fighters];
+    const ball = game.site.ball;
+    if (ball.mode === 'haul' || ball.mode === 'swing') framed.push({ x: clamp(ball.x, -620, 620), y: ball.y, out: false, ball: true });
+    const target = shot3d(framed, view, aspect, (f) => (f.ball ? BALL.radius : heightOf(f)));
     this.prevShot = this.shot ?? target;
     this.shot = this.shot ? stepShot(this.shot, target, view, aspect) : target;
     if (this.punch && ++this.punch.age >= this.punch.life) this.punch = null;
@@ -448,7 +422,7 @@ export class DemolitionView {
       else this.fx.trail(f, view, t);
     }
     this.drawProjectiles(game, alpha);
-    this.drawBall(game, alpha, t);
+    this.crane.draw(game, alpha, t);
     this.debris.draw();
     this.particles.draw();
     this.placeCamera(game, alpha, this.clock + alpha);

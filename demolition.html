@@ -22,7 +22,7 @@
 
   <div id="menu" class="d-screen d-menu" hidden>
     <h1><span>DEMOLITION</span><span>SITE</span></h1>
-    <p class="d-tag">Three lives each. Nothing here is built to last.</p>
+    <p class="d-tag">Two lives each. Nothing here is built to last.</p>
     <div class="d-choices">
       <button type="button" data-start="chud"><b>Play Chud</b><small>against the CPU</small></button>
       <button type="button" data-start="kettle"><b>Play Juice Boy</b><small>against the CPU</small></button>
@@ -34,6 +34,7 @@
       <button type="button" data-level="easy">Easy</button>
       <button type="button" data-level="normal">Normal</button>
       <button type="button" data-level="hard">Hard</button>
+      <button type="button" data-fps class="d-fps-toggle">Frame rate</button>
     </div>
     <p class="d-note">A test version on its own page. <a href="./">The regular game</a> is unchanged.</p>
     <p class="d-credit">Chud and Juice Boy models made with Meshy (CC BY 4.0), modified. Rubble physics: Rapier.</p>
@@ -49,6 +50,8 @@
   </div>
 
   <p id="hint" class="d-hint" hidden></p>
+
+  <p id="fps" class="d-fps" hidden>measuring…</p>
 
   <div id="touch" hidden>
     <div class="cluster left">
