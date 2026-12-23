@@ -13,23 +13,25 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
   and hands back to the normal drawing. It freezes during hit-pause. The hurtbox and ECB stay
   upright whatever the drawing shows. The player gets dizzy eyes and circling stars; the dummy
   tumbles as a rigid post. Tunables: `RAGDOLL` in ragdoll.js.
-- **No comic words** on hits, bounces, splats, grabs, throws, items or hazards (John's playtest,
-  2026-12-20: too cheesy and cartoony). Impact lives in sparks, shake, the camera kick and sound.
-  The only words left say something: "LOOK OUT!" (the wrecking ball), "POWER GLOVE" (the item),
-  "JUICED" (the Slugger), the KO flare's "KO!" and the rally counter. `addWord` (one per fighter
-  at a time) draws them; tests/camera.test.js checks a whole CPU match for any other word.
+- **No pop-up words during a fight** (John, 2026-12-20 and again 2026-12-23: too cheesy, make it
+  professional). Nothing is written over a hit, combo, power-up, hazard, splat or KO: not a comic
+  word, a combo counter or a prompt. They speak through sparks, rings, glows, shake and sound.
+  The only writing is the HUD (cards, clock, name plates) and the countdown, OVERTIME and GAME.
+  Don't add words; tests/camera.test.js and tests/render3d.test.js check.
+- **HUD look** (`UI`, `FONT` in render.js; the same tokens in style.css): Barlow Condensed
+  (assets/fonts, SIL OFL), dark square panels, one amber accent, each player's colour as a thin
+  edge. Calls are white italic with an accent rule under them (`drawBanner`). The keyboard hints
+  fade 9 s into a match, except in training and the tutorial (main.js `showHint`).
 - **Screen shake** on hits, bounces and KOs (`SHAKE`), world only, skipped with
   `prefers-reduced-motion`.
-- **KO flare**: a beam and a "KO!" at the screen edge where the fighter left (the edge of the
-  view as it was then).
+- **KO flare**: a beam and a burst of sparks (white, amber, the fighter's colour) at the screen
+  edge where the fighter left (the edge of the view as it was then).
 
 ## Camera, KO punch-in and instant replay (render.js, main.js; cosmetic)
 
-- **The Juice** (render.js, sound.js): a green ring burst (`juice` effect), shake and the word
-  "JUICED" when the needle goes in (sound: a squeak, a grunt and a rising swell); "WOOZY..."
-  and a deflating whistle at the crash. A KO with `asterisk` reads "KO*" with "*PENDING REVIEW"
-  under it, and a winner with `asteriskKOs` gets "SLUGGER WINS!*" with "*pending review" on the
-  results screen. The HUD card shows a little green bottle (bottom left) while the Juice is
+- **The Juice** (render.js, sound.js): a green ring burst (`juice` effect) and shake when the
+  needle goes in (sound: a squeak, a grunt and a rising swell); a deflating whistle at the crash.
+  A winner with `asteriskKOs` gets "SLUGGER WINS!*" with "*pending review" on the results screen. The HUD card shows a little green bottle (bottom left) while the Juice is
   available, bubbling while juiced, an empty outline once used.
 - **Camera** (`CAMERA` in render.js): frames the fighters still in. It never shows more than
   `stage.camera` fitted to the screen (`fullView`) and never leaves it: the box around the
@@ -114,7 +116,7 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
 
 - **Particles** (`PARTICLES` in render.js): debris flung along a hit's launch, a smoke trail behind a
   launched fighter from launch speed 7 (sparks from 12), dust from running, bounces and rolls,
-  confetti from a KO, shards from a shield break. They advance once per step in `addEvents` and
+  sparks from a KO, shards from a shield break. They advance once per step in `addEvents` and
   use a seeded scatter. Puffs draw behind the fighters, the rest in front.
 - **Grab feel**: the grab reaches with both arms; the grabber's hands (`poseFigure`'s `extra.grip`) follow the held fighter
   through a throw's swing; the held fighter dangles, wobbles and flails with wide eyes; a throw
@@ -228,9 +230,11 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
 - **Dust** (js/fx3d.js, `step`): cartoon puffs on jump, short hop, landing (bigger the faster),
   bounce, wall splat, roll, the start of a run, a turnaround, running, a charging attack and behind
   a launched fighter; a ring underfoot on jumps, double jumps and heavy landings.
-- **Hit effects:** particles and shockwave rings on hit/shieldhit/ko/explode, stepped once per
-  simulation step in `addEvents` (`stepEffects`); hit-pause jitter and white flash; camera shake;
-  `?boxes` wireframes.
+- **Hit effects** (`addImpact`): on hit/shieldhit/ko/explode, a small hot flash at the point of
+  contact and thin streaks flung along the launch (more for harder hits; a ring from strength 11),
+  stepped once per simulation step in `addEvents` (`stepEffects`); hit-pause jitter and white
+  flash; camera shake; `?boxes` wireframes. The streaks are painted over the picture, not added to
+  it: added light turns white on the sunset sky.
 - **KO moments:** the 2D renderer's own rules (`holding`, `maybePunch`, `slowMotion`, `kickFor`,
   `addKick`, `takeCues` are copied onto `Renderer3D`), so both punch in on the same hits: the flash and
   action lines (the 2D `drawPunch`, on the overlay canvas), two shockwave rings (`addShockwave`), the
@@ -238,17 +242,14 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   and, for the match-winning hit, the zoom (`CAMERA3D.punchWidth`), hold and slow motion.
 - **Rigs that aren't a roster character** (`rigKey`): the training dummy has its own (`buildDummy`),
   and the Gauntlet boss uses the jug at twice the size.
-- **Words, tags and KO flare** (js/hud3d.js): a second 2D canvas over the WebGL one, drawn by the 2D
-  renderer's own code (`SHARED`): countdown, GAME! and OVERTIME! calls, the match clock with the
-  mutator's name, name tags, the "break free" prompt, the respawn bubble, and the KO flare with its
-  confetti. Tags sit over the 3D rig's head (`rig.tall`), not the 2D art's. The flare is drawn in the
+- **Calls, tags and KO flare** (js/hud3d.js): a second 2D canvas over the WebGL one, drawn by the 2D
+  renderer's own code (`SHARED`): countdown, GAME and OVERTIME calls, the match clock with the
+  mutator's name, name plates, the respawn bubble, and the KO flare with its sparks. Tags sit over the 3D rig's head (`rig.tall`), not the 2D art's. The flare is drawn in the
   screen's own coordinates, so it stays at the edge where the fighter left. A fighter blinks after a
   respawn and goes see-through while dodging (`ghostAlpha`; no afterimages).
 - **Power-ups and combos:** the overlay also draws, with the 2D code, the glove, Juice and glow rings
-  (sized to the 3D rig), the POWER GLOVE, JUICED and LOOK OUT! words (`announce`; kept on screen, as
-  the 3D camera is closer), the glove, Juice, bomb, spring, soap and anvil bursts, and the combo
-  counter. Words and counter are drawn at `TEXT_SIZE` of their world size. The rally flames are the
-  2D `drawRallyHeat` painted on a card behind the fighter (`HeatCard`, js/fx3d.js), so the model
+  (sized to the 3D rig) and the glove, Juice, bomb, spring, soap and anvil bursts. The rally glow is
+  the 2D `drawRallyHeat` painted on a card behind the fighter (`HeatCard`, js/fx3d.js), so the model
   stands in front. The wrecking ball strains on its hook before it swings, as in 2D.
 - **Instant replay and KO clip:** `record`, `startReplay`, `replayStep` and `endReplay` are the 2D
   renderer's own. `clearForReplay` rebuilds the rigs, so springs, ragdolls and trails start fresh.
@@ -259,7 +260,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   frames a second for two 2-second windows after a 3-second warm-up (`SLOW`), main.js swaps in a
   fresh canvas and the 2D renderer mid-match and says why (`#notice`). The choice isn't remembered.
   `?fallback=0` keeps 3D regardless (needed to test on software graphics).
-- **Model credits** (`#credit3d`, placed by style.css): top right; in a match with touch controls it
+- **Model credits** (`#credit3d`, placed by style.css): small type, top right; in a match with touch controls it
   drops below the sound and hitbox buttons. A licence condition, so never hide it. One line per
   credited model: a new model's line is the `credit` of its `MODELS_3D` entry; add it to CREDITS.md too.
 - **Still missing before 3D could be the default** (compared with render.js, 2026-12-23):
@@ -267,6 +268,5 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   - item and projectile art (now spheres and boxes);
   - smaller effects: shield break, wall-splat cracks, wriggle, grab and momentum streaks;
   - frame rate on real phones and old laptops is unmeasured, so the fallback's limit is a guess;
-  - the Construction Site's seesaw can cover a fighter standing under it;
-  - the damage cards sit over the keyboard hint.
+  - the Construction Site's seesaw can cover a fighter standing under it.
 

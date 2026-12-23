@@ -1,5 +1,48 @@
+/* The display face: Barlow Condensed (SIL OFL, assets/fonts/OFL.txt), served from the repo. */
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./assets/fonts/barlow-condensed-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./assets/fonts/barlow-condensed-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./assets/fonts/barlow-condensed-latin-800-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./assets/fonts/barlow-condensed-latin-800-italic.woff2') format('woff2');
+}
+
 :root {
-  --bg: #12142b;
+  --bg: #0b0e17;
+  /* The interface: one face, one accent, dark panels with thin edges. render.js's UI matches. */
+  --font: 'Barlow Condensed', 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --ink: #0b0e17;
+  --panel: rgba(14, 18, 30, 0.9);
+  --line: rgba(255, 255, 255, 0.14);
+  --text: #f5f7fb;
+  --muted: #aab3c5;
+  --accent: #ffb21e;
+  --danger: #ff4d5e;
+  --ok: #8ee06a;
   /* Control sizes follow the short side of the screen: in landscape that is the height. */
   --btn: clamp(46px, 15vmin, 78px);
   --btn-small: calc(var(--btn) * 0.82);
@@ -274,6 +317,9 @@ body {
   place-items: center;
   padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom))
     calc(12px + var(--safe-left));
+  color: var(--text);
+  font-family: var(--font);
+  font-weight: 600;
   touch-action: manipulation;
 }
 
@@ -282,35 +328,167 @@ body {
 }
 
 #menu {
-  background: radial-gradient(ellipse at 50% 40%, rgba(42, 37, 87, 0.75), rgba(18, 20, 43, 0.94));
+  background: linear-gradient(180deg, rgba(11, 14, 23, 0.72), rgba(11, 14, 23, 0.95) 70%);
 }
 
 #results {
-  background: rgba(18, 20, 43, 0.55);
+  background: linear-gradient(180deg, rgba(11, 14, 23, 0.35), rgba(11, 14, 23, 0.8));
   animation: fade-in 250ms ease-out;
+}
+
+.panel {
+  text-align: center;
+}
+
+/* Screen headings: the title, the select, the winner, the online room, the Gauntlet card. */
+.logo,
+.select-title,
+.online-title,
+.winner,
+#gauntlet .g-title {
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  line-height: 0.95;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.5);
+}
+
+.logo {
+  margin: 0;
+  font-size: clamp(50px, 16vmin, 132px);
+  line-height: 0.82;
+  letter-spacing: 0.005em;
+}
+
+.logo span {
+  display: block;
+}
+
+.logo span + span {
+  color: var(--accent);
+}
+
+.tagline {
+  margin: clamp(12px, 3.4vmin, 24px) 0 clamp(12px, 4.4vmin, 32px);
+  font-size: clamp(14px, 3.2vmin, 19px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.review {
+  margin: calc(-1 * clamp(6px, 3vmin, 20px)) 0 clamp(12px, 4vmin, 24px);
+  font-size: clamp(14px, 3.4vmin, 22px);
+  font-style: italic;
+  color: var(--muted);
+}
+
+.winner {
+  margin: 0 0 clamp(16px, 5vmin, 36px);
+  font-size: clamp(52px, 17vmin, 140px);
+  color: var(--winner, var(--accent));
+  animation: slam 320ms cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+/* Buttons: a dark plate; the one under the cursor fills with the accent. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(6px, 1.6vmin, 10px);
+}
+
+.choices button,
+.code-row button,
+.link-row button,
+#results .clip {
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 80ms, color 80ms, transform 80ms;
+}
+
+.choices button {
+  min-width: clamp(130px, 28vmin, 196px);
+  padding: clamp(7px, 1.8vmin, 12px) 18px;
+}
+
+.choices button b {
+  display: block;
+  font-size: clamp(19px, 4.8vmin, 28px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.04em;
+}
+
+.choices button small {
+  display: block;
+  margin-top: 2px;
+  font-size: clamp(11px, 2.7vmin, 14px);
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--muted);
+}
+
+.choices button:focus-visible,
+.choices button:hover,
+.code-row button:focus-visible,
+.code-row button:hover,
+.link-row button:focus-visible,
+.link-row button:hover,
+#results .clip:not(:disabled):hover,
+#results .clip:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ink);
+  transform: translateY(-2px);
+}
+
+.choices button:focus-visible small,
+.choices button:hover small {
+  color: rgba(11, 14, 23, 0.72);
+}
+
+.choices button:active {
+  transform: translateY(1px);
+}
+
+/* The title's seven modes: rows of four (three on a narrow screen), every plate the same size. */
+#menu .choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 196px));
+  justify-content: center;
+}
+
+#menu .choices button {
+  min-width: 0;
+}
+
+@media (max-width: 860px) {
+  #menu .choices {
+    grid-template-columns: repeat(3, minmax(0, 196px));
+  }
 }
 
 /* The KO clip (clip.js): a smaller button under the choices, once the replay has been recorded. */
 #results .clip {
   margin-top: 14px;
-  padding: 8px 18px;
-  border: 3px solid #1d1a33;
-  border-radius: 14px;
-  background: #ff6b8b;
-  box-shadow: 0 4px 0 #1d1a33;
-  color: #1d1a33;
-  font: inherit;
-  font-size: clamp(13px, 3.4vmin, 17px);
-  cursor: pointer;
+  min-height: 40px;
+  padding: 6px 18px;
+  font-size: clamp(14px, 3.4vmin, 18px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
 }
+
 #results .clip:disabled {
   opacity: 0.6;
   cursor: wait;
-}
-#results .clip:not(:disabled):hover,
-#results .clip:focus-visible {
-  outline: none;
-  box-shadow: 0 6px 0 #1d1a33, 0 0 0 4px #fff;
 }
 
 /* ?stats: the playtest numbers under the winner, to copy into the project thread. */
@@ -330,137 +508,30 @@ body {
   resize: vertical;
 }
 
-.panel {
-  text-align: center;
-}
-
-.logo {
-  margin: 0;
-  font-size: clamp(38px, 11vmin, 92px);
-  font-weight: 900;
-  line-height: 0.9;
-  letter-spacing: 0.02em;
-  color: #ffd84a;
-  text-shadow: 0 0.06em 0 #1d1a33, 0.05em 0.1em 0 #ff5e7a;
-  transform: rotate(-4deg);
-}
-
-.logo span {
-  display: block;
-}
-
-.logo span + span {
-  color: #7fe7ff;
-  transform: translateX(0.5em);
-}
-
-.tagline {
-  margin: clamp(10px, 4vmin, 26px) 0 clamp(10px, 4vmin, 24px);
-  font-size: clamp(13px, 3.6vmin, 18px);
-  color: rgba(255, 255, 255, 0.8);
-}
-
-.review {
-  margin: calc(-1 * clamp(6px, 3vmin, 20px)) 0 clamp(12px, 4vmin, 24px);
-  font-size: clamp(14px, 3.4vmin, 24px);
-  font-weight: 800;
-  font-style: italic;
-  color: #c9c2d6;
-  transform: rotate(-4deg);
-}
-
-.winner {
-  margin: 0 0 clamp(12px, 5vmin, 30px);
-  font-size: clamp(44px, 15vmin, 120px);
-  font-weight: 900;
-  line-height: 1;
-  color: var(--winner, #ffd84a);
-  text-shadow: 0 0.06em 0 #1d1a33, 0.05em 0.1em 0 rgba(0, 0, 0, 0.45);
-  transform: rotate(-4deg);
-  animation: slam 380ms cubic-bezier(0.2, 1.6, 0.4, 1);
-}
-
-.choices {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: clamp(8px, 2.5vmin, 16px);
-}
-
-.choices button {
-  min-width: clamp(120px, 26vmin, 190px);
-  min-height: 48px;
-  padding: clamp(8px, 2.4vmin, 14px) 18px;
-  border: 3px solid #1d1a33;
-  border-radius: 16px;
-  background: #ffb347;
-  box-shadow: 0 5px 0 #1d1a33;
-  color: #1d1a33;
-  font: inherit;
-  cursor: pointer;
-  transition: transform 80ms, box-shadow 80ms;
-}
-
-.choices button:nth-child(2) {
-  background: #8fd3ff;
-}
-
-.choices button:nth-child(3) {
-  background: #62d6b4;
-}
-
-.choices button b {
-  display: block;
-  font-size: clamp(16px, 4.6vmin, 24px);
-  font-weight: 900;
-}
-
-.choices button small {
-  display: block;
-  margin-top: 2px;
-  font-size: clamp(11px, 2.8vmin, 13px);
-  font-weight: 600;
-  opacity: 0.75;
-}
-
-.choices button:focus-visible,
-.choices button:hover {
-  outline: none;
-  transform: translateY(-3px) rotate(-1.5deg);
-  box-shadow: 0 8px 0 #1d1a33, 0 0 0 4px #fff;
-}
-
-.choices button:active {
-  transform: translateY(3px);
-  box-shadow: 0 2px 0 #1d1a33;
-}
-
 .keys {
   margin: clamp(10px, 4vmin, 22px) 0 0;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.7);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
 }
 
 /* ---- Character select --------------------------------------------------- */
 
 #select {
-  background: radial-gradient(ellipse at 50% 40%, rgba(42, 37, 87, 0.8), rgba(18, 20, 43, 0.95));
+  background: linear-gradient(180deg, rgba(11, 14, 23, 0.86), rgba(11, 14, 23, 0.96));
   overflow-y: auto; /* a party select on a short phone can be a little taller than the screen */
 }
 
 .select-title {
-  margin: 0 0 clamp(6px, 2.5vmin, 18px);
-  font-size: clamp(20px, 6.5vmin, 44px);
-  font-weight: 900;
-  color: #ffd84a;
-  text-shadow: 0 0.08em 0 #1d1a33, 0.05em 0.12em 0 #ff5e7a;
-  transform: rotate(-2deg);
+  margin: 0 0 clamp(10px, 3vmin, 24px);
+  font-size: clamp(26px, 7.5vmin, 56px);
+  letter-spacing: 0.02em;
 }
 
 .roster {
   display: flex;
   justify-content: center;
-  gap: clamp(8px, 2.4vmin, 18px);
+  gap: clamp(6px, 1.4vmin, 10px);
 }
 
 .card {
@@ -469,43 +540,43 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: clamp(118px, 27vmin, 200px);
-  padding: clamp(4px, 1.4vmin, 10px) clamp(6px, 1.6vmin, 12px) clamp(6px, 1.6vmin, 12px);
-  border: 3px solid #1d1a33;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)), #2a2557;
-  box-shadow: 0 5px 0 #1d1a33, 0 0 0 0 var(--slot);
-  color: #fff;
+  width: clamp(102px, 27vmin, 200px);
+  padding: clamp(4px, 1.4vmin, 10px) clamp(4px, 1.6vmin, 14px) clamp(8px, 1.8vmin, 14px);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
   font: inherit;
   cursor: pointer;
-  transition: transform 90ms, box-shadow 90ms;
+  transition: transform 90ms, box-shadow 90ms, border-color 90ms;
   touch-action: manipulation;
 }
 
 .card.cursor {
-  transform: translateY(-4px) rotate(-1deg);
-  box-shadow: 0 8px 0 #1d1a33, 0 0 0 4px var(--slot);
+  border-color: var(--slot);
+  box-shadow: inset 0 0 0 1px var(--slot), 0 14px 34px rgba(0, 0, 0, 0.55);
+  transform: translateY(-4px);
 }
 
 .card .portrait {
   width: 100%;
   height: clamp(64px, 23vmin, 150px);
-  border-radius: 10px;
-  background: radial-gradient(ellipse at 50% 85%, color-mix(in srgb, var(--char) 35%, transparent), transparent 70%);
+  border-bottom: 3px solid var(--char);
+  background: linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--char) 22%, transparent));
 }
 
 .card .name {
-  margin-top: 2px;
-  font-size: clamp(15px, 4.4vmin, 24px);
-  font-weight: 900;
+  margin-top: 6px;
+  font-size: clamp(17px, 4.6vmin, 28px);
+  font-weight: 800;
+  line-height: 1;
   letter-spacing: 0.03em;
-  color: var(--char);
-  text-shadow: 0 2px 0 #1d1a33;
+  text-transform: uppercase;
 }
 
 .card .stats {
   width: 100%;
-  margin-top: clamp(2px, 1vmin, 6px);
+  margin-top: clamp(3px, 1vmin, 8px);
 }
 
 .stat {
@@ -513,10 +584,10 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: clamp(9px, 2.4vmin, 11px);
-  font-weight: 800;
-  line-height: 1.5;
-  opacity: 0.9;
+  font-size: clamp(10px, 2.6vmin, 14px);
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  color: var(--muted);
 }
 
 .stat i {
@@ -527,25 +598,24 @@ body {
 .stat i b,
 .stat i em {
   width: clamp(8px, 2.4vmin, 14px);
-  height: clamp(5px, 1.5vmin, 8px);
-  border-radius: 2px;
-  background: var(--char);
+  height: 4px;
+  background: var(--text);
 }
 
 .stat i em {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .card .blurb {
-  margin-top: 4px;
-  font-size: 11px;
-  line-height: 1.3;
-  opacity: 0.7;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--muted);
 }
 
 .badges {
   position: absolute;
-  top: -10px;
+  top: -9px;
   left: 0;
   right: 0;
   display: flex;
@@ -555,75 +625,70 @@ body {
 }
 
 .badge {
-  padding: 1px 7px;
-  border: 2px solid #1d1a33;
-  border-radius: 8px;
-  background: #1d1a33;
+  padding: 0 8px;
+  border: 1px solid var(--slot);
+  border-radius: 2px;
+  background: var(--ink);
   color: var(--slot);
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
 }
 
 .badge.ready {
   background: var(--slot);
-  color: #1d1a33;
+  color: var(--ink);
 }
 
 .select-status {
   min-height: 1.3em;
   margin: clamp(8px, 2.6vmin, 16px) 0 clamp(4px, 1.6vmin, 10px);
-  font-size: clamp(13px, 3.4vmin, 17px);
-  font-weight: 800;
-  color: rgba(255, 255, 255, 0.85);
+  font-size: clamp(14px, 3.6vmin, 20px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .select-status.go {
-  color: #ffd84a;
+  color: var(--accent);
 }
 
 .choices.small button {
-  min-width: 0;
+  min-width: 110px;
   min-height: 40px;
-  padding: 6px 22px;
-  background: #d8d4ff;
+  padding: 4px 22px;
+}
+
+.choices.small button b {
+  font-size: clamp(16px, 4vmin, 21px);
 }
 
 #select .keys {
   margin-top: clamp(4px, 2vmin, 14px);
 }
 
-.choices button:nth-child(4) {
-  background: #c9b8ff;
-}
-
-.choices button:nth-child(5) {
-  background: #b6ff6a;
-}
-
 /* First visit: the tutorial button asks to be pressed. */
 .choices button.new {
   position: relative;
-  animation: nudge 1.4s ease-in-out infinite;
+  border-color: var(--accent);
 }
 
 .choices button.new::after {
   content: 'NEW? START HERE';
   position: absolute;
-  top: -11px;
-  right: -8px;
-  padding: 1px 7px;
-  border: 2px solid #1d1a33;
-  border-radius: 8px;
-  background: #ff5e7a;
-  color: #fff;
-  font-size: 10px;
-  font-weight: 900;
-  transform: rotate(4deg);
+  top: -8px;
+  right: 8px;
+  padding: 0 6px;
+  border-radius: 2px;
+  background: var(--accent);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
 }
 
 @keyframes nudge {
   50% {
-    transform: translateY(-3px) rotate(-1deg);
+    transform: translateY(-3px);
   }
 }
 
@@ -644,13 +709,15 @@ body {
 .slot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 2px solid var(--slot);
-  border-radius: 10px;
-  background: rgba(18, 20, 43, 0.85);
-  color: #fff;
-  font-size: 13px;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--slot);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 16px;
+  text-transform: uppercase;
 }
 
 .slot.off {
@@ -660,27 +727,28 @@ body {
 
 .slot .who {
   color: var(--slot);
-  font-weight: 900;
+  font-weight: 800;
 }
 
 .slot .kind,
 .slot button,
 .rules button {
   padding: 2px 8px;
-  border: 2px solid #1d1a33;
-  border-radius: 8px;
-  background: #d8d4ff;
-  color: #1d1a33;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
   font: inherit;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
   cursor: pointer;
 }
 
 .slot span.kind {
   background: transparent;
   border-color: transparent;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--muted);
   cursor: default;
 }
 
@@ -694,18 +762,27 @@ body {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   margin: 2px 0 clamp(6px, 2vmin, 12px);
+  color: var(--muted);
+  letter-spacing: 0.06em;
 }
 
 .rules button {
   padding: 4px 12px;
-  font-weight: 700;
-  background: #ffe9a8;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .rules button b {
-  font-weight: 900;
+  color: var(--text);
+  font-weight: 800;
+}
+
+.slot button:hover,
+.rules button:hover {
+  border-color: var(--accent);
 }
 
 /* The tutorial's prompt: under the HUD cards, clear of the touch buttons. */
@@ -714,15 +791,17 @@ body {
   left: 50%;
   top: calc(var(--safe-top) + clamp(78px, 20vh, 150px));
   z-index: 4;
-  width: min(70vw, 600px);
-  padding: 6px 14px 8px;
-  border: 3px solid #1d1a33;
-  border-radius: 16px;
-  background: rgba(255, 246, 216, 0.96);
-  box-shadow: 0 5px 0 #1d1a33;
-  color: #1d1a33;
+  width: min(70vw, 560px);
+  padding: 8px 16px 10px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--font);
+  font-weight: 600;
   text-align: center;
-  transform: translateX(-50%) rotate(-1deg);
+  transform: translateX(-50%);
   pointer-events: none;
 }
 
@@ -731,13 +810,14 @@ body {
 }
 
 #lesson.ok {
-  background: rgba(214, 255, 170, 0.96);
+  border-top-color: var(--ok);
 }
 
 #lesson .lesson-step {
-  font-size: 12px;
-  font-weight: 900;
-  color: #ff5e7a;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--accent);
 }
 
 #lesson p {
@@ -745,14 +825,13 @@ body {
 }
 
 #lesson .lesson-text {
-  font-size: clamp(13px, 3.4vmin, 21px);
-  font-weight: 900;
+  font-size: clamp(16px, 3.8vmin, 24px);
+  font-weight: 700;
 }
 
 #lesson .lesson-sub {
-  font-size: clamp(12px, 3vmin, 15px);
-  font-weight: 700;
-  opacity: 0.75;
+  font-size: clamp(13px, 3.2vmin, 17px);
+  color: var(--muted);
 }
 
 #lesson .lesson-end {
@@ -769,6 +848,19 @@ body {
   .card .blurb {
     display: none;
   }
+  .card .portrait {
+    height: clamp(54px, 19vmin, 82px);
+  }
+  .select-title {
+    margin-bottom: 8px;
+    font-size: 24px;
+  }
+  .stat {
+    line-height: 1.15;
+  }
+  .choices.small button {
+    min-height: 34px;
+  }
   /* Party select on a phone: the slot panels need the room the stat bars took. */
   #select.has-slots .card .stats {
     display: none;
@@ -778,8 +870,8 @@ body {
     margin-top: 4px;
   }
   #select .slot {
-    padding: 2px 5px;
-    font-size: 11px;
+    padding: 2px 6px;
+    font-size: 13px;
   }
   #select .select-status {
     margin: 4px 0 2px;
@@ -812,7 +904,7 @@ body.on-screen #touch .toggle {
 
 @keyframes slam {
   from {
-    transform: rotate(-4deg) scale(2.4);
+    transform: scale(1.5);
     opacity: 0;
   }
 }
@@ -832,12 +924,27 @@ body.on-screen #touch .toggle {
   right: 12px;
   bottom: calc(8px + var(--safe-bottom));
   margin: 0;
-  font-size: 13px;
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: 15px;
   line-height: 1.5;
+  letter-spacing: 0.03em;
   text-align: center;
   color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
   pointer-events: none;
   z-index: 2; /* over ?render=3d's word layer and its replay bars, as it is over the 2D canvas */
+  transition: opacity 600ms;
+}
+
+#hint.faded {
+  opacity: 0;
+}
+
+/* The 3D view's damage cards sit at the bottom, so its hints go up under the clock. */
+body.render-3d #hint {
+  top: calc(54px + var(--safe-top));
+  bottom: auto;
 }
 
 body:not(.two-player) .hint-2p,
@@ -893,16 +1000,14 @@ kbd {
 /* ?render=3d's label and model credits (a licence condition: always on screen), a line each. */
 #credit3d {
   position: fixed;
-  top: calc(10px + var(--safe-top));
-  right: calc(12px + var(--safe-right));
+  top: calc(6px + var(--safe-top));
+  right: calc(10px + var(--safe-right));
   z-index: 6;
   max-width: calc(100% - 24px);
-  padding: 4px 10px;
-  border-radius: 11px;
-  background: rgba(15, 23, 42, 0.76);
-  color: #e2e8f0;
-  font: 600 11px/1.35 system-ui, sans-serif;
+  color: rgba(255, 255, 255, 0.62);
+  font: 500 9px/1.35 system-ui, sans-serif;
   text-align: right;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
   white-space: pre-line;
   pointer-events: none;
 }
@@ -911,8 +1016,7 @@ kbd {
 .touch-ui:not(.on-screen) #credit3d {
   top: calc(var(--edge) + var(--safe-top) + var(--btn-toggle) + 6px);
   right: calc(var(--edge) + var(--safe-right));
-  padding: 2px 7px;
-  font-size: 9px;
+  font-size: 8px;
 }
 
 /* A short word to the player (3D falling back to 2D): clear of the HUD cards and the key hints. */
@@ -958,14 +1062,10 @@ kbd {
   }
 }
 
-.choices button:nth-child(6) {
-  background: #ffd84a;
-}
-
 /* ---- Online: the room screen, the rematch nudge, the ping readout ----------- */
 
 #online {
-  background: radial-gradient(ellipse at 50% 40%, rgba(42, 37, 87, 0.8), rgba(18, 20, 43, 0.95));
+  background: linear-gradient(180deg, rgba(11, 14, 23, 0.86), rgba(11, 14, 23, 0.96));
   text-align: center;
 }
 
@@ -974,20 +1074,15 @@ kbd {
 }
 
 .online-title {
-  margin: 0 0 clamp(6px, 2vmin, 14px);
-  font-size: clamp(24px, 7vmin, 44px);
-  font-weight: 900;
-  color: #ffd84a;
-  text-shadow: 0 0.06em 0 #1d1a33;
-  transform: rotate(-2deg);
+  margin: 0 0 clamp(8px, 2.5vmin, 18px);
+  font-size: clamp(30px, 8vmin, 56px);
 }
 
 .online-lead,
 .online-wait,
 .error-text {
   margin: 0 0 clamp(8px, 2.5vmin, 16px);
-  font-size: clamp(14px, 3.6vmin, 18px);
-  font-weight: 700;
+  font-size: clamp(16px, 4vmin, 22px);
 }
 
 .online-wait {
@@ -995,14 +1090,13 @@ kbd {
 }
 
 .error-text {
-  color: #ff8fa3;
+  color: var(--danger);
 }
 
 .room-code {
   margin: 0 0 8px;
-  font: 900 clamp(32px, 10vmin, 60px) / 1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  letter-spacing: 0.12em;
-  color: #fff;
+  font: 800 clamp(40px, 12vmin, 76px) / 1 var(--font);
+  letter-spacing: 0.18em;
 }
 
 .code-row,
@@ -1015,12 +1109,12 @@ kbd {
 
 .code-input,
 .room-link {
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 12px;
-  border: 3px solid #1d1a33;
-  border-radius: 12px;
-  background: #fff;
-  color: #1d1a33;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--ink);
   font: 700 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; /* 16px: no iOS zoom */
 }
 
@@ -1032,7 +1126,7 @@ kbd {
 }
 
 .code-input.bad {
-  border-color: #ff5e7a;
+  border-color: var(--danger);
   animation: nudge 300ms ease-in-out 2;
 }
 
@@ -1044,31 +1138,25 @@ kbd {
 
 .code-row button,
 .link-row button {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 3px solid #1d1a33;
-  border-radius: 12px;
-  background: #8fd3ff;
-  box-shadow: 0 4px 0 #1d1a33;
-  color: #1d1a33;
-  font: inherit;
-  font-weight: 900;
-  cursor: pointer;
+  padding: 0 18px;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 .ip-notice {
   max-width: 520px;
   margin: clamp(10px, 3vmin, 18px) auto;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-left: 3px solid var(--line);
   background: rgba(0, 0, 0, 0.3);
-  font-size: clamp(11px, 2.9vmin, 13px);
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.85);
+  font: 400 clamp(11px, 2.9vmin, 13px) / 1.4 system-ui, sans-serif;
+  color: var(--muted);
 }
 
 /* Online results: the other person already asked for a rematch. */
 .choices button.asked {
+  border-color: var(--accent);
   animation: nudge 1.4s ease-in-out infinite;
 }
 
@@ -1086,50 +1174,40 @@ kbd {
   z-index: 6;
   margin: 0;
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: rgba(0, 0, 0, 0.5);
-  color: #b6ff6a;
+  color: var(--ok);
   font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   white-space: pre;
   pointer-events: none;
 }
 
 #netinfo.slow {
-  color: #ffd84a;
+  color: var(--accent);
 }
 
-/* ---- Gauntlet: the title button, the card between fights, the in-fight line ---- */
-
-.choices button.gauntlet-btn {
-  background: #ff8f6b;
-}
+/* ---- Gauntlet: the card between fights and the in-fight line ---- */
 
 #gauntlet {
-  background: rgba(18, 20, 43, 0.82);
-  color: rgba(255, 255, 255, 0.9);
+  background: rgba(11, 14, 23, 0.88);
   animation: fade-in 250ms ease-out;
 }
 
 #gauntlet .g-title {
   margin: 0 0 4px;
-  font-size: clamp(30px, 9vmin, 68px);
-  font-weight: 900;
-  line-height: 1;
-  color: var(--g-color, #ffd84a);
-  text-shadow: 0 0.06em 0 #1d1a33, 0.05em 0.1em 0 rgba(0, 0, 0, 0.45);
-  transform: rotate(-3deg);
+  font-size: clamp(36px, 10vmin, 76px);
+  color: var(--g-color, var(--accent));
 }
 
 #gauntlet .g-sub {
   margin: 8px 0 clamp(8px, 3vmin, 18px);
-  font-size: clamp(14px, 3.6vmin, 20px);
-  font-weight: 700;
+  font-size: clamp(16px, 3.8vmin, 23px);
 }
 
 #gauntlet .g-body {
   margin: 0 auto clamp(10px, 3vmin, 20px);
   max-width: min(560px, 92vw);
-  font-size: clamp(12px, 3vmin, 15px);
+  font-size: clamp(14px, 3.3vmin, 18px);
 }
 
 #gauntlet .g-points {
@@ -1147,53 +1225,53 @@ kbd {
 }
 
 #gauntlet .g-points .total {
-  border-top: 1px solid rgba(255, 255, 255, 0.35);
+  border-top: 1px solid var(--line);
   padding-top: 3px;
-  color: #ffd84a;
+  color: var(--accent);
 }
 
 #gauntlet .g-next {
   margin: 10px 0 0;
   padding: 8px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
 }
 
 #gauntlet .g-next .boss {
-  color: #ff8f6b;
+  color: var(--danger);
 }
 
 #gauntlet .g-ladder {
   display: flex;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
 
 #gauntlet .g-ladder li {
-  width: 26px;
+  width: 30px;
   height: 26px;
-  border: 2px solid #1d1a33;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
-  font: 800 12px/22px inherit;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  font: 800 15px/26px var(--font);
 }
 
 #gauntlet .g-ladder li.won {
-  background: #62d6b4;
-  color: #1d1a33;
+  background: var(--ok);
+  color: var(--ink);
 }
 
 #gauntlet .g-ladder li.now {
-  background: #ffd84a;
-  color: #1d1a33;
+  background: var(--accent);
+  color: var(--ink);
 }
 
 #gauntlet .g-new {
-  color: #b6ff6a;
-  font-weight: 900;
+  color: var(--ok);
+  font-weight: 800;
 }
 
 #gauntlet-hud {
@@ -1202,11 +1280,13 @@ kbd {
   left: calc(8px + var(--safe-left));
   z-index: 4;
   margin: 0;
-  padding: 3px 9px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-  font: 700 12px/1.4 system-ui, sans-serif;
+  padding: 3px 10px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  color: var(--text);
+  font: 700 15px/1.4 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   pointer-events: none;
 }
 

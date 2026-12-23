@@ -538,7 +538,7 @@ export function createScreens(app) {
   function showGauntlet(run, result, best = null) {
     const LABELS = { clear: 'Clear', time: 'Time bonus', damage: 'Damage bonus', style: 'Style', perfect: 'No stock lost' };
     let title;
-    let color = '#ffd84a';
+    let color = '#ffb21e';
     let sub = '';
     let body = '';
     if (run.state === 'cleared') {
