@@ -81,6 +81,7 @@ tests/roster.test.js   every move of every character vs every character, deriveB
 tests/ledge.test.js    ledge grab/hang/climb/getup attack/ledge jump/let go, regrab rules, one per ledge, grab box scaling
 tests/pace.test.js     2 stocks, match clock, overtime squeeze (zone + launch), CPU vs CPU, CPU ledge recovery, the Sprint 1 pace goals on every stage
 tests/escape.test.js   wriggle free (escape), flail that never speeds a rise
+tests/camera3d.test.js the 3D camera: closer than 2D, nobody lost on either stage or screen shape, easing, edge markers
 tests/camera.test.js  camera framing, KO forecast (matches the real outcome, never changes the game), KO-hit effects, match-point hold/zoom/slow motion, instant replay, no comic words
 tests/spam.test.js     stale moves (multiplier, queue, multi-hit, projectiles), Pip's seed cooldown/limit, up-special ground cooldowns, snapshots, spam bots lose to the CPU
 tests/cpulevels.test.js  CPU levels, shielding, spacing, finishers, CPU wriggling, free-for-all targeting

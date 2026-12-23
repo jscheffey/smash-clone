@@ -182,6 +182,15 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   attribute). If the file doesn't load, the primitive Chud (`buildChudHero`) is used. The
   conversion scripts and the original sculpt are in the project's shared files, not the repo.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
+- **Camera** (js/camera3d.js, `CAMERA3D`, pure): the 2D camera's framing (`frameFighters`) and easing,
+  but closer (`minWidth` 560 wu against 760, tighter padding) so the models read at a decent size. It
+  may look `grow` past `stage.camera` for fighters at its edges, never further. It looks down slightly
+  (`tilt`), eases once per simulation step, and shakes by the same amount on screen at any distance.
+  `?camera=0` shows the whole view.
+- **Staying readable:** a fighter wholly off the screen gets an arrow in their colour at its edge, and a
+  swinging (or about to swing) wrecking ball a red "!" (`edgeMarker`, an HTML overlay, `overlayEl`).
+  In overtime the closing blast zone is a striped frame at the fighters' depth with a red tint beyond
+  it (`buildSqueeze`, `syncSqueeze`), and the screen's edges glow red even when the frame is out of shot.
 - **Sky and light** (js/scene3d.js, `THEMES`, one per stage, everything painted on canvases): a sky
   dome and sun that travel with the camera; the Hover Deck over two drifting seas of cloud with
   floating islands behind and thruster flames under it; the Construction Site over two layers of
@@ -203,6 +212,6 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   `?boxes` wireframes.
 - **Not built in 3D:** KO punch-in, slow motion, instant replay and so the KO clip (`startReplay`
   returns false, so the match goes straight to results), ragdolls (except Chud), comic/KO effects of render.js,
-  name tags, countdown/GAME! banner, off-screen markers, respawn bubble, clock, item art beyond
+  name tags, countdown/GAME! banner, respawn bubble, clock, item art beyond
   spheres/boxes, Pip's leafrang look. The HUD cards sit at the bottom and overlap the keyboard hint.
 
