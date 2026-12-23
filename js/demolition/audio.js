@@ -1,0 +1,88 @@
+// The sounds of the site coming apart, synthesised with the game's Sound (no audio files): the
+// ordinary fight sounds stay sound.js's own.
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+
+/** A scatter of short knocks: rubble coming to rest. */
+function rattle(s, n, over, gain, f0, start = 0) {
+  for (let i = 0; i < n; i++) s.noise({ filter: 'bandpass', f0: rand(f0 * 0.6, f0 * 1.6), q: 3, dur: rand(0.02, 0.07), gain: gain * rand(0.4, 1), delay: start + Math.random() * over });
+}
+
+const BREAKS = {
+  wall: (s) => {
+    s.noise({ filter: 'lowpass', f0: 2600, f1: 90, dur: 0.6, gain: 0.55 });
+    s.tone({ f0: 130, f1: 38, dur: 0.35, gain: 0.5 });
+    rattle(s, 14, 0.8, 0.22, 1300, 0.05);
+  },
+  deck: (s) => {
+    s.noise({ filter: 'lowpass', f0: 900, f1: 50, dur: 0.85, gain: 0.6 });
+    s.tone({ f0: 82, f1: 28, dur: 0.6, gain: 0.55 });
+    s.noise({ filter: 'highpass', f0: 2600, f1: 1400, dur: 0.08, gain: 0.25 });
+    rattle(s, 10, 1, 0.2, 700, 0.12);
+  },
+  plank: (s) => {
+    s.noise({ filter: 'bandpass', f0: 1900, f1: 500, q: 1.4, dur: 0.14, gain: 0.45 });
+    s.tone({ type: 'square', f0: 210, f1: 70, dur: 0.12, gain: 0.14 });
+    rattle(s, 6, 0.45, 0.2, 2100, 0.03);
+  },
+};
+
+const SITE_SOUNDS = {
+  break: (s, e) => BREAKS[e.kind]?.(s),
+  crack: (s) => {
+    s.noise({ filter: 'highpass', f0: 3200, f1: 1600, dur: 0.05, gain: 0.14 });
+    rattle(s, 3, 0.12, 0.08, 1800, 0.02);
+  },
+  crashthrough: (s) => {
+    s.tone({ f0: 160, f1: 36, dur: 0.45, gain: 0.55 });
+    s.noise({ filter: 'lowpass', f0: 3200, f1: 100, dur: 0.5, gain: 0.45 });
+  },
+  cablesnap: (s) => {
+    s.tone({ type: 'sawtooth', f0: 1500, f1: 190, dur: 0.22, gain: 0.14 });
+    s.tone({ type: 'triangle', f0: 620, f1: 560, dur: 0.6, gain: 0.08, vibrato: 30, vibratoRate: 14 });
+  },
+  loadland: (s) => {
+    s.tone({ f0: 70, f1: 26, dur: 0.9, gain: 0.65 });
+    s.noise({ filter: 'lowpass', f0: 700, f1: 50, dur: 0.7, gain: 0.5 });
+    // Steel on steel, ringing out.
+    for (const [f, d] of [[311, 1.3], [467, 1.0], [742, 0.8], [1180, 0.5]]) s.tone({ type: 'triangle', f0: f, f1: f * 0.985, dur: d, gain: 0.09 });
+  },
+  barrelland: (s, e) => {
+    const k = clamp((e.strength ?? 4) / 10, 0.3, 1);
+    s.tone({ type: 'triangle', f0: 240, f1: 120, dur: 0.18, gain: 0.2 * k });
+    s.noise({ filter: 'bandpass', f0: 900, q: 5, dur: 0.12, gain: 0.2 * k });
+  },
+  fuse: (s) => {
+    s.noise({ filter: 'highpass', f0: 4200, f1: 6500, dur: 0.55, gain: 0.12 });
+    for (let i = 0; i < 4; i++) s.tone({ type: 'square', f0: 880 + i * 90, dur: 0.05, gain: 0.06, delay: i * 0.13 });
+  },
+  boom: (s) => {
+    s.tone({ f0: 120, f1: 24, dur: 1.1, gain: 0.75 });
+    s.noise({ filter: 'lowpass', f0: 3600, f1: 45, dur: 1.3, gain: 0.7 });
+    s.noise({ filter: 'highpass', f0: 3000, f1: 900, dur: 0.18, gain: 0.35 });
+    rattle(s, 12, 1.2, 0.16, 900, 0.25);
+  },
+};
+
+export class SiteAudio {
+  constructor(sound) {
+    this.sound = sound;
+    this.last = new Map(); // type → frame it last played
+  }
+
+  play(events, frame) {
+    const s = this.sound;
+    // The blast has its own sound here.
+    s.playEvents(events.filter((e) => e.type !== 'boom'), frame);
+    if (!s.ready) return;
+    for (const e of events) {
+      const fn = SITE_SOUNDS[e.type];
+      if (!fn) continue;
+      const key = e.type === 'break' ? `break:${e.kind}` : e.type;
+      if (frame - (this.last.get(key) ?? -99) < 5 && frame >= (this.last.get(key) ?? 0)) continue;
+      this.last.set(key, frame);
+      fn(s, e);
+    }
+  }
+}

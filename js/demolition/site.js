@@ -40,8 +40,9 @@ export const SITE = {
   },
   crackFrom: 0.2, // shows damage once this share of a piece's hp is gone
   collapseDelay: 7, // frames between a support going and the next piece up coming down
-  // A big hit knocks a fighter limp: no control for base + per × (speed − minSpeed) frames.
-  limp: { minSpeed: 12.5, base: 62, per: 5, max: 118, smashMin: 70, getupInvincible: 26 },
+  // A big hit knocks a fighter limp: no control for base + per × (speed − minSpeed) frames, and
+  // at least `lie` frames of that on the floor once it has landed.
+  limp: { minSpeed: 16.5, base: 62, per: 5, max: 118, lie: 30, smashMin: 48, getupInvincible: 26 },
   boomHit: { damage: 17, baseKnockback: 9, knockbackGrowth: 0.07, angle: 58 },
   loadHit: { damage: 20, baseKnockback: 8, knockbackGrowth: 0.06, angle: 62 },
   ballRadius: 46, // HAZARDS.ball.radius
@@ -619,6 +620,7 @@ function stepLimp(game, st, events, seen) {
     if (frames > (f.limp ?? 0)) {
       if (!f.limp) events.push({ type: 'limp', id: f.id, x: f.x, y: f.y });
       f.limp = frames;
+      f.limpDown = false; // not yet come down from this one
     }
   }
   for (const f of game.fighters) {
@@ -629,8 +631,15 @@ function stepLimp(game, st, events, seen) {
       continue;
     }
     if (f.frozen || f.hitpause > 0) continue;
+    // However long it flew, it lies there a moment where it comes down.
+    if (f.grounded && !f.limpDown) {
+      f.limpDown = true;
+      f.limp = Math.max(f.limp, c.lie);
+    }
     f.limp--;
     const floor = f.grounded || surfaceUnder(game.stage, f.x, f.y, f.p.ecbWidth / 2);
+    // Over the floor it doesn't come round in mid-air: it lands first.
+    if (floor && !f.grounded && !f.limpDown && f.limp < 1) f.limp = 1;
     if (floor && f.limp > 0) f.hitstunFrames = Math.max(f.hitstunFrames, f.stateFrame + 2);
     if (f.limp === 0 && f.grounded) {
       f.invincible = Math.max(f.invincible, c.getupInvincible);

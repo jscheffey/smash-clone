@@ -136,21 +136,25 @@ test('a big hit knocks a fighter limp for a second or two; a small one does not'
   const hit = (strength) => {
     const game = makeGame();
     const f = game.fighters[0];
-    launch(f, -strength * 0.08, -strength * 0.9, Math.round(strength * 2.8)); // straight up, clear of the drums
+    f.x = f.prevX = 112; // between the beams and a plank: nothing overhead to crash through
+    launch(f, 0, -strength * 0.9, Math.round(strength * 2.8)); // straight up, clear of the drums
     game.events.length = 0;
     // The hit event is the step's own: hand it to the site as Game would.
     game.events.push({ type: 'hit', id: f.id, x: f.x, y: f.y, strength });
     game.stage.step(game, game.events);
     let frames = 0;
+    let down = 0; // frames spent limp on the floor
     const events = [];
     while (f.state === 'hitstun' && frames < 400) {
       events.push(...run(game, 1));
       frames++;
+      if (f.limp > 0 && f.grounded) down++;
     }
-    return { frames, events, f };
+    return { frames, events, f, down };
   };
-  const big = hit(17);
-  assert.ok(big.frames >= 80 && big.frames <= 130, `out of action for ${big.frames} frames`);
+  const big = hit(19);
+  assert.ok(big.frames >= 80 && big.frames <= 170, `out of action for ${big.frames} frames: the flight, then a moment down`);
+  assert.ok(big.down >= SITE.limp.lie - 1, `lay on the floor for ${big.down} frames`);
   assert.ok(big.events.some((e) => e.type === 'getup'));
   assert.ok(big.f.invincible > 0, 'gets up with a moment to itself');
   const small = hit(9);

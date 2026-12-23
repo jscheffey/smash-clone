@@ -1,0 +1,324 @@
+// The rubble: every brick, slab of concrete and splinter that comes off the Demolition Site is a
+// rigid body in a Rapier world (vendored, js/vendor/rapier.mjs). It is scenery only: the fight
+// (game.site) never reads it, so it costs nothing to roll back and may differ between screens.
+//
+// Positions are given in scene units (wu, +y up); Rapier works in metres.
+import { SITE, pieceRects } from './site.js';
+
+const M = 45; // wu per metre
+const GRAVITY = -26; // m/s², a touch heavy so that rubble drops with some weight
+const MAX_BODIES = 520;
+const SINK = 36; // frames an old piece takes to shrink away
+const FLOOR = -1100; // wu: gone below this
+
+/** A blow's velocity (sim wu/frame, +y down) as scene m/s. */
+const metres = (v) => (v * 60) / M;
+
+export class Debris {
+  constructor(THREE, RAPIER, mats, scene) {
+    this.THREE = THREE;
+    this.R = RAPIER;
+    this.scene = scene;
+    this.matrix = new THREE.Matrix4();
+    this.position = new THREE.Vector3();
+    this.quaternion = new THREE.Quaternion();
+    this.scale = new THREE.Vector3();
+    this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const shard = mats.steelRed.clone();
+    shard.color.set(0xff6a4a);
+    shard.side = THREE.DoubleSide;
+    const unit = new THREE.BoxGeometry(1, 1, 1);
+    this.pools = {
+      brick: this.pool(unit, mats.brick, 520),
+      rubble: this.pool(new THREE.DodecahedronGeometry(0.62, 0), mats.rubble, 420),
+      wood: this.pool(unit, mats.wood, 90),
+      shard: this.pool(unit, shard, 80),
+      metal: this.pool(unit, mats.steelYellow, 40),
+    };
+    this.reset();
+  }
+
+  pool(geometry, material, size) {
+    const mesh = new this.THREE.InstancedMesh(geometry, material, size);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(this.THREE.DynamicDrawUsage);
+    this.scene.add(mesh);
+    return { mesh, size, free: [] };
+  }
+
+  /** Throw everything away and start a fresh world. */
+  reset() {
+    const { THREE } = this;
+    for (const b of this.bodies ?? []) if (b.mesh) this.scene.remove(b.mesh);
+    this.world?.free();
+    this.world = new this.R.World({ x: 0, y: GRAVITY, z: 0 });
+    this.bodies = [];
+    this.statics = new Map();
+    this.fighters = new Map();
+    this.ball = null;
+    const white = new THREE.Color(1, 1, 1);
+    for (const pool of Object.values(this.pools)) {
+      pool.free = [];
+      for (let i = pool.size - 1; i >= 0; i--) {
+        pool.free.push(i);
+        pool.mesh.setMatrixAt(i, this.zero);
+        pool.mesh.setColorAt(i, white);
+      }
+      pool.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  // ---- What the rubble lands on ---------------------------------------------------------------
+
+  setStatic(key, on, x, y, z, hx, hy, hz) {
+    const have = this.statics.get(key);
+    if (on && !have) {
+      const desc = this.R.ColliderDesc.cuboid(hx / M, hy / M, hz / M).setTranslation(x / M, y / M, z / M).setFriction(0.8);
+      this.statics.set(key, this.world.createCollider(desc));
+    } else if (!on && have) {
+      this.world.removeCollider(have, true);
+      this.statics.delete(key);
+    }
+  }
+
+  /** Match the fixed colliders to what still stands. */
+  syncSite(st) {
+    const slab = (key, on, rect, back, front) =>
+      this.setStatic(key, on, (rect.left + rect.right) / 2, -(rect.top + rect.bottom) / 2, (back + front) / 2, (rect.right - rect.left) / 2, (rect.bottom - rect.top) / 2, (front - back) / 2);
+    st.deck.forEach((hp, i) => slab(`deck${i}`, hp > 0, pieceRects.deck(i), -120, 70));
+    for (const [name, side] of [['wallL', -1], ['wallR', 1]]) st[name].forEach((hp, j) => slab(`${name}${j}`, hp > 0, pieceRects.wall(side, j), -90, 50));
+    st.planks.forEach((hp, i) => slab(`plank${i}`, hp > 0, pieceRects.plank(i), -55, 45));
+    const b = SITE.base;
+    slab('base', true, { left: b.left, right: b.right, top: b.top, bottom: b.top + b.thick }, -130, 80);
+    const load = st.load;
+    // The beams move while they fall, so their collider is made anew where they are.
+    if (load.state === 'falling') this.setStatic('load', false);
+    slab('load', true, pieceRects.load(load), -68, 32);
+  }
+
+  /** Bodies of the fighters (and the wrecking ball) shoulder the rubble aside. */
+  setFighters(list) {
+    for (const f of list) {
+      let body = this.fighters.get(f.id);
+      if (!body) {
+        body = this.world.createRigidBody(this.R.RigidBodyDesc.kinematicPositionBased().setTranslation(f.x / M, f.y / M, 0));
+        const r = f.halfW / M;
+        this.world.createCollider(this.R.ColliderDesc.capsule(Math.max(0.05, f.height / 2 / M - r), r), body);
+        this.fighters.set(f.id, body);
+      }
+      this.steer(body, f.x, f.y + f.height / 2, 0);
+    }
+  }
+
+  setBall(x, y, on) {
+    if (!this.ball) {
+      this.ball = this.world.createRigidBody(this.R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 40, 0));
+      this.world.createCollider(this.R.ColliderDesc.ball(SITE.ballRadius / M), this.ball);
+    }
+    this.steer(this.ball, x, on ? y : 2000, 0);
+  }
+
+  steer(body, x, y, z) {
+    const at = { x: x / M, y: y / M, z: z / M };
+    const from = body.translation();
+    // A jump across the stage (a respawn) is a teleport, not a shove.
+    if (Math.abs(from.x - at.x) + Math.abs(from.y - at.y) > 3) body.setTranslation(at, false);
+    else body.setNextKinematicTranslation(at);
+  }
+
+  // ---- Rubble ---------------------------------------------------------------------------------
+
+  /**
+   * Add a piece. { pool, size: [w, h, d] } draws an instance; { mesh, points } a mesh of its own.
+   * at, vel (m/s), spin (rad/s), quat, color.
+   */
+  spawn({ pool, size, mesh, points, at, vel = [0, 0, 0], spin = [0, 0, 0], quat = null, color = null }) {
+    if (this.bodies.length >= MAX_BODIES) this.retire(this.bodies.find((b) => b.sink === 0));
+    let index = -1;
+    if (pool) {
+      const p = this.pools[pool];
+      if (!p.free.length) {
+        const old = this.bodies.find((b) => b.pool === pool);
+        if (old) this.drop(old);
+      }
+      if (!p.free.length) return;
+      index = p.free.pop();
+      if (color) {
+        p.mesh.setColorAt(index, color);
+        p.mesh.instanceColor.needsUpdate = true;
+      }
+    }
+    const desc = this.R.RigidBodyDesc.dynamic()
+      .setTranslation(at[0] / M, at[1] / M, at[2] / M)
+      .setLinvel(vel[0], vel[1], vel[2])
+      .setAngvel({ x: spin[0], y: spin[1], z: spin[2] })
+      .setLinearDamping(0.08)
+      .setAngularDamping(0.25);
+    if (quat) desc.setRotation(quat);
+    const body = this.world.createRigidBody(desc);
+    let shape = points && this.R.ColliderDesc.convexHull(points.map((v) => v / M));
+    shape ??= this.R.ColliderDesc.cuboid(size[0] / 2 / M, size[1] / 2 / M, size[2] / 2 / M);
+    this.world.createCollider(shape.setRestitution(0.18).setFriction(0.7).setDensity(2), body);
+    const piece = { body, pool, index, mesh, size, sink: 0, drawn: false };
+    if (mesh) this.scene.add(mesh);
+    this.bodies.push(piece);
+  }
+
+  retire(piece) {
+    if (piece && !piece.sink) piece.sink = SINK;
+  }
+
+  drop(piece) {
+    this.world.removeRigidBody(piece.body);
+    if (piece.mesh) this.scene.remove(piece.mesh);
+    else {
+      const p = this.pools[piece.pool];
+      p.mesh.setMatrixAt(piece.index, this.zero);
+      p.mesh.instanceMatrix.needsUpdate = true;
+      p.free.push(piece.index);
+    }
+    this.bodies.splice(this.bodies.indexOf(piece), 1);
+  }
+
+  /** A blast at (x, y): everything loose nearby is flung from it. */
+  explode(x, y, radius, power = 13) {
+    for (const b of this.bodies) {
+      const t = b.body.translation();
+      const dx = t.x - x / M;
+      const dy = t.y - y / M;
+      const dz = t.z;
+      const d = Math.hypot(dx, dy, dz) || 0.1;
+      const k = 1 - d / ((radius * 1.3) / M);
+      if (k <= 0) continue;
+      const v = b.body.linvel();
+      b.body.setLinvel({ x: v.x + (dx / d) * power * k, y: v.y + (dy / d + 0.45) * power * k, z: v.z + (dz / d) * power * k }, true);
+      b.body.setAngvel({ x: (Math.random() - 0.5) * 24 * k, y: (Math.random() - 0.5) * 24 * k, z: (Math.random() - 0.5) * 24 * k }, true);
+    }
+  }
+
+  /** A handful of crumbs off (x, y, z), going roughly (vx, vy) m/s. */
+  crumbs(x, y, z, vx, vy, n, pool = 'rubble', size = [5, 14]) {
+    for (let i = 0; i < n; i++) {
+      const s = size[0] + Math.random() * (size[1] - size[0]);
+      this.spawn({
+        pool,
+        size: pool === 'wood' ? [s * 2.6, s * 0.35, s * 0.5] : [s, s, s],
+        at: [x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 24, z + (Math.random() - 0.5) * 60],
+        vel: [vx * Math.random() + (Math.random() - 0.5) * 7, vy * Math.random() + Math.random() * 5, (Math.random() - 0.4) * 8],
+        spin: [(Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20],
+      });
+    }
+  }
+
+  step() {
+    this.world.step();
+    for (let i = this.bodies.length - 1; i >= 0; i--) {
+      const b = this.bodies[i];
+      if (b.sink && --b.sink === 0) this.drop(b);
+      else if (b.body.translation().y * M < FLOOR) this.drop(b);
+    }
+  }
+
+  draw() {
+    for (const b of this.bodies) {
+      if (b.drawn && !b.sink && b.body.isSleeping()) continue;
+      const t = b.body.translation();
+      const r = b.body.rotation();
+      const k = b.sink ? b.sink / SINK : 1;
+      this.position.set(t.x * M, t.y * M, t.z * M);
+      this.quaternion.set(r.x, r.y, r.z, r.w);
+      if (b.mesh) {
+        b.mesh.position.copy(this.position);
+        b.mesh.quaternion.copy(this.quaternion);
+        b.mesh.scale.setScalar(k);
+      } else {
+        this.scale.set(b.size[0] * k, b.size[1] * k, b.size[2] * k);
+        this.matrix.compose(this.position, this.quaternion, this.scale);
+        const mesh = this.pools[b.pool].mesh;
+        mesh.setMatrixAt(b.index, this.matrix);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      b.drawn = true;
+    }
+  }
+
+  // ---- What a broken piece turns into ----------------------------------------------------------
+
+  /** The velocity a blow gives a bit of rubble at (x, y): most for what is closest to it. */
+  fling(e, x, y, z, lift = 3) {
+    const bx = e.x;
+    const by = -(e.y ?? 0);
+    const near = 1 / (1 + Math.hypot(x - bx, y - by, z * 0.5) / 90);
+    const jitter = () => Math.random() - 0.5;
+    if (e.cause === 'collapse') return [metres(e.vx ?? 0) + jitter() * 2, jitter() * 1.5, jitter() * 2.5];
+    if (e.cause === 'boom') {
+      const d = Math.hypot(x - bx, y - by, z) || 1;
+      const power = 20 * near + 5;
+      return [((x - bx) / d) * power + jitter() * 4, ((y - by) / d) * power + lift + Math.random() * 6, (z / d) * power + jitter() * 6];
+    }
+    const vx = metres(e.vx ?? 0);
+    const vy = -metres(e.vy ?? 0);
+    const share = 0.25 + near * 0.9;
+    return [vx * share * (0.6 + Math.random() * 0.5) + jitter() * 4, vy * share * 0.7 + Math.random() * lift, (z / 40) * 2 + jitter() * 6];
+  }
+
+  /** The bricks of a course that just broke (`list` from pieces.js). */
+  breakWall(e, list, color) {
+    for (const b of list) {
+      this.spawn({
+        pool: 'brick',
+        size: [b.w, b.h, b.d],
+        color: color(b),
+        at: [b.x, b.y, b.z],
+        vel: this.fling(e, b.x, b.y, b.z),
+        spin: [(Math.random() - 0.5) * 12, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 12],
+      });
+    }
+  }
+
+  /** A deck slab's chunks (from pieces.js). */
+  breakSlab(e, chunks, materials) {
+    for (const c of chunks) {
+      const [x, y, z] = c.at;
+      const mesh = new this.THREE.Mesh(c.geometry, materials);
+      mesh.castShadow = mesh.receiveShadow = true;
+      const vel = this.fling(e, x, y, z, 1);
+      // A slab gives way downward: it sags out of the deck rather than leaping up.
+      if (e.cause !== 'boom') vel[1] = Math.min(vel[1], 1.5) - Math.random() * 2;
+      this.spawn({ mesh, points: c.points, size: [30, 30, 30], at: c.at, vel, spin: [(Math.random() - 0.5) * 6, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 6] });
+    }
+  }
+
+  /** A scaffold board snaps: each of its three boards in two. */
+  breakPlank(e, boards) {
+    for (const b of boards) {
+      const cut = b.left + (b.right - b.left) * b.cut;
+      for (const [a, c] of [[b.left, cut], [cut, b.right]]) {
+        const x = (a + c) / 2;
+        this.spawn({
+          pool: 'wood',
+          size: [c - a - 3, 13, b.d],
+          at: [x, b.y, b.z],
+          vel: this.fling(e, x, b.y, b.z, 3),
+          spin: [(Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 10],
+        });
+      }
+    }
+  }
+
+  /** A drum comes apart. */
+  breakBarrel(x, y) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      this.spawn({
+        pool: 'shard',
+        size: [10, 14 + Math.random() * 22, 2.5],
+        at: [x + Math.cos(a) * 15, y + (Math.random() - 0.5) * 30, Math.sin(a) * 15],
+        vel: [Math.cos(a) * (6 + Math.random() * 9), 5 + Math.random() * 10, Math.sin(a) * (6 + Math.random() * 9)],
+        spin: [(Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30],
+      });
+    }
+  }
+}

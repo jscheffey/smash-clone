@@ -1,0 +1,283 @@
+// demolition.html: the destructible 3D showpiece, a test version on its own page. Chud against
+// Juice Boy on a construction site that comes apart. The fight is the game's own simulation on the
+// breakable stage (site.js); everything else here is the page around it. The other pages of the game
+// don't load any of this.
+import * as THREE from '../vendor/three.module.js';
+import * as RAPIER from '../vendor/rapier.mjs';
+import { CHARACTERS, CPU_LEVEL_NAMES, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, STEP_MS, UI_KEYS } from '../config.js';
+import { Game } from '../game.js';
+import { Gamepads } from '../gamepad.js';
+import { InputState, NO_INPUT, attachKeyboard } from '../input.js';
+import { startLoop } from '../loop.js';
+import { loadModels } from '../models3d.js';
+import { Music } from '../music.js';
+import { Sound } from '../sound.js';
+import { attachTouchControls } from '../touch.js';
+import { SiteAudio } from './audio.js';
+import { Hud } from './hud.js';
+import { createSiteStage } from './site.js';
+import { DemolitionView, QUALITY } from './view.js';
+
+const params = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+
+const RULES = {
+  stocks: 3,
+  countdownFrames: MATCH.countdownFrames,
+  invincibleFrames: MATCH.respawnInvincibleFrames,
+  squeezeStart: 4500, // 75 s: there is a site to wreck first
+  squeezeFrames: MATCH.squeezeFrames,
+  squeezeMin: { left: -500, right: 500, top: -420, bottom: 340 },
+  squeezeLaunch: MATCH.squeezeLaunch,
+};
+
+const MODES = {
+  chud: { characters: ['brawler', 'kettle'], players: 1, labels: ['You', 'CPU'] },
+  kettle: { characters: ['kettle', 'brawler'], players: 1, labels: ['You', 'CPU'] },
+  '2p': { characters: ['brawler', 'kettle'], players: 2, labels: ['P1', 'P2'] },
+  watch: { characters: ['brawler', 'kettle'], players: 0, labels: ['CPU', 'CPU'] },
+};
+
+const touch = matchMedia('(pointer: coarse)').matches || params.get('touch') === '1';
+document.body.classList.toggle('touch', touch);
+
+const inputs = [new InputState(), new InputState()];
+const keyboards = inputs.map((s) => attachKeyboard(s, {}));
+const gamepads = new Gamepads(inputs);
+const sound = new Sound();
+sound.attach();
+if (params.has('mute')) sound.setMuted(params.get('mute') !== '0');
+const music = new Music(sound);
+const siteAudio = new SiteAudio(sound);
+const hud = new Hud($('hud'));
+
+let view = null;
+let game = null;
+let mode = null; // key of MODES while a match is on
+let screen = 'loading'; // 'loading' | 'menu' | 'match' | 'results'
+let level = CPU_LEVEL_NAMES.includes(params.get('cpu')) ? params.get('cpu') : 'normal';
+let matches = Number(params.get('seed')) || 1;
+let overFor = 0;
+let slowParity = 0;
+
+function newGame(key, extra = {}) {
+  const spec = MODES[key];
+  matches++;
+  return new Game({
+    ...RULES,
+    ...extra,
+    stage: createSiteStage(),
+    characters: spec.characters.map((c) => CHARACTERS[c]),
+    players: spec.players,
+    ...(spec.players === 1 && { opponent: 'cpu', dummy: false }),
+    cpuLevel: level,
+    cpuSeed: matches,
+  });
+}
+
+function setBindings() {
+  const two = game?.players === 2 && screen === 'match';
+  const maps = two ? KEY_BINDINGS_2P : [KEY_BINDINGS, {}];
+  keyboards.forEach((k, i) => k.setBindings(maps[i]));
+}
+
+function show(name) {
+  screen = name;
+  $('menu').hidden = name !== 'menu';
+  $('results').hidden = name !== 'results';
+  $('loading').hidden = name !== 'loading';
+  $('hud').hidden = name === 'menu' || name === 'loading';
+  $('touch').hidden = !(touch && name === 'match');
+  $('hint').hidden = name !== 'match' || touch;
+  view.attract = name === 'menu';
+  setBindings();
+  for (const input of inputs) {
+    input.releaseSource('keyboard');
+    input.releaseSource('touch');
+    input.sample(); // drop the press that chose this screen
+  }
+}
+
+/** The fight that plays behind the title. */
+function attract() {
+  mode = null;
+  game = newGame('watch', { stocks: null, countdownFrames: 0, squeezeStart: null });
+  view.reset(game);
+  show('menu');
+}
+
+function startMatch(key) {
+  mode = key;
+  game = newGame(key);
+  overFor = 0;
+  view.reset(game);
+  hud.reset(game, MODES[key].labels);
+  $('hint').innerHTML = key === '2p'
+    ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>Esc</kbd> menu'
+    : '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>Esc</kbd> menu';
+  show('match');
+}
+
+function results() {
+  const winner = game.fighters.find((f) => f.id === game.winner);
+  const i = game.fighters.indexOf(winner);
+  $('winner').textContent = winner ? `${winner.p.name} wins` : 'Draw';
+  $('winner-sub').textContent = winner ? `${MODES[mode].labels[i]} · ${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left · ${game.site.broken} pieces wrecked` : `${game.site.broken} pieces wrecked`;
+  show('results');
+  $('again').focus();
+}
+
+function step() {
+  if (!view) return;
+  menuPads(gamepads.poll());
+  if (screen === 'loading') return;
+  // The winning knockout plays at half speed.
+  if (game.phase === 'over' && overFor < MATCH.slowMoFrames && (slowParity ^= 1)) return;
+
+  let frames = [NO_INPUT, NO_INPUT];
+  if (screen === 'match') frames = [inputs[0].sample(), inputs[1].sample()];
+  if (game.players === 0) game.step([]);
+  else if (game.players === 2) game.step(frames);
+  else game.step(frames[0]);
+  view.step(game);
+  siteAudio.play(game.events, game.frame);
+  music.update(screen === 'menu' ? 'menu' : game.phase === 'over' ? null : 'construction', game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);
+
+  if (screen === 'menu' && (game.site.broken > 16 || game.frame > 60 * 50)) {
+    game = newGame('watch', { stocks: null, countdownFrames: 0, squeezeStart: null });
+    view.reset(game);
+  }
+  // The key reminder gets out of the way once the fight is going.
+  if (screen === 'match' && game.frame === 60 * 12) $('hint').hidden = true;
+  if (screen === 'match' && game.phase === 'over' && ++overFor > MATCH.resultsDelayFrames) results();
+}
+
+// ---- Menus -------------------------------------------------------------------------------------
+
+const visibleButtons = () => [...document.querySelectorAll(`#${screen === 'results' ? 'results' : 'menu'} button`)];
+
+function moveFocus(by) {
+  const list = visibleButtons();
+  const at = list.indexOf(document.activeElement);
+  list[(at + by + list.length) % list.length]?.focus();
+}
+
+function menuPads(edges) {
+  for (const e of edges) {
+    if (screen === 'menu' || screen === 'results') {
+      if (e.left || e.up) moveFocus(-1);
+      if (e.right || e.down) moveFocus(1);
+      if (e.attack || e.start) document.activeElement?.click?.();
+    } else if (screen === 'match' && (e.back || e.start)) attract();
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.start) startMatch(b.dataset.start);
+  else if (b.dataset.level) {
+    level = b.dataset.level;
+    for (const other of document.querySelectorAll('[data-level]')) other.classList.toggle('on', other.dataset.level === level);
+  } else if (b.id === 'again') startMatch(mode);
+  else if (b.id === 'to-menu') attract();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (screen === 'loading' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (UI_KEYS.mute.includes(e.code)) sound.setMuted(!sound.muted);
+  else if (UI_KEYS.music.includes(e.code)) music.setEnabled(!music.enabled);
+  else if (e.code === 'Escape' && screen !== 'menu') attract();
+  else if (e.code === 'KeyR' && screen !== 'menu') startMatch(mode);
+  else if (screen === 'menu' || screen === 'results') {
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') moveFocus(-1);
+    else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') moveFocus(1);
+    else if (e.code === 'KeyJ') document.activeElement?.click?.();
+    else return;
+    e.preventDefault();
+  }
+});
+
+// ---- Drawing, size and speed ----------------------------------------------------------------------
+
+const asked = QUALITY[params.get('quality')] ? params.get('quality') : null;
+let slow = 0;
+let drawn = 0;
+let lastAt = null;
+
+/** Turn the picture down if this machine can't keep up (unless ?quality says what to use). */
+function watchSpeed(now) {
+  if (asked || document.hidden) return;
+  const dt = lastAt === null ? 0 : now - lastAt;
+  lastAt = now;
+  if (screen === 'loading' || dt <= 0 || dt > 500) return;
+  drawn++;
+  if (dt > STEP_MS * 1.5) slow++;
+  if (drawn < 150) return;
+  if (slow > 75 && view.quality !== 'low') view.setQuality(view.quality === 'high' ? 'medium' : 'low');
+  drawn = slow = 0;
+}
+
+function render(alpha, now) {
+  if (!view || screen === 'loading') return;
+  watchSpeed(now);
+  const slowed = game.phase === 'over' && overFor < MATCH.slowMoFrames;
+  view.draw(game, slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
+  if (screen !== 'menu') hud.draw(game, view.toScreen, alpha);
+}
+
+function resize() {
+  view?.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+}
+window.addEventListener('resize', resize);
+
+async function boot() {
+  const [models] = await Promise.all([loadModels(), RAPIER.init()]);
+  view = new DemolitionView(THREE, RAPIER, $('game'), models);
+  view.quality = asked ?? (touch ? 'medium' : 'high');
+  resize();
+  view.setQuality(view.quality);
+  attachTouchControls($('touch'), inputs[0], {
+    force: touch,
+    onToggle: (name) => {
+      if (name === 'menu') attract();
+      else if (name === 'mute') sound.setMuted(!sound.muted);
+    },
+  });
+  for (const b of document.querySelectorAll('[data-level]')) b.classList.toggle('on', b.dataset.level === level);
+  if (MODES[params.get('mode')]) {
+    screen = 'menu';
+    startMatch(params.get('mode'));
+  } else {
+    attract();
+    document.querySelector('#menu button[data-start]').focus();
+  }
+  const loop = startLoop({ step, render });
+  // For screenshots and checks: __demo.loop.stop(), then __demo.advance(frames) and __demo.draw().
+  window.__demo = {
+    loop,
+    view,
+    inputs,
+    get game() {
+      return game;
+    },
+    get screen() {
+      return screen;
+    },
+    start: startMatch,
+    menu: attract,
+    advance(frames = 1) {
+      for (let i = 0; i < frames; i++) step();
+    },
+    draw(alpha = 1) {
+      view.draw(game, alpha);
+      if (screen !== 'menu') hud.draw(game, view.toScreen, alpha);
+    },
+  };
+}
+
+boot().catch((err) => {
+  console.error(err);
+  $('loading').hidden = false;
+  $('loading').textContent = `This test version couldn't start: ${err.message}. It needs WebGL 2.`;
+});
