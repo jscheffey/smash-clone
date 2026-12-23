@@ -158,11 +158,10 @@ the strongest-hit choice, hit-pause and the `hit` event's `strength` use the fin
   of its speed, the fighter hops up at `escapeHop`, gets its double jump and air dodge back, is
   intangible for `escapeIntangible` (24) frames (`fighter.escapeInvuln`) and its rally ends.
   Event `wriggle`; Game shoves everyone within `escapePushRadius` away (no damage,
-  `escapePushStun` hitstun, event `shoved`). The HUD card shows a green dot while it's available;
-  a human in a combo with one left gets a blinking "SHIELD: BREAK FREE!" prompt.
-- **Renderer** (cosmetic): momentum ≥ `momentumBig` → speed lines; rally ≥ 2 → flames behind the
-  fighter and an "xN RALLY!" counter that pops and heats up (yellow → orange → red → pink →
-  violet); splat → flattened body against the surface, a crack decal, a peel puff. No comic
+  `escapePushStun` hitstun, event `shoved`). The HUD card shows a green dot while it's available,
+  blinking when it can be used (no on-screen prompt; the tutorial teaches it).
+- **Renderer** (cosmetic): momentum ≥ `momentumBig` → speed lines; rally ≥ 2 → a warm glow behind the
+  fighter that widens and reddens with each hit (no counter); splat → flattened body against the surface, a crack decal, a peel puff. No comic
   words (removed after John's playtest). Sounds: `splat`, `unsplat`, a rising ping per rally hit, a whoosh
   on momentum hits.
 - **Numbers** (`node tools/numbers.js`, mid-stage, brawler vs brawler): side strong standing 75%,
