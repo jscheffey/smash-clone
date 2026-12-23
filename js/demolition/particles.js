@@ -133,7 +133,7 @@ export class Particles {
       concrete: colour(0xc9c2ba),
       brick: colour(0xd49a82),
       wood: colour(0xd9b98a),
-      soot: colour(0x2c2628),
+      soot: colour(0x6e625e),
       fire: colour(0xffc45a, 3.2),
       ember: colour(0xff5a1a, 1.6),
       red: colour(0x7a1a06, 1.2),
@@ -200,10 +200,10 @@ export class Particles {
         vx: rand(-2.6, 2.6),
         vy: rand(-1.4, 2),
         vz: rand(-0.6, 1.8),
-        from: rand(22, 40),
-        to: rand(70, 140),
-        life: rand(46, 100),
-        alpha: rand(0.35, 0.7),
+        from: rand(14, 28),
+        to: rand(46, 92),
+        life: rand(28, 62),
+        alpha: rand(0.2, 0.42),
         color,
         drag: 0.93,
         gravity: -0.015,
@@ -269,7 +269,7 @@ export class Particles {
 
   explosion(x, y) {
     const c = this.colours;
-    this.flash(x, y, 340, c.fire, 9);
+    this.flash(x, y, 250, c.fire, 6);
     for (let i = 0; i < 46; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = rand(0.5, 9);
@@ -285,12 +285,12 @@ export class Particles {
         x: x + rand(-36, 36), y: y + rand(-10, 60), z: rand(-40, 30),
         vx: rand(-2.4, 2.4), vy: rand(0.4, 4), vz: rand(-1, 1),
         from: rand(30, 50), to: rand(100, 190), life: rand(70, 150),
-        color: c.soot, alpha: rand(0.45, 0.8), drag: 0.95, gravity: -0.03, rise: 9,
+        color: c.soot, alpha: rand(0.28, 0.5), drag: 0.95, gravity: -0.03, rise: 9,
       });
     }
     this.sparks(x, y, 70, 17, { life: 46, size: 3.6 });
-    this.ring(x, y, 20, 250, 18, 0xffd9a0, 0.42);
-    this.ring(x, y - 20, 30, 300, 24, 0xffa860, 0.24, true);
+    this.ring(x, y, 20, 250, 13, 0xffd9a0, 0.2);
+    this.ring(x, y - 20, 30, 300, 22, 0xffa860, 0.2, true);
     this.lampAt(x, y + 30, 800);
     this.fires.push({ x, y: y - 22, left: 260 });
   }

@@ -179,8 +179,9 @@ barrels explode, a load of beams drops, and big hits knock fighters limp. See
 - John (2026-12-23): the direction is good, keep iterating until he says it's good. First round:
   the wrecking ball is now a real pendulum on a crane (it was a scripted sweep), matches are two
   lives and about 54 s with the wreckage building toward the end, and there is a frame-rate readout.
-- Still to do: more weight in the beams, floor, barrels, rubble and floppy bodies; cheaper
-  rendering. Not known: how it runs on real hardware and phones.
+- Second round: heavier rubble with dust and a thump where it lands, beams and drums that tip and
+  bounce, limbs that trail on a limp body, less fog from breaking concrete, about a quarter fewer
+  draw calls. Not known: how it runs on real hardware and phones.
 
 **Four-player online (2026-12-23):** up to four people join one room from a link (a star round
 the host), pick on one select, and the host fills empty places with CPUs and presses START.

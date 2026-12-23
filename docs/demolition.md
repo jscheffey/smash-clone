@@ -65,6 +65,16 @@ distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight)
 Rubble and ragdolls are scenery: the fight never reads them, so they may differ between screens.
 Online play of this stage is not built; the simulation side is ready for it.
 
+**Weight:** rubble falls under 34 m/s² (about 3.5 times real, so that it reads at this scale) and
+barely bounces; a slab or brick that stops hard puffs a little dust, thumps and nudges the camera
+(at most one puff to a patch of floor, so the fight stays visible). The beams tilt as they fall,
+bounce and rock; drums tip. In the air a limp body's hips follow the simulation and the joints
+further out follow less (`CARRY` in ragdoll3.js), so limbs trail.
+
+**Cost:** still scenery is merged by material (`mergeStatic`, geo.js) and only rubble slots in use
+are drawn: about 320–345 draw calls and 160–190k triangles a frame with shadows, from 440–455 and
+210–220k. Fill rate (post chain, three point lights, shadows) is unmeasured on real hardware.
+
 ## Not checked or not built
 
 Frame rate on real hardware and phones (only software rendering here). Safari. Slugger, Pip and the

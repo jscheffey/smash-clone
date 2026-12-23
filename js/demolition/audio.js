@@ -86,6 +86,17 @@ export class SiteAudio {
     this.last = new Map(); // type → frame it last played
   }
 
+  /** Rubble coming down, `weight` 0..1. */
+  thud(weight, frame) {
+    const s = this.sound;
+    if (!(weight > 0.15) || !s.ready) return;
+    if (frame >= (this.thudAt ?? 0) && frame - (this.thudAt ?? -99) < 7) return;
+    this.thudAt = frame;
+    s.tone({ f0: 95, f1: 34, dur: 0.22, gain: 0.34 * weight });
+    s.noise({ filter: 'lowpass', f0: 600, f1: 70, dur: 0.2, gain: 0.3 * weight });
+    rattle(s, 3, 0.2, 0.08 * weight, 900, 0.02);
+  }
+
   play(events, frame) {
     const s = this.sound;
     // The blast has its own sound here.

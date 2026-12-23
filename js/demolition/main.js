@@ -141,6 +141,7 @@ function step() {
   else game.step(frames[0]);
   view.step(game);
   siteAudio.play(game.events, game.frame);
+  siteAudio.thud(view.thud, game.frame);
   music.update(screen === 'menu' ? 'menu' : game.phase === 'over' ? null : 'construction', game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);
 
   if (screen === 'menu' && (game.site.broken > 16 || game.frame > 60 * 50)) {

@@ -389,9 +389,20 @@ export class Pieces {
 
     const load = st.load;
     const y = load.y - (load.state === 'falling' ? load.vy * (1 - alpha) : 0);
-    this.load.position.set(load.x, -y - SITE.load.thick / 2, 0);
-    // Resting on the base it has settled a little askew.
-    this.load.rotation.z = load.state === 'rest' ? 0.012 : 0;
+    // One cable goes first, so it comes down tilting; landing, it bounces and rocks to rest.
+    if (load.state === 'hung') this.loadFell = this.loadLanded = null;
+    if (load.state === 'falling') this.loadFell ??= frame;
+    if (load.state === 'rest') this.loadLanded ??= frame;
+    let bounce = 0;
+    let tilt = 0;
+    if (load.state === 'falling') tilt = Math.min(0.2, (frame + alpha - this.loadFell) * 0.007);
+    else if (load.state === 'rest') {
+      const t = Math.max(0, frame + alpha - this.loadLanded);
+      bounce = 22 * Math.exp(-t / 16) * Math.abs(Math.sin(t * 0.17));
+      tilt = 0.012 + 0.16 * Math.exp(-t / 22) * Math.cos(t * 0.21);
+    }
+    this.load.position.set(load.x, -y - SITE.load.thick / 2 + bounce, 0);
+    this.load.rotation.z = tilt;
     this.sling.visible = load.state === 'hung';
 
     st.barrels.forEach((b, i) => {
@@ -403,7 +414,8 @@ export class Pieces {
       const blink = fused && Math.floor(frame / Math.max(2, b.fuse / 4)) % 2 === 0;
       view.shell.emissive.setHex(fused ? (blink ? 0xff7a20 : 0x551100) : 0x000000);
       view.shell.emissiveIntensity = blink ? 2.4 : 1;
-      view.group.rotation.z = fused ? Math.sin(frame * 1.7) * 0.09 : 0;
+      // A falling drum tips as it goes.
+      view.group.rotation.z = fused ? Math.sin(frame * 1.7) * 0.09 : b.state === 'falling' ? (i % 2 ? 1 : -1) * Math.min(0.6, b.vy * 0.035) : 0;
       view.rope.visible = b.state === 'lowering';
       if (view.rope.visible) {
         const top = -by + SITE.barrel.h;

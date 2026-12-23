@@ -89,6 +89,7 @@ export class DemolitionView {
     this.aberration = 0;
     this.darken = 0;
     this.clock = 0;
+    this.puffs = [];
   }
 
   /** A new match (or the attract fight behind the menu). */
@@ -102,6 +103,7 @@ export class DemolitionView {
     for (const m of this.projectiles.values()) this.scene.remove(m);
     this.projectiles.clear();
     this.pieces.wallShown = {};
+    this.pieces.loadFell = this.pieces.loadLanded = null;
     this.pieces.sync(game.site, 0);
     this.debris.syncSite(game.site);
     this.fighters.step(game, []);
@@ -209,8 +211,8 @@ export class DemolitionView {
         this.shake(0.9);
         this.wave(x, y, 0.028);
         this.zoom(x, y, 0.12, 60);
-        p.dust(x, y, 40, 8, 36, { up: 0.35, alpha: 0.75, life: 60 });
-        p.crumble(x, y + 14, 200, 30, c.concrete, 16);
+        p.dust(x, y, 18, 8, 24, { up: 0.3, alpha: 0.45, life: 34 });
+        p.crumble(x, y + 14, 200, 30, c.concrete, 6);
         p.sparks(x, y + 10, 24, 10);
         this.debris.explode(x, y, 150, 8);
         this.debris.crumbs(x, y + 24, 0, 0, 8, 18);
@@ -259,14 +261,14 @@ export class DemolitionView {
       if (e.j === SITE.wall.courses - 1) {
         this.debris.spawn({ pool: 'metal', size: [45, 6, 145], at: [x, -r.top - 3, -20], vel: this.debris.fling(e, x, -r.top, -20, 6), spin: [3, 1, (Math.random() - 0.5) * 10] });
       }
-      p.crumble(x, y, 60, 80, c.brick, 14);
-      p.crumble(x, y, 70, 60, c.concrete, 8);
+      p.crumble(x, y, 60, 80, c.brick, 9);
+      p.crumble(x, y, 70, 60, c.concrete, 5);
       this.debris.crumbs(x, y, 0, (e.vx ?? 0) * 0.8, 6, 12, 'rubble', [4, 10]);
       this.shake(e.cause === 'collapse' ? 0.16 : 0.4);
       if (e.cause === 'smash') this.zoom(x, y, 0.12, 40);
     } else if (e.kind === 'deck') {
       this.debris.breakSlab(e, this.pieces.chunks[e.i], this.pieces.chunkMaterials);
-      p.crumble(x, y, 130, 40, c.concrete, 22);
+      p.crumble(x, y, 130, 40, c.concrete, 9);
       this.debris.crumbs(x, y, 0, 0, 3, 22, 'rubble', [5, 13]);
       p.sparks(x - 60, y, 6, 6);
       p.sparks(x + 60, y, 6, 6);
@@ -296,6 +298,24 @@ export class DemolitionView {
     this.flashAmount = 0.1;
   }
 
+  /**
+   * Heavy lumps hitting the floor: a small puff where they land (no more than one to a patch of
+   * floor for a while, or a whole slab coming down would fog the fight), one shake and one thump.
+   */
+  land(thuds) {
+    this.thud = 0;
+    this.puffs = this.puffs.filter((p) => this.clock - p.at < 24);
+    if (!thuds.length) return;
+    thuds.sort((a, b) => b.weight - a.weight);
+    for (const t of thuds) {
+      if (this.puffs.length >= 6 || this.puffs.some((p) => Math.abs(p.x - t.x) < 90 && Math.abs(p.y - t.y) < 90)) continue;
+      this.puffs.push({ x: t.x, y: t.y, at: this.clock });
+      this.particles.dust(t.x, t.y - 4, Math.round(1 + 3 * t.weight), 1.2 + 2 * t.weight, 8 + 12 * t.weight, { alpha: 0.18 + 0.22 * t.weight, up: 0.3, z: 40, life: 24 });
+    }
+    this.thud = Math.min(1, thuds.reduce((sum, t) => sum + t.weight * t.weight, 0));
+    this.shake(0.12 * this.thud);
+  }
+
   // ---- One simulation step --------------------------------------------------------------------
 
   step(game) {
@@ -311,6 +331,7 @@ export class DemolitionView {
     this.debris.setBall(ball.x, -ball.y, true);
     this.crane.step(ball);
     this.debris.step();
+    this.land(this.debris.thuds);
     this.particles.step();
 
     this.stepCamera(game);

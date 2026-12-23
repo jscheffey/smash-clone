@@ -1,7 +1,7 @@
 // Everything on the Demolition Site that never breaks: the dusk sky, the city, the excavation, the
 // half-built tower behind, the cranes, the floodlights, the frame that holds the deck up, and the
 // lights. Cosmetic only.
-import { box, boxBatch, mesh, tiledBox } from './geo.js';
+import { box, boxBatch, mergeStatic, mesh, tiledBox } from './geo.js';
 import { seeded } from './textures.js';
 
 /** The key light's direction (from the scene toward it). */
@@ -372,6 +372,7 @@ export function buildWorld(THREE, renderer, scene, mats) {
     bulb.setMatrixAt(i, o.matrix);
   });
   group.add(bulb);
+  mergeStatic(THREE, group);
 
   return { group, sun };
 }
