@@ -283,8 +283,39 @@ export class Particles {
   }
 
   /** The ragged flash of a blow, `size` across, gone in `life` frames. */
-  star(x, y, size, life = 8) {
-    this.emit(this.burst, { x, y, z: 34, from: size * 0.7, to: size * 1.45, life, color: this.colours.spark, alpha: 0.9, rise: 0.5, fade: 1.3, spin: 0 });
+  star(x, y, size, life = 8, color = this.colours.spark) {
+    this.emit(this.burst, { x, y, z: 34, from: size * 0.7, to: size * 1.45, life, color, alpha: 0.9, rise: 0.5, fade: 1.3, spin: 0 });
+  }
+
+  /** A knockout: a geyser in the loser's colour, thrown back the way they left (`dir`, radians). */
+  plume(x, y, color, dir) {
+    const c = this.colours;
+    const glow = [[0, c.white], [0.2, color], [0.6, color.clone().multiplyScalar(0.3)], [1, c.soot]];
+    this.flash(x, y, 230, color, 9);
+    this.star(x, y, 210, 14, color);
+    this.star(x, y, 110, 10, c.white);
+    for (let i = 0; i < 46; i++) {
+      // Long bright spears up the middle.
+      const a = dir + rand(-0.3, 0.3);
+      const s = rand(14, 40);
+      this.emit(this.spark, {
+        x, y, z: 20 + rand(-14, 14), vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(-1, 1),
+        from: rand(8, 17), to: 3, life: rand(24, 52), color: i % 4 ? color : c.white, cool: color,
+        drag: 0.93, gravity: 0.08, stretch: 3.2, rise: 1, fade: 0.8,
+      });
+    }
+    for (let i = 0; i < 38; i++) {
+      // And a thick rolling column behind them.
+      const a = dir + rand(-0.22, 0.22);
+      const s = rand(3, 24);
+      this.emit(this.fire, {
+        x: x + rand(-18, 18), y: y + rand(-18, 18), z: rand(-20, 30), vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        from: rand(14, 30), to: rand(40, 76), life: rand(18, 40), alpha: 0.75, color, ramp: glow,
+        drag: 0.9, gravity: -0.03, rise: 1, fade: 1.3,
+      });
+    }
+    this.sparks(x, y, 50, 16, { color, dir, spread: 1.2, life: 44, size: 5 });
+    this.lampAt(x, y, 900);
   }
 
   /** A drum going up: a rolling fireball that cools into smoke, with burning bits thrown out. */

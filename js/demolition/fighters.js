@@ -171,9 +171,9 @@ class FighterView {
       const lying = this.flail.active && f.grounded;
       this.model.pose(f, this.L, alpha, { lie: lying && !body.active });
       if (body.active) body.apply(this.root, body.weight);
-      this.model.flash(f.hitpause > 0);
+      this.model.flash(f.hitpause > 0 && !this.calm);
       // The bloom makes the usual flash too white.
-      if (f.hitpause > 0) this.model.material.emissiveIntensity = 0.16;
+      if (f.hitpause > 0 && !this.calm) this.model.material.emissiveIntensity = 0.16;
       if (f.charging) {
         this.model.material.emissive.setHex(0xffb040);
         this.model.material.emissiveIntensity = 0.12 + 0.12 * Math.sin(t * 0.6);
