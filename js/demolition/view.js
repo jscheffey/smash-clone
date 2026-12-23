@@ -1,9 +1,9 @@
 // The Demolition Site's renderer: puts the scenery, the breakable pieces, the rubble, the fighters
 // and the effects together, moves the camera, and reacts to the simulation's events. It only reads
 // the game; `step` once per simulation step, `draw` once per screen frame.
-import { CAMERA3D, cameraPose, mixShot, shot3d, stepShot, view3d } from '../camera3d.js';
+import { CAMERA3D, cameraPose, mixShot, stepShot, view3d } from '../camera3d.js';
 import { Fx3D } from '../fx3d.js';
-import { heightOf } from '../render.js';
+import { frameFighters, heightOf } from '../render.js';
 import { BALL } from './ball.js';
 import { JIB, jibPoint } from './jib.js';
 import { Crane } from './crane.js';
@@ -19,6 +19,9 @@ import { buildWorld } from './world.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const ease = (k) => k * k * (3 - 2 * k);
+
+// Tighter than ?render=3d's framing, so that the fighters stay a readable size with all this going on.
+const FRAMING = { ...CAMERA3D, padX: 120, padTop: 70, padBottom: 70 };
 
 export const QUALITY = {
   high: { samples: 4, levels: 5, dof: 0.9, pixels: 2.8e6, ratio: 1.75, shadow: 2048 },
@@ -403,7 +406,7 @@ export class DemolitionView {
     const live = game.fighters.filter((f) => !f.out);
     const framed = live.length ? [...live] : [...game.fighters];
     const ball = game.site.ball;
-    if (ball.mode === 'haul' || ball.mode === 'swing' || (ball.mode === 'drop' && ball.y < SITE.base.top - 60)) framed.push({ x: clamp(ball.x, -620, 620), y: ball.y, out: false, ball: true });
+    if (ball.mode === 'haul' || ball.mode === 'swing' || (ball.mode === 'drop' && ball.y < SITE.base.top - 60)) framed.push({ x: clamp(ball.x, -520, 520), y: Math.max(ball.y, -300), out: false, ball: true });
     // The finale: lift the shot to the jib while it strains, then pull back to watch it go.
     const jib = game.site.jib;
     if (jib.mode === 'warn') framed.push({ x: 380, y: -540, out: false, ball: true });
@@ -411,7 +414,7 @@ export class DemolitionView {
       const tip = jibPoint(jib.angle, JIB.length);
       framed.push({ x: clamp(tip.x, -620, 620), y: clamp(tip.y, -520, 200), out: false, ball: true }, { x: -430, y: -420, out: false, ball: true });
     }
-    const target = shot3d(framed, view, aspect, (f) => (f.ball ? BALL.radius : heightOf(f)));
+    const target = frameFighters(framed, view, aspect, (f) => (f.ball ? BALL.radius : heightOf(f)), FRAMING);
     this.prevShot = this.shot ?? target;
     this.shot = this.shot ? stepShot(this.shot, target, view, aspect) : target;
     if (this.punch && ++this.punch.age >= this.punch.life) this.punch = null;

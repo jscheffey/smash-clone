@@ -346,6 +346,31 @@ function puff(THREE, seed) {
   return texture(THREE, c);
 }
 
+/** A ragged star of spikes, for the instant something is struck. */
+function burst(THREE, seed) {
+  const R = seeded(seed);
+  const c = canvas(256, 256);
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 126);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.8)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  const spikes = 13;
+  ctx.beginPath();
+  for (let i = 0; i < spikes; i++) {
+    const a = ((i + (R() - 0.5) * 0.6) / spikes) * Math.PI * 2;
+    const reach = i % 2 ? 50 + R() * 34 : 92 + R() * 34;
+    const at = (angle, r) => [128 + Math.cos(angle) * r, 128 + Math.sin(angle) * r];
+    ctx[i ? 'lineTo' : 'moveTo'](...at(a - 0.2, 20));
+    ctx.lineTo(...at(a, reach));
+    ctx.lineTo(...at(a + 0.2, 20));
+  }
+  ctx.closePath();
+  ctx.fill();
+  return texture(THREE, c);
+}
+
 /** A round glow, white fading out. */
 export function glow(THREE, hard = 0.35) {
   const c = canvas(128, 128);
@@ -390,6 +415,7 @@ export function createMaterials(THREE) {
     windows: (seed, wall, lit) => windows(THREE, seed, wall, lit),
     puff: puff(THREE, 21),
     glow: glow(THREE),
+    burst: burst(THREE, 33),
     stripeMap: tape,
   };
 }
