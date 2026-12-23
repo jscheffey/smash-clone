@@ -19,6 +19,12 @@ const JOINTS = {
   hjL: ['thighL', 0.13], knL: ['shinL', 0.1], ftL: ['footL', 0.11],
 };
 const NAMES = Object.keys(JOINTS);
+// In the air, how much of the simulation's correction to the hips each joint gets: the further from
+// them, the less, so that hands, feet and head lag behind and get dragged along.
+const CARRY = {
+  hips: 1, hjR: 0.95, hjL: 0.95, chest: 0.85, shR: 0.82, shL: 0.82, neck: 0.78, crown: 0.5,
+  knR: 0.65, knL: 0.65, elR: 0.55, elL: 0.55, ftR: 0.42, ftL: 0.42, haR: 0.32, haL: 0.32,
+};
 const TORSO = ['hips', 'chest', 'neck', 'shR', 'shL', 'hjR', 'hjL'];
 const BONES = [['neck', 'crown'], ['shR', 'elR'], ['elR', 'haR'], ['shL', 'elL'], ['elL', 'haL'], ['hjR', 'knR'], ['knR', 'ftR'], ['hjL', 'knL'], ['knL', 'ftL']];
 // Never closer than this share of their resting distance: stops joints folding through each other.
@@ -118,9 +124,8 @@ export class Ragdoll3 {
         const k = held ? 1 : 0.035;
         const dx = (pin.x - hips.x) * k;
         const dy = held ? (pin.y - hips.y) * k : 0;
-        // In the air the whole body is carried most of the way, so that limbs trail, not stretch.
         for (const name of NAMES) {
-          const carry = held ? (name === 'hips' ? 1 : 0.8) : 1;
+          const carry = held ? CARRY[name] : 1;
           this.p[name].x += dx * carry;
           this.p[name].y += dy * carry;
           this.prev[name].x += dx * carry * (held ? 0.85 : 0.6);

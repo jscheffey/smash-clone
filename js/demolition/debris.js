@@ -7,10 +7,11 @@ import { BALL } from './ball.js';
 import { SITE, pieceRects } from './site.js';
 
 const M = 45; // wu per metre
-const GRAVITY = -26; // m/s², a touch heavy so that rubble drops with some weight
+const GRAVITY = -34; // m/s², heavy: masonry that hangs in the air reads as foam
 const MAX_BODIES = 520;
 const SINK = 36; // frames an old piece takes to shrink away
 const FLOOR = -1100; // wu: gone below this
+const THUD = 6.5; // m/s: a lump that stops from faster than this lands with a puff and a thump
 
 /** A blow's velocity (sim wu/frame, +y down) as scene m/s. */
 const metres = (v) => (v * 60) / M;
@@ -59,6 +60,7 @@ export class Debris {
     this.statics = new Map();
     this.fighters = new Map();
     this.ball = null;
+    this.thuds = []; // this step's hard landings: { x, y, weight 0..1 }
     const white = new THREE.Color(1, 1, 1);
     for (const pool of Object.values(this.pools)) {
       pool.free = [];
@@ -68,6 +70,7 @@ export class Debris {
         pool.mesh.setColorAt(i, white);
       }
       pool.mesh.instanceMatrix.needsUpdate = true;
+      pool.mesh.count = 0; // only the slots in use so far are drawn
     }
   }
 
@@ -146,6 +149,7 @@ export class Debris {
       }
       if (!p.free.length) return;
       index = p.free.pop();
+      p.mesh.count = Math.max(p.mesh.count, index + 1);
       if (color) {
         p.mesh.setColorAt(index, color);
         p.mesh.instanceColor.needsUpdate = true;
@@ -155,14 +159,16 @@ export class Debris {
       .setTranslation(at[0] / M, at[1] / M, at[2] / M)
       .setLinvel(vel[0], vel[1], vel[2])
       .setAngvel({ x: spin[0], y: spin[1], z: spin[2] })
-      .setLinearDamping(0.08)
-      .setAngularDamping(0.25);
+      .setLinearDamping(0.04)
+      .setAngularDamping(0.6);
     if (quat) desc.setRotation(quat);
     const body = this.world.createRigidBody(desc);
     let shape = points && this.R.ColliderDesc.convexHull(points.map((v) => v / M));
     shape ??= this.R.ColliderDesc.cuboid(size[0] / 2 / M, size[1] / 2 / M, size[2] / 2 / M);
-    this.world.createCollider(shape.setRestitution(0.18).setFriction(0.7).setDensity(2), body);
-    const piece = { body, pool, index, mesh, size, sink: 0, drawn: false };
+    this.world.createCollider(shape.setRestitution(0.06).setFriction(0.8).setDensity(2), body);
+    // How much of a thump it makes: a slab's chunk a lot, a brick a little, a crumb none.
+    const heft = mesh ? 1 : pool === 'brick' ? 0.3 : 0;
+    const piece = { body, pool, index, mesh, size, sink: 0, drawn: false, heft, vy: vel[1] };
     if (mesh) this.scene.add(mesh);
     this.bodies.push(piece);
   }
@@ -208,15 +214,24 @@ export class Debris {
         size: pool === 'wood' ? [s * 2.6, s * 0.35, s * 0.5] : [s, s, s],
         at: [x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 24, z + (Math.random() - 0.5) * 60],
         vel: [vx * Math.random() + (Math.random() - 0.5) * 7, vy * Math.random() + Math.random() * 5, (Math.random() - 0.4) * 8],
-        spin: [(Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20],
+        spin: [(Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12],
       });
     }
   }
 
   step() {
     this.world.step();
+    this.thuds.length = 0;
     for (let i = this.bodies.length - 1; i >= 0; i--) {
       const b = this.bodies[i];
+      if (b.heft && !b.body.isSleeping()) {
+        const vy = b.body.linvel().y;
+        if (b.vy < -THUD && vy > b.vy * 0.4) {
+          const t = b.body.translation();
+          this.thuds.push({ x: t.x * M, y: t.y * M, weight: b.heft * Math.min(1, -b.vy / 14) });
+        }
+        b.vy = vy;
+      }
       if (b.sink && --b.sink === 0) this.drop(b);
       else if (b.body.translation().y * M < FLOOR) this.drop(b);
     }
@@ -274,7 +289,7 @@ export class Debris {
         color: color(b),
         at: [b.x, b.y, b.z],
         vel: this.fling(e, b.x, b.y, b.z),
-        spin: [(Math.random() - 0.5) * 12, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 12],
+        spin: [(Math.random() - 0.5) * 7, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 7],
       });
     }
   }
@@ -288,7 +303,7 @@ export class Debris {
       const vel = this.fling(e, x, y, z, 1);
       // A slab gives way downward: it sags out of the deck rather than leaping up.
       if (e.cause !== 'boom') vel[1] = Math.min(vel[1], 1.5) - Math.random() * 2;
-      this.spawn({ mesh, points: c.points, size: [30, 30, 30], at: c.at, vel, spin: [(Math.random() - 0.5) * 6, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 6] });
+      this.spawn({ mesh, points: c.points, size: [30, 30, 30], at: c.at, vel, spin: [(Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 2.4] });
     }
   }
 
