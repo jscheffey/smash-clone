@@ -39,6 +39,7 @@ export class Ragdoll3 {
   constructor(THREE, model, key) {
     this.THREE = THREE;
     this.model = model;
+    this.key = key;
     const unit = model.unit;
     const rest = model.rest;
     const at = (bone) => rest[bone].toArray();
@@ -219,7 +220,7 @@ export class Ragdoll3 {
     }
     for (const [name, q] of Object.entries(W)) if (want[name]) q.slerp(want[name], weight);
     // Juice Boy's screw cap goes where the jug goes.
-    if (model.spec.finish) W.head.copy(W.chest);
+    if (this.key === 'kettle') W.head.copy(W.chest);
     bones.hips.position.lerp(p.hips, weight);
     for (const [name, bone] of Object.entries(bones)) {
       if (name !== 'head') bone.scale.setScalar(bone.scale.x + (1 - bone.scale.x) * weight);
