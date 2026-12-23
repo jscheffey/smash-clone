@@ -1,22 +1,17 @@
-// Chud's 3D model for the ?render=3d renderer: loads assets/chud.glb (a sculpt made with Meshy, shrunk,
-// painted and given a skeleton; see docs/presentation.md) and poses that skeleton every frame from
-// the joint channels of a ChudAnimator (chudanim.js). Cosmetic: only reads the simulation.
+// A fighter's 3D model for the ?render=3d renderer: loads its .glb (a sculpt made with Meshy,
+// shrunk, painted and given a skeleton; see docs/presentation.md) and poses that skeleton every frame
+// from the joint channels of an Animator (anim3d.js). What differs between fighters is its entry in
+// models3d.js. Cosmetic: only reads the simulation.
 //
-// Two spaces: "model" is the file's (metres-ish, +y up, he faces +z, his left is +x, feet at
-// FEET); "facing" is the game's side view (+x the way he faces, +y up, +z to the camera).
-// figure.js's front limbs are the ones nearer the camera: his right arm and leg.
-import { ChudAnimator, LEG } from './chudanim.js';
+// Two spaces: "model" is the file's (metres-ish, +y up, it faces +z, its left is +x, feet at
+// FEET); "facing" is the game's side view (+x the way the fighter faces, +y up, +z to the camera).
+// figure.js's front limbs are the ones nearer the camera: the model's right arm and leg.
 import { ChudClips } from './chudclips.js';
 import { timingOf } from './figure.js';
 
-export const CHUD_URL = new URL('../assets/chud.glb', import.meta.url);
-
-const FEET = -0.952; // model y of his soles
+const FEET = -0.952; // model y of the soles
 const MODEL_HEIGHT = 2.0;
 const DOWN = Math.PI / 2;
-
-/** Second-slot (P2, P4) colours by region, as sRGB hex: an orange jacket so a mirror match reads. */
-export const ALT_COLORS = { jacket: 0xd9771f, trim: 0x9a4f10, star: 0xd9771f, glovedark: 0xd9771f };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -39,16 +34,20 @@ export function readGlb(buffer) {
   return { json, accessor };
 }
 
-export async function loadChud(url = CHUD_URL) {
+export async function loadGlb(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   return readGlb(await res.arrayBuffer());
 }
 
-/** One Chud: `object` to add to a scene (world units, origin at the feet) `step()` once per simulation step, `pose()` per drawn frame. */
-export class ChudModel {
-  constructor(THREE, glb, { alt = false, height = 78, clips = null } = {}) {
+/**
+ * One fighter's model: `object` to add to a scene (world units, origin at the feet), `step()` once per
+ * simulation step, `pose()` per drawn frame. `spec` is its entry in models3d.js.
+ */
+export class FighterModel {
+  constructor(THREE, spec, glb, { alt = false, height = 78, clips = null } = {}) {
     this.THREE = THREE;
+    this.spec = spec;
     this.unit = height / MODEL_HEIGHT;
     const { json, accessor } = glb;
     const prim = json.meshes[0].primitives[0];
@@ -105,8 +104,10 @@ export class ChudModel {
       }
     }
     this.world = {}; // bone name → its orientation in facing space this frame
-    this.anim = new ChudAnimator();
+    this.anim = spec.animator();
+    this.body = this.anim.body;
     this.clips = clips && new ChudClips(clips);
+    this.extra = spec.attach?.(THREE, this, { alt, json }) ?? null; // what the skinned mesh can't do
   }
 
   altColors(accessor, json, prim) {
@@ -123,9 +124,9 @@ export class ChudModel {
     const c = new THREE.Color();
     for (let i = 0; i < colors.length; i += 4) {
       const r = names[region[i]];
-      if (ALT_COLORS[r] === undefined) continue;
+      if (this.spec.alt[r] === undefined) continue;
       const k = Math.max(colors[i], colors[i + 1], colors[i + 2]) / peak[r];
-      c.setHex(ALT_COLORS[r]); // to linear, like the file's colours
+      c.setHex(this.spec.alt[r]); // to linear, like the file's colours
       colors[i] = c.r * k * 255;
       colors[i + 1] = c.g * k * 255;
       colors[i + 2] = c.b * k * 255;
@@ -154,9 +155,10 @@ export class ChudModel {
   reach(S, from, to) {
     const THREE = this.THREE;
     const d = to.clone().sub(from);
-    const full = LEG.thigh + LEG.shin;
-    const grow = clamp(d.length() / (full * 0.995), 1, 1.25); // a kick past his reach stretches a little
-    const [a, b] = [LEG.thigh * grow, LEG.shin * grow];
+    const { thigh, shin: calf } = this.body;
+    const full = thigh + calf;
+    const grow = clamp(d.length() / (full * 0.995), 1, 1.25); // a kick past its reach stretches a little
+    const [a, b] = [thigh * grow, calf * grow];
     const len = clamp(d.length(), 0.12, (a + b) * 0.999);
     d.normalize();
     // Knee side: ahead of the leg, whichever way it points.
@@ -170,13 +172,14 @@ export class ChudModel {
     this.bones[`thigh${S}`].scale.setScalar(grow);
   }
 
-  /** Advance the animation one simulation step (see ChudAnimator.step for `ctx`). */
+  /** Advance the animation one simulation step (see Animator.step for `ctx`). */
   step(f, L, t, ctx) {
     this.anim.step(f, L, t, ctx);
     this.clips?.step(f, ctx);
+    this.extra?.step(f, t, ctx);
   }
 
-  /** Pose him `alpha` of the way between the last two steps. `lie` 0–1: flat on the floor. */
+  /** Pose it `alpha` of the way between the last two steps. `lie`: launched and lying on the floor. */
   pose(f, L, alpha = 1, { lie = false, tremble = 0 } = {}) {
     const THREE = this.THREE;
     const turn = (x, y, z, a) => new THREE.Quaternion(x * Math.sin(a / 2), y * Math.sin(a / 2), z * Math.sin(a / 2), Math.cos(a / 2));
@@ -187,9 +190,9 @@ export class ChudModel {
     const W = this.world;
     const centre = -L.centreY;
 
-    // A corkscrew (Rising move) really spins him.
+    // A corkscrew (a Rising move) really spins them.
     let yaw = c.yaw;
-    if (f.move?.pose === 'rise') yaw += Math.max(0, f.stateFrame + alpha - timingOf(f.move).startup) * 0.7;
+    if (f.move?.pose === 'rise') yaw += Math.max(0, f.stateFrame + alpha - timingOf(f.move).startup) * (this.spec.riseSpin ?? 0);
     // The spine shares out the lean and the twist, bottom to top.
     W.hips = turnX(c.sway).multiply(turnZ(-c.lean * 0.3)).multiply(turnY(yaw + c.hipTwist));
     W.spine = turnZ(-c.lean * 0.7).multiply(turnY(yaw + (c.hipTwist + c.twist) * 0.5));
@@ -201,7 +204,8 @@ export class ChudModel {
       const z = S === 'R' ? 1 : -1; // toward the camera, or away
       const a = c[`arm${side}`] + c.lean; // figure.js's arms are in the leaning torso's frame
       const bend = Math.max(0.03, c[`bend${side}`]);
-      const splay = z * c[`out${side}`] * (1 - 0.6 * Math.abs(Math.cos(a)));
+      // Elbows out to the side, less so when the arm is level (a wide body keeps more of it).
+      const splay = z * c[`out${side}`] * (1 - (this.spec.tuck ?? 0.6) * Math.abs(Math.cos(a)));
       this.aim(`upperArm${S}`, a + bend * 0.5, splay);
       this.aim(`foreArm${S}`, a - bend * 0.5, splay * 0.3);
       this.bones[`upperArm${S}`].scale.setScalar(Math.max(0.9, c[`grow${side}`]));
@@ -212,10 +216,11 @@ export class ChudModel {
     // Hips, no higher than the planted feet let the legs reach; then the legs down to the feet.
     const hips = new THREE.Vector3(c.hipX, c.hipY, 0);
     const joint = (S) => this.rest[`thigh${S}`].clone().sub(this.rest.hips).applyQuaternion(W.hips);
-    const foot = (S, side) => new THREE.Vector3(c[`foot${side}x`], c[`foot${side}y`] + LEG.ankle, (S === 'R' ? 1 : -1) * LEG.z * 1.15);
+    const { ankle, z: hipZ, thigh, shin } = this.body;
+    const foot = (S, side) => new THREE.Vector3(c[`foot${side}x`], c[`foot${side}y`] + ankle, (S === 'R' ? 1 : -1) * hipZ * (this.spec.stance ?? 1.15));
     const legs = [['R', 'N'], ['L', 'F']].map(([S, side]) => [S, side, joint(S), foot(S, side)]);
     if (f.grounded) {
-      const most = (LEG.thigh + LEG.shin) * 0.99;
+      const most = (thigh + shin) * 0.99;
       for (const [, side, j, to] of legs) {
         if (c[`foot${side}y`] > 0.03) continue;
         const across = (to.x - hips.x - j.x) ** 2 + (to.z - j.z) ** 2;
@@ -238,7 +243,7 @@ export class ChudModel {
         W[name].slerp(q, clip.weight);
       });
       ['R', 'L'].forEach((S, i) => W[`fingers${S}`].copy(W[`hand${S}`]).multiply(curl[i]));
-      W.scarf.slerp(turnZ(-c.scarf).multiply(W.chest.clone()), clip.weight);
+      W.scarf?.slerp(turnZ(-c.scarf).multiply(W.chest.clone()), clip.weight);
       hips.lerp(new THREE.Vector3().fromArray(clip.hips).applyQuaternion(face), clip.weight);
       for (const name of ['upperArmR', 'upperArmL', 'thighR', 'thighL']) {
         const s = this.bones[name].scale.x;
@@ -247,6 +252,7 @@ export class ChudModel {
     }
     this.bones.hips.position.copy(hips);
 
+    this.spec.finish?.(this, W, c, f, alpha);
     // Orientations are absolute; bones want them relative to their parent.
     for (const [name, bone] of Object.entries(this.bones)) {
       const parent = W[bone.parent?.name];
@@ -255,14 +261,17 @@ export class ChudModel {
     }
 
     this.object.scale.set(c.sx, c.sy, c.sx);
-    this.spin.rotation.z = -c.rot;
-    // Lying flat, the middle of him is near the floor rather than half his height up.
-    const down = lie ? Math.abs(Math.sin(c.rot)) * (centre - 0.3 * this.unit) : 0;
-    this.spin.position.set(tremble + centre * -Math.sin(c.rot), centre * (1 - Math.cos(c.rot)) - down, 0);
+    const turned = c.rot + c.tip;
+    this.spin.rotation.z = -turned;
+    // Lying flat, the middle of the body is near the floor rather than half its height up.
+    const down = Math.abs(Math.sin(turned)) * Math.max(lie ? 1 : 0, c.flat) * (centre - 0.3 * this.unit);
+    this.spin.position.set(tremble + centre * -Math.sin(turned), centre * (1 - Math.cos(turned)) - down, 0);
+    this.extra?.draw(f, c, alpha);
   }
 
   flash(on) {
     this.material.emissive.setHex(on ? 0xffffff : 0x000000);
     this.material.emissiveIntensity = on ? 0.35 : 0;
+    this.extra?.flash(on);
   }
 }

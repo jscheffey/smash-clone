@@ -1,0 +1,65 @@
+// The fighters that have a 3D model for ?render=3d, and what differs between them. model3d.js loads
+// and poses them; a fighter that isn't listed here is built from primitives by render3d.js. To add
+// one: paint and skin its sculpt (see docs/presentation.md), then give it an entry, keyed like its
+// bobblehead art (`art`, or the roster key).
+import { Animator, CHUD_BODY } from './anim3d.js';
+import { CLIPS_URL, loadClips } from './chudclips.js';
+import { CHUD_MOVES } from './chudmoves.js';
+import { JuiceAnimator } from './juiceanim.js';
+import { JuiceGauge } from './juicegauge.js';
+import { loadGlb } from './model3d.js';
+
+export const MODELS_3D = {
+  brawler: {
+    name: 'Chud',
+    credit: 'Chud model made with Meshy (CC BY 4.0), modified',
+    url: new URL('../assets/chud.glb', import.meta.url),
+    clips: CLIPS_URL, // hand-animated run, guard, jab and more (chudclips.js)
+    animator: () => new Animator({ body: CHUD_BODY, moves: CHUD_MOVES }),
+    riseSpin: 0.7,
+    // Second-slot (P2, P4) colours by region, as sRGB hex: an orange jacket so a mirror match reads.
+    alt: { jacket: 0xd9771f, trim: 0x9a4f10, star: 0xd9771f, glovedark: 0xd9771f },
+  },
+  kettle: {
+    name: 'Juice Boy',
+    credit: 'Juice Boy model made with Meshy (CC BY 4.0), modified',
+    url: new URL('../assets/juiceboy.glb', import.meta.url),
+    animator: () => new JuiceAnimator(),
+    attach: (THREE, model, opts) => new JuiceGauge(THREE, model, opts),
+    // The screw cap is its own bone: it goes where the jug goes, plus its own rattle.
+    finish(model, world) {
+      const tilt = model.extra?.lidTilt ?? 0;
+      world.head = world.chest.clone().multiply(new model.THREE.Quaternion().setFromAxisAngle(new model.THREE.Vector3(0, 0, 1), tilt));
+    },
+    stance: 1.2,
+    tuck: 0.1, // his arms stay out past the jug
+    alt: {
+      jug: 0x9a4fe0, jugshade: 0x7a37bd, lip: 0x7a37bd, lid: 0x6a2ea6, skin: 0x9a4fe0,
+      cap: 0xf0c23a, capshade: 0xc99a22, spoutcap: 0xf0c23a, band: 0xf0c23a, bandshade: 0xc99a22,
+      shorts: 0xe9b92f, shoe: 0x46306e, juice: 0xd5268c,
+    },
+  },
+};
+
+/**
+ * Fetch every model: { key: { spec, glb, clips } }. One that fails to load is left out (and that
+ * fighter is built from primitives); Chud's clips failing only means he's posed by code.
+ */
+export async function loadModels(warn = console.error) {
+  const entries = await Promise.all(Object.entries(MODELS_3D).map(async ([key, spec]) => {
+    const [glb, clips] = await Promise.all([
+      loadGlb(spec.url).catch((err) => {
+        warn(`${spec.name}'s model failed to load, using the primitive one:`, err);
+        return null;
+      }),
+      spec.clips
+        ? loadClips(spec.clips).catch((err) => {
+          warn(`${spec.name}'s animation clips failed to load, posing by code:`, err);
+          return null;
+        })
+        : null,
+    ]);
+    return glb && [key, { spec, glb, clips }];
+  }));
+  return Object.fromEntries(entries.filter(Boolean));
+}

@@ -170,7 +170,9 @@ test('each credited 3D model gets its own line, and the label sits under the tou
   const { creditText } = await import('../js/render3d.js');
   assert.equal(creditText([]), '3D PROTOTYPE (Three.js)');
   assert.equal(creditText(['Chud: CC BY 4.0', 'Juice Boy: CC BY 4.0']), '3D PROTOTYPE (Three.js) · Chud: CC BY 4.0\nJuice Boy: CC BY 4.0');
-  assert.match(read('js/render3d.js'), /creditText\(chudGlb \? \['Chud model made with Meshy \(CC BY 4\.0\), modified'\]/);
+  assert.match(read('js/render3d.js'), /creditText\(Object\.values\(models\)\.map\(\(m\) => m\.spec\.credit\)\)/);
+  const { MODELS_3D } = await import('../js/models3d.js');
+  for (const { name, credit } of Object.values(MODELS_3D)) assert.equal(credit, `${name} model made with Meshy (CC BY 4.0), modified`);
   assert.match(read('style.css'), /\.touch-ui:not\(\.on-screen\) #credit3d \{[^}]*top: [^;]*--btn-toggle/);
   assert.match(read('js/touch.js'), /classList\.toggle\('touch-ui'/);
 });

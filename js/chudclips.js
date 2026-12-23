@@ -1,4 +1,4 @@
-// Animation clips for Chud's 3D model (chudmodel.js blends them over chudanim.js's poses;
+// Animation clips for Chud's 3D model (model3d.js blends them over anim3d.js's poses;
 // ?render=3d only). assets/chud-clips.json holds the run, jog and jab clips from Quaternius's Universal
 // Animation Library (CC0), and the guard, sweep and ground pound from Mixamo (see CREDITS.md), retargeted onto his skeleton: per frame, every joint's
 // orientation in model space and where his hips are. This picks the clip and the time in it from the
@@ -67,7 +67,7 @@ export class ChudClips {
     return { name, time: this.phase * this.data.clips[name].frames };
   }
 
-  /** One simulation step (same context as ChudAnimator.step). */
+  /** One simulation step (same context as Animator.step). */
   step(f, ctx) {
     const frozen = f.hitpause > 0 || f.frozen;
     for (const l of this.layers) [l.prevTime, l.prevW] = [l.time, l.w];

@@ -13,8 +13,9 @@ Hard rules:
 - **Keep `.nojekyll`**: it makes Pages serve the files as-is.
 - **Original content only.** Characters, stages, names, art and sound must be our own. Don't copy or
   imitate another game's characters, stages, logos, music or look. All art is currently drawn
-  from canvas primitives; there are no image assets. The one exception is Chud's 3D model
-  (`assets/chud.glb`, only for `?render=3d`), made with Meshy under CC BY 4.0: keep its credit (CREDITS.md).
+  from canvas primitives; there are no image assets. The exception is the 3D models of Chud and
+  Juice Boy (`assets/chud.glb`, `assets/juiceboy.glb`, only for `?render=3d`), made with Meshy under
+  CC BY 4.0: keep their credit (CREDITS.md).
 
 **Design direction:** fun, arcade-like play with ragdoll, slapstick physics. It is not trying to
 copy Smash or be realistic. Prefer big launches, bounces, floppy bodies and comic hit effects over
@@ -87,10 +88,14 @@ js/camera3d.js the 3D renderer's camera: closer framing than the 2D one, edge ma
 js/scene3d.js  Scene3D: the 3D renderer's sky, backdrop and lighting per stage (THEMES), painted on canvases; render3d.js only
 js/fx3d.js     Fx3D: the 3D renderer's smear trails on attacks and dust puffs (swingWindow, strokesOf are pure); render3d.js only
 js/hud3d.js    Hud3D: countdown, clock, name tags, respawn blink and KO flare over the 3D view, by render.js's own drawing code; render3d.js only
-js/chudmodel.js  ChudModel: loads assets/chud.glb (skinned, vertex-coloured) and poses it; render3d.js only
+js/models3d.js  MODELS_3D: the fighters that have a skinned 3D model, and what each needs (loadModels)
+js/model3d.js  FighterModel: loads a skinned, vertex-coloured .glb (assets/chud.glb, juiceboy.glb) and poses it; render3d.js only
 js/chudclips.js  ChudClips: guard, run, jog, jab, sweep and ground-pound clips (assets/chud-clips.json, CC0 and Mixamo) blended over the procedural pose (pure, cosmetic)
 js/chudmoves.js  Chud's hand-set key poses per move (wind-up, strike, follow-through, recovery), placed on the move's frame data (pure)
-js/chudanim.js   ChudAnimator: turns figure.js's poses (or the Ragdoll) into motion: joint springs, run cycle, foot placement (pure, cosmetic)
+js/anim3d.js   Animator: turns figure.js's poses (or the Ragdoll) into motion: joint springs, run cycle, foot placement, movePose (pure, cosmetic)
+js/juiceanim.js  JuiceAnimator: the Animator made heavy (stance, waddle, springs, ledge reach) (pure, cosmetic)
+js/juicemoves.js Juice Boy's hand-set key poses per move (pure)
+js/juicegauge.js JuiceGauge: the juice strip, the cap and the juice sprays on his model; render3d.js only
 js/vendor/three.module.js  Three.js r170 (MIT), vendored as one file: no CDN, no build step; loaded only by render3d.js
 js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles, incl. ledge hang/climb and
                grab/hold/pummel/throw via its `extra` { hand, grip }), drawFigure, drawRagdollFigure
