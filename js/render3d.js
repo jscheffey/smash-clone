@@ -759,6 +759,12 @@ function buildStageGroup(THREE, stage) {
   return { group, seesawMesh, ballMesh, chainMesh, stageKey: stage.key };
 }
 
+/** The corner label, with a line for each model that has to be credited. */
+export function creditText(credits) {
+  const [first, ...rest] = credits;
+  return [first ? `3D PROTOTYPE (Three.js) · ${first}` : '3D PROTOTYPE (Three.js)', ...rest].join('\n');
+}
+
 /** A marker at the edge of the screen: an arrow toward `m.angle`, or a "!" badge for a hazard. */
 function markerSvg(m, color, badge = false) {
   const deg = Math.round((m.angle * 180) / Math.PI);
@@ -860,7 +866,7 @@ export class Renderer3D {
     this.hud3d = new Hud3D(top, this.reduceMotion);
 
     this.banner = document.createElement('div');
-    this.banner.style.cssText = 'position:fixed;top:10px;right:12px;padding:4px 10px;border-radius:999px;background:rgba(15,23,42,0.76);color:#e2e8f0;font:600 11px system-ui,sans-serif;pointer-events:none;z-index:6;';
+    this.banner.id = 'credit3d'; // placed by style.css, clear of the touch buttons
     this.banner.textContent = '3D PROTOTYPE · loading Three.js…';
     canvas.parentElement?.appendChild(this.banner);
 
@@ -905,8 +911,8 @@ export class Renderer3D {
       scene.add(this.squeeze.group);
 
       this.ready = true;
-      // The credit is a licence condition of the model (CC BY 4.0, see CREDITS.md): keep it on screen.
-      this.banner.textContent = `3D PROTOTYPE (Three.js)${chudGlb ? ' · Chud model made with Meshy (CC BY 4.0), modified' : ''}`;
+      // A model's credit is a condition of its licence (CC BY 4.0, see CREDITS.md): one per model.
+      this.banner.textContent = creditText(chudGlb ? ['Chud model made with Meshy (CC BY 4.0), modified'] : []);
     } catch (err) {
       this.failed = true;
       this.banner.textContent = '3D load failed (check network) — use default URL for 2D';
@@ -1547,7 +1553,9 @@ export class Renderer3D {
         const glow = (0.45 + 0.2 * Math.sin(t * 0.18)).toFixed(2);
         html += `<div style="position:absolute;inset:0;box-shadow:inset 0 0 90px 22px rgba(255,40,70,${glow})"></div>`;
       }
-      const point = (box) => edgeMarker(box, this.width, this.height, 26, this.height < SHORT_SCREEN ? 70 : 110, 56);
+      // Markers stay above the damage cards and below the credit (lower down with touch buttons).
+      const top = document.body?.classList.contains('touch-ui') ? 100 : 56;
+      const point = (box) => edgeMarker(box, this.width, this.height, 26, this.height < SHORT_SCREEN ? 70 : 110, top);
       for (const f of game.fighters) {
         if (f.out) continue;
         const x = lerp(f.prevX ?? f.x, f.x, alpha);
