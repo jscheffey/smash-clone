@@ -122,7 +122,8 @@ export class RoomLink {
           this.arrived(seat);
         } else if (p) {
           p.here = false;
-          if (!directOpen(p)) this.lose(p);
+          if (directOpen(p)) this.watchGone(p);
+          else this.lose(p);
         }
         return;
       }
@@ -147,7 +148,7 @@ export class RoomLink {
 
   /** The page in `seat` is in the room: the host starts the WebRTC offer; both start the relay timer. */
   arrived(seat) {
-    const p = { seat, here: true, pc: null, channels: {}, path: null, isOpen: false, dead: false, pendingIce: [], relayNet: [], relaySteps: 0, timer: null };
+    const p = { seat, here: true, heard: 0, pc: null, channels: {}, path: null, isOpen: false, dead: false, pendingIce: [], relayNet: [], relaySteps: 0, timer: null };
     this.peers.set(seat, p);
     this.onState('connecting', null, seat);
     p.timer = setTimeout(() => {
@@ -171,6 +172,19 @@ export class RoomLink {
       return FALLBACK_ICE;
     })();
     return this.ice;
+  }
+
+  /**
+   * The server says their page has left, but the channels still look open: a closed tab can take
+   * a while to show there, and everyone would freeze until it did. If nothing more comes over them
+   * either (a match sends every step, the pick pings every second), they're gone.
+   */
+  watchGone(p) {
+    const heard = p.heard;
+    const id = setTimeout(() => {
+      if (!p.dead && !p.here && p.heard === heard) this.lose(p);
+    }, ONLINE.goneAfter);
+    this.timers.push(() => clearTimeout(id));
   }
 
   /** One RTCPeerConnection per page, however many callers ask at once. */
@@ -230,6 +244,7 @@ export class RoomLink {
       } catch {
         return;
       }
+      p.heard++;
       this.onMessage(p.seat, ch.label, msg);
     };
     ch.onopen = () => {
@@ -313,7 +328,9 @@ export class RoomLink {
   send(seat, ch, msg) {
     const p = this.peers.get(seat);
     if (this.closedDown || !p) return;
-    if (p.path !== 'relay' && directOpen(p)) {
+    // (The other end may hear from us before both our channels are open: each goes as it opens,
+    // so that 'ctl' never starts on the relay and finishes on the channel, out of order.)
+    if (p.path !== 'relay' && p.channels[ch]?.readyState === 'open') {
       try {
         p.channels[ch].send(JSON.stringify(msg));
         return;

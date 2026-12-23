@@ -200,6 +200,33 @@ test('four people: everyone sees everyone, and the match ends identical on all f
   assert.equal(c.state, 'match');
 });
 
+test('a hello that beats the other end\u2019s own "open" still connects both', () => {
+  for (const early of ['guest', 'host']) {
+    const env = room({ guests: 0 });
+    const host = env.host;
+    const guest = new OnlineSession({ role: 'guest' });
+    guest.setSeat(1);
+    // Only one end has noticed its channel is open; the other hears from it first.
+    if (early === 'guest') guest.begin(0);
+    else host.join(1, 0);
+    const carry = () => {
+      for (const m of guest.drain()) host.receive(1, m.ch, m.msg, 0);
+      for (const m of host.drain()) if (m.to === 1) guest.receive(0, m.ch, m.msg, 0);
+    };
+    for (let i = 0; i < 4; i++) carry();
+    // The late 'open' changes nothing.
+    if (early === 'guest') host.join(1, 0);
+    else guest.begin(0);
+    for (let i = 0; i < 4; i++) carry();
+    assert.equal(guest.state, 'pick', `${early} first`);
+    guest.setPick('kettle', true);
+    carry();
+    carry();
+    assert.deepEqual(host.people.map((p) => [p.seat, p.ready]), [[0, false], [1, true]], `${early} first`);
+    assert.equal(guest.people.length, 2, `${early} first`);
+  }
+});
+
 test('the host fills empty places with CPUs, which need no messages', () => {
   const env = room({ guests: 1, seed: 2 });
   const [h, g] = env.s;

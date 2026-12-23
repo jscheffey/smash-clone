@@ -494,8 +494,15 @@ export class OnlineSession {
 
   /** A message from the page in seat `from`. */
   receive(from, ch, msg, now) {
+    if (this.over || !msg || typeof msg !== 'object') return;
+    // The two ends of a channel don't open at the same moment, so their hello can beat our own
+    // 'open'. It is proof enough that the channel is up.
+    if (msg.t === 'hello' && !this.links.has(from)) {
+      if (this.host) this.join(from, now);
+      else if (from === 0) this.begin(now);
+    }
     const link = this.links.get(from);
-    if (this.over || !link || !msg || typeof msg !== 'object') return;
+    if (!link) return;
     link.heard = now;
     switch (msg.t) {
       case 'net': {

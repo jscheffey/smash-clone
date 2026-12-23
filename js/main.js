@@ -562,8 +562,8 @@ function showNetinfo() {
   }
   const st = s.stats;
   if (st && debug.enabled) parts.push(`rollbacks ${st.rollbacks}`, `stalls ${st.stalls}`, `desyncs ${st.desyncs}`);
-  if (netNote) parts.push(netNote.text);
-  netinfoEl.textContent = parts.join(' · ');
+  // A note gets its own line, to stay clear of the HUD cards.
+  netinfoEl.textContent = parts.join(' · ') + (netNote ? `\n${netNote.text}` : '');
   netinfoEl.classList.toggle('slow', s.rtt !== null && s.rtt > 150);
 }
 
@@ -692,6 +692,10 @@ window.addEventListener('keydown', (e) => {
   else if (screen === 'match' && UI_KEYS.players.includes(e.code) && !['party', 'tutorial', 'online', 'gauntlet'].includes(app.mode)) startMatch(app.game.players === 2 ? soloMode : '2p');
   else return;
   e.preventDefault();
+});
+// Closing the tab or leaving the page: say goodbye, so nobody in the room waits for us.
+window.addEventListener('pagehide', () => {
+  if (app.online) showMenu();
 });
 // Which device the player is on, for the lesson's wording.
 window.addEventListener('keydown', () => (app.device = 'keys'), { capture: true });

@@ -1185,6 +1185,10 @@ kbd {
 #netinfo.slow {
   color: var(--accent);
 }
+/* On touch screens: below the menu button, clear of it and of four HUD cards. */
+body.touch-ui #netinfo {
+  top: calc(56px + var(--safe-top));
+}
 
 /* ---- Gauntlet: the card between fights and the in-fight line ---- */
 
@@ -1323,4 +1327,11 @@ body.on-screen #gauntlet-hud {
 
 .choices.small button[data-online-start][hidden] {
   display: none;
+}
+
+/* The room's row makes the lobby taller: a short window gives up the key hint for it. */
+@media (max-height: 660px) {
+  #select .invite:not([hidden]) ~ .keys {
+    display: none;
+  }
 }

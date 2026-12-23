@@ -63,6 +63,9 @@ export const ONLINE = {
   dropAfter: 300,
   rtcTimeout: 8000, // the direct (WebRTC) channel didn't open in this long: relay through the server
   relayBatch: 3, // through the server, game messages go out every this many steps (saves requests)
+  // The server says a page left but its channels still look open: gone if this long passes with
+  // nothing over them either.
+  goneAfter: 1500,
 };
 export const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 

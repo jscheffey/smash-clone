@@ -203,7 +203,7 @@ export function createScreens(app) {
   // empty places with CPUs and presses START.
   const rosterEl = selectEl.querySelector('.roster');
   const slotsEl = selectEl.querySelector('.slots');
-  const rulesEl = selectEl.querySelector('.rules');
+  const rulesEl = selectEl.querySelector('.rules:not(.invite)');
   const statusEl = selectEl.querySelector('.select-status');
   const inviteEl = selectEl.querySelector('.invite');
   const inviteLink = inviteEl.querySelector('.invite-link');
@@ -412,8 +412,7 @@ export function createScreens(app) {
       });
     }
     slotsEl.innerHTML = panels.join('');
-    // Rules: CPU, items and mutator for matches; the stage for training too. Online the host's
-    // rules count, and the guest sees them without being able to change them.
+    // Rules: CPU, items and mutator for matches; the stage for training too.
     if (sel.mode === 'gauntlet') {
       // The run sets every rule: show the local best instead.
       const best = app.gauntletBest?.();
