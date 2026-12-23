@@ -5,6 +5,7 @@ import { CAMERA3D, cameraPose, mixShot, shot3d, stepShot, view3d } from '../came
 import { Fx3D } from '../fx3d.js';
 import { heightOf } from '../render.js';
 import { BALL } from './ball.js';
+import { JIB, jibPoint } from './jib.js';
 import { Crane } from './crane.js';
 import { Debris } from './debris.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
@@ -44,7 +45,7 @@ export class DemolitionView {
     this.particles = new Particles(THREE, this.scene, this.mats);
     this.fx = new Fx3D(THREE, this.scene);
     this.post = new Post(THREE, renderer);
-    this.crane = new Crane(THREE, this.mats, this.scene);
+    this.crane = new Crane(THREE, this.mats, this.scene, world.jib);
     this.projectiles = new Map();
     this.ballGeo = new THREE.SphereGeometry(1, 20, 14);
     this.ballMat = new THREE.MeshStandardMaterial({ color: 0xd8362a, roughness: 0.3, metalness: 0.1, emissive: 0x340805 });
@@ -242,6 +243,47 @@ export class DemolitionView {
       case 'barrelland':
         p.dust(x, y, 6, 2.4, 14);
         break;
+      case 'cranewarn':
+        p.sparks(-860, 815, 24, 7, { life: 40 });
+        p.sparks(540, 678, 24, 7, { life: 40 });
+        this.shake(0.25);
+        break;
+      case 'cranefall': // the tie bar parts
+        p.sparks(540, 678, 60, 13, { life: 50, size: 4 });
+        p.sparks(-860, 815, 40, 10, { life: 40 });
+        p.flash(540, 678, 150, c.white, 6);
+        this.shake(0.4);
+        break;
+      case 'jibhit':
+        p.sparks(x, y, 22, 11);
+        p.dust(x, y, 7, 3.5, 18, { alpha: 0.45 });
+        this.shake(0.4);
+        this.wave(x, y, 0.014);
+        break;
+      case 'cranecrash': {
+        this.shake(1);
+        this.wave(x, y, 0.034);
+        this.zoom(x, y, 0.1, 60);
+        this.flashAmount = 0.05;
+        this.aberration = 0.014;
+        for (let r = 500; r <= JIB.length; r += 150) {
+          const at = jibPoint(e.angle, r);
+          if (-at.y > -SITE.base.top - 40) {
+            p.dust(at.x, -at.y - 8, 6, 3 + (3 * r) / JIB.length, 22, { alpha: 0.4, up: 0.3 });
+            p.sparks(at.x, -at.y, 8, 9);
+          }
+        }
+        this.debris.explode(x, y + 30, 220, 9);
+        this.crane.crash(e.angle, e.strength, this.debris);
+        break;
+      }
+      case 'ballland': {
+        const force = Math.min(1, e.strength / 14);
+        p.dust(x, y, Math.round(8 + 10 * force), 3 + 3 * force, 22, { alpha: 0.45 });
+        this.shake(0.2 + 0.5 * force);
+        this.debris.explode(x, y, 120, 4 + 4 * force);
+        break;
+      }
       case 'ko':
         this.knockout(e, game);
         break;
@@ -298,6 +340,16 @@ export class DemolitionView {
     this.flashAmount = 0.1;
   }
 
+  /** While the crane strains, dust shakes off the length of it and bolts spark at the mast head. */
+  creak(jib) {
+    if (jib.mode !== 'warn') return;
+    if (jib.t % 22 === 0) this.particles.sparks(-850, 670 + Math.random() * 130, 14, 8, { life: 34 });
+    if (jib.t % 9) return;
+    const at = jibPoint(0.004, 300 + Math.random() * (JIB.length - 300));
+    this.particles.dust(at.x, -at.y - 14, 3, 1, 9, { alpha: 0.4, up: -0.4, z: -20 });
+    this.shake(0.04 + (0.1 * jib.t) / JIB.warn);
+  }
+
   /**
    * Heavy lumps hitting the floor: a small puff where they land (no more than one to a patch of
    * floor for a while, or a whole slab coming down would fog the fight), one shake and one thump.
@@ -328,8 +380,9 @@ export class DemolitionView {
 
     this.debris.setFighters(game.fighters.map((f) => ({ id: f.id, x: f.x, y: f.out ? 2000 : -f.y, halfW: f.p.ecbWidth / 2, height: f.p.ecbHeight })));
     const ball = game.site.ball;
-    this.debris.setBall(ball.x, -ball.y, true);
+    this.debris.setBall(ball.x, -ball.y, ball.mode !== 'gone');
     this.crane.step(ball);
+    this.creak(game.site.jib);
     this.debris.step();
     this.land(this.debris.thuds);
     this.particles.step();
@@ -350,7 +403,14 @@ export class DemolitionView {
     const live = game.fighters.filter((f) => !f.out);
     const framed = live.length ? [...live] : [...game.fighters];
     const ball = game.site.ball;
-    if (ball.mode === 'haul' || ball.mode === 'swing') framed.push({ x: clamp(ball.x, -620, 620), y: ball.y, out: false, ball: true });
+    if (ball.mode === 'haul' || ball.mode === 'swing' || (ball.mode === 'drop' && ball.y < SITE.base.top - 60)) framed.push({ x: clamp(ball.x, -620, 620), y: ball.y, out: false, ball: true });
+    // The finale: lift the shot to the jib while it strains, then pull back to watch it go.
+    const jib = game.site.jib;
+    if (jib.mode === 'warn') framed.push({ x: 380, y: -540, out: false, ball: true });
+    if (jib.mode === 'fall') {
+      const tip = jibPoint(jib.angle, JIB.length);
+      framed.push({ x: clamp(tip.x, -620, 620), y: clamp(tip.y, -520, 200), out: false, ball: true }, { x: -430, y: -420, out: false, ball: true });
+    }
     const target = shot3d(framed, view, aspect, (f) => (f.ball ? BALL.radius : heightOf(f)));
     this.prevShot = this.shot ?? target;
     this.shot = this.shot ? stepShot(this.shot, target, view, aspect) : target;

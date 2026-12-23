@@ -6,6 +6,7 @@ import test from 'node:test';
 import { MATCH } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
 import { BALL, ballSpeed } from '../js/demolition/ball.js';
+import { JIB } from '../js/demolition/jib.js';
 import { SITE, createSiteStage, createSiteState, syncSite } from '../js/demolition/site.js';
 import { linkPair } from '../js/fakenet.js';
 import { Game } from '../js/game.js';
@@ -194,7 +195,7 @@ test('an online match on the site, with lag and loss, ends identical on both sid
   const brains = [0, 1].map((i) => new CpuController({ seed: i + 11 }));
   const links = linkPair({ rtt: 120, jitter: 80, loss: 0.05, seed: 3 });
   let now = 0;
-  const stop = 2600;
+  const stop = 3400; // past the finale
   for (const p of peers) p.stopAt = stop;
   for (let guard = 0; guard < stop * 3 && !peers.every((p) => p.game.frame === stop && p.settled === stop && !p.syncWait); guard++) {
     now += 1000 / 60;
@@ -269,7 +270,8 @@ test('the ball wrecks what it swings into, slowing each time, and its chain cuts
 test('later releases pay out more chain and plough into the floor', () => {
   const game = makeGame();
   const ball = game.site.ball;
-  until(game, () => ball.releases === 3 && ball.mode === 'hoist', 4000);
+  // (A third swing only comes if the crane outlives the usual match, so hold the clock back.)
+  until(game, () => ((game.clock = 0), ball.releases === 3 && ball.mode === 'hoist'), 4000);
   assert.equal(ball.releases, 3);
   assert.ok(game.site.deck.some((hp) => hp <= 0), 'a slab is gone');
 });
@@ -289,4 +291,91 @@ test('the ball launches a fighter the way it is going and knocks them limp', () 
   assert.equal(hit.dir, -1, 'it came from the right');
   assert.ok(events.some((e) => e.type === 'limp' && e.id === f.id));
   assert.ok(f.percent > 0);
+});
+
+// ---- The finale: the crane comes down (jib.js) ---------------------------------------------------
+
+/** A match a step before the crane starts to groan, with the ball hanging quietly. */
+function beforeTheFall() {
+  const game = makeGame();
+  run(game, 200);
+  game.clock = JIB.at - 1;
+  game.site.ball.wait = 1e9;
+  return game;
+}
+
+test('the crane groans, then comes down slowly across the right of the site and stays off the left', () => {
+  const game = beforeTheFall();
+  game.fighters.forEach((f) => (f.invincible = 1e9));
+  const events = run(game, JIB.warn + 200);
+  const when = (type) => events.find((e) => e.type === type)?.frame;
+  assert.ok(when('cranewarn') && when('cranefall') && when('cranecrash'));
+  assert.equal(when('cranefall') - when('cranewarn'), JIB.warn);
+  const falling = when('cranecrash') - when('cranefall');
+  assert.ok(falling > 60 && falling < 160, `${falling} frames to come down`);
+  assert.equal(game.site.jib.mode, 'down');
+  const st = game.site;
+  assert.ok(st.deck.slice(0, 2).every((hp) => hp > 0), 'the left of the deck stands');
+  assert.ok(st.deck.slice(3).every((hp) => hp <= 0), 'the right of it is gone');
+  assert.equal(st.wallR[2], 0, 'so is the top of the right wall');
+  assert.ok(st.wallL.every((hp) => hp > 0), 'it passes over the left wall');
+  assert.notEqual(st.load.state, 'hung', 'it brought the beams down');
+  assert.ok(['drop', 'gone'].includes(st.ball.mode), 'the ball came off');
+});
+
+test('whoever is under the crane is flung clear and limp; the far left is safe', () => {
+  const game = beforeTheFall();
+  const [safe, under] = game.fighters;
+  run(game, JIB.warn);
+  safe.x = safe.prevX = -340;
+  under.x = under.prevX = 180;
+  const events = run(game, 200);
+  const hits = events.filter((e) => e.type === 'hit' && e.item === 'crane');
+  assert.deepEqual(hits.map((e) => e.id), [under.id]);
+  assert.equal(hits[0].dir, -1);
+  assert.ok(events.some((e) => e.type === 'limp' && e.id === under.id));
+  assert.equal(safe.percent, 0);
+});
+
+test('the dropped ball lands on the foundation or goes down the pit, and no new swing starts', () => {
+  const game = beforeTheFall();
+  const ball = game.site.ball;
+  ball.wait = 40; // would haul during the warning
+  game.fighters.forEach((f) => (f.invincible = 1e9));
+  const events = run(game, JIB.warn + 600);
+  assert.ok(!events.some((e) => e.type === 'ballwarn'), 'the operator has other things to think about');
+  assert.ok(ball.mode === 'gone' || ball.y + BALL.radius <= SITE.base.top + 1, `${ball.mode} at ${ball.x | 0}, ${ball.y | 0}`);
+});
+
+test('the CPU gets out from under the crane, even with its opponent still under it', () => {
+  const game = makeGame({ players: 1, opponent: 'cpu', dummy: false, cpuSeed: 4 });
+  const [player, cpu] = game.fighters;
+  game.step([NO_INPUT]);
+  game.cpus.get(cpu).craneHeeds = true; // three in four do
+  for (let i = 0; i < 200; i++) game.step([NO_INPUT]);
+  game.clock = JIB.at - 1;
+  game.site.ball.wait = 1e9;
+  cpu.x = cpu.prevX = 120;
+  for (let i = 0; i < JIB.warn; i++) {
+    player.x = player.prevX = 300;
+    player.invincible = 10;
+    game.step([NO_INPUT]);
+  }
+  assert.ok(cpu.x < JIB.safeX + 40, `${cpu.x | 0}, ${cpu.y | 0}`);
+  assert.ok(!cpu.out);
+});
+
+test('the finale rolls back: restoring mid-fall replays the same wreckage', () => {
+  const game = new Game(options({ players: 0, cpuSeed: 9, ...MATCH, stocks: 9 }));
+  for (let i = 0; i < 400; i++) game.step([]);
+  game.clock = JIB.at - 1;
+  for (let i = 0; i < JIB.warn + 40; i++) game.step([]);
+  assert.equal(game.site.jib.mode, 'fall');
+  const snap = game.snapshot();
+  for (let i = 0; i < 300; i++) game.step([]);
+  const sum = checksum(game.snapshot());
+  game.restore(snap);
+  assert.equal(game.site.jib.mode, 'fall');
+  for (let i = 0; i < 300; i++) game.step([]);
+  assert.equal(checksum(game.snapshot()), sum);
 });

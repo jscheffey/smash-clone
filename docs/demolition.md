@@ -28,17 +28,28 @@ platforms and ledges from it, and `snapshot.restore` calls it, so it rolls back.
 | 3 fuel drums | any hit: a fuse, then a blast that hurts and breaks; a crane lowers a new one |
 
 The base under it all never breaks. **Wear:** what fighters do to the floor and walls counts ×0.4 at
-the start, rising to ×1.7 by 45 s (`SITE.wear`), so the wreckage builds toward the end. Matches are
-the main game's 2 lives and 48 s squeeze; CPU matches run about 54 s (60 measured: 6.4 of 7 slabs
-left at 15 s, 5 at 30 s, 2 at 45 s).
+the start, rising to ×1.0 by 45 s (`SITE.wear`), so the floor mostly lasts until the finale. Matches
+are the main game's 2 lives and 48 s squeeze; CPU matches run about 51 s (60 measured: 6.8 of 7
+slabs left at 15 s, 6 at 30 s, 1 at 45 s).
+
+## The finale (js/demolition/jib.js, pure; numbers in `JIB`)
+
+State in `game.site.jib`. 40 s into play the crane carrying the ball starts to groan; 2.5 s later its
+tie bar parts and the jib falls like a felled tree, hinged on the mast head, over about 1.75 s. It
+breaks whatever it meets (each thing slowing it a little: `keep`), flings anybody under it out to the
+left, limp (`SITE.jibHit`), sets off the right-hand drum, cuts the hung beams and drops the ball,
+and stops when it meets the foundation. The left two slabs and the left wall are out of its reach;
+the CPU makes for them three times in four. No new swing starts once it groans. A dropped ball
+breaks what it lands on, bounces on the foundation and rolls, or goes down a pit. About 7 in 10
+CPU matches last long enough to see it. The wreckage of the jib is scenery (nothing to stand on).
 
 ## The wrecking ball (js/demolition/ball.js, pure; numbers in `BALL`)
 
 State in `game.site.ball`. A pendulum on a chain under a crane trolley, in a cycle: **hang** hoisted
 at one side → **haul** (the warning: winched out and down by a drag line) → **swing** (let go; gravity
 only, about 11 wu/frame at the bottom, three passes) → **hoist** (caught, lifted, trolley run to the
-other side). The first swing comes at about 14 s, then every 16 s, alternating sides, with more chain
-out as the match goes on: the third ploughs into the floor. It goes through whatever it touches and
+other side). The first swing comes at about 14 s, then every 16 s, alternating sides (two before the
+finale). Later releases pay out more chain, which only a match held up long enough would see. It goes through whatever it touches and
 keeps a share of its speed each time (`keep`); the chain cuts the scaffold boards and the hung load.
 Faster than `hitSpeed` it launches fighters the way it is going and knocks them limp; slower, it
 only shoves them aside. The CPU walks out of its half when the horn goes and shields a late one,
@@ -56,7 +67,7 @@ Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with
 ## Look (cosmetic, js/demolition/)
 
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `crane.js` the ball,
-chain and trolley · `world.js` scenery and lights · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
+chain, trolley and the falling jib · `world.js` scenery and lights · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `ragdoll3.js` verlet floppy body driving the skinned model ·
 `fighters.js` the two models (model3d.js, as ?render=3d) · `particles.js` · `post.js` bloom,
 distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
