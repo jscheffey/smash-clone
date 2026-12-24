@@ -21,6 +21,7 @@ airport has `fixed: true` and carries whoever stands on it (`rideAlong`, roll.js
 | `gate.js` | `GATE` (the layout), `TIMES` (when things happen, per pace), state, surfaces, breaking glass, bridge and board, the baggage belt |
 | `engine.js` | `ENGINE`: the tail engine warns, pulls, swallows, spits out, chokes |
 | `buggy.js` | `BUGGY`: the courtesy buggy's one run through the lounge |
+| `slide.js` | `SLIDE`: the box at the jet's nose, the escape slide, bouncing off it, when CPUs use it |
 | `roll.js` | `ROLL`: warning, taxi, take-off, climb, the wind, the runway underfoot |
 | `gatecpu.js` | what CPUs do about it all: get on the jet, keep out of the engine and the lane |
 | `match.js` | `airportGame`, `onlineAirportGame`, `RULES`, `AIRPORT_BUILD` (bump `PROTOCOL` when rules change in code) |
@@ -39,6 +40,11 @@ Fighters ease each other apart here too (`makeRoom`, ../demolition/bodies.js). O
   through. Before this, most of the fighting was on the pier and the engine reached nobody there.
 - **Buggy**, once, from 1560: 100 warning (it pulls out into the lane, lamp flashing), then through
   anyone in the way, the glass and the bridge, into the jet's tail and down. 18%.
+- **The escape slide**, once, when somebody wants it: hit the red box on the hood while its lamp is green
+  (from 600, nothing else going on, until 200 before the jet is due). It bursts out of the nose in 22
+  frames: 12% and a launch up and out for whoever hangs there or stands below, credited to who hit the
+  box. For 720 frames or nine bounces what drops onto it is thrown back, more up than out, and a spent
+  recovery is given back; then it lies flat on the apron, and stays there when the jet goes.
 - **Take-off**, from 2580: 160 warning, the bridge tears off, a taxi, then full power; the wheels
   leave the ground 720 frames after it moves. Feet on the ground at more than 6.5 wu/frame are swept
   from under you (4%, a tumble back along the runway). The engine stays off
@@ -60,7 +66,7 @@ the parked ones), `pier.js` (lounge, bridge, glass, board, belt, buggy, steps), 
 airfield, which is painted by place in its shader so that it can slide for ever, terminal, runway
 lights, trees and hangars that come round again, hills, clouds), `morning.js` (the light: before dawn
 to above the clouds, by the match clock and height), `luggage.js` (suitcases, bags, the vending
-machine), `rubble.js` (glass, panels, clothes), `framing.js`, `audio.js`.
+machine), `chute.js` (the slide, bent afresh every frame, and its box), `rubble.js` (glass, panels, clothes), `framing.js`, `audio.js`.
 
 - The tail engine is toed out toward the camera, so that its mouth, fan and warning light can be seen
   from the side. The collision doesn't know.

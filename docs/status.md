@@ -237,6 +237,10 @@ and, once the glass bursts, through the lounge; it runs twice before the jet lea
 harder; the taxi is shorter. First knockout at 22 s rather than 32 (four CPUs). Playtest: is being blown
 about funny or a nuisance, and is the engine now too strong?
 
+**The Airport, the escape slide (2026-12-24):** nobody had a say in what the stage did. A red box on the jet's
+nose now blows out an inflatable slide, once a match, into whoever hangs from the edge or stands below; then
+it is something to bounce on. Playtest: is the box noticed, and is it worth going for?
+
 **Demolition Site, attack trails (2026-12-24):** each fighter's attacks leave their own trail (teal
 slashes, thick juice, purple and gold bat arcs; red on the Juice), a glint warns of a big hit, and hit
 bursts are smaller, point the way of the blow and carry its owner's colours. Cosmetic only. Unchecked:

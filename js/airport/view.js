@@ -4,6 +4,7 @@ import { DemolitionView } from '../demolition/view.js';
 import { propAlarms } from '../demolition/alive.js';
 import { PROPS } from '../demolition/props.js';
 import { BUGGY } from './buggy.js';
+import { Chute } from './chute.js';
 import { ENGINE, blastAt, pullAt } from './engine.js';
 import { GateFraming } from './framing.js';
 import { GATE } from './gate.js';
@@ -30,6 +31,7 @@ export class GateView extends DemolitionView {
     this.jet = buildJet(THREE, mats);
     scene.add(this.jet.group);
     this.pier = new Pier(THREE, mats, scene);
+    this.chute = new Chute(THREE, scene, this.jet.group);
     // The base view asks its pieces to keep up with the state; ours need to know where the airport is.
     this.pieces = { sync: (st, frame, alpha = 1) => this.pier.sync(st, frame, alpha, this.drawn(st, alpha), this.gust) };
     this.lumps = new Luggage(THREE, mats, scene);
@@ -56,6 +58,7 @@ export class GateView extends DemolitionView {
     this.gust = 0;
     this.lean = 0;
     this.jet.gear.scale.y = 1;
+    this.chute.reset();
     this.fighters.windOn = (f, game) => windOn(f, game.site);
   }
 
@@ -74,6 +77,7 @@ export class GateView extends DemolitionView {
 
   stepStage(game) {
     const { engine, roll } = game.site;
+    this.chute.step(game);
     // Going through the engine nobody has a body to flop: they start afresh where they come out.
     for (const f of game.fighters) {
       if (!f.swallowed) continue;
@@ -179,6 +183,7 @@ export class GateView extends DemolitionView {
     const at = this.drawn(st, alpha);
     this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.roll, this.clock + alpha, at);
 
+    this.chute.draw(game, alpha, at);
     const { jet } = this;
     const spin = this.spin + this.rate * alpha;
     jet.fans[0].rotation.x = spin;
@@ -285,6 +290,21 @@ export class GateView extends DemolitionView {
         p.sparks(x, y + 14, 20, 9);
         this.debris.explode(x, y, 150, 7);
         this.shake(0.5);
+        break;
+      case 'slideblow':
+        p.flash(x, y, 90, c.white, 6);
+        for (let i = 0; i < 16; i++) p.emit(p.smoke, { x: x + rand(-4, 14), y: y + rand(-14, 14), z: rand(-40, 20), vx: rand(3, 15), vy: rand(-7, 5), from: 14, to: rand(50, 90), life: rand(18, 34), alpha: 0.42, color: this.white, drag: 0.9 });
+        this.wave(x + 30, y, 0.024);
+        this.shake(0.5);
+        this.zoom(x + 60, y - 40, 0.1, 40);
+        break;
+      case 'slidebounce':
+        this.chute.dent(x, e.strength);
+        p.dust(x, y, 5, 2, 12, { alpha: 0.35 });
+        this.shake(0.08);
+        break;
+      case 'slideflat':
+        for (let i = 0; i < 8; i++) p.emit(p.smoke, { x: x + rand(-60, 60), y: y + rand(-60, 60), z: rand(-40, 10), vx: rand(-2, 2), vy: rand(0, 3), from: 12, to: 50, life: 34, alpha: 0.25, color: this.white, drag: 0.95 });
         break;
       case 'rolloff':
         p.dust(-40, -10, 12, 4, 26, { alpha: 0.4 });

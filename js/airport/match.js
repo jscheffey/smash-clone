@@ -13,6 +13,7 @@ import { BUGGY } from './buggy.js';
 import { ENGINE } from './engine.js';
 import { GATE, TIMES, createGateStage } from './gate.js';
 import { ROLL } from './roll.js';
+import { SLIDE } from './slide.js';
 
 export const RULES = {
   stocks: MATCH.stocks,
@@ -58,6 +59,6 @@ export function onlineAirportGame(spec) {
 }
 
 // Bump when the airport's rules change in code; changes to the numbers are caught by the hash.
-const PROTOCOL = 3;
+const PROTOCOL = 4;
 
-export const AIRPORT_BUILD = checksum({ page: 'airport', protocol: PROTOCOL, game: BUILD, ROSTER, RULES, ELBOW, GATE, TIMES, ENGINE, BUGGY, ROLL, PROPS, CARRY, FETCH, PACES });
+export const AIRPORT_BUILD = checksum({ page: 'airport', protocol: PROTOCOL, game: BUILD, ROSTER, RULES, ELBOW, GATE, TIMES, ENGINE, BUGGY, ROLL, SLIDE, PROPS, CARRY, FETCH, PACES });

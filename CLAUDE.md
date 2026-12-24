@@ -145,9 +145,9 @@ js/demolition/online.js its online room screen and connections (session.js + onl
 js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, fighters, standout, swings, particles, post, hud, audio, textures, geo, sway)
 airport.html           the Airport 3D test page (docs/airport.md): demolition/main.js with js/airport/venue.js
 js/airport/gate.js     its layout, timetable, surfaces and breaking (pure)
-js/airport/engine.js, buggy.js, roll.js  its three shows: the engine that swallows people, the runaway buggy, the take-off (pure)
+js/airport/engine.js, buggy.js, roll.js, slide.js  its shows: the engine that swallows people, the runaway buggy, the take-off, the escape slide (pure)
 js/airport/gatecpu.js, match.js  its CPUs; how its matches are set up, offline and online (pure)
-js/airport/*.js        its view (view, jet, pier, world, morning, luggage, rubble, framing, audio, venue)
+js/airport/*.js        its view (view, jet, chute, pier, world, morning, luggage, rubble, framing, audio, venue)
 js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
 js/bobble.js   bobblehead art: every roster character as a caricature bobblehead (the Slugger's bat and syringe, the Looksmaxxer's phone, stick and ring light too), drawn from figure.js's pose
@@ -175,7 +175,7 @@ tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-C
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, gadgets, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, propscpu, placings and match, airport/gate, engine, buggy, roll, gatecpu and match, retime, curve, grapplemoves)
+**Pure modules** (stage, hazards, fighter, combat, projectile, gadgets, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, propscpu, placings and match, airport/gate, engine, buggy, roll, slide, gatecpu and match, retime, curve, grapplemoves)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.

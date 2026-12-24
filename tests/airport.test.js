@@ -10,6 +10,7 @@ import { AIRPORT_BUILD, airportGame, onlineAirportGame } from '../js/airport/mat
 import { GateFraming } from '../js/airport/framing.js';
 import { morning, morningLight } from '../js/airport/morning.js';
 import { ROLL, speedAt } from '../js/airport/roll.js';
+import { SLIDE, bounced, slideY } from '../js/airport/slide.js';
 import { view3d } from '../js/camera3d.js';
 import { SITE_BUILD } from '../js/demolition/match.js';
 import { createProp } from '../js/demolition/props.js';
@@ -174,6 +175,72 @@ test('the buggy smashes the glass, takes the bridge down and hits whoever is in 
   assert.equal(game.site.buggy.mode, 'wreck');
   assert.equal(game.site.buggy.y, GATE.apron.top);
   assert.ok(!events.some((e) => e.id === other.id && e.type === 'hit'));
+});
+
+/** One at the box, swinging at it; the other at `x` on the ground past the nose. */
+function atTheBox(x, extra = {}) {
+  const game = duel(extra);
+  const [f, other] = game.fighters;
+  stand(game, f, SLIDE.box.left - 14, 'hood');
+  f.facing = 1;
+  stand(game, other, x, 'apron');
+  game.site.engine.last = 1e6;
+  at(game, SLIDE.from);
+  return game;
+}
+const swing = (game, n) => {
+  const events = [];
+  for (let i = 0; i < n; i++) events.push(...run(game, 1, { ...NO_INPUT, attack: i % 30 === 0, attackPressed: i % 30 === 0 }));
+  return events;
+};
+
+test('the box at the nose blows out the slide, into whoever is there, and the credit goes to who hit it', () => {
+  const game = atTheBox(600);
+  const [f, other] = game.fighters;
+  run(game, 1);
+  assert.ok(game.site.slide.ready);
+  const events = swing(game, 60);
+  assert.equal(events.filter((e) => e.type === 'slideblow').length, 1);
+  const hit = events.find((e) => e.type === 'hit' && e.item === 'slide');
+  assert.equal(hit.id, other.id);
+  assert.equal(hit.by, f.id);
+  assert.equal(other.lastHitBy, f.id);
+  assert.equal(game.site.slide.mode, 'out');
+});
+
+test('the box is dead before its lamp is on, and while something else is going on', () => {
+  assert.ok(swing(atTheBox(900), 40).some((e) => e.type === 'slideblow'), 'the same swing sets it off otherwise');
+  const early = atTheBox(900);
+  at(early, 100);
+  assert.ok(!swing(early, 40).some((e) => e.type === 'slideblow'));
+  const busy = atTheBox(900);
+  busy.site.engine = { mode: 'warn', t: 0, runs: 1, last: -1, choked: 0 };
+  assert.ok(!swing(busy, 40).some((e) => e.type === 'slideblow'));
+});
+
+test('the slide throws back what drops onto it, wears out, and is left behind by the jet', () => {
+  const game = atTheBox(900);
+  const [, other] = game.fighters;
+  game.site.slide = { mode: 'out', t: 0, ready: false, by: null, hit: [], bounces: 0 };
+  const drop = () => {
+    Object.assign(other, { x: 580, prevX: 580, y: slideY(580) - 60, prevY: slideY(580) - 60, vx: 0, vy: 8, groundId: null });
+    other.setState('air');
+    return run(game, 20);
+  };
+  assert.ok(drop().some((e) => e.type === 'slidebounce' && e.id === other.id));
+  assert.ok(other.y < slideY(580) - 30);
+  for (let i = 1; i < SLIDE.bounces; i++) drop();
+  assert.equal(game.site.slide.mode, 'flat');
+  assert.ok(!drop().some((e) => e.type === 'slidebounce'));
+  assert.equal(bounced(2, -9), null, 'nothing going up through it is stopped');
+  const { vx, vy } = bounced(0, 40);
+  assert.ok(Math.sqrt(vx * vx + vy * vy) <= SLIDE.most + 1e-9 && vy < 0);
+  const off = rolling((g) => {
+    g.fighters.forEach((f, i) => stand(g, f, 240 + i * 100));
+    g.site.slide = { mode: 'out', t: 0, ready: false, by: null, hit: [], bounces: 0 };
+  });
+  run(off, 5);
+  assert.equal(off.site.slide.mode, 'flat');
 });
 
 /** A game whose jet has just begun to move. */
