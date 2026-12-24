@@ -174,6 +174,7 @@ export function resolveClanks(projectiles, events) {
  * - A victim hit several times on the same frame takes all the damage, and the strongest launch
  *   (at its percent after all of it) wins, so the result doesn't depend on slot order.
  * - A dodging (intangible) or respawn-invincible target can't be hit at all, and isn't marked.
+ * - A countering target (a move's `counter` window) takes none of it and answers: see resolveCounters.
  * - A shielding target blocks: see applyShieldHit. A blocked projectile is destroyed.
  * - Armor (the victim's move `armor` window): a hit launching at ≤ armorMax deals damage and
  *   hit-pause but doesn't launch.
@@ -254,6 +255,8 @@ function resolveStrikes(fighters, events, c, projectiles) {
       h.attacker.fastFalling = false;
     }
   };
+
+  hits = resolveCounters(hits, mark, events, c);
 
   // Blocked hits first (every shield decides from the state found above), then the real ones.
   const blocked = hits.filter((h) => h.victim.shielding);
@@ -340,6 +343,29 @@ function resolveStrikes(fighters, events, c, projectiles) {
 }
 
 /**
+ * Hits on a fighter posing with a `counter` do nothing: the attacker is left frozen for
+ * COMBAT.counterFreeze and the poser answers the hardest of them (Fighter.answerHit). Returns the
+ * other hits. Decided from the state found, so a counter works on every hit of the frame.
+ */
+function resolveCounters(hits, mark, events, c) {
+  const met = hits.filter((h) => h.victim.countering);
+  if (!met.length) return hits;
+  const hardest = new Map(); // poser → the hit it answers
+  for (const h of met) {
+    mark(h);
+    if (h.projectile) h.projectile.dead = true;
+    h.attacker?.freeze(c.counterFreeze);
+    const best = hardest.get(h.victim);
+    if (!best || h.data.damage * h.mul > best.data.damage * best.mul) hardest.set(h.victim, h);
+  }
+  for (const [victim, h] of hardest) {
+    victim.answerHit(h.data.damage * h.mul, h.attacker ?? h.projectile ?? h.body);
+    events.push({ type: 'counter', id: victim.id, by: h.by, ...overlapCentre(h.hitbox, h.hurtbox), facing: victim.facing });
+  }
+  return hits.filter((h) => !met.includes(h));
+}
+
+/**
  * Batting: an active hitbox of a `bat` move that touches a projectile (anyone's, once per use)
  * sends it off along the swing as the batter's own, faster and stronger ('batted' event).
  */
@@ -419,7 +445,7 @@ function bonusLaunch(hit) {
   // A powered-up attacker (the glove item, the Juice) launches harder with its own hits; a
   // crashed victim (after the Juice) flies further.
   const own = attacker && !projectile && !hit.body;
-  const power = (own && attacker.powerFrames > 0 ? attacker.powerMul : 1) * (own ? attacker.juiceLaunchMul * attacker.glowLaunchMul : 1) * victim.crashLaunchMul;
+  const power = (own && attacker.powerFrames > 0 ? attacker.powerMul : 1) * (own ? attacker.juiceLaunchMul * attacker.glowLaunchMul * attacker.tantrumLaunchMul : 1) * victim.crashLaunchMul * victim.tantrumTakenMul;
   // The glass face (the Looksmaxxer): a hit landing on it (the centre of the hitbox's overlap
   // with the hurtbox, where the spark goes, inside the face box) launches harder.
   const face = victim.faceRect?.();
@@ -468,6 +494,7 @@ function applyShieldHit({ attacker, projectile, body, by, victim, data, mul, hit
   attacker?.freeze(pause);
   body?.freeze(pause);
   victim.freeze(pause);
+  if (attacker?.move?.ride) attacker.buck();
   events.push({
     type: 'shieldhit',
     id: victim.id,

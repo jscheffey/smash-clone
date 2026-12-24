@@ -7,6 +7,7 @@
 // 0 points forward, π/2 straight down, −π/2 straight up, π backward.
 import { bodyLayout } from './body.js';
 import { bobbleKey, drawBobble, drawBobbleRagdoll } from './bobble.js';
+import { drawEmperor, drawHeld, drawMount } from './empire.js';
 
 // Which art draws the fighters: 'bobble' (bobble.js, for characters that have it) or 'classic'
 // (the rig drawing below, for everyone). main.js sets it from ?art=classic.
@@ -50,7 +51,7 @@ export function aimPoint(move, fr, scale) {
   if (move.grabbox) return [move.grabbox.x / scale, move.grabbox.y / scale];
   const boxes = move.hitboxes ?? [];
   if (!boxes.length) {
-    const s = move.spawn?.[0];
+    const s = move.spawn?.[0] ?? move.deploy;
     return s ? [(s.x ?? 0) / scale, (s.y ?? -40) / scale] : [30, -45];
   }
   for (const h of boxes) if (fr >= h.frames[0] && fr < h.frames[1]) return [h.x / scale, h.y / scale];
@@ -109,6 +110,7 @@ export function poseFigure(f, L, t, alpha = 0, extra = null) {
     pose.fl = [DOWN - spreadFront, reach(L.hipFront) / Math.cos(spreadFront)];
     pose.bl = [DOWN + spreadBack, reach(L.hipBack) / Math.cos(spreadBack)];
   };
+  pose.hatless = f.hatOff > 0; // Napoleon's (empire.js)
   const blink = (t + f.slot * 70) % 190 < 5;
   const grounded = f.grounded;
   const state = f.state;
@@ -621,6 +623,62 @@ function poseAttack(f, L, t, pose, move, plant) {
       }
       break;
     }
+    case 'portrait': {
+      // Napoleon, sitting for his portrait: chin up, eyes shut, one hand in his coat.
+      const k = fr < tm.startup ? smooth(clamp01(fr / 5)) : 1 - post;
+      pose.lean = -0.12 * k;
+      pose.fa = [lerp(DOWN - 0.42, DOWN + 0.75, k), armSeg * lerp(1, 0.55, k)];
+      pose.ba = [lerp(DOWN + 0.25, DOWN + 0.5, k), armSeg];
+      pose.eye = k > 0.5 ? 'shut' : 'open';
+      setStance(0.12);
+      break;
+    }
+    case 'ride': {
+      // Astride a stick horse: bolt upright, hands on the reins, little legs galloping.
+      const k = fr < tm.startup ? smooth(pre) : 1 - post;
+      const gallop = Math.sin(t * 0.7);
+      pose.dy = (-3 - 3 * Math.abs(gallop)) * k;
+      pose.lean = 0.12 * k;
+      pose.fa = [lerp(DOWN - 0.4, 0.25, k), armSeg];
+      pose.ba = [lerp(DOWN + 0.3, UP + 0.25 + gallop * 0.2, k), armSeg * 1.1];
+      pose.fl = [DOWN - (0.35 + gallop * 0.55) * k, legSeg];
+      pose.bl = [DOWN + (0.35 + gallop * 0.55) * k, legSeg];
+      if (active) pose.fx = { type: 'lines', dir: 0, k: 0.5 };
+      break;
+    }
+    case 'launch': {
+      // Down a barrel, then out of it head first, whichever way he was pointed.
+      if (fr < tm.startup) {
+        const k = smooth(pre);
+        pose.dy = 6 * k;
+        pose.fa = [lerp(DOWN - 0.4, UP + 0.5, k), armSeg];
+        pose.ba = [lerp(DOWN + 0.3, UP - 0.5, k), armSeg];
+        pose.eye = k > 0.6 ? 'shut' : 'wide';
+      } else {
+        const sp = Math.hypot(f.vx, f.vy);
+        if (sp > 1) pose.rot = Math.atan2(f.vx * f.facing, -f.vy) * reach;
+        pose.fa = [UP + 0.15, armSeg * 1.5];
+        pose.ba = [UP - 0.15, armSeg * 1.5];
+        pose.fl = [DOWN - 0.15, legSeg * 1.1];
+        pose.bl = [DOWN + 0.15, legSeg * 1.1];
+        pose.eye = 'wide';
+      }
+      break;
+    }
+    case 'butt': {
+      // Head first, straight up: tuck, then stretch into it with the arms thrown down.
+      const k = fr < tm.startup ? 0 : reach;
+      const tuck = fr < tm.startup ? smooth(pre) : 0;
+      pose.dy = 5 * tuck - 8 * k;
+      pose.sy *= 1 - 0.1 * tuck + 0.14 * k;
+      pose.sx *= 1 + 0.08 * tuck - 0.06 * k;
+      pose.fa = [lerp(DOWN - 0.4, DOWN - 0.15, k), armSeg * (1 + 0.3 * k)];
+      pose.ba = [lerp(DOWN + 0.3, DOWN + 0.2, k), armSeg * (1 + 0.3 * k)];
+      pose.fl = [DOWN - 0.6 * tuck - 0.05, legSeg * (1 - 0.3 * tuck)];
+      pose.bl = [DOWN + 0.4 * tuck + 0.1, legSeg * (1 - 0.2 * tuck)];
+      if (L.head) swoosh(L.head[0], L.head[1], b.headR * 1.8, UP);
+      break;
+    }
     case 'punch':
     default: {
       // Cock the fist back over the startup, snap it out at the target, ease back.
@@ -754,11 +812,25 @@ export function drawFigure(ctx, f, L, pose, look, t) {
   const fist = (x, y, a) => drawHand(ctx, x, y, a, b, pal, pose.palms, false);
   limb(ctx, L.shoulderBack[0], L.shoulderBack[1], pose.ba, b.armW, pal.shade, null, pose.palms ? (x, y, a) => drawHand(ctx, x, y, a, b, pal, true, true) : null);
   drawTorso(ctx, L, pal, look.rim, pose.eye, t, pose);
-  limb(ctx, L.shoulderFront[0], L.shoulderFront[1], pose.fa, b.armW, pal.body, pal.outline, fist);
+  const armed = b.hat === 'bicorne' && f.move?.prop;
+  const front = (x, y, a) => {
+    if (armed) drawHeld(ctx, f.move, f.stateFrame, { x, y, a: a + bladeSwing(f) });
+    fist(x, y, a);
+  };
+  limb(ctx, L.shoulderFront[0], L.shoulderFront[1], pose.fa, b.armW, pal.body, pal.outline, front);
   ctx.restore();
+  if (armed) drawMount(ctx, f.move, f.stateFrame, t, pose);
 
   if (pose.fx) drawFx(ctx, L, pose, t);
   ctx.restore();
+}
+
+/** How far a blade is turned from the arm: cocked back in the wind-up of an air cut, then down through. */
+function bladeSwing(f) {
+  if (f.move.prop !== 'sabre' || f.grounded || f.state !== 'attack') return 0;
+  const tm = timingOf(f.move);
+  if (f.stateFrame < tm.startup) return -1.9 * smooth(clamp01((f.stateFrame + 1) / tm.startup));
+  return lerp(-1.3, 0.8, smooth(clamp01((f.stateFrame - tm.startup + 1) / tm.active)));
 }
 
 function drawHand(ctx, x, y, a, b, pal, palm, back) {
@@ -848,16 +920,20 @@ export function drawTorso(ctx, L, pal, rim, eye, t, pose = null) {
     ctx.fillRect(x0 + 1, L.hipY - 16, b.torsoW - 2, 5);
   }
   if (L.head) {
-    ctx.fillStyle = pal.body;
+    ctx.fillStyle = pal.skin ?? pal.body;
     ctx.strokeStyle = pal.outline;
     ctx.lineWidth = 3;
     shapes[1]();
     ctx.fill();
     ctx.stroke();
   }
-  drawFace(ctx, L, pal, eye, t);
+  if (b.hat !== 'bicorne') drawFace(ctx, L, pal, eye, t);
   if (b.hat === 'lid') drawLid(ctx, L, pal);
   if (b.hat === 'sprout') drawSprout(ctx, L, pal, t, pose);
+  if (b.hat === 'bicorne') {
+    drawEmperor(ctx, L, pal, !!pose?.hatless, t);
+    drawFace(ctx, L, pal, eye, t);
+  }
 }
 
 function drawLid(ctx, L, pal) {
@@ -1177,7 +1253,7 @@ export function drawRagdollFigure(ctx, f, L, rp, look, t = 0) {
   ctx.rotate(theta);
   ctx.scale(facing * s, s);
   ctx.translate(0, -L.centreY / s);
-  drawTorso(ctx, L, pal, look.rim, 'x', 0);
+  drawTorso(ctx, L, pal, look.rim, 'x', 0, { hatless: f.hatOff > 0 });
   ctx.restore();
 
   seg(limbs.frontArm, pal.body, b.armW * s, pal.outline);

@@ -1,6 +1,7 @@
 // Canvas 2D drawing. Reads simulation state, never changes it. Everything is drawn from
 // primitives (no image assets). Positions are interpolated between the last two simulation
 // steps (alpha), so motion stays smooth whatever the display's refresh rate.
+import { drawGadget, drawIronBall } from './empire.js';
 import { bodyLayout } from './body.js';
 import { MECHANICS, MUTATORS, PROJECTILES } from './config.js';
 import { drawFigure, drawRagdollFigure, layoutOf, poseFigure } from './figure.js';
@@ -125,6 +126,10 @@ export const EFFECTS = {
   quake: { frames: 24 },
   roar: { frames: 28, front: true },
   batted: { frames: 12, front: true },
+  // Napoleon: a blow answered, and the smoke and flash of his cannon and his barrel.
+  counter: { frames: 14, front: true },
+  cannonfire: { frames: 26, front: true },
+  cannonball: { frames: 26 },
 };
 
 // No words pop up during a fight (John, twice): hits, combos, power-ups, hazards and KOs speak
@@ -383,6 +388,7 @@ export class Renderer {
       fighters: game.fighters.map(fighter),
       projectiles: game.projectiles.map(shallow),
       items: game.items ? { list: game.items.list.map(shallow) } : null,
+      gadgets: game.gadgets?.map(shallow),
       blastZone: game.blastZone,
       hazards: game.hazards ? JSON.parse(JSON.stringify(game.hazards)) : null,
     });
@@ -432,8 +438,8 @@ export class Renderer {
       this.endReplay();
       return null;
     }
-    const { frame, clock, fighters, projectiles, items, blastZone, hazards } = rec;
-    r.view = Object.assign(Object.create(r.game), { frame, clock, fighters, projectiles, items, blastZone, hazards, phase: 'play' });
+    const { frame, clock, fighters, projectiles, items, gadgets, blastZone, hazards } = rec;
+    r.view = Object.assign(Object.create(r.game), { frame, clock, fighters, projectiles, items, gadgets, blastZone, hazards, phase: 'play' });
     this.addEvents(rec.events, frame, r.view);
     return rec.events;
   }
@@ -861,7 +867,9 @@ export class Renderer {
         this.addShake(9, frame);
       } else if (e.type === 'roar') {
         this.addShake(10, frame);
-      } else if (e.type === 'batted') {
+      } else if (e.type === 'cannonfire' || e.type === 'cannonball') {
+        this.addShake(7, frame);
+      } else if (e.type === 'batted' || e.type === 'counter') {
         this.addShake(5, frame);
       } else if (e.type === 'overflow' || e.type === 'gush') {
         this.addShake(e.type === 'overflow' ? 6 : 4, frame);
@@ -950,6 +958,7 @@ export class Renderer {
       if (f.state === 'shield') drawGuardBubble(ctx, f, alpha, t, lookOf(f, game).pal, t - (this.shieldFlash.get(f.id) ?? -Infinity));
       if (f.invincible > 0) drawShield(ctx, f, alpha, t);
     }
+    for (const g of game.gadgets ?? []) drawGadget(ctx, g, lerp(g.prevX, g.x, alpha), lerp(g.prevY, g.y, alpha), t);
     drawProjectiles(ctx, game, alpha);
     drawItems(ctx, game, alpha, t);
     if (game.hazards?.ball) drawBall(ctx, game.stage, game.hazards, t);
@@ -1539,6 +1548,10 @@ function drawProjectiles(ctx, game, alpha) {
     }
     if (def.look === 'leaf') {
       drawLeaf(ctx, pr, x, y, r, color, alpha);
+      continue;
+    }
+    if (def.look === 'cannonball') {
+      drawIronBall(ctx, x, y, r);
       continue;
     }
     if (def.look === 'baseball') {
@@ -2249,8 +2262,30 @@ export function drawEffect(ctx, e, age, stage) {
       ctx.restore();
       break;
     }
+    case 'cannonfire':
+    case 'cannonball': {
+      // A flash at the muzzle, then smoke rolling out of it: along the shot, or round the barrel.
+      const out = e.type === 'cannonfire' ? e.facing : 0;
+      const y = out ? e.y : e.y - 16;
+      for (let i = 0; i < 6; i++) {
+        const a = i * 2.4;
+        const d = (8 + i * 5) * Math.sqrt(k);
+        ctx.fillStyle = `rgba(${COLORS.dust}, ${0.6 * (1 - k)})`;
+        ctx.beginPath();
+        ctx.arc(e.x + out * d * 1.2 + Math.cos(a) * d * (out ? 0.5 : 1.4), y + Math.sin(a) * d * 0.6 - k * 12, 6 + 9 * k, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (age < 5) {
+        ctx.fillStyle = `rgba(255, 214, 90, ${1 - age / 5})`;
+        ctx.beginPath();
+        ctx.arc(e.x, y, 18 - age * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'counter':
     case 'batted': {
-      // A hard white star where the bat met it.
+      // A hard white star where the bat met it, or where a blow met Napoleon's palm.
       const a = 1 - k;
       ctx.strokeStyle = `rgba(255, 255, 255, ${a})`;
       ctx.lineWidth = 4 * a + 1;

@@ -7,6 +7,7 @@ import test from 'node:test';
 import { bobbleKey } from '../js/bobble.js';
 import { ROSTER } from '../js/config.js';
 import { artOf, drawFigure, drawRagdollFigure, layoutOf, poseFigure, setArt } from '../js/figure.js';
+import { drawGadget } from '../js/empire.js';
 import { Game } from '../js/game.js';
 import { Ragdoll } from '../js/ragdoll.js';
 
@@ -40,8 +41,10 @@ function fakeContext() {
   return ctx;
 }
 
-test('every roster character has bobblehead art', () => {
+test('every roster character has bobblehead art, but for those waiting for a 3D model', () => {
   for (const character of ROSTER) {
+    // Napoleon: no new 2D art is being made, so his rig is drawn with empire.js until he is sculpted.
+    if (character === 'napoleon') continue;
     const game = new Game({ characters: [character, 'brawler'] });
     assert.ok(bobbleKey(game.fighters[0]), `${character} has art`);
   }
@@ -99,4 +102,32 @@ test('?art=classic falls back to the rig drawing', () => {
   } finally {
     setArt('bobble');
   }
+});
+
+test('Napoleon’s stand-in art draws him, his hat and his cannon without touching the simulation', () => {
+  const lineup = ['napoleon', 'brawler', 'napoleon', 'slugger'].map((character) => ({ kind: 'cpu', character }));
+  const game = new Game({ lineup, stocks: 2, cpuSeed: 4 });
+  const dolls = game.fighters.map((f) => new Ragdoll(f.p.body));
+  const seen = new Set();
+  for (let frame = 0; frame < 2400 && game.phase !== 'over'; frame++) {
+    game.step([]);
+    for (const e of game.events) if (e.type === 'hit') dolls[game.fighters.findIndex((f) => f.id === e.id)]?.hit(game.fighters.find((f) => f.id === e.id), e.dir, e.strength);
+    const before = JSON.stringify(game);
+    const ctx = fakeContext();
+    game.fighters.forEach((f, i) => {
+      if (f.out || f.p.name !== 'Napoleon') return;
+      dolls[i].step(f, () => null);
+      const L = layoutOf(f);
+      const look = { pal: L.palette, rim: '#ff4f6d', alt: false, flash: false };
+      if (dolls[i].active) drawRagdollFigure(ctx, f, L, dolls[i].pose(0.5), look, frame);
+      else drawFigure(ctx, f, L, poseFigure(f, L, frame, 0.5), look, frame);
+    });
+    for (const g of game.gadgets) {
+      drawGadget(ctx, g, g.x, g.y, frame);
+      seen.add(g.kind);
+    }
+    assert.equal(ctx.stats.depth, 0, 'save/restore balanced');
+    assert.equal(JSON.stringify(game), before, `drawing changed the game on frame ${frame}`);
+  }
+  assert.deepEqual([...seen].sort(), ['cannon', 'hat']);
 });

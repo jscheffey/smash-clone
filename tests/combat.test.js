@@ -11,7 +11,7 @@ import {
   normaliseMove,
   staleMultiplier,
 } from '../js/combat.js';
-import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, FIGHTER, MECHANICS, MOVES, PROJECTILES } from '../js/config.js';
+import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, FIGHTER, MECHANICS, MOVES, GADGETS, PROJECTILES } from '../js/config.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
@@ -43,7 +43,7 @@ function besideDummy({ gap = 50, ...options } = {}) {
 }
 
 test('every character is well-formed: its moves are complete and its moveset names them', () => {
-  const POSES = ['thrust', 'punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel', 'throw', 'juice', 'flex'];
+  const POSES = ['thrust', 'punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel', 'throw', 'juice', 'flex', 'ride', 'launch', 'butt', 'portrait'];
   const numbers = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'hitstunMul'];
   for (const [name, ch] of Object.entries(CHARACTERS)) {
     for (const [id, raw] of Object.entries(ch.moves)) {
@@ -51,7 +51,8 @@ test('every character is well-formed: its moves are complete and its moveset nam
       assert.ok(m.startup >= 0 && m.active >= 0 && m.recovery >= 0 && m.frames > 0, `${name}.${id} frame data`);
       const grabby = m.grabbox || m.pummelAt !== undefined || m.release !== undefined;
       const buff = m.juice !== undefined && !!ch.juice && m.juice < m.frames; // a self-buff (the Juice)
-      assert.ok(m.hitboxes.length > 0 || m.spawn?.length > 0 || grabby || buff, `${name}.${id} hits, grabs, throws or buffs`);
+      const other = GADGETS[m.deploy?.kind] || ch.moves[m.counter?.into]; // leaves a gadget, or answers a blow
+      assert.ok(m.hitboxes.length > 0 || m.spawn?.length > 0 || grabby || buff || other, `${name}.${id} hits, grabs, throws or buffs`);
       if (m.grabbox) assert.ok(m.grabbox.frames[1] <= m.frames, `${name}.${id} grab frames`);
       if (m.release !== undefined) {
         assert.ok(m.release < m.frames, `${name}.${id} releases before it ends`);
@@ -65,6 +66,7 @@ test('every character is well-formed: its moves are complete and its moveset nam
       }
       for (const s of m.spawn ?? []) assert.ok(PROJECTILES[s.projectile], `${name}.${id} spawns a known projectile`);
       if (m.charge) assert.ok(m.charge.at < m.startup, `${name}.${id} charges before it hits`);
+      if (m.hatless) assert.ok(ch.bicorne && ch.moves[m.hatless], `${name}.${id}.hatless names a move`);
       if (m.onLand) assert.ok(ch.moves[m.onLand], `${name}.${id}.onLand names a move`);
       assert.ok(POSES.includes(m.pose), `${name}.${id}.pose`);
     }

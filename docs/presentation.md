@@ -112,6 +112,12 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
   a ring light that flashes a cone of light out to the hitbox (`drawRingLight`). Mog's glow-up is
   a gold version of the glove's ring; sounds `glowup` (rising chime) and `glowend` (slide down).
 
+- **Napoleon** has no bobblehead art (no new 2D art is being made): figure.js draws his rig, and
+  js/empire.js his coat, face, bicorne, what a move fights with (`prop`: glove, sabre, standard, ball,
+  horse, barrel), the loose hat and the cannon. Bareheaded he is red in the face and steaming. In 3D,
+  js/empire3d.js builds the same from plain solids. Both go when his sculpted model arrives; that must be
+  sculpted without the hat, sabre, cannon or horse, which stay separate things.
+
 ## Game feel (render.js, sound.js; cosmetic)
 
 - **Particles** (`PARTICLES` in render.js): debris flung along a hit's launch, a smoke trail behind a
@@ -306,7 +312,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   drops below the sound and hitbox buttons. A licence condition, so never hide it. One line per
   credited model: a new model's line is the `credit` of its `MODELS_3D` entry; add it to CREDITS.md too.
 - **Still missing before 3D could be the default** (compared with render.js, 2026-12-23):
-  - models for Pip and the Looksmaxxer (and their launch ragdolls and grips);
+  - models for Pip, the Looksmaxxer and Napoleon (and their launch ragdolls and grips);
   - item and projectile art (now spheres and boxes);
   - smaller effects: shield break, wall-splat cracks, wriggle, grab and momentum streaks;
   - frame rate on real phones and old laptops is unmeasured, so the fallback's limit is a guess;

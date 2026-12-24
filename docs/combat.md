@@ -53,6 +53,8 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
     | slugger → brawler | 63 | 32 | 101 | 107 | 95 | 72 | 105 | 50 |
     | looks → brawler | 71 | 40 | 123 | >300 | 121 | 85 | 154 | 58 |
     | brawler → looks | 68 | 42 | 62 | 74 | 87 | 62 | 111 | 54 |
+    | napoleon → brawler | 80 | 46 | 107 | 116 | 114 | 80 | 260 | 66 |
+    | brawler → napoleon | 67 | 41 | 85 | 73 | 78 | 61 | 109 | 53 |
 
     The heavy dies ~35% later and the small one ~16% earlier than the brawler; Kettle hits ~30%
     harder. Pip's side strong is its finisher (the toe sweet spot, ~110% on the brawler); the rest
@@ -131,6 +133,14 @@ rules, all plain data on the fighter (snapshot-safe for rollback):
   for each. Before: Kettle's rocket spam won 6/20 (7/20 on the Construction Site), the corkscrew
   4/20 there, and seed spam chipped ~2,100% in 20 matches. After (20 seeds each, both stages):
   0–2 wins for any spam bot, seed spam ~800–1,200%.
+
+## Counters
+
+A move's `counter: { frames, mul, maxMul, into }` (Napoleon's Portrait): `resolveCounters` runs before
+shields. Every hit or projectile that lands on a poser in the window is spent (the projectile is
+destroyed, the attacker frozen for `counterFreeze`), and the poser starts `into`, whose damage and
+launch are × `fighter.counterMul` (damage answered × mul ÷ its own damage, from 1 to maxMul). Event
+`counter { id, by, x, y }`. Throws and grabs go through.
 
 ## Signature mechanics
 

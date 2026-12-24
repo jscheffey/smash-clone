@@ -184,6 +184,7 @@ export class CpuController {
       this.cooldown = p.attackCooldown;
       // An aerial or the up special off the stage: keep drifting back toward the ledge.
       if (!self.grounded && isOffstage(self, main)) want.dirX = this.recover(self, main, stage, { ...want }).dirX;
+      if (self.state === 'attack') this.steerMove(self, target, main, want);
       return want;
     }
     if (self.state === 'jumpsquat') {
@@ -250,6 +251,12 @@ export class CpuController {
         this.blocking = this.random('defRngState') < p.shieldChance;
       }
       if (key && this.blocking) {
+        const pose = self.moves[self.moveIdFor('dspecial')];
+        if (pose?.counter && !(self.cooldowns[self.moveIdFor('dspecial')] > 0) && this.random('specialRngState') < p.counterChance) {
+          want.special = true;
+          want.dirY = 1;
+          return want;
+        }
         want.shield = true;
         this.shieldHold = 0;
         return want;
@@ -280,6 +287,13 @@ export class CpuController {
     // Juice Boy's full jug: the Gusher as soon as it reaches, or anyway just before it overflows.
     if (this.cooldown === 0 && !risky && this.gushNow(self, target, dir)) {
       want.special = true;
+      return want;
+    }
+    // A cannon beside it that doesn't point at its target: knock it round.
+    const turn = this.turnCannon(self, target);
+    if (turn) {
+      want.attack = true;
+      want.dirX = turn;
       return want;
     }
     const pick = this.cooldown === 0 && !risky ? this.chooseAttack(self, target, dir, main) : null;
@@ -346,6 +360,11 @@ export class CpuController {
       this.spacing = p.spaceFrames;
     }
 
+    const hat = this.hatAhead(self, target);
+    if (hat) {
+      want.dirX = hat;
+      return want;
+    }
     if (self.grounded) {
       // (Somebody already out may last have stood on a floor that has since gone: the Airport's.)
       const ground = stage.byId[self.groundId] ?? main;
@@ -618,7 +637,7 @@ export class CpuController {
     // Projectiles from range.
     if (level && dx >= p.projectileMin && dx <= p.projectileMax) {
       const shots = [];
-      if (ns?.spawn && self.facing === dir) shots.push({ dirX: 0, dirY: 0 });
+      if ((ns?.spawn || ns?.deploy) && self.facing === dir) shots.push({ dirX: 0, dirY: 0 });
       if (ss?.spawn) shots.push({ dirX: dir, dirY: 0 });
       if (shots.length && r() < p.projectileChance) {
         this.specialCooldown = p.projectileCooldown;
@@ -649,20 +668,68 @@ export class CpuController {
       return { dirX: 0, dirY: 0 };
     }
     // A dash to close the distance, if it won't carry it off the stage.
-    if (ss && !ss.spawn && ss.motion && level && target.grounded && dx >= p.dashMin && dx <= p.dashMax) {
+    if (ss && !ss.spawn && (ss.motion || ss.ride) && level && target.grounded && dx >= p.dashMin && dx <= p.dashMax) {
       const room = main ? (dir > 0 ? main.right - self.x : self.x - main.left) : Infinity;
-      if (room > p.dashMax + p.edgeMargin * 2 && r() < p.dashChance) {
+      if (room > p.dashMax + p.edgeMargin * 2 && r() < (ss.ride ? p.rideChance : p.dashChance)) {
         this.specialCooldown = p.projectileCooldown;
         return { dirX: dir, dirY: 0 };
       }
     }
     // A rare slam on a close target, well inside the stage (not the Juice: that waits, above).
     const inside = !main || (self.x > main.left + p.edgeMargin * 4 && self.x < main.right - p.edgeMargin * 4);
-    if (ds && ds.juice === undefined && ds.glowup === undefined && inside && level && dx <= p.slamRange && r() < p.slamChance) {
+    if (ds && !ds.counter && ds.juice === undefined && ds.glowup === undefined && inside && level && dx <= p.slamRange && r() < p.slamChance) {
       this.specialCooldown = p.projectileCooldown;
       return { dirX: 0, dirY: 1 };
     }
     return null;
+  }
+
+  // ---- Napoleon (and his things on the stage, which anyone can hit) ----------------------------
+
+  /** Mid-move choices: tapping a slap again, steering a ride, the way to fly out of a cannon. */
+  steerMove(self, target, main, want) {
+    const p = this.p;
+    const move = self.move;
+    if (move.repeat && self.hitIds.length && self.charge < move.repeat.max - 1 && self.stateFrame === move.repeat.at - 2) {
+      if (this.random('specialRngState') < p.slapChance) want.attack = true;
+    }
+    if (move.aim) {
+      const side = self.x < (main.left + main.right) / 2 ? -1 : 1;
+      const out = side < 0 ? main.left - self.x : self.x - main.right;
+      want.dirX = out > 40 ? -side : 0;
+      want.dirY = out > 220 && self.y < main.top + 60 ? 0 : -1; // far out and not far down: low across
+    }
+    if (move.ride && self.stateFrame >= move.ride.frames[0]) {
+      const dir = self.facing;
+      const room = dir > 0 ? main.right - self.x : self.x - main.left;
+      if (room < p.dismount) want.special = true;
+      else if (target && self.grounded && (target.x - self.x) * dir < -90) want.dirX = -dir; // ridden past: turn round
+    }
+  }
+
+  /** The way to walk to pick its own hat up, or 0: hurt enough to want it, and nobody in the way. */
+  hatAhead(self, target) {
+    if (!self.tantrum || !self.grounded || self.percent < this.p.hatPercent) return 0;
+    const hat = this.world?.gadgets?.find((g) => g.kind === 'hat' && g.owner === self.id);
+    if (!hat?.groundId || Math.abs(hat.y - self.y) > 40) return 0;
+    const dx = hat.x - self.x;
+    if (Math.abs(dx) > this.p.hatRange) return 0;
+    const between = (target.x - self.x) * Math.sign(dx);
+    return between > 0 && between < Math.abs(dx) ? 0 : Math.sign(dx);
+  }
+
+  /** The way to swing at a loaded cannon in reach that doesn't point at the target, or 0. */
+  turnCannon(self, target) {
+    const list = this.world?.gadgets;
+    if (!list?.length || this.cooldown > 0 || !self.grounded || this.tick % this.p.thinkEvery !== 0) return 0;
+    const dir = Math.sign(target.x - self.x) || self.facing;
+    const move = self.moves[self.moveIdFor('side')];
+    for (const g of list) {
+      if (g.kind !== 'cannon' || g.fired || g.facing === dir || g.fuse < 16) continue;
+      const hurtbox = { left: g.x - g.w / 2, right: g.x + g.w / 2, top: g.y - g.h / 2, bottom: g.y + g.h / 2 };
+      if (this.inReach(self, move, dir, { hurtbox }) && this.random('specialRngState') < this.p.cannonChance) return dir;
+    }
+    return 0;
   }
 
   /**
@@ -829,7 +896,7 @@ export class CpuController {
     }
     const percent = target?.percent ?? 0;
     const edge = Math.sign(self.x) || self.facing; // the nearer edge's side
-    if (percent >= this.p.bthrowPercent) want.dirX = edge;
+    if (percent >= this.p.bthrowPercent) want.dirX = self.p.koThrow === 'fthrow' ? self.facing : edge;
     else if (percent < this.p.uthrowPercent) want.dirY = -1;
     else want.dirX = self.facing;
     return want;

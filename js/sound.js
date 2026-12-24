@@ -155,6 +155,12 @@ function batCrack(s, k) {
   if (k >= 1) s.tone({ type: 'sine', f0: 2100, f1: 2040, dur: 0.3, gain: 0.07, delay: 0.02 });
 }
 
+/** Napoleon's cannon: a thump with a crack on the front of it. */
+function cannon(s, k) {
+  s.noise({ filter: 'lowpass', f0: 2400, f1: 90, dur: 0.4, gain: 0.45 * k });
+  s.tone({ type: 'sine', f0: 170, f1: 38, dur: 0.35, gain: 0.45 * k });
+}
+
 /** One function per simulation event type. Cartoon sounds: boings, bonks, whistles. */
 const SOUNDS = {
   jump: (s) => s.tone({ type: 'square', f0: 260, f1: 620, dur: 0.1, gain: 0.05 }),
@@ -303,6 +309,22 @@ const SOUNDS = {
   // Mog: a sparkly rising chime; a face hit ends it with a sad slide down.
   glowup: (s) => [1047, 1319, 1568, 2093].forEach((f, i) => s.tone({ type: 'triangle', f0: f, dur: 0.12, gain: 0.05, delay: i * 0.04 })),
   glowend: (s) => s.tone({ type: 'triangle', f0: 900, f1: 300, dur: 0.3, gain: 0.06 }),
+  // Napoleon: his hat knocked off (a slide-whistle down) and back on (a smug little fanfare), the
+  // cannon set down and going off, the slap that answers a blow, the horse stopping without him.
+  hatoff: (s) => s.tone({ type: 'sine', f0: 1300, f1: 420, dur: 0.35, gain: 0.09, vibrato: 30, vibratoRate: 12 }),
+  haton: (s) => [523, 659, 784].forEach((f, i) => s.tone({ type: 'square', f0: f, dur: 0.09, gain: 0.04, delay: i * 0.07 })),
+  deploy: (s) => {
+    s.tone({ type: 'sine', f0: 160, f1: 80, dur: 0.12, gain: 0.25 });
+    s.noise({ filter: 'highpass', f0: 3500, f1: 5000, dur: 0.5, gain: 0.05 });
+  },
+  cannonfire: (s) => cannon(s, 1),
+  cannonball: (s) => cannon(s, 0.8),
+  countered: (s) => {
+    s.noise({ filter: 'bandpass', f0: 2600, f1: 1200, q: 1, dur: 0.08, gain: 0.4 });
+    s.tone({ type: 'triangle', f0: 880, f1: 1320, dur: 0.14, gain: 0.08 });
+  },
+  bucked: (s) => s.tone({ type: 'sawtooth', f0: 900, f1: 380, dur: 0.4, gain: 0.07, vibrato: 60, vibratoRate: 16 }),
+  gadgethit: (s) => s.tone({ type: 'triangle', f0: 420, f1: 260, dur: 0.08, gain: 0.12 }),
   // Juice Boy's jug: a rising glug-glug when it fills; the Gusher and the overflow are a pop and a gush.
   jugfull: (s) => [220, 294, 392].forEach((f, i) => s.tone({ type: 'sine', f0: f, f1: f * 1.4, dur: 0.09, gain: 0.09, delay: i * 0.08 })),
   gush: (s) => {

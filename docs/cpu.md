@@ -59,6 +59,11 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     `armorChance`. The Looksmaxxer: Ring Light (`ringLight`) on a non-shielding target in its
     cone (`ringChance` 0.6), Selfie Stick (`stick`) from its reach (`pokeChance` 0.4), Mog (`glowup`)
     with the target in its burst and no glow-up running (`mogChance` 0.35; never the plain slam).
+    Napoleon: the cannon like any shot (`projectileChance`), the horse like a dash (`rideChance`), getting
+    off `dismount` from an edge; the Portrait instead of a shield (`counterChance` 0.4); taps on
+    through a slap that lands (`slapChance`); walks to his hat once past `hatPercent` (40) if nobody is
+    in the way (`hatAhead`). Anyone hits a cannon that points at them if it is in reach (`turnCannon`, `cannonChance`).
+    `koThrow` on a character names its KO throw when that isn't the back throw.
     Recovery works for every character (Pip uses both air jumps; Kettle's short
     rise is its weak spot: from deep below the stage with no jump left it doesn't make it).
   - **Pressing an advantage** (`pressAdvantage`, before grabs and the normal approach; its coin
