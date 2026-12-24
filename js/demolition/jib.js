@@ -18,7 +18,7 @@ export const JIB = {
   accel: 0.00014, // rad/frame² when level: something this long falls slowly
   max: 0.75, // rad, if nothing stops it
   safeX: -250, // left of here it passes overhead (for the CPU)
-  keep: { deck: 0.9, wall: 0.94, plank: 0.98, load: 0.92, barrel: 0.98 }, // speed kept through each
+  keep: { deck: 0.9, wall: 0.94, plank: 0.98, load: 0.92, barrel: 0.98, loo: 0.96 }, // speed kept through each
 };
 
 export const createJib = () => ({

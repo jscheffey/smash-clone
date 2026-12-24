@@ -7,6 +7,7 @@ import { throwing } from '../grapple3d.js';
 import { FighterModel } from '../model3d.js';
 import { ledgeCorner } from '../render.js';
 import { Alive } from './alive.js';
+import { BLUE } from './cabin.js';
 import { teachHeaving } from './heaves.js';
 import { PASSING, asides } from './passing.js';
 import { Reeling, composed } from './reeling.js';
@@ -111,6 +112,7 @@ class FighterView {
     this.frame = undefined;
     this.aside = 0; // toward the camera, going round somebody (passing.js)
     this.wasAside = 0;
+    this.dye = 0; // how blue, 0 to 1 (cabin.js)
     this.lift = { x: 0, y: 0 }; // how far off level what they stand on is (sway.js)
   }
 
@@ -127,6 +129,7 @@ class FighterView {
     // White for a blink, and only whoever took the blow: the one who landed it keeps his colours.
     this.struck = f.hitpause > 0 && f.state === 'hitstun' ? this.struck + 1 : 0;
     const mine = events.filter((e) => e.id === f.id);
+    this.dye = f.respawnTimer > 0 ? 0 : Math.max(0, this.dye - 1 / 360);
     if (!this.model) return;
 
     const L = layoutOf(f);
@@ -148,6 +151,11 @@ class FighterView {
     this.grapple.step(f, game, mine, (f.limp ?? 0) > 0, of);
     const busy = this.grapple.reels || f.state === 'hitstun' || !!(extra && !extra.carry);
     this.alive.step(f, game, events, alarms, { busy, cheer: this.cheer });
+  }
+
+  /** Caught in the toilet's burst: `k` blue all over, for some seconds. */
+  soak(k) {
+    this.dye = Math.max(this.dye, k);
   }
 
   /** Draw it `alpha` of the way between the last two steps. `hang`: the hung things' give. */
@@ -175,6 +183,13 @@ class FighterView {
       if (f.charging) {
         this.model.material.emissive.setHex(0xffb040);
         this.model.material.emissiveIntensity = 0.12 + 0.12 * Math.sin(t * 0.6);
+      }
+      // Blue, and it wears off.
+      const blue = Math.min(1, this.dye * 1.3);
+      this.model.material.color.setRGB(1 - 0.6 * blue, 1 - 0.33 * blue, 1);
+      if (blue && !struck && !f.charging) {
+        this.model.material.emissive.setHex(BLUE);
+        this.model.material.emissiveIntensity = 0.13 * blue;
       }
     }
     ghost(this.facing, f);

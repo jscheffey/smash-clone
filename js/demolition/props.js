@@ -16,10 +16,12 @@ export const PROPS = {
   // load: the share of his speed it costs whoever carries it (less for a heavy fighter). lives: hard
   // knocks before it breaks up. hit: what it does to a body. site: hp it takes off a piece.
   drum: { w: 34, h: 50, load: 0.26, gravity: 0.6 },
-  block: { w: 42, h: 30, load: 0.2, gravity: 0.62, lives: 2, hit: { damage: 11, baseKnockback: 6.5, knockbackGrowth: 0.07, angle: 42 }, site: { deck: 16, wall: 24, plank: 30, load: 20, barrel: 20 } },
-  brick: { w: 48, h: 34, load: 0.22, gravity: 0.62, lives: 2, hit: { damage: 11, baseKnockback: 6.5, knockbackGrowth: 0.07, angle: 42 }, site: { deck: 14, wall: 22, plank: 30, load: 20, barrel: 20 } },
-  slab: { w: 56, h: 26, load: 0.26, gravity: 0.64, lives: 2, hit: { damage: 13, baseKnockback: 7, knockbackGrowth: 0.07, angle: 40 }, site: { deck: 20, wall: 28, plank: 30, load: 20, barrel: 20 } },
-  beam: { w: 118, h: 16, load: 0.34, gravity: 0.62, lives: 5, hit: { damage: 14, baseKnockback: 7.5, knockbackGrowth: 0.075, angle: 38 }, site: { deck: 22, wall: 34, plank: 40, load: 20, barrel: 20 } },
+  block: { w: 42, h: 30, load: 0.2, gravity: 0.62, lives: 2, hit: { damage: 11, baseKnockback: 6.5, knockbackGrowth: 0.07, angle: 42 }, site: { deck: 16, wall: 24, plank: 30, load: 20, barrel: 20, loo: 34 } },
+  brick: { w: 48, h: 34, load: 0.22, gravity: 0.62, lives: 2, hit: { damage: 11, baseKnockback: 6.5, knockbackGrowth: 0.07, angle: 42 }, site: { deck: 14, wall: 22, plank: 30, load: 20, barrel: 20, loo: 34 } },
+  slab: { w: 56, h: 26, load: 0.26, gravity: 0.64, lives: 2, hit: { damage: 13, baseKnockback: 7, knockbackGrowth: 0.07, angle: 40 }, site: { deck: 20, wall: 28, plank: 30, load: 20, barrel: 20, loo: 34 } },
+  beam: { w: 118, h: 16, load: 0.34, gravity: 0.62, lives: 5, hit: { damage: 14, baseKnockback: 7.5, knockbackGrowth: 0.075, angle: 38 }, site: { deck: 22, wall: 34, plank: 40, load: 20, barrel: 20, loo: 34 } },
+  // What is left of a portable toilet (loo.js).
+  bowl: { w: 34, h: 38, load: 0.14, gravity: 0.6, lives: 2, hit: { damage: 10, baseKnockback: 6.5, knockbackGrowth: 0.07, angle: 44 }, site: { deck: 10, wall: 18, plank: 26, load: 20, barrel: 20, loo: 34 } },
   // The Airport's (../airport/).
   suitcase: { w: 46, h: 34, load: 0.12, gravity: 0.58, lives: 3, hit: { damage: 9, baseKnockback: 6, knockbackGrowth: 0.065, angle: 42 }, site: { deck: 10, glass: 40, plank: 20 } },
   carryon: { w: 30, h: 42, load: 0.08, gravity: 0.55, lives: 3, hit: { damage: 7, baseKnockback: 5.5, knockbackGrowth: 0.06, angle: 45 }, site: { deck: 8, glass: 40, plank: 16 } },
@@ -403,7 +405,7 @@ export function flingProps(st, x, y, radius, power) {
 /** What this step broke leaves a lump behind: brickwork by the wall, floor on the level below, a beam. */
 export function leaveLumps(st, breaks) {
   const add = (kind, x, y, vx, vy) => {
-    if (st.loose.length >= CARRY.most) return;
+    if (st.loose.length >= CARRY.most && kind !== 'bowl') return;
     const q = createProp(`loose${st.nextLoose++}`, kind, x, y, 'falling');
     q.vx = vx;
     q.vy = vy;
@@ -413,6 +415,7 @@ export function leaveLumps(st, breaks) {
     // (In off the wall, or it would only ever be the pit's.)
     if (e.type === 'break' && e.kind === 'wall') add('brick', (e.rect.left + e.rect.right) / 2 - e.side * 34, e.rect.bottom - 6, -e.side * (2.4 + e.j * 1.1), -3);
     else if (e.type === 'break' && e.kind === 'deck') add('slab', (e.rect.left + e.rect.right) / 2, e.rect.bottom, 0, 1);
+    else if (e.type === 'break' && e.kind === 'loo') add('bowl', (e.rect.left + e.rect.right) / 2, e.rect.bottom - 2, Math.max(-4, Math.min(4, (e.vx ?? 0) * 0.3)), -7);
     else if (e.type === 'cablesnap') add('beam', e.rect.left + 20, e.rect.bottom, -3.4, 0);
   }
 }

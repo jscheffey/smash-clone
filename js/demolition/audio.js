@@ -21,6 +21,15 @@ const BREAKS = {
     s.noise({ filter: 'highpass', f0: 2600, f1: 1400, dur: 0.08, gain: 0.25 });
     rattle(s, 10, 1, 0.2, 700, 0.12);
   },
+  // Plastic panels going, a tankful of water let go, and the start of a flush.
+  loo: (s) => {
+    s.noise({ filter: 'bandpass', f0: 1300, f1: 500, q: 1.1, dur: 0.16, gain: 0.5 });
+    s.tone({ type: 'triangle', f0: 210, f1: 90, dur: 0.2, gain: 0.3 });
+    s.noise({ filter: 'lowpass', f0: 5200, f1: 500, dur: 0.75, gain: 0.42, delay: 0.03 });
+    s.noise({ filter: 'bandpass', f0: 620, f1: 170, q: 2.4, dur: 1.5, gain: 0.26, delay: 0.28 });
+    for (let i = 0; i < 7; i++) s.tone({ f0: rand(260, 520), f1: rand(560, 900), dur: 0.06, gain: 0.07, delay: 0.5 + i * rand(0.1, 0.19) });
+    rattle(s, 7, 0.7, 0.18, 1100, 0.08);
+  },
   plank: (s) => {
     s.noise({ filter: 'bandpass', f0: 1900, f1: 500, q: 1.4, dur: 0.14, gain: 0.45 });
     s.tone({ type: 'square', f0: 210, f1: 70, dur: 0.12, gain: 0.14 });
@@ -50,6 +59,16 @@ const SITE_SOUNDS = {
     s.tone({ type: 'sawtooth', f0: 48, f1: 112, dur: 1.2, gain: 0.08, delay: 0.12 });
   },
   bonk: (s) => CLANG(s, 0.35),
+  // The toilet: the crane's reversing beeper as it comes, and a hollow box put down.
+  looarrive: (s) => {
+    for (let i = 0; i < 4; i++) s.tone({ type: 'square', f0: 1180, dur: 0.2, gain: 0.035, delay: i * 0.46 });
+    s.tone({ type: 'sawtooth', f0: 70, f1: 58, dur: 2, gain: 0.05 });
+  },
+  looland: (s) => {
+    s.tone({ type: 'triangle', f0: 150, f1: 62, dur: 0.24, gain: 0.42 });
+    s.noise({ filter: 'bandpass', f0: 420, q: 2, dur: 0.16, gain: 0.34 });
+    rattle(s, 4, 0.25, 0.14, 900, 0.04);
+  },
   // The air it pushes, and the chain creaking under the load.
   ballwhoosh: (s, e) => {
     const k = clamp(Math.abs(e.vx ?? 8) / 11, 0.3, 1);
@@ -58,7 +77,12 @@ const SITE_SOUNDS = {
     rattle(s, 4, 0.45, 0.06, 2600, 0.1);
   },
   break: (s, e) => BREAKS[e.kind]?.(s),
-  crack: (s) => {
+  crack: (s, e) => {
+    if (e.kind === 'loo') {
+      s.tone({ type: 'triangle', f0: 230, f1: 120, dur: 0.13, gain: 0.26 });
+      s.noise({ filter: 'bandpass', f0: 700, q: 2, dur: 0.08, gain: 0.24 });
+      return;
+    }
     s.noise({ filter: 'highpass', f0: 3200, f1: 1600, dur: 0.05, gain: 0.14 });
     rattle(s, 3, 0.12, 0.08, 1800, 0.02);
   },
@@ -103,7 +127,13 @@ const SITE_SOUNDS = {
     if (k > 0.5) rattle(s, 3, 0.2, 0.1, 1500, 0.03);
     return undefined;
   },
-  crumble: (s) => {
+  crumble: (s, e) => {
+    if (e.kind === 'bowl') {
+      s.noise({ filter: 'highpass', f0: 3400, f1: 2200, dur: 0.12, gain: 0.34 });
+      for (const f of [1870, 2630, 3490]) s.tone({ type: 'triangle', f0: f, f1: f * 0.97, dur: 0.16, gain: 0.07 });
+      rattle(s, 10, 0.5, 0.2, 3600, 0.03);
+      return;
+    }
     s.noise({ filter: 'lowpass', f0: 2600, f1: 160, dur: 0.3, gain: 0.42 });
     s.tone({ f0: 140, f1: 48, dur: 0.2, gain: 0.3 });
     rattle(s, 9, 0.5, 0.18, 1500, 0.04);

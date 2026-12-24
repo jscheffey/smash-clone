@@ -21,6 +21,7 @@ const GRIPS = {
   brick: { up: [[6, -15, 13], [-6, -15, -13]], low: [[0, -6, 17], [0, -6, -17]] },
   slab: { up: [[8, -11, 14], [-8, -11, -14]], low: [[0, -5, 21], [0, -5, -21]] },
   beam: { up: [[17, -8, 6], [-17, -8, -2]], low: [[15, -4, 9], [-15, -4, -9]] },
+  bowl: { up: [[6, -17, 9], [-6, -17, -9]], low: [[2, -4, 13], [2, -4, -13]] },
   // The airport's (../airport/).
   suitcase: { up: [[8, -17, 10], [-8, -17, -10]], low: [[0, 2, 12], [0, 2, -12]] },
   carryon: { up: [[5, -21, 10], [-5, -21, -10]], low: [[0, 2, 12], [0, 2, -12]] },
@@ -28,7 +29,7 @@ const GRIPS = {
 };
 
 /** Turns it takes in the air per wu it covers, and what it may come to rest on (radians apart). */
-const SPIN = { drum: [0.021, PI * 2], block: [0.017, PI], brick: [0.015, PI], slab: [0.013, PI], beam: [0.022, PI], suitcase: [0.02, PI], carryon: [0.022, PI], vending: [0.011, PI * 2] };
+const SPIN = { drum: [0.021, PI * 2], block: [0.017, PI], brick: [0.015, PI], slab: [0.013, PI], beam: [0.022, PI], bowl: [0.02, PI * 2], suitcase: [0.02, PI], carryon: [0.022, PI], vending: [0.011, PI * 2] };
 
 /**
  * Lying about, they keep behind the line the fighters fight on, so that nobody's legs are lost in
@@ -45,6 +46,7 @@ export class Lumps {
     this.barrels = barrels; // the drums, from pieces.js
     this.block = mats.concrete.clone();
     this.block.color.set(0xcfd2d6);
+    this.china = new THREE.MeshStandardMaterial({ color: 0xf6f5f0, roughness: 0.18 });
     this.shown = new Map(); // key → how it is just now
     this.rings = new Map(); // fighter id → the ring round what they could pick up
     this.at = new THREE.Vector3();
@@ -108,6 +110,25 @@ export class Lumps {
         bar.rotation.z = PI / 2 + j(0.16);
         group.add(bar);
       }
+    } else if (q.kind === 'bowl') {
+      // Seen from the side: the cistern behind, the lid leaning on it.
+      const { china } = this;
+      const foot = new THREE.CylinderGeometry(7, 9.5, 15, 20);
+      group.add(mesh(THREE, foot, china, 3, -h / 2 + 7.5, 0));
+      const profile = [[0, -11], [6, -10], [10, -5], [12, 2], [12.4, 4], [10.4, 4], [9.6, 1], [6, -5], [0, -6.5]].map(([r, y]) => new THREE.Vector2(r, y));
+      const basin = mesh(THREE, new THREE.LatheGeometry(profile, 28), china, 5, 1, 0);
+      basin.scale.x = 1.14;
+      group.add(basin);
+      const seat = mesh(THREE, new THREE.TorusGeometry(10.4, 2, 8, 28), mats.black, 5, 6, 0);
+      seat.rotation.x = PI / 2;
+      seat.scale.set(1.14, 1, 0.7);
+      group.add(seat);
+      const lid = mesh(THREE, new THREE.CylinderGeometry(11.4, 11.4, 2, 28), mats.black, -5.4, 16, 0);
+      lid.rotation.z = PI / 2 + 0.16;
+      group.add(lid);
+      add(9, 21, 24, china, -12.4, 7, 0);
+      add(11, 2.6, 26, china, -12.4, 18, 0);
+      group.add(mesh(THREE, new THREE.CylinderGeometry(1.8, 1.8, 2, 10), mats.steelGrey, -12.4, 20, 5));
     } else if (this.buildOwn(q, group, add, R)) {
       // Another stage's.
     } else {

@@ -7,7 +7,7 @@ import { CARRY, createProp } from './props.js';
 import { SITE, pieceRects } from './site.js';
 
 /** The site's timetable for practice (over TIMES, site.js): nothing happens by itself. */
-export const QUIET = { firstWait: 1e9, ready: [60, 60], jib: 1e9, drums: [0, 1e9, 1e9], respawn: 420, settle: 0 };
+export const QUIET = { firstWait: 1e9, ready: [60, 60], loo: [1e9, 1e9], jib: 1e9, drums: [0, 1e9, 1e9], respawn: 420, settle: 0 };
 
 export const MEND = 480; // frames after the last damage to a piece before it is whole again
 const RESTOCK = 240; // frames before a block that has gone is replaced

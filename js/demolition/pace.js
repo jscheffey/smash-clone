@@ -58,6 +58,7 @@ export const PACES = {
       wait: 1000, // and between its swings
       ready: [480, 240], // the controls work from 8 s in, and 4 s after it is back
       drums: [1920, 3060, 0], // when the crane lowers each one; 0: it is there from the start
+      loo: [1320, 1080], // the first toilet at 22 s; the next is ready 18 s after one has gone
       fuse: 58, // a second to get clear of a lit one
       respawn: 2100,
       settle: 110, // frames of quiet between one event and the next

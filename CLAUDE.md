@@ -121,6 +121,7 @@ demolition.html, demolition.css  the destructible 3D test page (docs/demolition.
 js/demolition/site.js  the breakable stage: the simulation side (pure)
 js/demolition/ball.js  its wrecking ball on a crane: pendulum physics (pure)
 js/demolition/controls.js the box over the deck that calls that ball when hit (pure); pendant.js draws it
+js/demolition/loo.js   the portable toilet it sets down partway through (pure); cabin.js draws it
 js/demolition/jib.js   the finale: that crane's jib falling across the site (pure)
 js/demolition/bodies.js what a breakable stage does to fighters: limp bodies, floors that go (pure)
 js/demolition/venue.js what makes main.js this stage's page (its match, view, sounds, words)
@@ -170,7 +171,7 @@ tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-C
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, jib, pace, turns, props, propscpu and match, airport/gate, engine, buggy, roll, gatecpu and match, retime, curve, grapplemoves)
+**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, propscpu and match, airport/gate, engine, buggy, roll, gatecpu and match, retime, curve, grapplemoves)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.

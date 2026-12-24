@@ -112,7 +112,7 @@ test('at the slower pace they work after a quiet start, never with something els
 
 test('nobody at the controls: the ball comes by itself in the end', () => {
   const { site } = PACES.slower;
-  const s = pair(-330, { times: { drums: [1e9, 1e9, 1e9], jib: 1e9 }, wait: site.firstWait - 5 });
+  const s = pair(-330, { times: { drums: [1e9, 1e9, 1e9], loo: [1e9, 1e9], jib: 1e9 }, wait: site.firstWait - 5 });
   assert.equal(s.count('ballwarn'), 0);
   s.step(NO_INPUT, 20);
   assert.equal(s.count('ballwarn'), 1);

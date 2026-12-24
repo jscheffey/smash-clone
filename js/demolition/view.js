@@ -5,6 +5,7 @@ import { CAMERA3D, cameraPose, mixShot, stepShot, view3d } from '../camera3d.js'
 import { clampShot, koForecast } from '../render.js';
 import { layoutOf } from '../figure.js';
 import { JIB, jibPoint } from './jib.js';
+import { Cabin } from './cabin.js';
 import { Crane } from './crane.js';
 import { EVENING, lampsAt } from './daylight.js';
 import { Debris } from './debris.js';
@@ -76,11 +77,13 @@ export class DemolitionView {
     this.debris = new Debris(THREE, RAPIER, mats, scene);
     this.crane = new Crane(THREE, mats, scene, this.world.jib);
     this.pendant = new Pendant(THREE, mats, scene);
+    this.cabin = new Cabin(THREE, mats, scene);
   }
 
   resetStage() {
     this.crane.reset();
     this.pendant.reset();
+    this.cabin.reset();
     this.pieces.wallShown = {};
     this.pieces.loadFell = this.pieces.loadLanded = null;
   }
@@ -90,6 +93,7 @@ export class DemolitionView {
     this.debris.setBall(ball.x, -ball.y, ball.mode !== 'gone');
     this.crane.step(ball);
     this.pendant.step(game);
+    this.cabin.step(game);
     this.creak(game.site.jib);
   }
 
@@ -103,6 +107,7 @@ export class DemolitionView {
   drawStage(game, alpha, t) {
     this.crane.draw(game, alpha, t);
     this.pendant.draw(game, alpha, t);
+    this.cabin.draw(game, alpha, t, this.world.night);
     this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.jib, this.clock + alpha, this.dip);
   }
 
@@ -307,6 +312,12 @@ export class DemolitionView {
         break;
       }
       case 'crack':
+        if (e.kind === 'loo') {
+          this.cabin.knock(e.vx, e.amount);
+          p.dust(x, y, 3, 2, 12, { alpha: 0.3 });
+          this.shake(0.05);
+          break;
+        }
         p.dust(x, y, 6, 1.8, 14, { color: e.kind === 'plank' ? c.wood : c.concrete, z: 60 });
         this.debris.crumbs(x, y, e.kind === 'wall' ? 45 : 50, (e.vx ?? 0) * 0.5, 4, 3, e.kind === 'plank' ? 'wood' : 'rubble', [3, 8]);
         this.shake(0.05);
@@ -379,6 +390,12 @@ export class DemolitionView {
       case 'bonk': // ...while they weren't listening
         this.pendant.kick(e.vx);
         p.sparks(x, y, 4, 5, { dir: e.vx < 0 ? Math.PI : 0, spread: 0.9 });
+        break;
+      case 'looland':
+        this.cabin.land();
+        p.dust(x, y, 14, 4.5, 20, { alpha: 0.5, z: 30 });
+        this.shake(0.22);
+        this.debris.explode(x, y, 90, 4);
         break;
       case 'ballwhoosh':
         // Low over the floor, it drags the dust up after it.
@@ -495,6 +512,13 @@ export class DemolitionView {
       p.sparks(x + 60, y, 6, 6);
       this.shake(0.45);
       this.zoom(x, y - 60, 0.07, 36);
+    } else if (e.kind === 'loo') {
+      const wet = this.cabin.burst(e, game, this.debris, p);
+      for (const f of game.fighters) if (wet[f.id]) this.fighters.of(f, game).soak(wet[f.id]);
+      p.dust(x, -r.bottom, 10, 4, 20, { alpha: 0.4 });
+      this.wave(x, y, 0.016);
+      this.shake(0.34);
+      if (e.cause === 'smash') this.zoom(x, y, 0.13, 44);
     } else if (e.kind === 'plank') {
       this.debris.breakPlank(e, this.pieces.planks[e.i].boards);
       p.dust(x, y, 10, 3, 18, { color: c.wood });
@@ -510,6 +534,7 @@ export class DemolitionView {
     const y = -e.y;
     const { w, h } = PROPS[e.kind];
     const bricks = e.kind === 'brick';
+    const china = e.kind === 'bowl';
     const color = new this.THREE.Color();
     if (e.kind === 'beam') {
       this.debris.spawn({ pool: 'metal', size: [w * 0.55, h * 0.7, 14], at: [x, y, 0], vel: [e.vx * 0.3, 5, 3], spin: [2, 3, 9] });
@@ -521,7 +546,7 @@ export class DemolitionView {
       this.debris.spawn({
         pool: bricks ? 'brick' : 'rubble',
         size: bricks ? [20 * s, 10 * s, 14 * s] : [17 * s, 14 * s, 16 * s],
-        color: bricks ? color.setRGB(tone, tone * 0.95, tone * 0.93) : null,
+        color: bricks ? color.setRGB(tone, tone * 0.95, tone * 0.93) : china ? color.setRGB(1.5, 1.5, 1.46) : null,
         at: [x + (Math.random() - 0.5) * w * 0.8, y + (Math.random() - 0.5) * h, (Math.random() - 0.5) * 26],
         vel: [e.vx * (0.1 + Math.random() * 0.5) + (Math.random() - 0.5) * 6, 2 + Math.random() * 6, (Math.random() - 0.4) * 8],
         spin: [(Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14],
