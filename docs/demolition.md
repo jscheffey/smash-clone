@@ -170,7 +170,7 @@ Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with
 chain, trolley and the falling jib · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held, thrown or limp) ·
-`fighters.js` the two models (model3d.js, as ?render=3d) · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
+`fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.
 
@@ -185,6 +185,16 @@ jib pull less with a crowd in; the falling jib gets the whole pull. Over 20 CPU 
 person's fighter in the first place: the shot is over 1000 wu wide 34 → 14% of the time, the median
 870 → 770 wu, the others are off screen 0.5 → 5% of the time (median 0.6 s), the person's own 0.5%
 as before.
+
+**Finding the fighters** (`standout.js`): they fight on the line z = 0, so nothing is left lying between
+that and the camera. A falling slab's front half goes over the front of the foundation and the rest
+against the back (`breakSlab`); a chunk or brick that comes to rest in front of them all the same
+crumbles within a second or two (`LANE`, debris.js); drums and lumps lie behind the line and are drawn
+on to it when lifted (`BEHIND`, lumps.js); so do the fallen beams (`loadDepth`, pieces.js). Whatever part of a
+fighter something still hides by 18 wu or more shows through it as an outline in the player's colour
+(`hiddenPart`: drawn before the fighters, only where they are behind, so anything a fighter should
+not show through needs `renderOrder` `ORDER`). `edgeLight` puts a rim of light round them, warm and faint at
+sunset, cool and strong at night.
 
 **Attack trails** (`Swings`, swings.js; the regular 3D game keeps its own, fx3d.js): `HITS_WITH` says
 what each move hits with (a fist, a knee, the head, the bat, the whole body), so a new move needs a line

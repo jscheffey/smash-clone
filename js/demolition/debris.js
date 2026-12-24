@@ -4,6 +4,7 @@
 //
 // Positions are given in scene units (wu, +y up); Rapier works in metres.
 import { BALL } from './ball.js';
+import { loadDepth } from './pieces.js';
 import { SITE, pieceRects } from './site.js';
 
 const M = 45; // wu per metre
@@ -14,6 +15,9 @@ const FLOOR = -1100; // wu: gone below this
 const THUD = 6.5; // m/s: a lump that stops from faster than this lands with a puff and a thump
 const LINGER = 280; // steps a lump may lie still before it can be cleared away
 const LITTER = 55; // loose lumps left lying about once that time is up
+const LANE = [-34, 88]; // z between which rubble gets between the fighters and the camera
+const CLUTTER = 50; // steps a big chunk, and
+const LITTERED = 110; // a brick may lie still there before it crumbles away
 const KICK = 2.4; // wu/step: a fighter going faster than this scatters what is at their feet
 
 /** A blow's velocity (sim wu/frame, +y down) as scene m/s. */
@@ -63,6 +67,7 @@ export class Debris {
     this.statics = new Map();
     this.fighters = new Map();
     this.ball = null;
+    this.crumbled = []; // and what crumbled where it lay: { x, y, z, big }
     this.thuds = []; // this step's hard landings: { x, y, weight 0..1 }
     const white = new THREE.Color(1, 1, 1);
     for (const pool of Object.values(this.pools)) {
@@ -102,7 +107,8 @@ export class Debris {
     const load = st.load;
     // The beams move while they fall, so their collider is made anew where they are.
     if (load.state === 'falling') this.setStatic('load', false);
-    slab('load', true, pieceRects.load(load), -68, 32);
+    const z = loadDepth(load);
+    slab('load', true, pieceRects.load(load), z - 68, z + 32);
   }
 
   /** Bodies of the fighters (and the wrecking ball) shoulder the rubble aside. */
@@ -247,11 +253,20 @@ export class Debris {
   tidy() {
     const lying = this.bodies.filter((b) => !b.mesh && !b.sink && b.still > LINGER);
     for (let i = 0; i < lying.length - LITTER; i++) this.retire(lying[i]);
+    // And what has come to rest in front of the fighters, small stuff apart, sooner than that.
+    for (const b of this.bodies) {
+      if (b.sink || b.still < (b.mesh ? CLUTTER : LITTERED) || (!b.mesh && b.size[1] < 12)) continue;
+      const t = b.body.translation();
+      if (t.z * M < LANE[0] || t.z * M > LANE[1]) continue;
+      this.retire(b);
+      this.crumbled.push({ x: t.x * M, y: t.y * M, z: t.z * M, big: !!b.mesh });
+    }
   }
 
   step() {
     this.world.step();
     this.thuds.length = 0;
+    this.crumbled.length = 0;
     this.steps = (this.steps ?? 0) + 1;
     if (this.steps % 20 === 0) this.tidy();
     for (let i = this.bodies.length - 1; i >= 0; i--) {
@@ -342,6 +357,9 @@ export class Debris {
       const vel = this.fling(e, x, y, z, 1);
       // A slab gives way downward: it sags out of the deck rather than leaping up.
       if (e.cause !== 'boom') vel[1] = Math.min(vel[1], 1.5) - Math.random() * 2;
+      // The front half goes over the front of the foundation, the rest against the back of it, so
+      // that the fighters are left room between.
+      vel[2] = z > -25 ? 4.6 + Math.random() * 2.4 : Math.min(vel[2], 0) - 0.4 - Math.random();
       this.spawn({ mesh, points: c.points, size: [30, 30, 30], at: c.at, vel, spin: [(Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 2.4] });
     }
   }

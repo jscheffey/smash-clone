@@ -130,7 +130,7 @@ js/demolition/daylight.js its evening, sunset to floodlit night by the match clo
 js/demolition/framing.js what its camera frames: close on the fight, stragglers left to an arrow (pure, cosmetic)
 js/demolition/city.js  its sky and city, by their own shaders
 js/demolition/online.js its online room screen and connections (session.js + online.js glue)
-js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, fighters, swings, particles, post, hud, audio, textures, geo, sway)
+js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, fighters, standout, swings, particles, post, hud, audio, textures, geo, sway)
 js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
 js/bobble.js   bobblehead art: every roster character as a caricature bobblehead (the Slugger's bat and syringe, the Looksmaxxer's phone, stick and ring light too), drawn from figure.js's pose

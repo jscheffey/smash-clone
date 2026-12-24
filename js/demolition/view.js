@@ -542,6 +542,7 @@ export class DemolitionView {
     this.creak(game.site.jib);
     this.debris.step();
     this.land(this.debris.thuds);
+    for (const c of this.debris.crumbled.slice(0, 5)) this.particles.dust(c.x, c.y, c.big ? 3 : 1, 1, c.big ? 15 : 8, { alpha: 0.22, up: 0.4, z: c.z, life: 30 });
     this.particles.step();
 
     const lamps = lampsAt(game.stage.times.jib);
@@ -675,6 +676,7 @@ export class DemolitionView {
     this.debris.draw();
     this.particles.draw();
     this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.jib, this.clock + alpha, this.dip);
+    this.fighters.light(this.world.night);
     this.placeCamera(game, alpha, this.clock + alpha);
 
     const u = this.post.composite.uniforms;

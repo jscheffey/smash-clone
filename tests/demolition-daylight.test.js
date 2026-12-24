@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { daylight, evening, EVENING, lampPower, lampsAt } from '../js/demolition/daylight.js';
 import { paceOf } from '../js/demolition/pace.js';
+import { edgeLight } from '../js/demolition/standout.js';
 import { createSiteStage } from '../js/demolition/site.js';
 
 const finales = ['slower', 'original'].map((pace) => createSiteStage(paceOf(pace)).times.jib);
@@ -48,4 +49,11 @@ test('the floodlights strike one after the other, stutter, then stay on', () => 
       for (let t = EVENING.strike; t < 3000; t += 50) assert.equal(lampPower(from + t, finale, bank), 1);
     }
   }
+});
+
+test('the light round the fighters turns from warm to cool and grows as night falls', () => {
+  const sum = (c) => c[0] + c[1] + c[2];
+  const [dusk, half, night] = [0, 0.5, 1].map(edgeLight);
+  assert.ok(sum(dusk) < sum(half) && sum(half) < sum(night));
+  assert.ok(dusk[0] > dusk[2] && night[2] > night[0]);
 });
