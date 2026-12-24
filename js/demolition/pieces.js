@@ -8,6 +8,9 @@ const DECK_Z = { back: -120, front: 70 };
 const WALL_Z = { back: -90, front: 50 };
 const PLANK_Z = { back: -55, front: 45 };
 
+/** The fallen beams come to rest with their front along the fighters' line, not across it. */
+export const loadDepth = (load) => (load.state === 'hung' ? 0 : -34 * Math.max(0, Math.min(1, load.y / 200)));
+
 const damageStage = (hp, max) => {
   const lost = 1 - hp / max;
   return lost < SITE.crackFrom ? -1 : Math.min(2, Math.floor(((lost - SITE.crackFrom) / (1 - SITE.crackFrom)) * 3));
@@ -419,7 +422,7 @@ export class Pieces {
     }
     const give = (load.state === 'hung' && hang?.of('load', alpha)) || { x: 0, y: 0, lean: 0 };
     tilt -= Math.atan(give.lean);
-    this.load.position.set(load.x + give.x, -y - SITE.load.thick / 2 + bounce - give.y, 0);
+    this.load.position.set(load.x + give.x, -y - SITE.load.thick / 2 + bounce - give.y, loadDepth(load));
     this.load.rotation.z = tilt;
     this.sling.visible = load.state === 'hung';
     const hook = this.hook - give.y;
@@ -446,7 +449,7 @@ export class Pieces {
       if (view.rope.visible) {
         const top = -by + SITE.barrel.h;
         view.rope.scale.y = 960 - top;
-        view.rope.position.set(b.x, (960 + top) / 2, 0);
+        view.rope.position.set(b.x, (960 + top) / 2, view.group.position.z);
       }
     });
   }

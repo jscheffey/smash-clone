@@ -4,6 +4,7 @@
 import { box, boxBatch, mesh } from './geo.js';
 import { prism } from './pieces.js';
 import { PROPS, allProps, inReach } from './props.js';
+import { ORDER } from './standout.js';
 import { seeded } from './textures.js';
 
 const PI = Math.PI;
@@ -24,6 +25,12 @@ const GRIPS = {
 
 /** Turns it takes in the air per wu it covers, and what it may come to rest on (radians apart). */
 const SPIN = { drum: [0.021, PI * 2], block: [0.017, PI], brick: [0.015, PI], slab: [0.013, PI], beam: [0.022, PI] };
+
+/**
+ * Lying about, they keep behind the line the fighters fight on, so that nobody's legs are lost in
+ * them; in somebody's hands or in the air they are on it.
+ */
+const BEHIND = -48;
 
 export class Lumps {
   constructor(THREE, mats, scene, barrels) {
@@ -117,8 +124,8 @@ export class Lumps {
       let v = this.shown.get(q.key);
       if (!v) {
         const barrel = q.kind === 'drum' ? this.barrels[Number(q.key.slice(6))] : null;
-        v = { group: barrel ? barrel.group : this.build(q), own: !barrel, kind: q.kind, x: q.x, y: q.y, angle: 0, turn: 0, lag: 0, slip: 0 };
-        v.prev = { x: q.x, y: q.y, angle: 0 };
+        v = { group: barrel ? barrel.group : this.build(q), own: !barrel, kind: q.kind, x: q.x, y: q.y, z: BEHIND, angle: 0, turn: 0, lag: 0, slip: 0 };
+        v.prev = { x: q.x, y: q.y, z: BEHIND, angle: 0 };
         this.shown.set(q.key, v);
       }
       this.move(q, v, game, particles);
@@ -131,12 +138,14 @@ export class Lumps {
   }
 
   move(q, v, game, particles) {
-    v.prev = { x: v.x, y: v.y, angle: v.angle };
+    v.prev = { x: v.x, y: v.y, z: v.z, angle: v.angle };
     const holder = q.state === 'held' ? game.fighters.find((f) => f.id === q.by) : null;
     if (holder?.frozen) return;
     v.x = q.x;
     v.y = q.y;
     v.state = q.state;
+    const flying = q.state === 'thrown' || (q.state === 'falling' && Math.abs(q.vx) + Math.abs(q.vy) > 6);
+    v.z += ((holder || flying ? 0 : BEHIND) - v.z) * (holder ? 0.26 : flying ? 0.5 : 0.12);
     const [rate, rest] = SPIN[q.kind];
     const level = Math.round(v.angle / rest) * rest;
     if (holder) {
@@ -187,8 +196,14 @@ export class Lumps {
       v.group.visible = true;
       // On the floor it turns about its corner, not through it.
       const corner = v.state === 'idle' || v.state === 'fused' || v.state === 'falling' ? this.stick(v.kind, angle) : 0;
-      v.group.position.set(lerp(v.prev.x, v.x, alpha), -lerp(v.prev.y, v.y, alpha) + h / 2 + corner, 0);
+      v.group.position.set(lerp(v.prev.x, v.x, alpha), -lerp(v.prev.y, v.y, alpha) + h / 2 + corner, lerp(v.prev.z, v.z, alpha));
       v.group.rotation.z = angle;
+      // In or near somebody's hands it is drawn with the fighters, or his fingers show through it.
+      const order = v.z > BEHIND * 0.8 ? ORDER : 0;
+      if (v.order !== order) {
+        v.order = order;
+        v.group.traverse((o) => (o.renderOrder = order));
+      }
     }
     for (const f of game.fighters) {
       const q = mine.includes(f.id) && !f.out && !f.carry && f.grounded && game.phase === 'play' ? inReach(game, f) : null;
@@ -211,7 +226,7 @@ export class Lumps {
       ring.visible = true;
       const beat = 0.5 + 0.5 * Math.sin((game.frame + alpha) * 0.16);
       ring.scale.set(PROPS[q.kind].w * 0.5 + 13 + beat * 3, 27 + beat * 3, 1);
-      ring.position.set(q.x, -q.y + 2, 0);
+      ring.position.set(q.x, -q.y + 2, this.shown.get(q.key)?.z ?? 0);
       ring.material.opacity = 0.55 + 0.35 * beat;
     }
   }

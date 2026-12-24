@@ -1,4 +1,4 @@
-// The two fighters: their skinned models posed as ?render=3d poses them (model3d.js), with a floppy
+// The fighters: their skinned models posed as ?render=3d poses them (model3d.js), with a floppy
 // body (grapple3d.js) taking over while one is held, thrown or limp, a shield bubble, a player-colour ring on the
 // floor below and the smear trails off their attacks. Cosmetic only: reads the game.
 import { layoutOf } from '../figure.js';
@@ -8,6 +8,7 @@ import { FighterModel } from '../model3d.js';
 import { Ragdoll } from '../ragdoll.js';
 import { teachHeaving } from './heaves.js';
 import { ledgeCorner, surfaceBelow } from '../render.js';
+import { addEdge, edgeLight, hiddenPart } from './standout.js';
 
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -18,6 +19,7 @@ function ghost(object, f) {
   const blink = f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0 ? 0.4 : 1;
   const alpha = f.intangible ? blink * 0.55 : blink;
   object.traverse((o) => {
+    if (o.userData.hidden) return;
     for (const m of [o.material ?? []].flat()) {
       if (alpha >= 1 && !m.userData.solid) continue;
       const solid = (m.userData.solid ??= { transparent: m.transparent, opacity: m.opacity });
@@ -61,7 +63,7 @@ function shieldBubble(THREE, color) {
 }
 
 class FighterView {
-  constructor(THREE, models, f, scene, alt) {
+  constructor(THREE, models, f, scene, alt, edge) {
     this.THREE = THREE;
     this.id = f.id;
     this.cheer = null; // steps into the win dance
@@ -81,6 +83,8 @@ class FighterView {
       this.facing.add(this.model.object);
       this.grapple = new Grapple(THREE, this.model, this.key, this.root, this.facing);
       teachHeaving(this.model.anim);
+      addEdge(this.model.object, edge);
+      this.hidden = hiddenPart(THREE, this.model.mesh, color);
       this.load = { key: null, k: 0 }; // the prop its hands are on (lumps.js), and how firmly
     } else {
       // The model didn't load: a capsule in the player's colour keeps the match playable.
@@ -208,6 +212,7 @@ export class Fighters {
     this.models = models;
     this.scene = scene;
     this.views = new Map();
+    this.edge = { value: new THREE.Color() }; // the light round their edges (standout.js)
   }
 
   reset() {
@@ -220,9 +225,14 @@ export class Fighters {
     if (!v) {
       // A mirror match: the second of the same character wears the other colours.
       const alt = game.fighters.some((o) => o.slot < f.slot && o.p.art === f.p.art);
-      this.views.set(f.id, (v = new FighterView(this.THREE, this.models, f, this.scene, alt)));
+      this.views.set(f.id, (v = new FighterView(this.THREE, this.models, f, this.scene, alt, this.edge)));
     }
     return v;
+  }
+
+  /** `night`: how far on the evening is, 0 to 1. */
+  light(night) {
+    this.edge.value.setRGB(...edgeLight(night));
   }
 
   step(game, events) {
