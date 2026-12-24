@@ -194,7 +194,7 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `framing.js` what the camera frames (pure) · `crane.js` the ball,
 chain, trolley and the falling jib · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
-(js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held, thrown or limp) ·
+(js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) ·
 `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.
@@ -288,6 +288,23 @@ boards. Anyone tearing across the deck kicks the loose stuff off it (`Debris.kic
 it jump, and what has lain still for about five seconds is cleared down to 55 lumps (`LINGER`,
 `LITTER`, debris.js). In the air a limp body's hips follow the simulation and the joints
 further out follow less (`CARRY` in ragdoll3.js), so limbs trail.
+
+**Being hit** (`reeling.js`, numbers in `REEL`; drawing only): the floppy body has everybody who is
+struck, not just the limp (four hits in five launch slower than that and used a canned tumble).
+
+- *Struck:* while the hit freezes, the joints near the blow give with it (`crumple`), feet planted.
+- *Sent off:* trunk first, limbs trailing, turned by where the blow landed: a hit high up sends the
+  head first, a sweep takes the feet away. `daze` is how floppy it leaves them: nothing up to a
+  launch of 3.5, a rag from 8. A light hit only rocks them on their feet.
+- *Coming round* (`wake`, 0 to 1): from 12 steps before the simulation gives control back, or 24
+  before a limp fighter may get up. In the air they turn the rest of the way over and land on their
+  feet; on the floor, feet under them first, then up. Faster if they are already doing something.
+- The body is pulled toward the joints of the animation (`goal`, read as each frame is drawn), which
+  is told they are standing or falling meanwhile (`composed`). It is the grab body with `loose` and
+  `carry` replaced; `?render=3d` keeps the old tumble.
+
+Over four CPU matches: about 60 hits each, 13 steps from stirring to upright (26 at most), and the
+hips never further than 45 wu from the fighter the simulation has.
 
 **Cost:** still scenery is merged by material (`mergeStatic`, geo.js) and only rubble slots in use
 are drawn: with four fighters about 250–395 draw calls and 160–290k triangles a frame with shadows,

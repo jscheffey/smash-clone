@@ -1,13 +1,13 @@
 // The fighters: their skinned models posed as ?render=3d poses them (model3d.js), with a floppy
-// body (grapple3d.js) taking over while one is held, thrown or limp, a shield bubble, a player-colour ring on the
+// body (reeling.js) taking over while one is struck, held, thrown or limp, a shield bubble, a player-colour ring on the
 // floor below and the smear trails off their attacks. Cosmetic only: reads the game.
 import { layoutOf } from '../figure.js';
 import { CHEER_RATE } from '../anim3d.js';
-import { Grapple, throwing } from '../grapple3d.js';
+import { throwing } from '../grapple3d.js';
 import { FighterModel } from '../model3d.js';
-import { Ragdoll } from '../ragdoll.js';
+import { ledgeCorner } from '../render.js';
 import { teachHeaving } from './heaves.js';
-import { ledgeCorner, surfaceBelow } from '../render.js';
+import { Reeling, composed } from './reeling.js';
 import { addEdge, edgeLight, hiddenPart } from './standout.js';
 
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
@@ -81,7 +81,7 @@ class FighterView {
     this.model = loaded ? new FighterModel(THREE, loaded.spec, loaded.glb, { alt, height: L.height, clips: loaded.clips }) : null;
     if (this.model) {
       this.facing.add(this.model.object);
-      this.grapple = new Grapple(THREE, this.model, this.key, this.root, this.facing);
+      this.grapple = new Reeling(THREE, this.model, this.key, this.root, this.facing);
       teachHeaving(this.model.anim);
       addEdge(this.model.object, edge);
       this.hidden = hiddenPart(THREE, this.model.mesh, color);
@@ -105,7 +105,6 @@ class FighterView {
     this.shield = shieldBubble(THREE, color);
     this.shield.position.y = -L.centreY;
     this.root.add(this.shield);
-    this.flail = new Ragdoll(f.p.body);
     this.frame = undefined;
     this.lift = { x: 0, y: 0 }; // how far off level what they stand on is (sway.js)
   }
@@ -114,20 +113,11 @@ class FighterView {
   step(f, game, events, of) {
     if (f.out) {
       this.grapple?.reset();
-      this.flail.active = false;
       return;
     }
     // White for a blink, and only whoever took the blow: the one who landed it keeps his colours.
     this.struck = f.hitpause > 0 && f.state === 'hitstun' ? this.struck + 1 : 0;
     const mine = events.filter((e) => e.id === f.id);
-    const flail = this.flail;
-    for (const e of mine) {
-      if (e.type === 'hit' || e.type === 'throw') flail.hit(f, e.dir, e.strength);
-      else if (e.type === 'bounce') flail.bounce(e.strength);
-      else if (e.type === 'shieldbreak') flail.hit(f, -f.facing, 10);
-      else if (e.type === 'respawn' || e.type === 'ko') flail.active = false;
-    }
-    flail.step(f, (x, y) => surfaceBelow(game.stage, x, y));
     if (!this.model) return;
 
     const L = layoutOf(f);
@@ -141,10 +131,10 @@ class FighterView {
     const rollK = clamp(f.stateFrame / (f.p.rollIntangible?.[1] ?? 1), 0, 1);
     const roll = f.state === 'roll' ? f.dodgeDir * f.facing * (1 - (1 - rollK) * (1 - rollK)) * Math.PI * 2 : 0;
     // The winner dances, whenever they're stood still after the match.
-    const still = f.grounded && !f.move && (f.state === 'idle' || f.state === 'run') && Math.abs(f.vx) < 1.5 && !flail.active;
+    const still = f.grounded && !f.move && (f.state === 'idle' || f.state === 'run') && Math.abs(f.vx) < 1.5 && !this.grapple.body.active;
     const won = game.phase === 'over' && game.winner === f.id && game.frame - game.overFrame > 14;
     this.cheer = won && still ? (this.cheer === null ? 0 : this.cheer + 1) : null;
-    this.model.step(f, L, game.frame, { extra, rag: flail.active ? flail.pose(1) : null, roll, cheer: this.cheer });
+    this.model.step(composed(f), L, game.frame, { extra, roll, cheer: this.cheer });
 
     this.grapple.step(f, game, mine, (f.limp ?? 0) > 0, of);
   }
@@ -165,8 +155,7 @@ class FighterView {
     this.root.position.set(x + jitter + this.lift.x, -y + hop - this.lift.y, 0);
     this.facing.scale.x = f.facing >= 0 ? 1 : -1;
     if (this.model) {
-      const lying = this.flail.active && f.grounded;
-      this.model.pose(f, this.L, alpha, { lie: lying && !this.grapple.body.active });
+      this.model.pose(f, this.L, alpha);
       this.grapple.drawBody();
       const struck = this.struck > 0 && this.struck <= 3 && !this.calm && !throwing(f);
       this.model.flash(struck);

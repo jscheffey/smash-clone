@@ -77,47 +77,60 @@ export class Grapple {
     this.fight(f, holder, mine);
     if (mine.some((e) => e.type === 'throw')) this.thrown = true;
     else if (f.state !== 'hitstun') this.thrown = false;
-    const flying = f.state === 'hitstun' && (limp || this.thrown);
-
     if (g && g.loose > 0.02) {
       if (!body.active) body.start(0, 0, 0);
       body.weight += (g.loose - body.weight) * 0.3;
       body.free = g.orbit !== 0;
       this.wriggle(f, g);
-    } else if (flying) {
+    } else this.loose(f, mine, limp);
+    if (body.active && !frozen) {
+      if (g) body.step(null, false, game.stage.solids, game.stage.platforms, this.guide(f, holder, g));
+      else this.carry(f, game, limp);
+    }
+    this.reachOut(f, game);
+    this.tug = (f.holding && of?.(f.holding)?.struggle) || 0;
+  }
+
+  /** Not in anybody's hands: the floppy body takes over in flight, and gives way to the animation after. */
+  loose(f, mine, limp) {
+    const { body } = this;
+    if (f.state === 'hitstun' && (limp || this.thrown)) {
       const struck = mine.some((e) => e.type === 'hit' || e.type === 'crashthrough' || e.type === 'throw');
       const spin = -(Math.sign(f.vx) || f.facing) * Math.min(0.2, 0.05 + Math.hypot(f.vx, f.vy) * 0.008);
       if (!body.active || body.weight < 0.35) body.start(f.vx, -f.vy, spin);
       else if (struck) body.kick(f.vx, -f.vy, spin);
-      if (struck) {
-        // Thrown from wherever the hands had it: ease onto the simulation's path, no jump.
-        const pin = this.pin(f, limp);
-        this.off = { x: body.p.hips.x - pin.x, y: body.p.hips.y - pin.y };
-      }
+      if (struck) this.catchUp(f, limp);
       body.weight = Math.min(1, body.weight + 0.2);
-    } else if (body.active) {
-      body.weight -= 1 / 14;
-      if (body.weight <= 0) {
-        body.weight = 0;
-        body.active = false;
-        body.free = false;
-      }
-    }
-    if (body.active && !frozen) {
-      const { solids, platforms } = game.stage;
-      if (g) body.step(null, false, solids, platforms, this.guide(f, holder, g));
-      else {
-        body.free = body.free && !f.grounded;
-        const pin = this.pin(f, limp || this.thrown);
-        this.off.x *= 0.8;
-        this.off.y *= 0.8;
-        pin.x += this.off.x;
-        pin.y += this.off.y;
-        body.step(pin, flying ? !f.grounded : false, solids, platforms);
-      }
-    }
-    this.reachOut(f, game);
-    this.tug = (f.holding && of?.(f.holding)?.struggle) || 0;
+    } else if (body.active) this.fade(1 / 14);
+  }
+
+  /** Thrown from wherever the hands had it: ease onto the simulation's path, no jump. */
+  catchUp(f, down) {
+    const pin = this.pin(f, down);
+    this.off = { x: this.body.p.hips.x - pin.x, y: this.body.p.hips.y - pin.y };
+  }
+
+  /** The animation takes back over, by `k` a step. */
+  fade(k) {
+    const { body } = this;
+    body.weight -= k;
+    if (body.weight > 0) return;
+    body.weight = 0;
+    body.active = false;
+    body.free = false;
+  }
+
+  /** One step of a floppy body nobody holds: its hips go where the simulation has the fighter. */
+  carry(f, game, limp) {
+    const { body } = this;
+    const down = limp || this.thrown;
+    body.free = body.free && !f.grounded;
+    const pin = this.pin(f, down);
+    this.off.x *= 0.8;
+    this.off.y *= 0.8;
+    pin.x += this.off.x;
+    pin.y += this.off.y;
+    body.step(pin, f.state === 'hitstun' && down && !f.grounded, game.stage.solids, game.stage.platforms);
   }
 
   /** Where the simulation has the hips (scene). */
