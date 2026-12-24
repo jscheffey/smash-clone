@@ -2,12 +2,12 @@
 // going on, and everything broken put back after a while. This is the part without a page: the list
 // of a fighter's moves, which of them have been tried, and the tidying up. It changes the game from
 // outside its step (`tend`), so it is for matches at one screen only.
-import { siteGame } from './match.js';
+import { QUIET, siteGame } from './match.js';
 import { CARRY, createProp } from './props.js';
 import { SITE, pieceRects } from './site.js';
 
-/** The site's timetable for practice (over TIMES, site.js): nothing happens by itself. */
-export const QUIET = { firstWait: 1e9, ready: [60, 60], loo: [1e9, 1e9], jib: 1e9, drums: [0, 1e9, 1e9], respawn: 420, settle: 0 };
+
+export { QUIET };
 
 export const MEND = 480; // frames after the last damage to a piece before it is whole again
 const RESTOCK = 240; // frames before a block that has gone is replaced

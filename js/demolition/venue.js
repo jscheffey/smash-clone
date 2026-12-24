@@ -1,19 +1,20 @@
 // What makes main.js the Demolition Site's page: the match, the picture, the sound and the few words
 // that differ from one stage to another (../airport/venue.js is the other one).
 import { SiteAudio } from './audio.js';
-import { SITE_BUILD, SITE_ROSTER, onlineSiteGame, siteGame } from './match.js';
+import { SITE_BUILD, SITE_ROSTER, onlineSiteGame, siteCast, siteGame } from './match.js';
 import { DemolitionView } from './view.js';
 
 export const venue = {
   View: DemolitionView,
   Audio: SiteAudio,
   makeGame: siteGame,
+  cast: siteCast, // who stands on the front page to be picked
   onlineGame: onlineSiteGame,
   build: SITE_BUILD,
   roster: SITE_ROSTER,
   practice: true,
   music: 'construction', // a key of TRACKS (music.js)
-  tip: 'hit the hanging yellow box while its lamp is green and the wrecking ball swings, on the side of the lit arrow',
+  tip: 'Hit the hanging box while its lamp is green to swing the wrecking ball',
   things: 'a drum or a block', // what there is to lift
   tally: (game) => `${game.site.broken} pieces wrecked`,
   /** The fight behind the menu has gone on long enough: start another. */

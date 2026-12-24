@@ -131,6 +131,7 @@ js/demolition/turns.js CPUs that wait their turn, at the slower pace (pure)
 js/demolition/props.js what can be picked up, carried and thrown there (drums, blocks, lumps, a beam) (pure)
 js/demolition/propscpu.js CPUs fetching and throwing them (pure)
 js/demolition/practice.js its practice mode: move lists, the dummy, mending the site (pure); panel.js draws it
+js/demolition/placings.js the results' places, knockouts and damage (pure)
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
 js/demolition/alive.js  what fighters notice: looking, ducking, teetering, slumping, windmilling (cosmetic)
@@ -171,7 +172,7 @@ tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-C
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, propscpu and match, airport/gate, engine, buggy, roll, gatecpu and match, retime, curve, grapplemoves)
+**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, propscpu, placings and match, airport/gate, engine, buggy, roll, gatecpu and match, retime, curve, grapplemoves)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.

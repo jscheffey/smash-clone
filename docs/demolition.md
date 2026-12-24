@@ -13,6 +13,22 @@ desktop, medium on touch, and steps down if frames run slow), `?seed=N` (the CPU
 room), `?server=…` and `?rtc=0` as for the main game. For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
 It needs WebGL 2 and no fallback: without it the page says it couldn't start.
 
+## The front page
+
+The fighters are the buttons. `venue.cast` builds a match in which one of each stands side by side and
+nothing goes on (`siteCast`, match.js; `airportCast`), `view.cast` puts the camera low and close on them,
+and main.js keeps a button over each (`placeCast`). Whoever has the pointer or the focus (`pick`) steps
+forward and does their win dance (`SHOW`, fighters.js); a click, Enter, J or a pad's attack plays them, and
+practice opens with whoever was picked last. Arrow keys and pads go to the nearest button that way
+(`moveFocus`). The room screen still has a CPU fight behind it.
+
+The first 12 s of a match show the keys (`keyHelp`). The results give each fighter's place, knockouts,
+damage dealt and pieces broken (`Placings`, placings.js, pure: read off the events after each step), with
+the HUD out of the way and the winner framed above them.
+
+(style.css has rules for `#menu`, `#results` and `#hint` of the main game: the page's own have to outrank
+them. The old front page was dark because one of them won.)
+
 ## Two paces
 
 John found the site too chaotic to get a feel for the fighters and moves (2026-12-24), so there are

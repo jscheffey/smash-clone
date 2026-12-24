@@ -12,10 +12,11 @@ import { loadModels } from '../models3d.js';
 import { Music } from '../music.js';
 import { Sound } from '../sound.js';
 import { attachTouchControls } from '../touch.js';
-import { Hud } from './hud.js';
+import { COLOURS, Hud } from './hud.js';
 import { Lobby } from './online.js';
 import { PACES } from './pace.js';
 import { PracticePanel } from './panel.js';
+import { Placings } from './placings.js';
 import { Practice, Tried, practiceGame } from './practice.js';
 import { QUALITY } from './view.js';
 
@@ -51,6 +52,19 @@ const music = new Music(sound);
 const siteAudio = new venue.Audio(sound);
 const hud = new Hud($('hud'));
 
+// The fighters on the front page, one button over each: a click plays them.
+const SOLO = { brawler: 'chud', kettle: 'kettle', slugger: 'slugger' };
+const castButtons = venue.roster.map((key) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.cast = key;
+  b.dataset.start = SOLO[key];
+  b.innerHTML = `<span><b>${CHARACTERS[key].name}</b><small>${CHARACTERS[key].blurb}</small></span>`;
+  for (const type of ['pointerenter', 'focus']) b.addEventListener(type, () => screen === 'menu' && view.cast && pick(key));
+  $('cast').append(b);
+  return b;
+});
+
 let view = null;
 let game = null;
 let mode = null; // key of MODES while a match is on
@@ -62,6 +76,7 @@ let overFor = 0;
 let slowParity = 0;
 let slowThird = 0;
 let learner = venue.roster.includes(params.get('who')) ? params.get('who') : 'brawler';
+let placings = null;
 let practice = null; // { tidy, tried } while practising
 let halfParity = 0;
 
@@ -86,7 +101,8 @@ function newGame(key, extra = {}) {
 function describeModes() {
   const four = count === 4;
   const solo = four ? 'against three CPUs' : 'against the CPU';
-  const said = { practice: 'learn every move', chud: solo, kettle: solo, slugger: solo, '2p': 'one keyboard', watch: four ? 'four CPUs' : 'CPU against CPU' };
+  const said = { practice: 'learn every move', '2p': 'one keyboard', watch: four ? 'four CPUs' : 'CPU against CPU' };
+  for (const b of castButtons) b.setAttribute('aria-label', `Play ${CHARACTERS[b.dataset.cast].name} ${solo}`);
   for (const b of document.querySelectorAll('[data-start]')) if (said[b.dataset.start]) b.querySelector('small').textContent = said[b.dataset.start];
   for (const b of document.querySelectorAll('[data-count]')) b.classList.toggle('on', Number(b.dataset.count) === count);
 }
@@ -96,7 +112,6 @@ const otherPace = () => (pace === 'slower' ? 'original' : 'slower');
 /** Everything on the page that says which pace is on. */
 function describePace() {
   for (const b of document.querySelectorAll('[data-pace]')) b.classList.toggle('on', b.dataset.pace === pace);
-  document.querySelector('.d-pace-note').textContent = pace === 'slower' ? 'bigger wind-ups, one thing at a time' : 'as it was before';
   $('other-pace').querySelector('b').textContent = `Try the ${PACES[otherPace()].label.toLowerCase()} pace`;
 }
 
@@ -120,7 +135,7 @@ function show(name) {
   $('rooms').hidden = name !== 'online';
   $('results').hidden = name !== 'results';
   $('loading').hidden = name !== 'loading';
-  $('hud').hidden = name === 'menu' || name === 'online' || name === 'loading';
+  $('hud').hidden = name !== 'match';
   $('touch').hidden = !(touch && name === 'match');
   $('hint').hidden = name !== 'match' || touch;
   const learning = name === 'match' && mode === 'practice';
@@ -136,7 +151,38 @@ function show(name) {
   }
 }
 
-/** The fight that plays behind the title and the room screen. */
+/** The front page: the fighters themselves, stood there to be picked. */
+function lineUp() {
+  mode = null;
+  game = venue.cast(pace);
+  view.reset(game, [], { id: null, age: 0, x: 0 });
+  document.body.classList.remove('finisher');
+  pick(learner);
+}
+
+/** One of them has the pointer or the focus: they step forward (view.cast), and practice is with them. */
+function pick(key) {
+  learner = key;
+  const f = game.fighters[venue.roster.indexOf(key)];
+  if (view.cast && view.cast.id !== f.id) Object.assign(view.cast, { id: f.id, age: 0 });
+  for (const b of castButtons) b.classList.toggle('on', b.dataset.cast === key);
+}
+
+/** Their buttons cover them on the screen, wherever the camera has them. */
+function placeCast() {
+  game.fighters.forEach((f, i) => {
+    const b = castButtons[i];
+    const z = view.fighters.of(f, game).root.position.z;
+    const at = view.toScreen(f.x, f.y, z);
+    const w = (view.toScreen(f.x + 58, f.y, z).x - at.x) * 2;
+    const top = view.toScreen(f.x, f.y - 150, z).y;
+    b.style.transform = `translate(${(at.x - w / 2).toFixed(1)}px, ${top.toFixed(1)}px)`;
+    b.style.width = `${w.toFixed(1)}px`;
+    b.style.height = `${(at.y - top).toFixed(1)}px`;
+  });
+}
+
+/** The fight that plays behind the room screen. */
 function backdrop() {
   mode = null;
   game = newGame('watch', { stocks: null, countdownFrames: 0, squeezeStart: null });
@@ -147,13 +193,15 @@ function backdrop() {
 /** To the menu (leaving an online room, if in one). */
 function attract() {
   lobby.leave();
-  backdrop();
+  lineUp();
   show('menu');
+  castButtons[venue.roster.indexOf(learner)].focus({ preventScroll: true });
 }
 
 function startMatch(key) {
   mode = key;
   game = newGame(key);
+  placings = new Placings(game);
   overFor = 0;
   view.reset(game, game.fighters.slice(0, MODES[key].players).map((f) => f.id));
   hud.reset(game, labelsFor(key, game.fighters.length));
@@ -162,16 +210,23 @@ function startMatch(key) {
     panel.show(learner);
     panel.update(practice.tried);
   }
-  $('hint').innerHTML = practice
-    ? '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump, twice for a second one · <kbd>R</kbd> start again · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu'
-    : key === '2p'
-    ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu' + tip
-    : `<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts ${venue.things}: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu${tip}`;
+  $('hint').innerHTML = keyHelp(practice ? 'practice' : key);
   show('match');
 }
 
-/** One more line for the hint: what this stage has that people can use. */
-const tip = venue.tip ? `<br>${venue.tip[0].toUpperCase()}${venue.tip.slice(1)}` : '';
+/** The keys, for the first seconds of a match: groups of [keys, what they do], and this stage's own tip. */
+function keyHelp(kind) {
+  const group = (rows, who = '', cls = '') => `<div class="${cls}">${who && `<b>${who}</b>`}${rows.map(([keys, what]) => `<span>${keys.split(' ').map((k) => (k === '+' ? '+' : `<kbd>${k}</kbd>`)).join('')} ${what}</span>`).join('')}</div>`;
+  const lift = `grab, or lift ${venue.things}`;
+  const page = [['Esc', kind === 'online' ? 'leave' : 'menu'], ...(kind === 'online' ? [] : [['R', 'restart'], ['P', 'other pace']])];
+  if (kind === 'practice') return group([['← →', 'run'], ['↑', 'jump, twice for a second one'], ...page]);
+  const tip = venue.tip ? `<div class="tip">${venue.tip}</div>` : '';
+  if (kind === '2p') {
+    return group([['A D', 'run'], ['W', 'jump'], ['F', 'attack'], ['E', 'special'], ['G', 'shield'], ['G + F', 'grab or lift']], 'P1')
+      + group([['← →', 'run'], ['↑', 'jump'], ['/', 'attack'], [';', 'special'], [',', 'shield'], [', + /', 'grab or lift']], 'P2') + tip;
+  }
+  return group([['← →', 'run'], ['↑', 'jump'], ['J', 'attack'], ['L', 'special'], ['K', 'shield'], ['K + J', lift]]) + tip + group(page, '', 'page');
+}
 
 const panel = new PracticePanel($('practice'), venue.roster.map((key) => [key, CHARACTERS[key].name]), touch, {
   who(key) {
@@ -190,9 +245,17 @@ function results() {
   const online = mode === 'online';
   const labels = online ? onlineLabels(lobby.session) : labelsFor(mode, game.fighters.length);
   const winner = game.fighters.find((f) => f.id === game.winner);
-  const i = game.fighters.indexOf(winner);
   $('winner').textContent = winner ? `${winner.p.name} wins` : 'Draw';
-  $('winner-sub').textContent = winner ? `${labels[i]} · ${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left · ${venue.tally(game)}` : `${venue.tally(game)}`;
+  $('winner-sub').textContent = [winner && `${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left`, venue.tally(game)].filter(Boolean).join(' · ');
+  $('winner').style.setProperty('--slot', winner ? COLOURS[winner.slot % 4] : '#fff');
+  $('places').replaceChildren(...placings.table(game).map((row) => {
+    const n = game.fighters.findIndex((f) => f.id === row.id);
+    const li = document.createElement('li');
+    li.style.setProperty('--slot', COLOURS[game.fighters[n].slot % 4]);
+    li.innerHTML = `<i>${row.place}</i><b>${game.fighters[n].p.name}</b><em></em><small>${row.kos} ${row.kos === 1 ? 'knockout' : 'knockouts'} · ${row.dealt} damage${row.broke ? ` · broke ${row.broke}` : ''}</small>`;
+    li.querySelector('em').textContent = labels[n];
+    return li;
+  }));
   $('to-lobby').hidden = !online;
   $('other-pace').hidden = online; // (online the host picks it, in the room)
   $('to-menu').querySelector('b').textContent = online ? 'Leave' : 'Menu';
@@ -218,17 +281,18 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
   pace: () => pace,
   show() {
     if (screen === 'online') return;
-    if (screen !== 'menu') backdrop();
+    backdrop();
     show('online');
   },
   start(session) {
     mode = 'online';
     game = session.game;
+    placings = new Placings(game);
     overFor = 0;
     view.reset(game, game.fighters.filter((_, i) => session.spec.players[i].seat === session.seat).map((f) => f.id));
     hud.reset(game, onlineLabels(session));
     document.body.classList.remove('finisher');
-    $('hint').innerHTML = `<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts ${venue.things}: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>Esc</kbd> leave${tip}`;
+    $('hint').innerHTML = keyHelp('online');
     document.activeElement?.blur?.(); // Space and Enter are the fighter's now, not a button's
     show('match');
   },
@@ -238,7 +302,6 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
   },
   left() {
     attract();
-    document.querySelector('#menu button[data-start]').focus();
   },
   gone(slot) {
     hud.setLabel(slot, 'CPU');
@@ -250,6 +313,7 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
 
 /** Show what one step of `game` did (its `events`), in picture and sound. */
 function present(events) {
+  if (screen === 'match') placings.step(game, events);
   view.step(game, events);
   document.body.classList.toggle('finisher', view.finishing || (view.finished && overFor < MATCH.slowMoFrames));
   siteAudio.play(events, game.frame);
@@ -289,7 +353,8 @@ function step() {
 
   let frames = [NO_INPUT, NO_INPUT];
   if (screen === 'match') frames = [inputs[0].sample(), inputs[1].sample()];
-  if (game.players === 0) game.step([]);
+  if (view.cast) game.step(game.fighters.map(() => NO_INPUT));
+  else if (game.players === 0) game.step([]);
   else if (game.players === 2) game.step(frames);
   else game.step(frames[0]);
   if (practice && mode === 'practice') {
@@ -298,7 +363,7 @@ function step() {
   }
   present(game.events);
 
-  if (mode === null && venue.backdropOver(game)) backdrop();
+  if (screen === 'online' && mode === null && venue.backdropOver(game)) backdrop();
   if (screen === 'match' && game.phase === 'over' && ++overFor > MATCH.resultsDelayFrames) results();
 }
 
@@ -307,17 +372,35 @@ function step() {
 const SCREEN_IDS = { results: 'results', online: 'rooms' };
 const visibleButtons = () => [...document.querySelectorAll(`#${SCREEN_IDS[screen] ?? 'menu'} button`)].filter((b) => b.offsetParent && !b.disabled);
 
-function moveFocus(by) {
+/** To the nearest button that way on the screen; there being none, stay. */
+function moveFocus(dx, dy) {
   const list = visibleButtons();
-  const at = list.indexOf(document.activeElement);
-  list[(at + by + list.length) % list.length]?.focus();
+  const from = document.activeElement;
+  if (!list.includes(from)) return list[0]?.focus();
+  const middle = (b) => {
+    const r = b.getBoundingClientRect();
+    return [r.left + r.width / 2, b.dataset.cast ? r.bottom : r.top + r.height / 2];
+  };
+  const [x, y] = middle(from);
+  let best = null;
+  for (const b of list) {
+    const [bx, by] = middle(b);
+    const ahead = (bx - x) * dx + (by - y) * dy;
+    const off = Math.abs((bx - x) * dy) + Math.abs((by - y) * dx);
+    if (b === from || ahead < 6 || (dx && off > 40)) continue;
+    const far = ahead + off * (dx ? 3 : 0.6);
+    if (!best || far < best.far) best = { b, far };
+  }
+  best?.b.focus({ preventScroll: true });
 }
 
 function menuPads(edges) {
   for (const e of edges) {
     if (screen === 'menu' || screen === 'online' || screen === 'results') {
-      if (e.left || e.up) moveFocus(-1);
-      if (e.right || e.down) moveFocus(1);
+      if (e.left) moveFocus(-1, 0);
+      if (e.right) moveFocus(1, 0);
+      if (e.up) moveFocus(0, -1);
+      if (e.down) moveFocus(0, 1);
       if (e.attack || e.start) document.activeElement?.click?.();
     } else if (screen === 'match' && (e.back || e.start)) attract();
   }
@@ -332,14 +415,12 @@ document.addEventListener('click', (e) => {
   else if (b.dataset.count) {
     count = Number(b.dataset.count);
     describeModes();
-    attract(); // the fight behind the menu shows what was chosen
   } else if (b.dataset.level) {
     level = b.dataset.level;
     for (const other of document.querySelectorAll('[data-level]')) other.classList.toggle('on', other.dataset.level === level);
   } else if (b.dataset.pace) {
     pace = b.dataset.pace;
     describePace();
-    attract();
   } else if (b.id === 'other-pace') swapPace();
   else if (b.id === 'again') {
     if (mode !== 'online') return startMatch(mode);
@@ -363,8 +444,8 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyR' && screen !== 'menu') {
     if (mode !== null && mode !== 'online') startMatch(mode); // no restarting an online match
   } else if (screen === 'menu' || screen === 'online' || screen === 'results') {
-    if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') moveFocus(-1);
-    else if (e.code === 'ArrowRight' || e.code === 'ArrowDown') moveFocus(1);
+    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+    if (way && e.target.tagName !== 'INPUT') moveFocus(...way);
     else if (e.code === 'KeyJ') document.activeElement?.click?.();
     else return;
     e.preventDefault();
@@ -429,7 +510,8 @@ function render(alpha, now) {
   const slowed = paced && game.phase === 'over' && overFor < MATCH.slowMoFrames;
   const half = mode === 'practice' && panel.half;
   view.draw(game, half ? (alpha + (halfParity ? 1 : 0)) / 2 : paced && view.finishing ? (alpha + slowThird) / 3 : slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
-  if (screen !== 'menu' && screen !== 'online') hud.draw(game, view.toScreen, alpha);
+  if (screen === 'menu') placeCast();
+  else if (screen !== 'online') hud.draw(game, view.toScreen, alpha);
 }
 
 function resize() {
@@ -463,7 +545,6 @@ async function boot() {
     startMatch(params.get('mode'));
   } else {
     attract();
-    document.querySelector('#menu button[data-start]').focus();
   }
   const loop = startLoop({ step, render });
   // For screenshots and checks: __demo.loop.stop(), then __demo.advance(frames) and __demo.draw().
@@ -485,7 +566,8 @@ async function boot() {
     },
     draw(alpha = 1) {
       view.draw(game, alpha);
-      if (screen !== 'menu' && screen !== 'online') hud.draw(game, view.toScreen, alpha);
+      if (screen === 'menu') placeCast();
+      else if (screen !== 'online') hud.draw(game, view.toScreen, alpha);
     },
   };
 }

@@ -34,6 +34,9 @@ export const QUALITY = {
   low: { samples: 0, levels: 3, dof: 0, detail: 0, pixels: 0.8e6, ratio: 1, shadow: 1024 },
 };
 
+// The front page's shot: at least so wide and so tall (wu), how far right of the middle they stand, and how high it looks.
+const CAST_SHOT = { width: 500, tall: 268, left: 0.06, y: -36 };
+
 export class DemolitionView {
   constructor(THREE, RAPIER, canvas, models) {
     this.THREE = THREE;
@@ -61,6 +64,7 @@ export class DemolitionView {
     this.size = { w: 1, h: 1, dpr: 1 };
     this.inset = 0; // CSS px of the left of the picture the page covers
     this.attract = false;
+    this.cast = null; // on the front page: { id, age, x }: who is picked, and where the camera leans
     this.mine = []; // ids of the fighters played by people at this screen: always in the picture
     this.resetCamera();
   }
@@ -106,7 +110,8 @@ export class DemolitionView {
 
   drawStage(game, alpha, t) {
     this.crane.draw(game, alpha, t);
-    this.pendant.draw(game, alpha, t);
+    if (!this.cast) this.pendant.draw(game, alpha, t); // (it would hang over the title)
+    else this.pendant.hide();
     this.cabin.draw(game, alpha, t, this.world.night);
     this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.jib, this.clock + alpha, this.dip);
   }
@@ -187,9 +192,10 @@ export class DemolitionView {
     }
   }
 
-  /** A new match (or the attract fight behind the menu). `mine`: see the constructor. */
-  reset(game, mine = []) {
+  /** A new match (or the attract fight behind the menu). `mine` and `cast`: see the constructor. */
+  reset(game, mine = [], cast = null) {
     this.mine = mine;
+    this.cast = cast;
     this.finisher = this.koAt = null;
     this.finished = this.sting = false;
     this.resetCamera();
@@ -610,7 +616,12 @@ export class DemolitionView {
     this.clock++;
     // Gone pieces stop holding rubble up before the rubble is made.
     this.debris.syncSite(game.site);
-    this.fighters.step(game, events, this.alarms(game.site));
+    if (this.cast) {
+      this.cast.age++;
+      const f = game.fighters.find((o) => o.id === this.cast.id);
+      this.cast.x += ((f ? f.x : 0) - this.cast.x) * 0.06;
+    }
+    this.fighters.step(game, events, this.alarms(game.site), this.cast);
     for (const f of game.fighters) if (!f.out) this.swings.step(f, this.fighters.of(f, game), this.particles.shed);
     this.hang.step(game, events);
     this.lumps.step(game, this.particles);
@@ -650,7 +661,7 @@ export class DemolitionView {
     const winner = game.phase === 'over' && game.frame - game.overFrame > 30 && game.fighters.find((o) => o.id === game.winner && !o.out);
     if (winner) {
       const h = layoutOf(winner).height;
-      target = clampShot({ x: winner.x, y: winner.y - 0.35 * h, w: 2.4 * h + 140 }, view, aspect);
+      target = clampShot({ x: winner.x, y: winner.y - 0.18 * h, w: (1.46 * h + 107) * aspect }, view, aspect);
     }
     this.prevShot = this.shot ?? target;
     this.shot = this.shot ? stepShot(this.shot, target, view, aspect, flying ? 0.3 : winner ? 0.08 : 0) : target;
@@ -680,7 +691,15 @@ export class DemolitionView {
       yaw += -0.62 * k;
       pitch = 0.2 * k;
     }
-    if (this.attract) {
+    if (this.cast) {
+      // Low, close, and leaning toward whoever is picked; the title has the top left.
+      const all = game.fighters.map((f) => f.x);
+      const mid = (Math.min(...all) + Math.max(...all)) / 2;
+      const w = Math.max(CAST_SHOT.width, CAST_SHOT.tall * aspect);
+      shot = { x: mid + (this.cast.x - mid) * 0.12 - w * CAST_SHOT.left, y: CAST_SHOT.y, w };
+      yaw = Math.sin(t * 0.004) * 0.1 - (this.cast.x - mid) * 0.0005;
+      pitch = -0.07;
+    } else if (this.attract) {
       yaw = Math.sin(t * 0.0042) * 0.34;
       shot = { x: shot.x * 0.4, y: shot.y * 0.5 - 70, w: Math.max(shot.w, 940) };
       pitch = 0.04;
@@ -706,9 +725,9 @@ export class DemolitionView {
     this.post.composite.uniforms.focus.value = Math.hypot(dist, dy);
   }
 
-  /** CSS px of a point of the fighting plane (sim coordinates). */
-  toScreen = (x, y) => {
-    this.v.set(x, -y, 0).project(this.camera);
+  /** CSS px of a point of the fighting plane (sim coordinates), or `z` in front of it. */
+  toScreen = (x, y, z = 0) => {
+    this.v.set(x, -y, z).project(this.camera);
     return { x: ((this.v.x + 1) / 2) * this.size.w, y: ((1 - this.v.y) / 2) * this.size.h };
   };
 

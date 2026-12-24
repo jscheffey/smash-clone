@@ -1,13 +1,14 @@
 // What makes ../demolition/main.js the Airport's page (airport.html): its match, view, sounds and the
 // few words that differ from the Demolition Site's (../demolition/venue.js).
 import { GateAudio } from './audio.js';
-import { AIRPORT_BUILD, ROSTER, airportGame, onlineAirportGame } from './match.js';
+import { AIRPORT_BUILD, ROSTER, airportCast, airportGame, onlineAirportGame } from './match.js';
 import { GateView } from './view.js';
 
 export const venue = {
   View: GateView,
   Audio: GateAudio,
   makeGame: airportGame,
+  cast: airportCast,
   onlineGame: onlineAirportGame,
   build: AIRPORT_BUILD,
   roster: ROSTER,
