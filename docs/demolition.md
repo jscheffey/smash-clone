@@ -139,7 +139,7 @@ Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with
 chain, trolley and the falling jib · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held, thrown or limp) ·
-`fighters.js` the two models (model3d.js, as ?render=3d) · `particles.js` · `post.js` contact
+`fighters.js` the two models (model3d.js, as ?render=3d) · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.
 
@@ -155,11 +155,21 @@ person's fighter in the first place: the shot is over 1000 wu wide 34 → 14% of
 870 → 770 wu, the others are off screen 0.5 → 5% of the time (median 0.6 s), the person's own 0.5%
 as before.
 
+**Attack trails** (`Swings`, swings.js; the regular 3D game keeps its own, fx3d.js): `HITS_WITH` says
+what each move hits with (a fist, a knee, the head, the bat, the whole body), so a new move needs a line
+there. In each step of a swing the model is posed four times and the tip's path kept, so a fist that
+crosses the screen in a step still leaves its true curve at any refresh rate; the samples hold still
+through a hit's freeze. `section()` makes the path a blade where the limb cuts across and a wake where
+it thrusts or points at the camera. Colours come from the fighter (`LOOKS`; the other outfit and the
+Slugger on the Juice have their own), size and life from the move's damage, and big swings throw off
+bits. A trail hangs behind the fighters, never over them. A big hit glints on the tip `GLINT` steps
+before it lands. All of them share one mesh. The burst where a blow lands (`Particles.impact`) points
+the way it goes, in the colours of whoever threw it, and only the one struck blinks white.
+
 **The finish:** as a blow lands on somebody's last life, `findFinisher` (view.js) flies a copy of
 them (`koForecast`, render.js). If they will not come back, the page steps the fight at a third of
 the speed while they fly, the camera closes on them, black bars slide in, the light drops, a low
-sting plays, and the hit flash and attack smears are dropped (held that long they looked washed out
-and like glass). The knockout itself then plays at half speed for a second. Only the page's step
+sting plays, and the hit flash is cut short (held that long it looked washed out). The knockout itself then plays at half speed for a second. Only the page's step
 loop is slowed; the simulation is untouched. A knockout anywhere throws a geyser in the loser's
 colour back the way they left (`plume`, particles.js).
 

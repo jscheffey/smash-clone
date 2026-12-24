@@ -220,6 +220,11 @@ back about a third of the time, mostly by one fighter sent flying or coming back
 tiny. It now stays with the fight and leaves a straggler to an arrow with their name; a person's own
 fighter is always in the picture. Playtest: does it ever lose somebody you were watching?
 
+**Demolition Site, attack trails (2026-12-24):** each fighter's attacks leave their own trail (teal
+slashes, thick juice, purple and gold bat arcs; red on the Juice), a glint warns of a big hit, and hit
+bursts are smaller, point the way of the blow and carry its owner's colours. Cosmetic only. Unchecked:
+frame rate on real hardware, Safari.
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.
