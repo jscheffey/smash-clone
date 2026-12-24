@@ -22,8 +22,10 @@ export class Projectile {
     this.h = def.h;
     this.gravity = def.gravity ?? 0;
     this.maxFall = def.maxFall ?? Infinity;
+    this.lifetime = def.lifetime;
     this.life = def.lifetime; // frames left
-    this.bounces = def.bounces ?? 0; // bounces left
+    this.maxBounces = def.bounces ?? 0;
+    this.bounces = this.maxBounces; // bounces left
     this.restitution = def.restitution ?? 0.6;
     this.bounceKeep = def.bounceKeep ?? 1;
     this.pierce = !!def.pierce;

@@ -40,8 +40,8 @@ export const elbowBend = (len, rest) => clamp((1.55 - len / rest) * 1.7, 0.08, 2
 /** The same for a knee: a leg at its resting length is all but straight. */
 export const kneeBend = (len, rest) => clamp((1.06 - len / rest) * 2.4, 0.04, 2);
 
-// These take the short way round (bat, batYaw and needle are the Slugger's, sluggeranim.js).
-const ANGLES = new Set(['armN', 'armF', 'yaw', 'bat', 'batYaw', 'needle']);
+// These take the short way round (az, el and needle are the Slugger's, sluggeranim.js).
+const ANGLES = new Set(['armN', 'armF', 'yaw', 'az', 'el', 'needle']);
 
 /** Where the ankle is for a leg at angle `a` folded by `bend`, from the hip joint. */
 function legPoint(leg, a, bend, stretch = 1) {
@@ -78,6 +78,7 @@ export function movePose(set, id, timing, fr) {
   const { startup, active, recovery } = timing;
   const when = ([phase, at]) => (phase === 'w' ? at * startup : phase === 'a' ? startup + at * active : startup + active + at * recovery);
   const keys = fill(track, set.guard);
+  if (set.smooth) return curve(keys, keys.map(when), fr);
   let i = 0;
   while (i < keys.length - 1 && when(keys[i + 1]) <= fr) i++;
   const from = keys[i];
@@ -88,6 +89,36 @@ export function movePose(set, id, timing, fr) {
   k = to[0] === 'w' && to[1] === 1 ? k * k * k : k * k * (3 - 2 * k);
   const out = {};
   for (const c in to[2]) out[c] = from[2][c] + (to[2][c] - from[2][c]) * k;
+  return out;
+}
+
+/**
+ * The pose at `fr` on a curve through the keys at `times`: a monotone cubic (Fritsch–Carlson) per
+ * channel, so a swing carries through a key at speed, and only stops where it turns back or holds.
+ */
+function curve(keys, times, fr) {
+  let i = 0;
+  while (i < keys.length - 2 && times[i + 1] <= fr) i++;
+  const j = Math.min(i + 1, keys.length - 1);
+  const h = times[j] - times[i];
+  const u = h > 0 ? clamp((fr - times[i]) / h, 0, 1) : 1;
+  const slope = (k, c) => {
+    if (k <= 0 || k >= keys.length - 1) return 0;
+    const [before, after] = [times[k] - times[k - 1], times[k + 1] - times[k]];
+    if (before <= 0 || after <= 0) return 0;
+    const a = (keys[k][2][c] - keys[k - 1][2][c]) / before;
+    const b = (keys[k + 1][2][c] - keys[k][2][c]) / after;
+    if (a * b <= 0) return 0;
+    const [wa, wb] = [2 * after + before, after + 2 * before];
+    return (wa + wb) / (wa / a + wb / b);
+  };
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const out = {};
+  for (const c in keys[j][2]) {
+    out[c] = (2 * u3 - 3 * u2 + 1) * keys[i][2][c] + (u3 - 2 * u2 + u) * h * slope(i, c)
+      + (3 * u2 - 2 * u3) * keys[j][2][c] + (u3 - u2) * h * slope(j, c);
+  }
   return out;
 }
 
@@ -188,10 +219,10 @@ export class Animator {
       if (!s) continue;
       for (const k of ['armN', 'armF']) s[k] = PI - s[k];
       for (const k of ['yaw', 'lean', 'twist', 'hipTwist', 'hipX', 'footNx', 'footFx', 'nod', 'rot', 'tip']) s[k] = -s[k];
-      for (const k of ['bat', 'needle']) if (k in s) s[k] = PI - s[k];
-      if ('batYaw' in s) s.batYaw = -s.batYaw;
+      for (const k of ['az', 'needle']) if (k in s) s[k] = PI - s[k];
+      if ('gx' in s) s.gx = -s.gx;
     }
-    for (const k in this.vel) if (!/y$|sx|sy|bend|grow|two|batOut|flex/.test(k)) this.vel[k] = -this.vel[k];
+    for (const k in this.vel) if (!/y$|sx|sy|bend|grow|two|flex|^(gz|el|ik)$/.test(k)) this.vel[k] = -this.vel[k];
     this.accel = -this.accel;
   }
 

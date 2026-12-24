@@ -1,8 +1,9 @@
 // What the Slugger's skinned mesh can't do (?render=3d only): the bat in his hand or slung on his
-// back, the syringe for the Juice, the fungo ball, the dreads tied back under his cap, a second
-// hand on the bat, the double-biceps flex and his colour while juiced or crashed. Everything is
+// back, the syringe for the Juice, the fungo ball, the dreads tied back under his cap, both hands
+// on the bat, and his colour while juiced or crashed. Everything is
 // built here from primitives, in model units. Cosmetic: it only reads the fighter.
 import { carry } from './sluggeranim.js';
+import { SluggerRage } from './sluggerrage.js';
 
 const HAIR = 0x2a1a12;
 const GOLD = 0xf4b41c;
@@ -13,7 +14,17 @@ const TAPE = [[0.001, -0.152], [0.053, -0.142], [0.053, -0.108], [0.033, -0.092]
 /** Where his dreads are tied: behind and under the cap (model space, as the sculpt stands). */
 const TIE = [0, 0.652, -0.232];
 /** Juiced, his arms swell by this much. */
-const PUMP = 1.18;
+const PUMP = 1.12;
+/** His two hands on the handle: how far up the bat from the grip. */
+const TOP = 0.05;
+const BOTTOM = -0.075;
+/** The most an arm stretches to get a hand to the bat. */
+const STRETCH = 1.14;
+/** His chest as an egg round [x, y, z] from its joint, and his head as a ball: the bat stays out. */
+const CHEST = { at: [0, 0.2, 0.02], r: [0.4, 0.34, 0.3] };
+const HEAD = { at: [0, 0.2, 0.08], r: 0.3 };
+/** A clip's grip is measured in arm lengths from between his shoulders (his arm, model units). */
+const REACH = 0.62;
 /** Where the fungo ball is batted, from his feet (model units): the projectile's spawn (config.js). */
 const CONTACT = [1.27, 1.27, 0.12];
 const TOSS = 14; // the move's charge point: the ball leaves his hand once the charge is let go
@@ -112,6 +123,8 @@ export class SluggerProps {
     this.buildDreads(std, mesh);
     this.buildColours(accessor, json);
     this.batQ = new THREE.Quaternion();
+    this.rage = new SluggerRage(THREE, model);
+    this.headAt = new THREE.Vector3();
   }
 
   /** "JUICE" round the barrel, as on the 2D one. */
@@ -218,17 +231,33 @@ export class SluggerProps {
     const region = accessor(prim.attributes._REGION).array;
     const skin = json.extras.regions.indexOf('skin');
     const base = this.model.mesh.geometry.getAttribute('color');
-    const variant = (paint) => {
+    const geo = this.model.mesh.geometry;
+    const bones = this.model.mesh.skeleton.bones;
+    const index = geo.getAttribute('skinIndex');
+    // His upper arm below the shoulder: where the sleeves split when he swells.
+    const sleeve = (v) => region[v * 4] !== skin && bones[index.getX(v)].name.startsWith('upperArm')
+      && geo.getAttribute('position').getY(v) < this.model.rest.upperArmR.y - 0.035 - 0.03 * ((v * 7) % 3);
+    // The colour his skin is painted, to paint the bared arm with.
+    let tone = [120, 70, 45];
+    for (let i = 0; i < base.array.length; i += 4) {
+      if (region[i] === skin && bones[index.getX(i / 4)].name.startsWith('upperArm')) {
+        tone = [base.array[i], base.array[i + 1], base.array[i + 2]];
+        break;
+      }
+    }
+    const variant = (paint, torn = false) => {
       const array = base.array.slice();
       for (let i = 0; i < array.length; i += 4) {
-        if (region[i] !== skin) continue;
+        const bared = torn && sleeve(i / 4);
+        if (bared) tone.forEach((v, k) => (array[i + k] = v));
+        if (region[i] !== skin && !bared) continue;
         paint(array, i).forEach((v, k) => (array[i + k] = Math.min(255, v)));
       }
       return new THREE.BufferAttribute(array, 4, true);
     };
     this.colours = {
       plain: base,
-      juiced: variant((a, i) => [a[i] * 1.3 + 8, a[i + 1] * 0.62, a[i + 2] * 0.66]),
+      juiced: variant((a, i) => [a[i] * 1.5 + 26, a[i + 1] * 0.5, a[i + 2] * 0.55], true),
       crashed: variant((a, i) => {
         const grey = (a[i] + a[i + 1] + a[i + 2]) / 3;
         return [a[i] * 0.5 + grey * 0.55, a[i + 1] * 0.5 + grey * 0.75, a[i + 2] * 0.5 + grey * 0.7];
@@ -249,61 +278,126 @@ export class SluggerProps {
   }
 
   /**
-   * After the Animator has set the arms (models3d.js `finish`): swing the bat arm round him, flex,
-   * aim the bat, and bring the off hand onto it. `world` is every bone's orientation this frame.
+   * After the Animator and the clips have posed him (models3d.js `finish`): put both hands on the
+   * bat, where the key poses or the clip say it is. `world` is every bone's orientation this frame.
    */
-  finish(world, c, f) {
+  finish(world, c, f, alpha) {
     const { THREE, model } = this;
     const { bones } = model;
     if (f.juiceFrames > 0) for (const S of ['R', 'L']) bones[`upperArm${S}`].scale.multiplyScalar(PUMP);
-    const spin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), c.batYaw);
-    for (const name of ['upperArmR', 'foreArmR', 'handR', 'fingersR']) world[name].premultiply(spin);
     if (c.flex > 0.01) this.flexArms(world, Math.min(1, c.flex));
 
-    const dir = new THREE.Vector3(Math.cos(c.bat), -Math.sin(c.bat), c.batOut).normalize().applyQuaternion(spin);
-    const up = new THREE.Vector3(Math.sin(c.bat), Math.cos(c.bat), 0).applyQuaternion(spin);
-    this.batQ.copy(model.basis(dir, up));
-
     const chest = this.chestAt(world);
-    const sR = bones.upperArmR.scale.x;
-    const grip = chest.clone()
-      .add(this.offset('upperArmR', world.chest))
-      .add(this.offset('foreArmR', world.upperArmR, sR))
-      .add(this.offset('handR', world.foreArmR, sR))
-      .add(this.palm.clone().multiplyScalar(sR).applyQuaternion(world.handR));
-    // The off hand holds on just above the knob.
-    if (c.two > 0.01 && carry(f) === 'hand') this.reach(world, chest, grip.addScaledVector(dir, -0.085), Math.min(1, c.two));
+    this.headAt.copy(chest).add(this.offset('head', world.chest));
+    const shoulder = (S) => chest.clone().add(this.offset(`upperArm${S}`, world.chest));
+    const v = (x, y, z) => new THREE.Vector3(x, y, z);
+    // What the keys (or his stance) want.
+    const grip = chest.clone().add(v(c.gx, c.gy, c.gz));
+    const dir = v(Math.cos(c.el) * Math.cos(c.az), Math.sin(c.el), Math.cos(c.el) * Math.sin(c.az));
+    const pole = { R: v(-0.8, -1, -0.25).applyQuaternion(world.chest), L: v(0.8, -1, -0.25).applyQuaternion(world.chest) };
+    let ik = clamp(c.ik, 0, 1);
+    let two = clamp(c.two, 0, 1);
+    // Where the motion capture has it.
+    const clip = model.clips?.batAt(alpha);
+    if (clip) {
+      const turn = new THREE.Quaternion().setFromAxisAngle(v(0, 1, 0), model.spec.clipYaw ?? c.yaw);
+      const turned = (p) => v(...p).applyQuaternion(turn);
+      const w = clip.weight;
+      grip.lerp(turned(clip.grip).multiplyScalar(REACH).add(shoulder('R').add(shoulder('L')).multiplyScalar(0.5)), w);
+      const to = new THREE.Quaternion().setFromUnitVectors(dir, turned(clip.dir).normalize());
+      dir.applyQuaternion(new THREE.Quaternion().slerp(to, w));
+      for (const S of ['R', 'L']) pole[S].lerp(turned(clip[`pole${S}`]), w);
+      ik += (1 - ik) * w;
+      two += (1 - two) * w;
+    }
+    const held = carry(f) === 'hand';
+    if (!held) ik = 0;
 
-    const sL = bones.upperArmL.scale.x;
-    this.leftHand.copy(chest)
-      .add(this.offset('upperArmL', world.chest))
-      .add(this.offset('foreArmL', world.upperArmL, sL))
-      .add(this.offset('handL', world.foreArmL, sL))
-      .add(bones.fingersL.position.clone().multiplyScalar(sL).applyQuaternion(world.handL));
+    if (ik > 0.01) {
+      this.clear(world, chest, grip, dir);
+      // Bring the grip back within reach of the hand (or hands) that must hold it.
+      for (let i = 0; i < 3; i++) {
+        for (const [S, along, need] of [['R', TOP, 1], ['L', BOTTOM, two]]) {
+          const from = shoulder(S);
+          const target = grip.clone().addScaledVector(dir, along);
+          const over = from.distanceTo(target) - this.armLength(S) * STRETCH;
+          if (over > 0) grip.addScaledVector(from.sub(target).normalize(), over * need);
+        }
+      }
+      this.reach('R', world, shoulder('R'), grip.clone().addScaledVector(dir, TOP), pole.R, ik);
+      // The other hand goes where the first one actually got the bat.
+      if (two * ik > 0.01) {
+        this.reach('L', world, shoulder('L'), this.palmAt('R', world, shoulder('R')).addScaledVector(dir, BOTTOM - TOP), pole.L, two * ik);
+      }
+    }
+    // Loose in his fist, the bat carries on out from his forearm.
+    if (ik < 1) {
+      const loose = this.palmAt('R', world, shoulder('R')).sub(shoulder('R').add(this.offset('foreArmR', world.upperArmR, bones.upperArmR.scale.x))).normalize();
+      loose.addScaledVector(v(0, 0, 1), 0.2).normalize();
+      dir.lerp(loose, 1 - ik).normalize();
+    }
+    const up = Math.abs(dir.y) > 0.9 ? v(1, 0, 0) : v(0, 1, 0);
+    this.batQ.copy(model.basis(dir, up));
+    this.leftHand.copy(this.palmAt('L', world, shoulder('L')));
   }
 
-  /** Two-bone reach for the far arm's fist to `target`, elbow down and out, blended in by `k`. */
-  reach(world, chest, target, k) {
-    const { THREE, model } = this;
-    const { bones } = model;
-    const s = bones.upperArmL.scale.x;
-    const shoulder = chest.clone().add(this.offset('upperArmL', world.chest));
-    const a = bones.foreArmL.position.length() * s;
-    const b = (bones.handL.position.length() + bones.fingersL.position.length() * 0.8) * s;
+  /** Shoulder to the middle of the fist. */
+  armLength(S) {
+    const { bones } = this.model;
+    return (bones[`foreArm${S}`].position.length() + bones[`hand${S}`].position.length() + this.palm.length())
+      * bones[`upperArm${S}`].scale.x;
+  }
+
+  /** Where side `S`'s fist is, its shoulder at `shoulder`. */
+  palmAt(S, world, shoulder) {
+    const { bones } = this.model;
+    const s = bones[`upperArm${S}`].scale.x;
+    return shoulder.clone()
+      .add(this.offset(`foreArm${S}`, world[`upperArm${S}`], s))
+      .add(this.offset(`hand${S}`, world[`foreArm${S}`], s))
+      .add(bones[`fingers${S}`].position.clone().multiplyScalar(0.8 * s).applyQuaternion(world[`hand${S}`]));
+  }
+
+  /** Keep the grip out of his chest and the barrel out of his head. */
+  clear(world, chest, grip, dir) {
+    const { THREE } = this;
+    const centre = new THREE.Vector3(...CHEST.at);
+    const p = grip.clone().sub(chest).applyQuaternion(world.chest.clone().invert()).sub(centre);
+    const q = Math.hypot(p.x / CHEST.r[0], p.y / CHEST.r[1], p.z / CHEST.r[2]);
+    if (q < 1) grip.copy(p.multiplyScalar(1 / Math.max(q, 0.35)).add(centre).applyQuaternion(world.chest).add(chest));
+    const head = chest.clone().add(this.offset('head', world.chest)).add(new THREE.Vector3(...HEAD.at).applyQuaternion(world.head));
+    for (let i = 0; i < 2; i++) {
+      const t = clamp(head.clone().sub(grip).dot(dir), 0.2, 1.2);
+      const away = grip.clone().addScaledVector(dir, t).sub(head);
+      const d = away.length();
+      // Past it on the camera's side and above, rather than whichever way is nearest.
+      if (d < HEAD.r && d > 1e-4) dir.addScaledVector(away.setLength(1).add(new THREE.Vector3(0, 0.3, 0.6)).normalize(), (HEAD.r - d) / t).normalize();
+    }
+  }
+
+  /** Two-bone reach: side `S`'s fist to `target`, its elbow toward `pole`, blended in by `k`. */
+  reach(S, world, shoulder, target, pole, k) {
+    const { bones } = this.model;
+    const s = bones[`upperArm${S}`].scale.x;
     const d = target.clone().sub(shoulder);
+    const full = this.armLength(S);
+    const grow = clamp(d.length() / (full * 0.995), 1, STRETCH); // a cartoon stretch for the far hand
+    const a = bones[`foreArm${S}`].position.length() * s * grow;
+    const b = full * grow - a;
     const len = clamp(d.length(), Math.abs(a - b) + 0.02, (a + b) * 0.999);
     d.normalize();
-    const pole = new THREE.Vector3(0, -1, -0.45);
-    pole.addScaledVector(d, -pole.dot(d)).normalize();
+    const bend = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
     const cos = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
-    const elbow = d.clone().multiplyScalar(a * cos).addScaledVector(pole, a * Math.sqrt(1 - cos * cos));
+    const elbow = d.clone().multiplyScalar(a * cos).addScaledVector(bend, a * Math.sqrt(1 - cos * cos));
     const fore = d.multiplyScalar(len).sub(elbow);
-    const curl = world.handL.clone().invert().multiply(world.fingersL);
-    world.upperArmL.slerp(this.limb('upperArmL', elbow), k);
-    const lower = this.limb('foreArmL', fore);
-    world.foreArmL.slerp(lower, k);
-    world.handL.slerp(lower, k);
-    world.fingersL.copy(world.handL).multiply(curl);
+    const front = bend.negate();
+    const curl = world[`hand${S}`].clone().invert().multiply(world[`fingers${S}`]);
+    world[`upperArm${S}`].slerp(this.limb(`upperArm${S}`, elbow, front), k);
+    const lower = this.limb(`foreArm${S}`, fore, front);
+    world[`foreArm${S}`].slerp(lower, k);
+    world[`hand${S}`].slerp(lower, k);
+    world[`fingers${S}`].copy(world[`hand${S}`]).multiply(curl);
+    bones[`upperArm${S}`].scale.multiplyScalar(1 + (grow - 1) * k);
   }
 
   /** The orientation that points limb bone `name` along `dir` (model3d.js's aim, for any direction). */
@@ -328,13 +422,15 @@ export class SluggerProps {
     }
   }
 
-  step() {}
+  step(f) {
+    this.rage.step(f);
+  }
 
   /** The parts, once the bones are set. */
   draw(f, c, alpha) {
     const { THREE, model } = this;
     const W = model.world;
-    const juicing = f.move?.juice !== undefined && f.stateFrame < f.move.juice + 6;
+    const juicing = f.move?.juice !== undefined && f.stateFrame < f.move.juice + 5;
     const inHand = carry(f) === 'hand';
     this.bat.visible = inHand && !juicing;
     this.slung.visible = !this.bat.visible;
@@ -367,6 +463,8 @@ export class SluggerProps {
       this.ball.position.y += 4 * u * (1 - u) * 0.6;
       this.ball.rotation.z = -u * 7;
     }
+
+    this.rage.draw(this.headAt, alpha);
 
     const colours = f.juiceFrames > 0 ? this.colours.juiced : f.crashFrames > 0 ? this.colours.crashed : this.colours.plain;
     const geo = model.mesh.geometry;

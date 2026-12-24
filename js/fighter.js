@@ -694,6 +694,9 @@ export class Fighter {
       }
     }
     if (move.juice === this.stateFrame) this.startJuice();
+    // Cosmetic cues: a bat slammed into the floor, a bellow.
+    if (move.quake === this.stateFrame && this.grounded) this.emit('quake');
+    if (move.roar === this.stateFrame) this.emit('roar');
     if (move.glowup === this.stateFrame && this.p.glow) {
       this.glowFrames = this.p.glow.frames;
       this.emit('glowup', { frames: this.glowFrames });

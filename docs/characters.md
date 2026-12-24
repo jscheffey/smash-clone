@@ -51,17 +51,22 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     125, run 6.8, gravity 0.48 / fast-fall 14, full hop ~180 wu, one air jump, hurtbox 46×88
     (explicit; narrower than the drawn jersey). `art: 'slugger'` (bobblehead art, `name` is
     "Slugger"); `prop: { len: 50 }` is the bat: in a swing pose the hand stops `len` short of the
-    hitbox and bobble.js draws the bat along the forearm to it. Moves: jab bat poke; `side` Home Run
-    Swing (chargeable, tip sweet spot x 84, sour handle; KOs the brawler mid-stage at ~73%, ~38%
-    charged); `up` Pop-Up (overhead arc, anti-air);
-    `down` Grounder (front then back); `nair` Batting Circle; `fair` Chop Swing (tip spikes −60°);
-    `bair` Backhand; `uair` Can of Corn; `dair` Cleats (sole spike). Specials: `nspecial` Fungo
-    (projectile `baseball`, flat with a little drop, one bounce; hold special to charge: a charged
-    spawn's speed and the ball's `mul` are × the charge multiplier, up to 1.6); `sspecial` Charge
-    the Mound (armored run-in, then a two-hit dogpile and a launch; `momentumMul: 0`); `uspecial`
-    Pole Vault (rise ~150 wu, helpless); `dspecial` **The Juice** (below). Throws: Fastball,
-    Batting Practice (bthrow, his KO throw), Pop Fly, Slide into Home (floor bounce).
-  - **The Juice** (character `juice`, a move with `juice: frame`): on that stateFrame (12 of 40;
+    hitbox and bobble.js draws the bat along the forearm to it. Nearly everything is a two-handed
+    swing (`bat: true`: it also knocks projectiles back, see [combat.md](combat.md)). Moves: jab
+    **Triple Play** (knob jab, backhand, pop-up: one press, three hits that link); `side` Home Run
+    Swing (chargeable, tip sweet spot x 84 (`sweet`), sour handle; KOs the brawler mid-stage at
+    ~63%, ~32% charged); `up` Moonshot (under to over, anti-air, chargeable); `down` Earthshaker
+    (a hop and a slam in front, a shockwave both ways, `quake: 12`, chargeable); `nair` Batting
+    Circle (two turns, two hits); `fair` Chop Swing (tip spikes −60°); `bair` Backhand; `uair` Can
+    of Corn; `dair` Stake Driver (plunges the bat, spikes, `pogo`: he bounces up off a hit or a
+    shield). Specials: `nspecial` Fungo (projectile `baseball`, a little drop, three bounces, so he
+    can hit it again; hold special to charge: a charged spawn's speed and the ball's `mul` are ×
+    the charge multiplier, up to 1.6); `sspecial` **Dizzy Bat** (an armored spin across the stage:
+    three clips and a launch, then he staggers; `momentumMul: 0`); `uspecial` Pole Vault (rise ~150
+    wu, a swing on the way up and a smash from the top, helpless); `dspecial` **The Juice**
+    (below). Throws: Line Drive, Batting Practice (bthrow, his KO throw), Pop Fly, Slide into Home
+    (floor bounce).
+  - **The Juice** (character `juice`, a move with `juice: frame`): on that stateFrame (12 of 44;
     armored from 10, so it can be hit out of before and then isn't used up) the fighter is
     juiced for `frames` (480, 8 s): its own hits launch × `launchMul` (1.3, after the glove's), its
     `armorMoves` (side/up/down strongs) take hits launching ≤ `armorMax` (10) without flinching,
@@ -70,7 +75,8 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     (0.8). `perStock` (1) uses per stock (`fighter.juiceLeft`, refilled on respawn); a press with
     none left (or while juiced/crashed) is eaten. Fighter fields `juiceFrames`, `crashFrames`,
     `juiceLeft` (plain numbers, snapshot-safe); getters `juiced`, `canJuice`, `runSpeed`.
-    Events `juice`, `crash`. A KO from a juiced fighter's own hit (`lastHitJuiced`) gets `asterisk`
+    Events `juice`, `crash`, and `roar` on the move's `roar` frame (18), when a small shove goes out
+    all round him. A KO from a juiced fighter's own hit (`lastHitJuiced`) gets `asterisk`
     on its `ko` event and adds to that fighter's `asteriskKOs` (KO*, "*pending review"; cosmetic).
   - **Looksmaxxer** (Sprint 2, key `looks`): a jawline influencer (a type, no real person), light
     and quick: weight 88, run 9.4, air speed 6.6, gravity 0.43, one air jump, hurtbox 34×76,

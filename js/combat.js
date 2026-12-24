@@ -177,6 +177,8 @@ export function resolveClanks(projectiles, events) {
  * - Armor (the victim's move `armor` window): a hit launching at ≤ armorMax deals damage and
  *   hit-pause but doesn't launch.
  * - A thrown fighter with `bodyHit` hits like a projectile owned by its thrower (see bodyHits).
+ * - A move with `bat` knocks projectiles back (see resolveBats); with `pogo`, an airborne attacker
+ *   bounces up off a hit or a shield.
  * - Then grabs (resolveGrabCatches): an attack that lands on the same frame beats a grab.
  * Pushes one 'hit' or 'shieldhit' event per hit into `events` (`by` is the attacking fighter's id,
  * or the projectile's owner; `projectile` is the projectile's id for projectile hits, `body` the
@@ -202,12 +204,14 @@ function resolveStrikes(fighters, events, c, projectiles) {
         if (attacker.hitIds.includes(hitKey(victim.id, data.group))) continue;
         if (overlaps(rect, hurtbox)) {
           const stale = attacker.moveStale ?? 1;
-          hits.push({ attacker, by: attacker.id, victim, data, mul: attacker.chargeMul * stale, stale, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
+          const { bat, pogo } = attacker.move ?? {}; // read now: a trade clears the move
+          hits.push({ attacker, by: attacker.id, victim, data, mul: attacker.chargeMul * stale, stale, hitbox: rect, hurtbox, splatted: victim.splat > 0, bat, pogo });
           break; // earlier hitboxes win
         }
       }
     }
   }
+  const swung = resolveBats(fighters, projectiles, events, c);
   for (const proj of projectiles) {
     if (proj.dead) continue;
     const rect = proj.hitboxRect();
@@ -222,6 +226,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
     }
   }
   bodyHits(fighters, hits, c);
+  for (const [attacker, speed] of swung) attacker.freeze(hitpauseFrames(speed, c));
   if (!hits.length) return;
 
   const mark = (h) => {
@@ -242,6 +247,10 @@ function resolveStrikes(fighters, events, c, projectiles) {
       h.body.bodyHit = null; // spent: one hit and it's an ordinary launched fighter again
     } else {
       h.attacker.hitIds.push(hitKey(h.victim.id, h.data.group));
+    }
+    if (h.pogo && !h.attacker.grounded) {
+      h.attacker.vy = -h.pogo;
+      h.attacker.fastFalling = false;
     }
   };
 
@@ -323,8 +332,58 @@ function resolveStrikes(fighters, events, c, projectiles) {
       ...(h.stale < 1 && { stale: h.stale }),
       ...(h.splatted && { splatted: true }),
       ...(h.face && { face: true }),
+      ...(h.bat && { bat: true }),
+      ...(h.data.sweet && { sweet: true }),
     });
   }
+}
+
+/**
+ * Batting: an active hitbox of a `bat` move that touches a projectile (anyone's, once per use)
+ * sends it off along the swing as the batter's own, faster and stronger ('batted' event).
+ */
+export function resolveBats(fighters, projectiles, events, c = COMBAT) {
+  const swung = [];
+  for (const attacker of fighters) {
+    if (attacker.frozen) continue;
+    const boxes = attacker.activeHitboxes();
+    if (!boxes.length || !attacker.move?.bat) continue;
+    for (const proj of projectiles) {
+      if (proj.dead || attacker.hitIds.includes(proj.id)) continue;
+      const rect = proj.hitboxRect();
+      const box = boxes.find((b) => overlaps(b.rect, rect));
+      if (!box) continue;
+      attacker.hitIds.push(proj.id);
+      const speed = batProjectile(proj, attacker, box.data, c);
+      swung.push([attacker, speed]);
+      events.push({ type: 'batted', id: proj.id, by: attacker.id, ...overlapCentre(box.rect, rect), strength: speed, dir: proj.facing });
+    }
+  }
+  // Frozen afterwards, so this frame's swing can still hit fighters too.
+  return swung;
+}
+
+function batProjectile(proj, attacker, data, c) {
+  let dir = attacker.facing;
+  if (data.launchDir === 'back') dir = -dir;
+  else if (data.launchDir === 'away') dir = Math.sign(proj.x - attacker.x) || dir;
+  const was = Math.sqrt(proj.vx * proj.vx + proj.vy * proj.vy);
+  const speed = round6(Math.min(c.batMaxSpeed, Math.max(c.batSpeed, was * c.batSpeedMul)));
+  const [ux, uy] = angleVector(data.angle > 70 ? data.angle : Math.min(data.angle, c.batMaxAngle));
+  proj.vx = round6(dir * speed * ux);
+  proj.vy = round6(-speed * uy);
+  proj.owner = attacker.id;
+  proj.facing = dir;
+  proj.mul = round6(Math.min(c.batMaxMul, proj.mul * c.batMul));
+  proj.life = proj.lifetime;
+  proj.bounces = proj.maxBounces;
+  proj.returnAfter = null; // a batted boomerang flies on
+  proj.returning = false;
+  proj.hitIds = [];
+  proj.move = attacker.moveId;
+  proj.stale = attacker.moveStale ?? 1;
+  proj.staleLanded = false;
+  return speed;
 }
 
 /**

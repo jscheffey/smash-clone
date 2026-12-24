@@ -129,7 +129,7 @@ export class Hud3D {
    * is how tall that fighter's 3D rig stands (wu), so its tag sits just over its head. `punch` is
    * the KO hit being shown (and `holding`, its freeze); `replay` puts the replay's frame on.
    */
-  draw(game, alpha, toScreen, hud = true, tallOf = () => undefined, { punch = null, holding = false, replay = false } = {}) {
+  draw(game, alpha, toScreen, hud = true, tallOf = () => undefined, { punch = null, holding = false, replay = false, rages = () => false } = {}) {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = game.frame + alpha;
@@ -147,7 +147,7 @@ export class Hud3D {
       onScreen.push(f);
       this.world();
       if (f.invincible > 0) drawShield(ctx, f, alpha, t);
-      this.drawAuras(f, alpha, t, tallOf(f));
+      this.drawAuras(f, alpha, t, tallOf(f), rages(f));
     }
 
     this.flares = this.flares.filter((e) => t - e.frame < EFFECTS.ko.frames);
@@ -174,10 +174,11 @@ export class Hud3D {
   }
 
   /** The power-up rings (the glove, the Juice, the glow-up), sized to the 3D rig. */
-  drawAuras(f, alpha, t, tall) {
+  drawAuras(f, alpha, t, tall, rages) {
     const grow = (tall ?? heightOf(f)) / heightOf(f);
     if (f.powerFrames > 0) drawPowerAura(this.ctx, f, alpha, t, f.powerFrames, '255, 80, 80', grow);
-    if (f.juiceFrames > 0) drawPowerAura(this.ctx, f, alpha, t, f.juiceFrames, '156, 255, 63', grow * f.p.juice.scale);
+    // (A rig that shows the Juice on itself needs no ring for it.)
+    if (f.juiceFrames > 0 && !rages) drawPowerAura(this.ctx, f, alpha, t, f.juiceFrames, '156, 255, 63', grow * f.p.juice.scale);
     if (f.glowFrames > 0) drawPowerAura(this.ctx, f, alpha, t, f.glowFrames, '255, 214, 120', grow);
   }
 

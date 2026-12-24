@@ -207,14 +207,27 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
 - **Slugger** (`assets/slugger.glb`, ~910 KB, 24k triangles): John's sculpt of a friendly Dominican
   ballplayer, painted by shape rules in purple and gold (the 2D art and the select screen still show
   the older red bobblehead). The bat, syringe, fungo ball and most of the dreads aren't in the sculpt:
-  js/sluggerprops.js (`SluggerProps`) builds them and hangs them on the bones. The bat is in his fist,
-  or slung on his back when his hands are busy (`carry`, js/sluggeranim.js: grabs, pummels, throws,
-  Charge the Mound, the ledge, rolls, juicing); the off hand comes onto it by two-bone reach (`two`).
-  His key poses (js/sluggermoves.js) drive extra Animator channels: `bat` (screen angle), `batOut`
-  (tipped toward the camera), `batYaw` (bat and arm swung level round him), `two`, `needle`, `flex`.
-  Change a swing there; tests/model3d.test.js checks that the bat still passes through each hitbox.
-  `SluggerAnimator` rests the bat on his shoulder and holds it up as he falls. Juiced, his upper arms
-  swell and his skin flushes; crashed, it greys. The second slot is a blue uniform.
+  js/sluggerprops.js (`SluggerProps`) builds them and hangs them on the bones.
+  - **Both hands on the bat.** His poses say where the *bat* is (grip `gx gy gz` from his chest,
+    direction `az`/`el`, `two`, `ik`; see the top of js/sluggermoves.js) and `SluggerProps.finish`
+    (models3d.js `finish`, after the pose and the clips) brings both arms to it by two-bone reach,
+    keeping it out of his chest and head. It is out of his hands only on the ledge, rolling, and
+    while he juices (`carry`, js/sluggeranim.js). Launched or grabbed, `ik` is 0 and it flails with
+    his near arm. Change a swing in js/sluggermoves.js (`smooth: true` carries the motion through
+    its keys); tests/model3d.test.js checks that the bat still passes through each hitbox.
+  - **Motion capture** (js/sluggerclips.js, `SluggerClips`; `assets/slugger-clips.json`, Mixamo, see
+    CREDITS.md): the batting stance, the two-handed run, the body of the Home Run Swing, the roar,
+    and the winner's leap. The file holds every joint per frame plus where the bat was (measured
+    from their hands), so the hands stay on it. The key poses and the procedural animator cover
+    everything else.
+  - **Rage** (js/sluggerrage.js, `SluggerRage`), while juiced: his chest, arms and legs swell (a
+    morph made from the mesh and its normals), his sleeves split and his skin turns red, a red
+    halo pulses round him (a back-faced shell pushed behind him in depth, so it only shows at his
+    outline), slanted brows, burning eyes, gritted teeth that open for the roar, a throbbing vein
+    mark and steam off his head. He heaves over a wide stance with the bat wrung low in front. The
+    halo flickers in the last 1.5 s, and the 3D HUD drops its Juice ring for him. Crashed, he greys
+    and slumps with the barrel on the floor.
+  - The second slot is a blue uniform.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
 - **Camera** (js/camera3d.js, `CAMERA3D`, pure): the 2D camera's framing (`frameFighters`) and easing,
   but closer (`minWidth` 560 wu against 760, tighter padding) so the models read at a decent size. It

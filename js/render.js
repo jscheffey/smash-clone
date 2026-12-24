@@ -121,6 +121,10 @@ export const EFFECTS = {
   slip: { frames: 18 },
   crack: { frames: 150 },
   unsplat: { frames: 18 },
+  // The Slugger: the ground he hits, his roar, a shot swatted back.
+  quake: { frames: 24 },
+  roar: { frames: 28, front: true },
+  batted: { frames: 12, front: true },
 };
 
 // No words pop up during a fight (John, twice): hits, combos, power-ups, hazards and KOs speak
@@ -853,6 +857,12 @@ export class Renderer {
         this.addShake(6, frame);
       } else if (e.type === 'glowup') {
         this.addShake(3, frame);
+      } else if (e.type === 'quake') {
+        this.addShake(9, frame);
+      } else if (e.type === 'roar') {
+        this.addShake(10, frame);
+      } else if (e.type === 'batted') {
+        this.addShake(5, frame);
       } else if (e.type === 'overflow' || e.type === 'gush') {
         this.addShake(e.type === 'overflow' ? 6 : 4, frame);
       } else if (e.type === 'seesaw') {
@@ -2177,7 +2187,81 @@ export function drawEffect(ctx, e, age, stage) {
       ctx.moveTo(e.x + lx * 14 * s, e.y + ly * 14 * s);
       ctx.lineTo(e.x + lx * (30 + 70 * k) * s, e.y + ly * (30 + 70 * k) * s);
       ctx.stroke();
+      // Off the sweet spot of the bat: a second, wide ring.
+      if (e.sweet) {
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.9 * a})`;
+        ctx.lineWidth = 9 * a + 1;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, 20 + 110 * (1 - a * a), 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
+      break;
+    }
+    case 'quake': {
+      // Dust thrown out both ways along the ground, and cracks where the bat came down.
+      const a = 1 - k;
+      const x = e.x + e.facing * 46;
+      ctx.fillStyle = `rgba(${COLORS.dust}, ${0.65 * a})`;
+      for (const side of [-1, 1]) {
+        for (let n = 0; n < 4; n++) {
+          ctx.beginPath();
+          ctx.arc(x + side * (18 + n * 17) * (0.4 + 1.3 * Math.sqrt(k)), e.y - 6 - n * 2 - age * 0.3, 7 + (3 - n) * 2 + k * 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.strokeStyle = `rgba(30, 24, 36, ${0.7 * a})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (const [dx, dy] of [[-58, 5], [-30, 11], [34, 10], [62, 4]]) {
+        ctx.moveTo(x, e.y + 1);
+        ctx.lineTo(x + dx * 0.5, e.y + dy * 0.3);
+        ctx.lineTo(x + dx, e.y + dy);
+      }
+      ctx.stroke();
+      break;
+    }
+    case 'roar': {
+      // Red shock rings off his whole body, and lines of fury shooting out.
+      const a = 1 - k;
+      const cy = e.y - e.size.h * 0.55;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const [delay, w] of [[0, 8], [0.22, 5]]) {
+        const u = clamp01((k - delay) / (1 - delay));
+        if (u <= 0) continue;
+        ctx.strokeStyle = `rgba(255, 58, 28, ${0.9 * (1 - u)})`;
+        ctx.lineWidth = w * (1 - u) + 1;
+        ctx.beginPath();
+        ctx.arc(e.x, cy, 20 + 130 * u, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(255, 180, 60, ${a})`;
+      ctx.lineWidth = 4 * a + 1;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2 + 0.26;
+        const r = 48 + 80 * k;
+        ctx.moveTo(e.x + Math.cos(ang) * r, cy + Math.sin(ang) * r);
+        ctx.lineTo(e.x + Math.cos(ang) * (r + 24 * a), cy + Math.sin(ang) * (r + 24 * a));
+      }
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case 'batted': {
+      // A hard white star where the bat met it.
+      const a = 1 - k;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${a})`;
+      ctx.lineWidth = 4 * a + 1;
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI;
+        const r = (16 + 40 * k) * (i % 2 ? 0.6 : 1);
+        ctx.moveTo(e.x - Math.cos(ang) * r, e.y - Math.sin(ang) * r);
+        ctx.lineTo(e.x + Math.cos(ang) * r, e.y + Math.sin(ang) * r);
+      }
+      ctx.stroke();
       break;
     }
     case 'wriggle': {

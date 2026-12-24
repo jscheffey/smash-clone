@@ -106,7 +106,7 @@ export class FighterModel {
     this.world = {}; // bone name → its orientation in facing space this frame
     this.anim = spec.animator();
     this.body = this.anim.body;
-    this.clips = clips && new ChudClips(clips);
+    this.clips = clips && (spec.clipPlayer ? spec.clipPlayer(clips) : new ChudClips(clips));
     this.extra = spec.attach?.(THREE, this, { alt, json, accessor }) ?? null; // what the skinned mesh can't do
   }
 
@@ -234,7 +234,7 @@ export class FighterModel {
     // Where a clip is playing it takes over, turned the way the procedural pose has him facing.
     const clip = this.clips?.sample(alpha);
     if (clip) {
-      const face = turnY(yaw);
+      const face = turnY(this.spec.clipYaw ?? yaw);
       // Fingers keep their own curl against the hand: the clips' fists don't suit his one-piece mitt.
       const curl = ['R', 'L'].map((S) => W[`hand${S}`].clone().invert().multiply(W[`fingers${S}`]));
       this.clips.data.joints.forEach((name, j) => {
@@ -252,7 +252,7 @@ export class FighterModel {
     }
     this.bones.hips.position.copy(hips);
 
-    this.spec.finish?.(this, W, c, f, alpha);
+    this.spec.finish?.(this, W, c, f, alpha, L);
     // Orientations are absolute; bones want them relative to their parent.
     for (const [name, bone] of Object.entries(this.bones)) {
       const parent = W[bone.parent?.name];
