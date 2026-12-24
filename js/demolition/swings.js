@@ -385,6 +385,7 @@ export class Swings {
     s.now = s.clock - (paused ? 0 : 1 - alpha);
     s.x = rig.root.position.x;
     s.y = rig.root.position.y;
+    s.z = rig.root.position.z;
     const g = s.glint;
     if (!g) return;
     const p = f.move && rig.model ? this.tip(rig, g.name) : null;
@@ -439,7 +440,7 @@ export class Swings {
           // A limb's trail goes with the fighter; a body's is left hanging where it went.
           const x = t.world ? p.rx : p.rx + s.x;
           const y = t.world ? p.ry : p.ry + s.y;
-          const z = Math.min(p.z, 0) - BEHIND;
+          const z = Math.min(p.z, 0) - BEHIND + (s.z ?? 0);
           for (let j = 0; j < rows; j++) {
             const v = ACROSS[j];
             const at = n * rows + j;

@@ -25,7 +25,7 @@ airport has `fixed: true` and carries whoever stands on it (`rideAlong`, roll.js
 | `gatecpu.js` | what CPUs do about it all: get on the jet, keep out of the engine and the lane |
 | `match.js` | `airportGame`, `onlineAirportGame`, `RULES`, `AIRPORT_BUILD` (bump `PROTOCOL` when rules change in code) |
 
-One big thing happens at a time (`settled`). At the slower pace, in frames of play:
+Fighters ease each other apart here too (`makeRoom`, ../demolition/bodies.js). One big thing happens at a time (`settled`). At the slower pace, in frames of play:
 
 - **Engine**, from 1020, again 900 after each run: 130 warning (its lip glows amber), 200 pulling
   (red). It pulls along the roof in front of its mouth, from 1.2 wu/frame at 330 wu to 7.4 at the

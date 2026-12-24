@@ -22,7 +22,7 @@
 // (sync), so a snapshot restores them too. Big hits also knock fighters limp (`fighter.limp`).
 
 import { itemHit } from '../items.js';
-import { LIMP, overlaps, settle, stepLimp, surfaceUnder } from './bodies.js';
+import { LIMP, makeRoom, overlaps, settle, stepLimp, surfaceUnder } from './bodies.js';
 import { BALL, ballSpeed, createBall, dropBall, moveBall, swingAhead } from './ball.js';
 import { callCpu, createControls, stepControls } from './controls.js';
 import { JIB, createJib, jibTouches, moveJib } from './jib.js';
@@ -566,6 +566,7 @@ export function stepSite(game, events) {
   // Anything gone (or come to rest): rebuild the surfaces, then put everyone on solid ground.
   syncSite(stage, st);
   for (const f of live) settle(stage, f);
+  makeRoom(stage, live);
   stepLimp(game, events, events.length); // the ball's, the drums' and the beams' hits too
   return before;
 }

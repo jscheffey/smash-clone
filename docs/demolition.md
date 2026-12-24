@@ -236,6 +236,13 @@ person's fighter in the first place: the shot is over 1000 wu wide 34 → 14% of
 870 → 770 wu, the others are off screen 0.5 → 5% of the time (median 0.6 s), the person's own 0.5%
 as before.
 
+**Fighters take up room.** Two on their feet on the same floor can't stand in one spot: `makeRoom`
+(bodies.js, `ELBOW`; simulation, both stages and both paces) eases them apart, the heavier one giving
+less, neither off the end of the floor nor into a wall; at a run you get past, a little slowed. In the
+picture whoever still crosses goes round (`passing.js`, cosmetic): the smaller one nearer the camera, so
+neither hides the other. In a grab, or with their hands full, they stay on the plane. Before, some pair
+stood deep in each other 7% of the time with four in; now under 4%, for 6 frames at a time, in passing.
+
 **Finding the fighters** (`standout.js`): they fight on the line z = 0, so nothing is left lying between
 that and the camera. A falling slab's front half goes over the front of the foundation and the rest
 against the back (`breakSlab`); a chunk or brick that comes to rest in front of them all the same

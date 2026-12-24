@@ -95,6 +95,8 @@ test('at the slower pace they work after a quiet start, never with something els
   for (const seed of [2, 9, 14]) {
     const game = siteGame({ seed, pace: 'slower', lineup: SITE_ROSTER.concat('kettle').map((character) => ({ kind: 'cpu', character, level: 'normal' })) });
     while (game.phase !== 'over' && game.frame < 60 * 150) {
+      // (A drum lit on this very step puts the lamp out on the next.)
+      const burning = game.site.barrels.some((b) => b.state === 'fused' || b.state === 'thrown');
       game.step([]);
       const st = game.site;
       if (!st.controls.ready) continue;
@@ -102,7 +104,7 @@ test('at the slower pace they work after a quiet start, never with something els
       assert.ok(game.clock >= site.ready[0]);
       assert.ok(game.clock + CONTROLS.haul + BALL.maxSwing <= site.jib + 1);
       assert.equal(st.jib.mode, 'up');
-      assert.ok(!st.barrels.some((b) => b.state === 'fused' || b.state === 'thrown'));
+      assert.ok(!burning);
     }
   }
   assert.ok(lit > 200, `${lit} frames with the lamp on`);

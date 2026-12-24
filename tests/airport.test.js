@@ -279,3 +279,12 @@ test('an online match with lag and loss, through the take-off and with CPUs in, 
   assert.ok(games[0].site.roll.up > 0, 'it took off');
   for (const type of ['enginepull', 'buggycrash', 'liftoff']) assert.ok(seen.has(type), type);
 });
+
+test('somebody out of the match who last stood on a floor that has gone does not stop it', () => {
+  const game = airportGame({ seed: 77, lineup: ['kettle', 'slugger', 'brawler', 'brawler'].map((character) => ({ kind: 'cpu', character, level: 'hard' })) });
+  while (game.phase !== 'play') game.step([]);
+  const gone = game.fighters[3];
+  Object.assign(gone, { out: true, state: 'idle', groundId: 'no such floor' });
+  for (let i = 0; i < 900; i++) game.step([]);
+  assert.ok(game.frame > 900);
+});
