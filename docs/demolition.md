@@ -51,7 +51,7 @@ wears the other colours, and ring and tag colour say whose slot is whose.
 Each fighter's swings wear the site 2 / fighters as hard, so the floor lasts about as long as in a
 duel (median over 40 CPU matches: 55 s against 50 s, about 6 of 7 slabs standing at 30 s). The
 cards shrink to a row along the bottom (beside the clock on a phone) and the camera keeps more
-room under the fighters (`CROWD`, view.js).
+room under the fighters (`CROWD`, framing.js).
 
 ## Online
 
@@ -135,13 +135,25 @@ Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with
 
 ## Look (cosmetic, js/demolition/)
 
-`main.js` the page and matches · `view.js` scene, camera, events → effects · `crane.js` the ball,
+`main.js` the page and matches · `view.js` scene, camera, events → effects · `framing.js` what the camera frames (pure) · `crane.js` the ball,
 chain, trolley and the falling jib · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held, thrown or limp) ·
 `fighters.js` the two models (model3d.js, as ?render=3d) · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.
+
+**The camera** (`Framing`, framing.js) would sooner stay close to the fight than show everybody. With
+three or four in, once the shot is wider than `FRAMING.soft`, whoever is adrift (sent flying, limp,
+coming back, past the end of the floor or alone on another one) stops pulling it wide, and an arrow
+with their name at the edge of the screen says where they are. A second one goes only past
+`FRAMING.second`. Never left out: anyone stood where most of the fight is, either of two in a duel,
+and the fighters played at this screen (`mine`, from main.js; online, this seat's). If it is their
+own fighter who is away, everybody stays in, so they can see the way back. The ball and the straining
+jib pull less with a crowd in; the falling jib gets the whole pull. Over 20 CPU matches of four with a
+person's fighter in the first place: the shot is over 1000 wu wide 34 → 14% of the time, the median
+870 → 770 wu, the others are off screen 0.5 → 5% of the time (median 0.6 s), the person's own 0.5%
+as before.
 
 **The finish:** as a blow lands on somebody's last life, `findFinisher` (view.js) flies a copy of
 them (`koForecast`, render.js). If they will not come back, the page steps the fight at a third of

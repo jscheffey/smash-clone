@@ -66,6 +66,7 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
 tests/sim.test.js      movement, collision, buffers, determinism
 tests/demolition.test.js  the Demolition Site: surfaces, breaking through, collapses, barrels, the load, limp, rollback and netplay
 tests/demolition-pace.test.js  its two paces: retimed moves, CPUs taking turns, one stage event at a time, the original unchanged
+tests/demolition-framing.test.js  what its camera frames: a straggler left out of a crowd, never the person's own fighter or a duel
 tests/demolition-daylight.test.js  its evening: one way from sunset to night by the match clock, the floodlights striking
 tests/demolition-sway.test.js  how its hung planks and beams give under weight and blows (drawing only)
 tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash, armored moves), Kettle/Pip recovery, determinism

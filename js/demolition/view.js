@@ -3,14 +3,14 @@
 // the game; `step` once per simulation step, `draw` once per screen frame.
 import { CAMERA3D, cameraPose, mixShot, stepShot, view3d } from '../camera3d.js';
 import { Fx3D } from '../fx3d.js';
-import { clampShot, frameFighters, heightOf, koForecast } from '../render.js';
+import { clampShot, koForecast } from '../render.js';
 import { layoutOf } from '../figure.js';
-import { BALL } from './ball.js';
 import { JIB, jibPoint } from './jib.js';
 import { Crane } from './crane.js';
 import { EVENING, lampsAt } from './daylight.js';
 import { Debris } from './debris.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
+import { Framing } from './framing.js';
 import { box, mesh } from './geo.js';
 import { Particles } from './particles.js';
 import { Pieces } from './pieces.js';
@@ -22,11 +22,6 @@ import { buildWorld } from './world.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const ease = (k) => k * k * (3 - 2 * k);
-
-// Tighter than ?render=3d's framing, so that the fighters stay a readable size with all this going on.
-const FRAMING = { ...CAMERA3D, padX: 120, padTop: 70, padBottom: 70 };
-// With three or four: tighter at the sides, and more below so nobody stands behind the cards.
-const CROWD = { ...FRAMING, padX: 90, padTop: 55, padBottom: 115 };
 
 export const QUALITY = {
   high: { samples: 4, levels: 5, dof: 0.8, detail: 2, pixels: 2.8e6, ratio: 1.75, shadow: 2048 },
@@ -64,6 +59,8 @@ export class DemolitionView {
     this.quality = 'high';
     this.size = { w: 1, h: 1, dpr: 1 };
     this.attract = false;
+    this.mine = []; // ids of the fighters played by people at this screen: always in the picture
+    this.framing = new Framing();
     this.resetCamera();
   }
 
@@ -92,6 +89,7 @@ export class DemolitionView {
   }
 
   resetCamera() {
+    this.framing.reset();
     this.shot = null;
     this.prevShot = null;
     this.trauma = 0;
@@ -139,8 +137,9 @@ export class DemolitionView {
     }
   }
 
-  /** A new match (or the attract fight behind the menu). */
-  reset(game) {
+  /** A new match (or the attract fight behind the menu). `mine`: see the constructor. */
+  reset(game, mine = []) {
+    this.mine = mine;
     this.finisher = this.koAt = null;
     this.finished = this.sting = false;
     this.resetCamera();
@@ -494,23 +493,9 @@ export class DemolitionView {
   stepCamera(game) {
     const aspect = this.camera.aspect;
     const view = view3d(game.stage, aspect);
-    const live = game.fighters.filter((f) => !f.out);
-    const framed = live.length ? [...live] : [...game.fighters];
-    const ball = game.site.ball;
-    if (ball.mode === 'haul' || ball.mode === 'swing' || (ball.mode === 'drop' && ball.y < SITE.base.top - 60)) framed.push({ x: clamp(ball.x, -520, 520), y: Math.max(ball.y, -300), out: false, ball: true });
-    // The finale: lift the shot to the jib while it strains, then pull back to watch it go. With a
-    // crowd on the floor it lifts less, or they all turn to specks.
-    const jib = game.site.jib;
-    const crowded = game.fighters.length > 2;
-    if (jib.mode === 'warn') framed.push({ x: 380, y: crowded ? -340 : -540, out: false, ball: true });
-    if (jib.mode === 'fall') {
-      const tip = jibPoint(jib.angle, JIB.length);
-      framed.push({ x: clamp(tip.x, -620, 620), y: clamp(tip.y, crowded ? -340 : -520, 200), out: false, ball: true });
-      if (!crowded) framed.push({ x: -430, y: -420, out: false, ball: true });
-    }
     // After the last knockout, keep its burst in the picture for a moment.
-    if (this.koAt && game.phase === 'over' && ++this.koAt.age < 40) framed.push({ x: this.koAt.x, y: this.koAt.y, out: false, ball: true });
-    let target = frameFighters(framed, view, aspect, (f) => (f.ball ? BALL.radius : heightOf(f)), game.fighters.length > 2 ? CROWD : FRAMING);
+    const burst = this.koAt && game.phase === 'over' && ++this.koAt.age < 40;
+    let target = this.framing.step(game, view, aspect, this.mine, burst ? [{ x: this.koAt.x, y: this.koAt.y, pull: 1 }] : []);
     // The winning blow: close on whoever is flying.
     const flying = this.finisher && game.fighters.find((o) => o.id === this.finisher.id);
     if (flying) target = clampShot({ x: flying.x, y: flying.y - 50, w: CAMERA3D.punchWidth + 40 }, view, aspect);

@@ -120,6 +120,9 @@ body.demolition { background: #14111f; font-family: var(--font); }
   border-top: 6px solid var(--slot);
 }
 
+#hud .tag.away { font-size: 13px; }
+#hud .tag.away::after { display: none; }
+
 #hud .arrow {
   position: absolute;
   top: 0;
