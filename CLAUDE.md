@@ -14,7 +14,7 @@ Hard rules:
 - **Original content only.** Characters, stages, names, art and sound must be our own. Don't copy or
   imitate another game's characters, stages, logos, music or look. All art is currently drawn
   from canvas primitives; there are no image assets. The exception is the 3D models of Chud, Juice
-  Boy and the Slugger (`assets/chud.glb`, `juiceboy.glb`, `slugger.glb`, only for `?render=3d`), made
+  Boy, the Slugger and Napoleon (`assets/chud.glb`, `juiceboy.glb`, `slugger.glb`, `napoleon.glb`, only for `?render=3d`), made
   with Meshy under CC BY 4.0: keep their credit (CREDITS.md). The interface's typeface is Barlow Condensed (SIL OFL,
   `assets/fonts/`).
 
@@ -99,7 +99,7 @@ js/fx3d.js     Fx3D: the 3D renderer's smear trails on attacks and dust puffs (s
 js/hud3d.js    Hud3D: countdown, clock, name tags, power-up words and rings, combo counter, KO flash and replay frame over the 3D view, by render.js's own drawing code; render3d.js only
 js/fallback.js FrameWatch: when ?render=3d is too slow to play, and what the player is told when main.js switches to 2D (pure)
 js/models3d.js  MODELS_3D: the fighters that have a skinned 3D model, and what each needs (loadModels)
-js/model3d.js  FighterModel: loads a skinned, vertex-coloured .glb (assets/chud.glb, juiceboy.glb, slugger.glb) and poses it; render3d.js only
+js/model3d.js  FighterModel: loads a skinned, vertex-coloured .glb (assets/chud.glb, juiceboy.glb, slugger.glb, napoleon.glb) and poses it; render3d.js only
 js/chudclips.js  ChudClips: guard, run, jog, jab, sweep and ground-pound clips (assets/chud-clips.json, CC0 and Mixamo) blended over the procedural pose (pure, cosmetic)
 js/chudmoves.js  Chud's hand-set key poses per move (wind-up, strike, follow-through, recovery), placed on the move's frame data (pure)
 js/anim3d.js   Animator: turns figure.js's poses (or the Ragdoll) into motion: joint springs, run cycle, foot placement, movePose (pure, cosmetic)
@@ -151,7 +151,11 @@ js/airport/*.js        its view (view, jet, chute, pier, world, morning, luggage
 js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
 js/bobble.js   bobblehead art: every roster character as a caricature bobblehead (the Slugger's bat and syringe, the Looksmaxxer's phone, stick and ring light too), drawn from figure.js's pose
-js/empire.js   Napoleon's stand-in 2D art: coat, face, hat, props, the loose hat and cannon; js/empire3d.js the same as 3D solids (render3d.js only)
+js/handreach.js HandReach: closes a model's fist round a handle wherever the poses put it (two-bone reach); sluggerprops.js and napoleonprops.js extend it
+js/napoleonanim.js NapoleonAnimator: his stance, hand in his waistcoat, and the tantrum (pure, cosmetic)
+js/napoleonmoves.js Napoleon's hand-set key poses per move, with where his right fist is and what it holds points (pure)
+js/napoleonprops.js NapoleonProps: hat, sabre, glove, standard, coat tails, mounts, the Portrait's frame, his angry face; models3d.js only
+js/empire.js   Napoleon's stand-in 2D art: coat, face, hat, props, the loose hat and cannon; js/empire3d.js the hat, cannon, horse, barrel and ball in 3D, and a body for when his model fails to load
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
 js/music.js    Music + TRACKS: a synthesised loop per stage and the menus, faster in overtime (notesAt, trackFor, musicPace are pure)
@@ -202,7 +206,7 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 
 Built and merged to main: movement, combat, slapstick bounces and ragdolls, two players, the CPU
 (three levels), six characters (Chud the stuntman, Juice Boy the heavy jug of juice, Pip the small, the Slugger with his
-Juice, the Looksmaxxer with his glass face, Napoleon with his hat and cannon, a stand-in body for now), two stages (Hover Deck and
+Juice, the Looksmaxxer with his glass face, Napoleon with his hat and cannon, still a stand-in body in 2D), two stages (Hover Deck and
 the Construction Site with a wrecking ball, seesaw and girder walls), stocks and the match
 loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle,
 overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, a

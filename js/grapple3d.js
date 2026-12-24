@@ -73,7 +73,7 @@ export class Grapple {
     this.facing = f.facing;
 
     const holder = f.state === 'grabbed' && f.grabbedBy ? game.fighters.find((o) => o.id === f.grabbedBy) : null;
-    const g = holder && grappleAt(holder.p.art ?? 'brawler', holder);
+    const g = holder && grappleAt(of?.(holder.id)?.key ?? holder.p.art ?? 'brawler', holder);
     this.fight(f, holder, mine);
     if (mine.some((e) => e.type === 'throw')) this.thrown = true;
     else if (f.state !== 'hitstun') this.thrown = false;

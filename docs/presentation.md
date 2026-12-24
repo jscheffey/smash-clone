@@ -114,9 +114,9 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
 
 - **Napoleon** has no bobblehead art (no new 2D art is being made): figure.js draws his rig, and
   js/empire.js his coat, face, bicorne, what a move fights with (`prop`: glove, sabre, standard, ball,
-  horse, barrel), the loose hat and the cannon. Bareheaded he is red in the face and steaming. In 3D,
-  js/empire3d.js builds the same from plain solids. Both go when his sculpted model arrives; that must be
-  sculpted without the hat, sabre, cannon or horse, which stay separate things.
+  horse, barrel), the loose hat and the cannon. Bareheaded he is red in the face and steaming. In 3D
+  he has a sculpted model (below); js/empire3d.js builds his hat, cannon and mounts, and a plain body
+  for when the model fails to load.
 
 ## Game feel (render.js, sound.js; cosmetic)
 
@@ -175,7 +175,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   `resize`, `hud`, `followCam`, `showBoxes`, `allowHold`, …). `hud` is the boolean screens.js sets;
   the percent/stock cards are an HTML overlay (`hudEl`) because the canvas holds a WebGL context.
 - **Rigs:** one per fighter, built in `buildFighterRig` (key from `rigKey`). Fighters with a model of
-  their own (`MODELS_3D`, js/models3d.js: Chud, Juice Boy and the Slugger) are skinned meshes; the rest are still
+  their own (`MODELS_3D`, js/models3d.js: Chud, Juice Boy, the Slugger and Napoleon) are skinned meshes; the rest are still
   built from primitives, posed from figure.js's `poseFigure` (body rot/lean/squash and the four limb
   angles only: no elbows, knees, ragdoll or grab grips). If a model file doesn't load, its fighter falls
   back to the primitives.
@@ -252,6 +252,17 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
     halo flickers in the last 1.5 s, and the 3D HUD drops its Juice ring for him. Crashed, he greys
     and slumps with the barrel on the floor.
   - The second slot is a blue uniform, gloves to match.
+- **Napoleon** (`assets/napoleon.glb`, ~1.1 MB, 34k triangles): John's sculpt, painted to his picture. Its
+  fingerless fists are replaced by modelled ones. The file holds **two faces** in one index buffer
+  (`extras.faces`: a draw range each): heavy-lidded and frowning under the hat, teeth bared without it.
+  - js/napoleonprops.js (`NapoleonProps`) builds the hat (js/empire3d.js `bicorne`; `HAT` is its size on
+    his head and loose on the stage), sabre, slapping glove, standard, two coat tails that swing behind him
+    and off his legs, the horse, ball and barrel, a gilt frame round him for the Portrait's counter
+    window, and the tantrum (red face, steam). Behind his shield he pulls the hat down.
+  - His right fist goes where the key poses say (`gx gy gz` from his chest joint, `az`/`el` for what
+    it holds, `ik`; js/napoleonmoves.js), or into his waistcoat (`tuck`), by js/handreach.js, which he
+    shares with the Slugger. `tuck` is dropped while he is hatless.
+  - Pipeline: `/mnt/project-files/napoleon/model/pipeline/` in the project's files.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
 - **Camera** (js/camera3d.js, `CAMERA3D`, pure): the 2D camera's framing (`frameFighters`) and easing,
   but closer (`minWidth` 560 wu against 760, tighter padding) so the models read at a decent size. It
@@ -312,7 +323,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   drops below the sound and hitbox buttons. A licence condition, so never hide it. One line per
   credited model: a new model's line is the `credit` of its `MODELS_3D` entry; add it to CREDITS.md too.
 - **Still missing before 3D could be the default** (compared with render.js, 2026-12-23):
-  - models for Pip, the Looksmaxxer and Napoleon (and their launch ragdolls and grips);
+  - models for Pip and the Looksmaxxer (and their launch ragdolls and grips);
   - item and projectile art (now spheres and boxes);
   - smaller effects: shield break, wall-splat cracks, wriggle, grab and momentum streaks;
   - frame rate on real phones and old laptops is unmeasured, so the fallback's limit is a guess;

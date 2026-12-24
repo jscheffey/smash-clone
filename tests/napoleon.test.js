@@ -2,12 +2,18 @@
 // turn round, the stick horse, the aimed barrel, the counter, the repeated slap, and the CPU's use
 // of them. Gadgets (js/gadgets.js) are plain data in game.gadgets, so rollback copies them.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { CHARACTERS, COMBAT, GADGETS, ROSTER } from '../js/config.js';
+import { layoutOf } from '../js/figure.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
+import { FighterModel, readGlb } from '../js/model3d.js';
+import { MODELS_3D } from '../js/models3d.js';
+import { NAPOLEON_MOVES } from '../js/napoleonmoves.js';
 import { checksum } from '../js/snapshot.js';
+import * as THREE from '../js/vendor/three.module.js';
 
 const N = CHARACTERS.napoleon;
 const input = (fields = {}) => ({ ...NO_INPUT, ...fields });
@@ -305,4 +311,58 @@ test('a CPU rides the horse and answers blows with the portrait', () => {
     }
   }
   assert.deepEqual([...used].sort(), ['dspecial', 'sspecial']);
+});
+
+// ---- the 3D model (js/napoleonprops.js, napoleonmoves.js) ------------------------------------------
+
+/** Napoleon standing on the stage with his model, posed after `n` steps. */
+function modelled() {
+  const b = readFileSync(new URL('../assets/napoleon.glb', import.meta.url));
+  const glb = readGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  const f = new Game({ characters: ['napoleon', 'brawler'] }).fighters[0];
+  const L = layoutOf(f);
+  const m = new FighterModel(THREE, MODELS_3D.napoleon, glb, { height: L.height });
+  const pose = (n = 1) => {
+    for (let t = 0; t < n; t++) m.step(f, L, t, {});
+    m.pose(f, L, 1);
+    m.object.updateMatrixWorld(true);
+  };
+  const at = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).divideScalar(m.unit);
+  return { f, m, pose, at, glb };
+}
+
+test('3D: a key pose for every attack', () => {
+  const { moves } = new Game({ characters: ['napoleon', 'brawler'] }).fighters[0];
+  for (const [id, m] of Object.entries(moves)) if (m.hitboxes?.length || m.release) assert.ok(NAPOLEON_MOVES.tracks[id], `no key pose for ${id}`);
+});
+
+test('3D: his hand is in his waistcoat until his hat comes off, and then he shows the other face', () => {
+  const { f, m, pose, at, glb } = modelled();
+  const { calm, angry } = glb.json.extras.faces;
+  const range = () => [m.mesh.geometry.drawRange.start, m.mesh.geometry.drawRange.count];
+  pose(60);
+  const near = () => at(m.bones.handR).distanceTo(at(m.bones.chest));
+  const tucked = near();
+  assert.ok(m.extra.hat.visible);
+  assert.deepEqual(range(), calm);
+  assert.ok(m.extra.puffs.every((p) => !p.visible));
+  f.hatOff = 1;
+  pose(60);
+  assert.ok(!m.extra.hat.visible, 'it is on the floor');
+  assert.deepEqual(range(), angry);
+  assert.ok(near() > tucked + 0.05, 'and his fists are out');
+  assert.equal(calm[0], 0);
+  assert.equal(angry[0] + angry[1], glb.json.accessors[glb.json.meshes[0].primitives[0].indices].count, 'the two share everything between');
+});
+
+test('3D: the sabre is in his fist and out in front when the lunge lands', () => {
+  const { f, m, pose, at } = modelled();
+  Object.assign(f, { moveId: 'side', state: 'attack' });
+  for (f.stateFrame = 0; f.stateFrame < 12; f.stateFrame++) pose();
+  const { sabre } = m.extra.held;
+  assert.ok(sabre.visible && !m.extra.held.glove.visible);
+  assert.ok(at(sabre).distanceTo(at(m.bones.handR)) < 0.2, 'held');
+  const tip = at(m.extra.tip).multiplyScalar(m.unit);
+  const box = f.moves.side.hitboxes[0];
+  assert.ok(Math.abs(tip.x - (box.x + box.w / 2)) < 12, `reaches as far as it hits (${tip.x} for ${box.x + box.w / 2})`);
 });

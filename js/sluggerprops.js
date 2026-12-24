@@ -2,6 +2,7 @@
 // back, the syringe for the Juice, the fungo ball, the dreads tied back under his cap, both hands
 // on the bat, and his colour while juiced or crashed. Everything is
 // built here from primitives, in model units. Cosmetic: it only reads the fighter.
+import { HandReach, STRETCH } from './handreach.js';
 import { carry } from './sluggeranim.js';
 import { SluggerRage } from './sluggerrage.js';
 
@@ -24,8 +25,6 @@ const PUMP = 1.12;
 /** His two hands on the handle, one against the other: how far up the bat from the grip. */
 const TOP = 0.076;
 const BOTTOM = -0.076;
-/** The most an arm stretches to get a hand to the bat. */
-const STRETCH = 1.14;
 /** And the nearest his shoulder a hand comes, as a share of the arm: closer, the elbow would fold flat. */
 const FOLD = 0.46;
 /** His chest as an egg round [x, y, z] from its joint, and his head as a ball: the bat stays out. */
@@ -42,10 +41,9 @@ const HIT = 20;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export class SluggerProps {
+export class SluggerProps extends HandReach {
   constructor(THREE, model, { alt = false, json, accessor }) {
-    this.THREE = THREE;
-    this.model = model;
+    super(THREE, model, json.extras.hands);
     this.mats = [];
     const std = (color, o = {}) => {
       const m = new THREE.MeshStandardMaterial({ color, roughness: 0.5, ...o });
@@ -91,14 +89,6 @@ export class SluggerProps {
     this.slung.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0.5, 0.86, -0.08).normalize());
     this.slung.visible = false;
     bones.chest.add(this.slung);
-    // His hands (assets/slugger.glb): where the handle goes through each fist from its wrist joint,
-    // and the turn from the way it was modelled to lying along [out from the wrist, up the bat].
-    this.hands = {};
-    for (const [S, h] of Object.entries(json.extras.hands)) {
-      const along = new THREE.Vector3(...h.along);
-      const barrel = new THREE.Vector3(...h.barrel);
-      this.hands[S] = { grip: new THREE.Vector3(...h.grip), barrel, along, square: model.basis(along, barrel).invert() };
-    }
     this.palm = this.hands.R.grip;
 
     // ---- the syringe ------------------------------------------------------------------------------
@@ -284,18 +274,6 @@ export class SluggerProps {
     };
   }
 
-  /** Where the chest joint is this frame, and `bone`'s offset from its parent turned by `q`. */
-  chestAt(world) {
-    const { bones } = this.model;
-    return bones.hips.position.clone()
-      .add(bones.spine.position.clone().applyQuaternion(world.hips))
-      .add(bones.chest.position.clone().applyQuaternion(world.spine));
-  }
-
-  offset(name, q, scale = 1) {
-    return this.model.bones[name].position.clone().multiplyScalar(scale).applyQuaternion(q);
-  }
-
   /**
    * After the Animator and the clips have posed him (models3d.js `finish`): put both hands on the
    * bat, where the key poses or the clip say it is. `world` is every bone's orientation this frame.
@@ -385,22 +363,6 @@ export class SluggerProps {
     dir.copy(this.hands.R.barrel).applyQuaternion(world.handR);
   }
 
-  /** Shoulder to the middle of the fist, his arm straight and his wrist not. */
-  armLength(S) {
-    const { bones } = this.model;
-    return (bones[`foreArm${S}`].position.length() + bones[`hand${S}`].position.length()) * bones[`upperArm${S}`].scale.x
-      + this.hands[S].grip.length() * 0.8 * this.size;
-  }
-
-  /** Where side `S`'s fist is, its shoulder at `shoulder`. */
-  palmAt(S, world, shoulder) {
-    const s = this.model.bones[`upperArm${S}`].scale.x;
-    return shoulder.clone()
-      .add(this.offset(`foreArm${S}`, world[`upperArm${S}`], s))
-      .add(this.offset(`hand${S}`, world[`foreArm${S}`], s))
-      .add(this.hands[S].grip.clone().multiplyScalar(this.size).applyQuaternion(world[`hand${S}`]));
-  }
-
   /** Keep the grip out of his chest and the barrel out of his head. */
   clear(world, chest, grip, dir) {
     const { THREE } = this;
@@ -416,56 +378,6 @@ export class SluggerProps {
       // Past it on the camera's side and above, rather than whichever way is nearest.
       if (d < HEAD.r && d > 1e-4) dir.addScaledVector(away.setLength(1).add(new THREE.Vector3(0, 0.3, 0.6)).normalize(), (HEAD.r - d) / t).normalize();
     }
-  }
-
-  /**
-   * Two-bone reach: side `S`'s fist closed on a handle at `target` that runs along `dir`, its elbow
-   * toward `pole`, blended in by `k`. The fist is square to the handle and turns round it to
-   * follow the forearm; what is left is the bend of his wrist.
-   */
-  reach(S, world, shoulder, target, dir, pole, k) {
-    const { bones, basis } = this.model;
-    const hand = this.hands[S];
-    const s = bones[`upperArm${S}`].scale.x;
-    const [a0, b0] = [bones[`foreArm${S}`].position.length() * s, bones[`hand${S}`].position.length() * s];
-    const held = new this.THREE.Quaternion();
-    const along = target.clone().sub(shoulder).normalize();
-    const elbow = along.clone();
-    const fore = along.clone();
-    const bend = pole.clone();
-    let grow = 1;
-    for (let i = 0; i < 6; i++) {
-      // Out from the wrist: the forearm's way, square to the handle (and steady when they line up).
-      const square = fore.clone().addScaledVector(dir, -fore.dot(dir));
-      along.addScaledVector(dir, -along.dot(dir)).multiplyScalar(0.12).add(square).normalize();
-      held.copy(basis.call(this.model, along, dir)).multiply(hand.square);
-      const wrist = target.clone().sub(hand.grip.clone().multiplyScalar(this.size).applyQuaternion(held));
-      const d = wrist.sub(shoulder);
-      grow = clamp(d.length() / ((a0 + b0) * 0.995), 1, STRETCH); // a cartoon stretch for the far hand
-      const [a, b] = [a0 * grow, b0 * grow];
-      const len = clamp(d.length(), Math.abs(a - b) + 0.02, (a + b) * 0.999);
-      d.normalize();
-      bend.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
-      const cos = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
-      elbow.copy(d).multiplyScalar(a * cos).addScaledVector(bend, a * Math.sqrt(1 - cos * cos));
-      fore.copy(d).multiplyScalar(len).sub(elbow).normalize();
-    }
-    const front = bend.negate();
-    const curl = world[`hand${S}`].clone().invert().multiply(world[`fingers${S}`]);
-    world[`upperArm${S}`].slerp(this.limb(`upperArm${S}`, elbow, front), k);
-    world[`foreArm${S}`].slerp(this.limb(`foreArm${S}`, fore, front), k);
-    world[`hand${S}`].slerp(held, k);
-    world[`fingers${S}`].copy(world[`hand${S}`]).multiply(curl);
-    bones[`upperArm${S}`].scale.multiplyScalar(1 + (grow - 1) * k);
-  }
-
-  /** The orientation that points limb bone `name` along `dir` (model3d.js's aim, for any direction). */
-  limb(name, dir, front) {
-    const { THREE, model } = this;
-    const d = dir.clone().normalize();
-    let ahead = front ?? new THREE.Vector3(-d.y, d.x, 0);
-    if (ahead.lengthSq() < 1e-4) ahead = new THREE.Vector3(1, 0, 0);
-    return model.basis(d, ahead).multiply(model.frames[name]);
   }
 
   /** A double biceps: upper arms out level, forearms up and in, whichever way his chest faces. */
