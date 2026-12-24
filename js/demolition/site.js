@@ -586,9 +586,10 @@ function attackDamage(game, st, live, events) {
         // A low blow reaches the floor it is standing on.
         if (!overlaps(floor ? { ...rect, bottom: rect.bottom + 6 } : rect, p.rect)) continue;
         if (!once(st, `${f.id}:${f.attackSeq}:${p.key}`)) break;
-        // Ground pounds and down aerials go for the floor; so does anything swung up at it from below.
+        // Ground pounds, down aerials and slams that quake go for the floor; so does anything swung
+        // up at it from below.
         const under = floor && f.y > p.rect.bottom + 20;
-        const pound = floor && /dspecial|dair/.test(f.moveId ?? '') ? 3 : 1;
+        const pound = floor && (/dspecial|dair/.test(f.moveId ?? '') || f.move?.quake != null) ? 3 : 1;
         const amount = (data.damage ?? 0) * f.chargeMul * c.attack[p.kind] * (under ? c.under : pound);
         const x = Math.max(p.rect.left, Math.min((rect.left + rect.right) / 2, p.rect.right));
         const y = Math.max(p.rect.top, Math.min((rect.top + rect.bottom) / 2, p.rect.bottom));

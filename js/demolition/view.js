@@ -180,7 +180,8 @@ export class DemolitionView {
       case 'hit': {
         const a = ((e.angle ?? 45) * Math.PI) / 180;
         const dir = Math.atan2(Math.sin(a), Math.cos(a) * (e.dir || 1));
-        p.impact(x, y, e.strength, dir);
+        // Off the sweet spot of the bat: a bigger burst.
+        p.impact(x, y, e.sweet ? e.strength + 7 : e.strength, dir);
         this.shake(clamp((e.strength - 5) / 40, 0.04, 0.5));
         if (e.strength >= 13) {
           this.aberration = Math.max(this.aberration, 0.008);
@@ -189,6 +190,28 @@ export class DemolitionView {
         }
         break;
       }
+      case 'quake': {
+        // The Slugger's bat into the floor: dust running out both ways, and what lies loose jumps.
+        const at = x + (e.facing ?? 1) * 46;
+        for (const side of [-1, 1]) p.dust(at + side * 45, y, 12, 7, 24, { up: 0.3, alpha: 0.5 });
+        p.sparks(at, y + 6, 14, 9, { dir: Math.PI / 2, spread: 1.4 });
+        p.ring(at, y + 4, 12, 130, 18, 0xffe0b0, 0.5, true);
+        this.debris.explode(at, y, 150, 5);
+        this.wave(at, y, 0.014);
+        this.shake(0.55);
+        break;
+      }
+      case 'roar':
+        p.ring(x, y + 55, 24, 180, 22, 0xff3a1c, 0.65);
+        p.dust(x, y, 14, 7, 24);
+        this.wave(x, y + 55, 0.02);
+        this.shake(0.55);
+        break;
+      case 'batted':
+        p.flash(x, y, 62, c.white, 6);
+        p.sparks(x, y, 16, 10);
+        this.shake(0.2);
+        break;
       case 'shieldhit':
         p.flash(x, y, 60, c.blue, 6);
         p.sparks(x, y, 10, 7, { color: c.blue });

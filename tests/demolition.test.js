@@ -464,3 +464,18 @@ test('with no hole to jump through, it punches one out from underneath', () => {
   assert.ok(broke.vy < 0, 'and the pieces fly up');
   assert.ok(backUp(cpu), `still at y ${Math.round(cpu.y)} after ${frames} frames`);
 });
+
+test('a slam that quakes cracks the floor on both sides of it, like a ground pound', () => {
+  const game = new Game({ stage: createSiteStage(), players: 2, characters: ['slugger', 'kettle'], countdownFrames: 0 });
+  const [f, other] = game.fighters;
+  f.x = f.prevX = 0;
+  f.facing = 1;
+  other.x = other.prevX = 330;
+  const press = { ...NO_INPUT, dirY: 1, down: true, downPressed: true, attack: true, attackPressed: true };
+  game.step([press, NO_INPUT]);
+  assert.equal(f.moveId, 'down');
+  run(game, 40);
+  const lost = game.site.deck.map((hp) => SITE.deck.hp - hp);
+  // Twice the slam's damage at least, where a swing that didn't quake would do under half of it.
+  assert.ok(lost.filter((d) => d > 12).length >= 2, `${lost.map((d) => d.toFixed(1))}`);
+});
