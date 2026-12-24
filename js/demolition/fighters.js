@@ -8,6 +8,7 @@ import { FighterModel } from '../model3d.js';
 import { ledgeCorner } from '../render.js';
 import { Alive } from './alive.js';
 import { teachHeaving } from './heaves.js';
+import { PASSING, asides } from './passing.js';
 import { Reeling, composed } from './reeling.js';
 import { addEdge, edgeLight, hiddenPart } from './standout.js';
 
@@ -108,11 +109,16 @@ class FighterView {
     this.shield.position.y = -L.centreY;
     this.root.add(this.shield);
     this.frame = undefined;
+    this.aside = 0; // toward the camera, going round somebody (passing.js)
+    this.wasAside = 0;
     this.lift = { x: 0, y: 0 }; // how far off level what they stand on is (sway.js)
   }
 
   /** One simulation step: the animation, and the floppy body if it has the fighter. */
-  step(f, game, events, of, alarms) {
+  step(f, game, events, of, alarms, aside = 0) {
+    this.wasAside = this.aside;
+    this.aside += (aside - this.aside) * (f.out ? 1 : PASSING.ease);
+    this.root.position.z = 0; // the floppy body and the hands work on the plane; draw() moves the lot
     if (f.out) {
       this.grapple?.reset();
       this.alive?.reset();
@@ -181,10 +187,12 @@ class FighterView {
         under = s.id;
       }
     }
+    const z = lerp(this.wasAside, this.aside, alpha);
+    this.root.position.z = z;
     this.ring.visible = floor !== null;
     if (floor !== null) {
       const sag = hang.under(under, x, alpha);
-      this.ring.position.set(x + sag.x, -floor - sag.y + 1.6, 0);
+      this.ring.position.set(x + sag.x, -floor - sag.y + 1.6, z);
       this.ring.material.opacity = clamp(0.85 - (floor - y) / 500, 0.3, 0.85);
     }
     this.shield.visible = !!f.shielding;
@@ -231,7 +239,8 @@ export class Fighters {
 
   /** `alarms`: what is on the move that they should watch out for (alive.js). */
   step(game, events, alarms = []) {
-    for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple, alarms);
+    const aside = asides(game.fighters);
+    for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple, alarms, aside[f.id]);
   }
 
   /** Once they are all drawn: the hands of anyone holding somebody, or something (`lumps`). */

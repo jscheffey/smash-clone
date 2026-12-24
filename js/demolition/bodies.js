@@ -1,6 +1,6 @@
 // What the breakable stages (the Demolition Site here, the Airport in ../airport/) do to the fighters'
-// bodies: finding the floor under them, putting them right after a floor has gone, and knocking them
-// limp. Pure, like the stages.
+// bodies: finding the floor under them, putting them right after a floor has gone, keeping them out of
+// each other, and knocking them limp. Pure, like the stages.
 
 // A big hit knocks a fighter limp: no control for base + per × (speed − minSpeed) frames, and at
 // least `lie` frames of that on the floor once it has landed.
@@ -9,6 +9,16 @@ export const LIMP = {
   heavySpeed: 8, // from this launch speed up, for something that weighs tonnes (HEAVY)
 };
 const HEAVY = ['wreckingball', 'crane', 'buggy', 'engine'];
+
+// Two on their feet on the same floor don't stand inside each other: they ease apart.
+export const ELBOW = {
+  room: 1.1, // of their two widths (ecbWidth, narrower than they are drawn), how far apart they end up
+  give: 2.4, // wu/frame between them at most,
+  passing: 1.1, // or this with either of them moving faster than `run`: they can get past, a little slowed
+  run: 2.5,
+  soft: 0.3, // of what is left, each step
+};
+const ON_FEET = ['idle', 'run', 'landing', 'jumpsquat', 'attack', 'shield'];
 
 export const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
@@ -54,6 +64,39 @@ export function settle(stage, f) {
   if (f.splat > 0) {
     const touch = { left: f.x - hw - 3, right: f.x + hw + 3, top: f.y - f.p.ecbHeight - 3, bottom: f.y - 1 };
     if (!stage.solids.some((s) => overlaps(touch, s))) f.splat = 1; // the wall it stuck to is gone
+  }
+}
+
+const onFeet = (f) => f.grounded && !f.out && !f.frozen && !(f.hitpause > 0) && !f.intangible && !f.limp && ON_FEET.includes(f.state);
+
+/** How far `f` can be moved by `dx` along its floor: not off the end of it, nor into a wall. */
+function sidestep(stage, f, dx) {
+  const hw = f.p.ecbWidth / 2;
+  const x = f.x + dx;
+  if (![...stage.solids, ...stage.platforms].some((s) => Math.abs(s.top - f.y) < 1 && x > s.left && x < s.right)) return 0;
+  const body = { left: x - hw, right: x + hw, top: f.y - f.p.ecbHeight, bottom: f.y - 1 };
+  return stage.solids.some((s) => overlaps(body, s)) ? 0 : dx;
+}
+
+/** Whoever stands inside somebody else gives way, and so do they: the lighter one more. Speeds are left alone. */
+export function makeRoom(stage, live) {
+  for (let i = 0; i < live.length; i++) {
+    for (let j = i + 1; j < live.length; j++) {
+      const [a, b] = [live[i], live[j]];
+      if (Math.abs(a.y - b.y) > 1 || !onFeet(a) || !onFeet(b)) continue;
+      const need = ((a.p.ecbWidth + b.p.ecbWidth) / 2) * ELBOW.room - Math.abs(a.x - b.x);
+      if (need <= 0.5) continue;
+      const side = Math.sign(b.x - a.x) || a.facing;
+      const past = Math.max(Math.abs(a.vx), Math.abs(b.vx)) > ELBOW.run;
+      const move = Math.min(past ? ELBOW.passing : ELBOW.give, need * ELBOW.soft);
+      const share = b.p.weight / (a.p.weight + b.p.weight);
+      const left = sidestep(stage, a, -side * move * share);
+      const right = sidestep(stage, b, side * (move - Math.abs(left)));
+      a.x += left;
+      b.x += right;
+      // Nowhere to go for the one: the other does all of the moving.
+      if (!right && left) a.x += sidestep(stage, a, -side * (move - Math.abs(left)));
+    }
   }
 }
 

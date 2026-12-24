@@ -241,6 +241,10 @@ nobody had a say in it. A box now hangs over the middle: hit it while its lamp i
 ball swings, on the side of the arrow. The same number of swings as before, but called. Playtest: is it
 noticed and understood without being told, and is it too easy to be the one under it?
 
+**Fighters take up room (2026-12-24):** on both breakable stages two fighters no longer stand inside each
+other: on their feet they ease apart, and when they cross, one passes in front. Playtest: does being
+nudged ever feel like the controls are fighting you?
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.

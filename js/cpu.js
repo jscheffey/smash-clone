@@ -347,7 +347,8 @@ export class CpuController {
     }
 
     if (self.grounded) {
-      const ground = stage.byId[self.groundId];
+      // (Somebody already out may last have stood on a floor that has since gone: the Airport's.)
+      const ground = stage.byId[self.groundId] ?? main;
       if (this.punish > 0 && sameLevel) {
         want.dirX = ground.id === main.id ? keepOnGround(self.x, dir, main, p.edgeMargin) : dir;
         return want;

@@ -17,7 +17,7 @@
 //
 // The state is plain data on `game.site`; the collision surfaces are rebuilt from it (sync).
 import { batProps, createProp, noteBurdens, propInputs, stepHeld, stepLoose } from '../demolition/props.js';
-import { overlaps, settle, stepLimp, surfaceUnder } from '../demolition/bodies.js';
+import { makeRoom, overlaps, settle, stepLimp, surfaceUnder } from '../demolition/bodies.js';
 import { BUGGY, createBuggy, stepBuggy } from './buggy.js';
 import { createEngine, stepEngine } from './engine.js';
 import { adjustCpu, groundFor } from './gatecpu.js';
@@ -338,6 +338,7 @@ export function stepGate(game, events) {
   syncGate(stage, st);
   rideAlong(game, st, live, events);
   for (const f of live) if (!f.swallowed) settle(stage, f);
+  makeRoom(stage, live.filter((f) => !f.swallowed));
   stepLimp(game, events, events.length);
 }
 
