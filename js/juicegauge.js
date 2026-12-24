@@ -7,6 +7,7 @@
 // space, and hangs from the chest bone, so it stays on the jug however he moves. The juice in the air
 // is drawn as liquid (juiceliquid.js).
 import { LiquidStream, streamRings } from './juiceliquid.js';
+import { writtenFrame } from './retime.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -282,7 +283,7 @@ export class JuiceGauge {
       if (streams >= STREAMS || shape.head - shape.tail < 0.03) return;
       this.streams[streams++].set(streamRings({ ...shape, time: t }), path, t);
     };
-    const jet = f.move && jetOf(f.moveId, f.stateFrame + alpha);
+    const jet = f.move && jetOf(f.moveId, writtenFrame(f.move, f.stateFrame + alpha));
     const unit = this.model.unit;
     const size = unit / 53.72; // the sizes below are for him at his own size; the boss is bigger
     this.model.object.updateWorldMatrix(true, true);

@@ -71,7 +71,8 @@ and the room ends when the guest leaves.
 ### The session (js/session.js)
 
 `new OnlineSession({ role: 'host' | 'guest', character, rules })`. A page with its own stage
-(`demolition.html`) also passes `makeGame(spec)`, `roster` and `build`. The host calls `open()` once
+(`demolition.html`) also passes `makeGame(spec)`, `roster` and `build`, and its rules may carry a
+`pace` (a plain word that goes out with the start message; the main game never sets it). The host calls `open()` once
 it is in the room and `join(seat, now)` when a guest's channel opens; a guest calls
 `setSeat(seat, capacity)` and `begin(now)`. The two ends of a channel don't open at the same
 moment, so a `hello` that arrives first does the same as `join` / `begin`. Then

@@ -47,10 +47,10 @@ export function jibTouches(angle, rect) {
   return null;
 }
 
-/** One step of the crane, `clock` frames into play. */
-export function moveJib(j, clock, events) {
+/** One step of the crane, `clock` frames into play. It starts to go at `at`, or once `hold` lets it. */
+export function moveJib(j, clock, events, at = JIB.at, hold = false) {
   if (j.mode === 'up') {
-    if (clock < JIB.at) return;
+    if (clock < at || hold) return;
     j.mode = 'warn';
     j.t = 0;
     events.push({ type: 'cranewarn', x: JIB.x, y: JIB.y, frames: JIB.warn });

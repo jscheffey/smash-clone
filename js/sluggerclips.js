@@ -6,6 +6,7 @@
 // in it from the fighter's state; model3d.js blends the body over anim3d.js's pose and
 // sluggerprops.js puts both hands on the bat. Pure (no DOM, clock or randomness), cosmetic.
 import { ChudClips } from './chudclips.js';
+import { writtenFrame } from './retime.js';
 
 export const SLUGGER_CLIPS_URL = new URL('../assets/slugger-clips.json', import.meta.url);
 
@@ -50,7 +51,7 @@ export class SluggerClips extends ChudClips {
     if (f.move) {
       const m = CLIP_MOVES[f.moveId];
       // One frame ahead, as the blend and the drawing interpolation trail the simulation.
-      const fr = f.stateFrame + 1;
+      const fr = writtenFrame(f.move, f.stateFrame + 1);
       const time = m && clipTime(m.keys, fr);
       const bat = m?.bat ? Math.min(1, Math.max(0, (m.bat[1] - fr) / (m.bat[1] - m.bat[0]))) : 0;
       return time === null || time === undefined ? null : { name: m.clip, time, fade: FADE.move, bat };

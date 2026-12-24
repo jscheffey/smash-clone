@@ -7,6 +7,7 @@ import { BUILD } from '../session.js';
 import { checksum } from '../snapshot.js';
 import { BALL } from './ball.js';
 import { JIB } from './jib.js';
+import { PACES, pacedCharacter, pacedCpu, paceOf } from './pace.js';
 import { SITE, createSiteStage } from './site.js';
 
 export const RULES = {
@@ -22,9 +23,22 @@ export const RULES = {
 /** The fighters this page has a 3D model for. */
 export const SITE_ROSTER = ['brawler', 'kettle', 'slugger'];
 
-/** A new match on a fresh site. `lineup` as Game takes it; `extra` overrides the rules. */
-export function siteGame({ lineup, seed, ...extra }) {
-  return new Game({ ...RULES, ...extra, stage: createSiteStage(), lineup, cpuSeed: seed });
+/**
+ * A new match on a fresh site. `lineup` as Game takes it; `pace` is a key of PACES (pace.js);
+ * `extra` overrides the rules.
+ */
+export function siteGame({ lineup, seed, pace: name = 'original', ...extra }) {
+  const pace = paceOf(name);
+  const game = new Game({
+    ...RULES,
+    ...pace.rules,
+    ...extra,
+    stage: createSiteStage(pace),
+    lineup: lineup.map((e) => ({ ...e, character: pacedCharacter(e.character, pace) })),
+    cpuSeed: seed,
+  });
+  for (const brain of game.cpus.values()) brain.p = pacedCpu(brain.p, pace);
+  return game;
 }
 
 /** The game an online 'start' message describes: every page builds exactly this. */
@@ -34,12 +48,13 @@ export function onlineSiteGame(spec) {
       p.seat === null ? { kind: 'cpu', character: p.character, level: spec.level } : { kind: 'player', character: p.character },
     ),
     seed: spec.seed,
+    pace: spec.pace,
   });
 }
 
 // Bump when the site's rules change in code, so an old open tab is turned away instead of
 // desyncing. (Changes to the numbers are caught by the hash below.)
-const SITE_PROTOCOL = 3;
+const SITE_PROTOCOL = 4;
 
 /** This page's build stamp: it only plays with the same version of itself, never with the main game. */
-export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, RULES, SITE, BALL, JIB });
+export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, RULES, SITE, BALL, JIB, PACES });

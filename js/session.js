@@ -82,8 +82,11 @@ function cleanRules(r = {}) {
     mutator: Object.hasOwn(MUTATORS, r.mutator) || r.mutator === 'random' ? r.mutator : 'none',
     cpus: Math.min(SEATS - 1, Math.max(0, cpus)),
     level: Object.hasOwn(CPU_LEVELS, level) ? level : 'normal',
+    ...paceRule(r.pace),
   };
 }
+/** A page with more than one pace (demolition.html) names it here; its makeGame knows what it means. */
+const paceRule = (pace) => (typeof pace === 'string' && /^[a-z]{1,16}$/.test(pace) ? { pace } : {});
 const isSeat = (n) => Number.isInteger(n) && n >= 0 && n < SEATS;
 
 /**
@@ -407,6 +410,7 @@ export class OnlineSession {
       items: this.rules.items,
       mutator: pickMutator(this.rules.mutator, n),
       level: this.rules.level,
+      ...paceRule(this.rules.pace),
     };
     for (const m of this.members.values()) m.in = false;
     this.broadcast(spec);
@@ -619,6 +623,7 @@ export class OnlineSession {
           items: ITEM_CHOICES.includes(msg.items) ? msg.items : 'off',
           mutator: Object.hasOwn(MUTATORS, msg.mutator) ? msg.mutator : null,
           level: Object.hasOwn(CPU_LEVELS, msg.level) ? msg.level : 'normal',
+          ...paceRule(msg.pace),
         });
         return;
       }

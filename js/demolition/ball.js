@@ -38,11 +38,12 @@ export const BALL = {
 const at = (list, i) => list[Math.min(i, list.length - 1)];
 const smooth = (t) => t * t * (3 - 2 * t);
 
-export function createBall() {
+/** `times` (optional) has its own `firstWait` (pace.js). */
+export function createBall(times = BALL) {
   return {
     mode: 'hang',
     t: 0, // frames in this mode
-    wait: BALL.firstWait,
+    wait: times.firstWait,
     side: 1, // which side the trolley is on: 1 right, -1 left
     releases: 0,
     px: BALL.trolleyX, // the trolley
@@ -97,9 +98,10 @@ export function dropBall(b) {
 
 /**
  * The crane and the ball, one step. What they hit (and what a dropped ball lands on) is site.js's
- * business. `hold` stops the operator starting another swing.
+ * business. `hold` stops the operator starting another swing; `times.wait` is how long it hangs
+ * between them.
  */
-export function moveBall(b, events, hold = false) {
+export function moveBall(b, events, hold = false, times = BALL) {
   b.t++;
   if (b.mode === 'gone') return;
   if (b.mode === 'drop') {
@@ -171,7 +173,7 @@ export function moveBall(b, events, hold = false) {
     b.side = -b.side;
     b.mode = 'hang';
     b.t = 0;
-    b.wait = BALL.wait;
+    b.wait = times.wait;
     events.push({ type: 'ballrest', x: b.x, y: b.y });
   }
 }

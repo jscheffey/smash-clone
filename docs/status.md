@@ -180,6 +180,9 @@ barrels explode, a load of beams drops, and big hits knock fighters limp. See
   the wrecking ball is now a real pendulum on a crane (it was a scripted sweep), matches are two
   lives and about 54 s with the wreckage building toward the end, and there is a frame-rate readout.
 - Four fighters (the default, CPUs in the empty places; a duel is a menu choice).
+- John (2026-12-24): the site is too chaotic to get a feel for the fighters and moves. A slower pace
+  is now the default there, with a switch back to the original to compare (`pace.js`); awaiting his
+  pick. The regular game's pace is unchanged.
 - The Slugger's 3D model is on this page too (its own baseballs in white); matches still run
   about 55 s.
 - Online from this page only: room links, up to four, CPUs in the empty places, using the main

@@ -7,11 +7,41 @@ It waits on John's verdict before any of it moves into the main game.
 ## Running it
 
 `python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|slugger|2p|watch`
-(skip the menu), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it starts high on
+(skip the menu), `?pace=slower|original` (slower otherwise), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it starts high on
 desktop, medium on touch, and steps down if frames run slow), `?seed=N` (the CPU's seed), `?mute`,
 `?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button), `?room=CODE` (a friend's
 room), `?server=…` and `?rtc=0` as for the main game. For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
 It needs WebGL 2 and no fallback: without it the page says it couldn't start.
+
+## Two paces
+
+John found the site too chaotic to get a feel for the fighters and moves (2026-12-24), so there are
+two paces to compare: **Slower** (the default) and **Original**, the main game's. The menu has the
+switch, the results screen and the P key play the same match again at the other one, and online the
+host picks it in the room. Everything that differs is data in `PACES.slower` (`pace.js`, pure);
+config.js and the regular game are not touched, and Original plays frame for frame as it did before
+the switch (checked over 40 CPU matches), bar the fix to climbing CPUs noted under "Down below".
+
+- **Moves** (`moves`, by `retimeMove` in js/retime.js): the strongs wind up ×1.5 and recover ×1.3,
+  the heavy aerials, specials and grabs a bit less. Hits stay out as long as they did; everything
+  set to a frame moves with them, armor lasts no longer. Jabs, neutral and up aerials, up specials
+  and throws are as they were. Key poses follow a move's timing by themselves; art set to fixed
+  frames (sluggerclips.js, juicegauge.js) reads `writtenFrame`. Running ×0.86, jumps unchanged.
+- **CPUs take turns** (`turns`, turns.js): out of four, two at most go in at once and never two on
+  one fighter. A turn lasts 3 s, or about half a second after it lands a hit; then the CPU keeps
+  its distance for 1.5–2.5 s (×0.4 of that in a duel). Waiting, it only swings back at whoever
+  swings at it, or if it is cornered. Nobody goes in for the first 2.5 s. The count is on the brain
+  (`brain.turn`), so it rolls back.
+- **The site** (`site`, over `TIMES` in site.js): nothing of its own happens for 19 s; no drums on
+  the deck until the crane lowers one at about 32 s and another from 51 s; the ball every 24 s or so;
+  the finale at 56 s; overtime at 66 s. The ball, a new drum and the finale each wait for 110
+  frames of quiet after the last big event (`settled`). A lit drum burns for a second, not half.
+- **Kept wild:** launches, limp bodies, blasts and the crane coming down are the same.
+
+CPU matches at normal, four fighters (90 each), original → slower: median length 55 → 81 s, hits a
+second 1.7 → 1.0, first hit 0.2 → 3.7 s after GO, three or more swinging or flying 46 → 27% of the
+time, hit by two others within 2 s 22 → 11%, the site's first event 3 → 21 s. Duels: 53 → 74 s,
+hits a second 0.8 → 0.54. Chud wins fewer of these slower CPU matches (18 of 90, from 26).
 
 ## Four fighters
 
@@ -28,14 +58,14 @@ room under the fighters (`CROWD`, view.js).
 PLAY ONLINE on the menu makes a room or joins one; `demolition.html?room=CODE` is the link. It is
 the main game's online play (the same room server, `OnlineSession` and rollback; see
 [online.md](online.md)) with this page's stage: up to four people, each Chud, Juice Boy or the Slugger,
-and the host fills the empty places with CPUs (or leaves them empty), sets the CPU level and presses Start.
+and the host fills the empty places with CPUs (or leaves them empty), sets the CPU level and the pace and presses Start.
 Someone who drops is taken over by a CPU. No restart, slow motion or half-speed knockout online:
 everyone keeps the same pace. Esc (or the touch menu button) leaves the room.
 
 - `match.js` (pure) builds the game from the host's `start` message (`onlineSiteGame`), lists the
   characters with a model (`SITE_ROSTER`) and stamps the build (`SITE_BUILD`), so this page only
   pairs with the same version of itself, never with the main game. **Bump `SITE_PROTOCOL` when the
-  site's rules change in code**; changes to `SITE`, `BALL`, `JIB`, `RULES` or the game's numbers
+  site's rules change in code**; changes to `SITE`, `BALL`, `JIB`, `RULES`, `PACES` or the game's numbers
   change the stamp by themselves.
 - `online.js` is the room screen and the connections. The destruction is simulation state
   (`game.site`), so a rollback puts broken pieces back and the stage's surfaces with them; the
@@ -43,6 +73,8 @@ everyone keeps the same pace. Esc (or the touch menu button) leaves the room.
   from screen to screen.
 
 ## Simulation (js/demolition/site.js, pure; numbers in its `SITE`)
+
+Times and match lengths below are the original pace's.
 
 The stage is an ordinary `Game` stage whose surfaces change. State is plain data on `game.site`
 (hp per piece, the load, the barrels, collapses due); `stage.sync(site)` rebuilds the solids,
@@ -66,6 +98,8 @@ slabs left at 15 s, 6 at 30 s, 1 at 45 s).
 slab from underneath until it gives (`SITE.damage.under`). A CPU whose opponent is up top walks
 under the nearest hole and jumps; with no hole it punches through the weakest slab overhead
 (`climbFromBase`, `climbAir`, site.js). Before this it mostly waited for somebody to come down.
+A hole with no floor left on either side of it is not a way up: with the whole deck gone the CPUs
+fight on the foundation (they used to hop past each other there, now and then without end).
 
 ## The finale (js/demolition/jib.js, pure; numbers in `JIB`)
 
