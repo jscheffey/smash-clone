@@ -7,6 +7,7 @@ import { countTurn, hangBack } from '../demolition/turns.js';
 import { BUGGY } from './buggy.js';
 import { ENGINE, blastAt, pullAt } from './engine.js';
 import { GATE } from './gate.js';
+import { slideCpu } from './slide.js';
 
 const HEEDS = { engine: 0.7, blast: 0.7, buggy: 0.65, roll: 0.92 };
 
@@ -63,6 +64,7 @@ export function adjustCpu(stage, brain, self, target, want) {
   if (leaving && here.kind === 'base') return climb(brain, stage, self, target, site, want);
   if (fleeEngine(brain, self, site, want) || fleeBuggy(brain, self, site.buggy, want) || dodgeThrown(brain, self, site, want)) return;
   if (standBlast(brain, self, here, target, site, want)) return;
+  if (!self.carry && slideCpu(brain, self, want, here)) return;
   const lane = floorOf(here, self);
   if (propCpu(brain, self, target, want, held, lane)) return hopPod(self, want);
   if (held) hangBack(stage.turns, self, target, want, lane);

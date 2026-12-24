@@ -36,17 +36,16 @@ export function controlsReady(game, st, settled) {
     && settled && (times.settle === 0 || game.clock <= times.jib - CONTROLS.haul - BALL.maxSwing);
 }
 
-/** What has run into the box this step: { by, vx }, or null. */
-function touched(game, st, live) {
-  const box = controlsRect();
+/** What has run into `box` this step: { by, vx }, or null. An attack, a shot, one of `props` thrown, or somebody flying at `speed`. */
+export function touchedBy(game, props, live, box, speed) {
   for (const f of live) {
     if (f.frozen) continue;
     if (f.activeHitboxes().some(({ rect }) => overlaps(rect, box))) return { by: f.id, vx: f.facing * 7 };
-    if (f.state === 'hitstun' && Math.abs(f.vx) + Math.abs(f.vy) >= CONTROLS.body && overlaps(f.hurtboxRect(), box)) return { by: f.lastHitBy ?? f.id, vx: f.vx };
+    if (f.state === 'hitstun' && Math.abs(f.vx) + Math.abs(f.vy) >= speed && overlaps(f.hurtboxRect(), box)) return { by: f.lastHitBy ?? f.id, vx: f.vx };
   }
   const shot = game.projectiles.find((p) => !p.dead && overlaps(p.hitboxRect(), box));
   if (shot) return { by: shot.owner, vx: shot.vx };
-  const prop = [...st.barrels, ...st.loose].find((q) => q.state === 'thrown' && overlaps(propRect(q), box));
+  const prop = props.find((q) => q.state === 'thrown' && overlaps(propRect(q), box));
   return prop ? { by: prop.owner, vx: prop.vx } : null;
 }
 
@@ -56,7 +55,7 @@ export function stepControls(game, st, live, events, settled) {
   c.ready = controlsReady(game, st, settled);
   if (c.deaf > 0) c.deaf--;
   if (game.phase !== 'play' || c.deaf > 0 || st.jib.mode === 'fall' || st.jib.mode === 'down') return;
-  const hit = touched(game, st, live);
+  const hit = touchedBy(game, [...st.barrels, ...st.loose], live, controlsRect(), CONTROLS.body);
   if (!hit) return;
   c.deaf = CONTROLS.deaf;
   const at = { id: hit.by, x: CONTROLS.x, y: (CONTROLS.top + CONTROLS.bottom) / 2, vx: hit.vx };

@@ -11,7 +11,8 @@
 //   bridge   the jet bridge from the pier to the jet's tail, in two lengths. It breaks.
 //   jet      a small three-engined jet, nose to the right: you fight on its back. The middle engine
 //            sits on top of the tail, its mouth facing along the roof (engine.js).
-//   apron    the ground, all the way out: a dolly under the bridge and boarding steps by the nose
+//   apron    the ground, all the way out: a dolly under the bridge and boarding steps out past the nose
+//   slide    the escape slide in the jet's nose, and the box that sets it off (slide.js)
 //   buggy    a courtesy buggy that runs away through the lounge and over the bridge (buggy.js)
 //   loose    suitcases and a vending machine, to pick up and throw (../demolition/props.js)
 //
@@ -22,6 +23,7 @@ import { BUGGY, createBuggy, stepBuggy } from './buggy.js';
 import { createEngine, stepEngine } from './engine.js';
 import { adjustCpu, groundFor } from './gatecpu.js';
 import { ROLL, createRoll, rideAlong, stepRoll } from './roll.js';
+import { createSlide, stepSlide } from './slide.js';
 
 export const GATE = {
   thick: 36, // of the deck
@@ -34,7 +36,7 @@ export const GATE = {
   stab: { left: 0, right: 130, top: -285 }, // the tailplane, on top of the fin
   belt: { left: -500, right: -250, top: 200, speed: 1.6 },
   dolly: { left: -160, right: -50, top: 150 },
-  steps: { left: 545, right: 640, top: 120 },
+  steps: { left: 760, right: 855, top: 120 },
   apron: { top: 240, thick: 70, reach: 3000 },
   start: [{ kind: 'vending', x: -462 }, { kind: 'suitcase', x: -356 }, { kind: 'carryon', x: -238 }, { kind: 'suitcase', x: 360 }],
   bags: { most: 7, x: -484 }, // the belt brings another one while there are fewer than this
@@ -71,6 +73,7 @@ export function createGateState() {
     engine: createEngine(),
     buggy: createBuggy(),
     roll: createRoll(),
+    slide: createSlide(),
     broken: 0,
     lastEvent: 0, // clock when the last big event finished
   };
@@ -300,7 +303,7 @@ function attackDamage(game, st, live, events) {
 
 /** Nothing big is going on, and hasn't been for a moment? */
 export function settled(game, st) {
-  if (st.engine.mode !== 'off' || st.buggy.mode === 'warn' || st.buggy.mode === 'go') return false;
+  if (st.slide.mode === 'blow' || st.engine.mode !== 'off' || st.buggy.mode === 'warn' || st.buggy.mode === 'go') return false;
   if (st.roll.mode === 'warn' || (st.roll.mode !== 'gate' && st.roll.t < ROLL.quiet)) return false;
   return game.clock - st.lastEvent >= game.stage.times.settle;
 }
@@ -330,6 +333,7 @@ export function stepGate(game, events) {
     stepRoll(game, st, events, kit);
     stepEngine(game, st, live, events, kit);
     stepBuggy(game, st, live, events, kit);
+    stepSlide(game, st, live, events);
     stepBelt(game, st);
   }
   stepLoose(game, st, live, events, kit);

@@ -76,6 +76,21 @@ const SOUNDS = {
     s.tone({ f0: 90, f1: 32, dur: 0.4, gain: 0.55 * k });
     for (let i = 0; i < 7; i++) s.noise({ filter: 'bandpass', f0: rand(900, 2800), q: 4, dur: 0.07, gain: 0.16 * k, delay: 0.05 + Math.random() * 0.6 });
   },
+  // The slide: the lever, a bang, and a great deal of gas.
+  slideblow: (s) => {
+    s.tone({ type: 'square', f0: 900, f1: 400, dur: 0.05, gain: 0.12 });
+    s.tone({ f0: 170, f1: 48, dur: 0.3, gain: 0.55, delay: 0.03 });
+    s.noise({ filter: 'bandpass', f0: 900, f1: 3800, q: 0.6, dur: 0.6, gain: 0.45, delay: 0.03 });
+  },
+  slidebounce: (s, e) => {
+    const k = clamp((e.strength ?? 8) / 16, 0.4, 1);
+    s.tone({ f0: 95, f1: 260, dur: 0.2, gain: 0.42 * k, vibrato: 26, vibratoRate: 22 });
+    s.noise({ filter: 'lowpass', f0: 900, f1: 300, dur: 0.1, gain: 0.2 * k });
+  },
+  slideflat: (s) => {
+    s.tone({ type: 'sawtooth', f0: 210, f1: 62, dur: 1.1, gain: 0.07, vibrato: 30, vibratoRate: 24 });
+    s.noise({ filter: 'bandpass', f0: 2600, f1: 500, q: 0.8, dur: 1.2, gain: 0.2 });
+  },
   rollwarn: (s) => {
     chime(s, [784, 659, 523]);
     s.tone({ type: 'sawtooth', f0: 60, f1: 210, dur: 2.8, gain: 0.05, delay: 0.5 });
