@@ -1,7 +1,9 @@
 // The Airport's renderer: ../demolition/view.js's, with this stage's scenery, its three shows (the
 // engine, the buggy, the take-off) and what happens on screen when they do. It only reads the game.
 import { DemolitionView } from '../demolition/view.js';
+import { propAlarms } from '../demolition/alive.js';
 import { PROPS } from '../demolition/props.js';
+import { BUGGY } from './buggy.js';
 import { ENGINE } from './engine.js';
 import { GateFraming } from './framing.js';
 import { GATE } from './gate.js';
@@ -49,6 +51,13 @@ export class GateView extends DemolitionView {
     this.spin = this.rate = 0;
     this.lean = 0;
     this.jet.gear.scale.y = 1;
+  }
+
+  /** The buggy is worth keeping an eye on too. */
+  alarms(st) {
+    const b = st.buggy;
+    const loose = b.mode === 'go' || b.mode === 'fall';
+    return [...(loose ? [{ id: 'buggy', x: b.x, y: b.y - BUGGY.h / 2, vx: b.vx, vy: b.vy, r: BUGGY.w / 2 }] : []), ...propAlarms(st)];
   }
 
   stepLights() {

@@ -8,6 +8,7 @@ import { JIB, jibPoint } from './jib.js';
 import { Crane } from './crane.js';
 import { EVENING, lampsAt } from './daylight.js';
 import { Debris } from './debris.js';
+import { siteAlarms } from './alive.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
 import { Framing } from './framing.js';
 import { Lumps } from './lumps.js';
@@ -556,6 +557,11 @@ export class DemolitionView {
     this.shake(0.12 * this.thud);
   }
 
+  /** What is on the move here that the fighters should watch out for (alive.js). */
+  alarms(st) {
+    return siteAlarms(st);
+  }
+
   // ---- One simulation step --------------------------------------------------------------------
 
   /** One step's worth of show. `events`: the step's, or (online) the ones not shown before. */
@@ -563,7 +569,7 @@ export class DemolitionView {
     this.clock++;
     // Gone pieces stop holding rubble up before the rubble is made.
     this.debris.syncSite(game.site);
-    this.fighters.step(game, events);
+    this.fighters.step(game, events, this.alarms(game.site));
     for (const f of game.fighters) if (!f.out) this.swings.step(f, this.fighters.of(f, game), this.particles.shed);
     this.hang.step(game, events);
     this.lumps.step(game, this.particles);

@@ -33,6 +33,8 @@ const CHEST = { at: [0, 0.2, 0.02], r: [0.4, 0.34, 0.3] };
 const HEAD = { at: [0, 0.2, 0.05], r: 0.25 };
 /** A clip's grip is measured in arm lengths from between his shoulders (his arm, model units). */
 const REACH = 0.62;
+/** How high his hands are when he leans on the bat like a stick (from his feet). */
+const CANE = 0.86;
 /** Where the fungo ball is batted, from his feet (model units): the projectile's spawn (config.js). */
 const CONTACT = [1.27, 1.27, 0.12];
 const TOSS = 14; // the move's charge point: the ball leaves his hand once the charge is let go
@@ -334,6 +336,20 @@ export class SluggerProps {
       ik += (1 - ik) * w;
       two += (1 - two) * w;
     }
+    // On the breakable stages (demolition/alive.js): over his head like a roof, leant on, or one hand off it.
+    if (c.roof > 0) {
+      const k = clamp(c.roof, 0, 1);
+      grip.lerp(chest.clone().add(v(0.16, 0.44, 0.3)), k);
+      dir.lerp(v(-0.94, 0.28, 0.1), k).normalize();
+    }
+    if (c.cane > 0) {
+      // The barrel on the floor in front of him, and all his weight on it.
+      const k = clamp(c.cane, 0, 1);
+      const down = -(CANE - 0.05) / BAT.at(-1)[1];
+      grip.lerp(v(chest.x + 0.24, CANE, chest.z + 0.2), k);
+      dir.lerp(v(Math.sqrt(1 - down * down), down, 0.12), k).normalize();
+    }
+    if (c.loose > 0) ik *= 1 - clamp(c.loose, 0, 1);
     if (carry(f) !== 'hand') ik = 0;
 
     if (ik > 0.01) {
