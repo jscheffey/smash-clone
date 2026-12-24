@@ -10,7 +10,7 @@ const PURE = [
   'body', 'combat', 'config', 'cpu', 'fakenet', 'fighter', 'game', 'hazards', 'input', 'items', 'loop',
   'gauntlet', 'mutators', 'netplay', 'projectile', 'session', 'snapshot', 'stage', 'tutorial',
   'demolition/site', 'demolition/ball', 'demolition/jib', 'demolition/match',
-  'demolition/pace', 'demolition/turns', 'demolition/props', 'demolition/propscpu', 'demolition/practice', 'retime',
+  'demolition/pace', 'demolition/turns', 'demolition/props', 'demolition/propscpu', 'demolition/practice', 'demolition/bodies', 'retime',
 ];
 // Two modules also hold the page's side: input.js's attachKeyboard (key listeners) and loop.js's
 // startLoop (requestAnimationFrame). Their pure halves (InputState, FixedStepper) still can't use

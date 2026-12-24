@@ -12,14 +12,15 @@ import { loadModels } from '../models3d.js';
 import { Music } from '../music.js';
 import { Sound } from '../sound.js';
 import { attachTouchControls } from '../touch.js';
-import { SiteAudio } from './audio.js';
 import { Hud } from './hud.js';
-import { SITE_ROSTER, siteGame } from './match.js';
 import { Lobby } from './online.js';
 import { PACES } from './pace.js';
 import { PracticePanel } from './panel.js';
 import { Practice, Tried, practiceGame } from './practice.js';
-import { DemolitionView, QUALITY } from './view.js';
+import { QUALITY } from './view.js';
+
+// Which stage this page is: airport.html runs on this same page code, with a venue of its own.
+const { venue } = document.body.dataset.venue === 'airport' ? await import('../airport/venue.js') : await import('./venue.js');
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -47,7 +48,7 @@ const sound = new Sound();
 sound.attach();
 if (params.has('mute')) sound.setMuted(params.get('mute') !== '0');
 const music = new Music(sound);
-const siteAudio = new SiteAudio(sound);
+const siteAudio = new venue.Audio(sound);
 const hud = new Hud($('hud'));
 
 let view = null;
@@ -60,7 +61,7 @@ let matches = Number(params.get('seed')) || 1;
 let overFor = 0;
 let slowParity = 0;
 let slowThird = 0;
-let learner = SITE_ROSTER.includes(params.get('who')) ? params.get('who') : 'brawler';
+let learner = venue.roster.includes(params.get('who')) ? params.get('who') : 'brawler';
 let practice = null; // { tidy, tried } while practising
 let halfParity = 0;
 
@@ -68,13 +69,13 @@ function newGame(key, extra = {}) {
   const spec = MODES[key];
   matches++;
   if (key === 'practice') return practiceGame({ character: learner, pace, seed: matches });
-  const from = SITE_ROSTER.indexOf(spec.first);
-  return siteGame({
+  const from = venue.roster.indexOf(spec.first);
+  return venue.makeGame({
     pace,
     ...extra,
     lineup: Array.from({ length: count }, (_, i) => ({
       kind: i < spec.players ? 'player' : 'cpu',
-      character: CHARACTERS[SITE_ROSTER[(from + i) % SITE_ROSTER.length]],
+      character: CHARACTERS[venue.roster[(from + i) % venue.roster.length]],
       level,
     })),
     seed: matches,
@@ -165,11 +166,11 @@ function startMatch(key) {
     ? '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump, twice for a second one · <kbd>R</kbd> start again · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu'
     : key === '2p'
     ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu'
-    : '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts a drum or a block: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu';
+    : `<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts ${venue.things}: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu`;
   show('match');
 }
 
-const panel = new PracticePanel($('practice'), SITE_ROSTER.map((key) => [key, CHARACTERS[key].name]), touch, {
+const panel = new PracticePanel($('practice'), venue.roster.map((key) => [key, CHARACTERS[key].name]), touch, {
   who(key) {
     learner = key;
     startMatch('practice');
@@ -188,7 +189,7 @@ function results() {
   const winner = game.fighters.find((f) => f.id === game.winner);
   const i = game.fighters.indexOf(winner);
   $('winner').textContent = winner ? `${winner.p.name} wins` : 'Draw';
-  $('winner-sub').textContent = winner ? `${labels[i]} · ${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left · ${game.site.broken} pieces wrecked` : `${game.site.broken} pieces wrecked`;
+  $('winner-sub').textContent = winner ? `${labels[i]} · ${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left · ${venue.tally(game)}` : `${venue.tally(game)}`;
   $('to-lobby').hidden = !online;
   $('other-pace').hidden = online; // (online the host picks it, in the room)
   $('to-menu').querySelector('b').textContent = online ? 'Leave' : 'Menu';
@@ -224,7 +225,7 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
     view.reset(game, game.fighters.filter((_, i) => session.spec.players[i].seat === session.seat).map((f) => f.id));
     hud.reset(game, onlineLabels(session));
     document.body.classList.remove('finisher');
-    $('hint').innerHTML = '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts a drum or a block: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>Esc</kbd> leave';
+    $('hint').innerHTML = `<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts ${venue.things}: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>Esc</kbd> leave`;
     document.activeElement?.blur?.(); // Space and Enter are the fighter's now, not a button's
     show('match');
   },
@@ -242,7 +243,7 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
   results(session) {
     if (screen === 'results') rematchStatus(session);
   },
-});
+}, venue);
 
 /** Show what one step of `game` did (its `events`), in picture and sound. */
 function present(events) {
@@ -254,7 +255,7 @@ function present(events) {
   siteAudio.thud(view.thud, game.frame);
   // The key reminder gets out of the way once the fight is going.
   if (screen === 'match' && mode !== 'practice' && game.frame >= 60 * 12) $('hint').hidden = true;
-  music.update(screen === 'menu' || screen === 'online' ? 'menu' : game.phase === 'over' ? null : 'construction', game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);
+  music.update(screen === 'menu' || screen === 'online' ? 'menu' : game.phase === 'over' ? null : venue.music, game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);
 }
 
 /** An online match: the session steps the game (and rolls it back), everyone at the same pace. */
@@ -294,7 +295,7 @@ function step() {
   }
   present(game.events);
 
-  if (mode === null && (game.site.broken > 16 || game.frame > 60 * 50)) backdrop();
+  if (mode === null && venue.backdropOver(game)) backdrop();
   if (screen === 'match' && game.phase === 'over' && ++overFor > MATCH.resultsDelayFrames) results();
 }
 
@@ -435,7 +436,7 @@ window.addEventListener('resize', resize);
 
 async function boot() {
   const [models] = await Promise.all([loadModels(), RAPIER.init()]);
-  view = new DemolitionView(THREE, RAPIER, $('game'), models);
+  view = new venue.View(THREE, RAPIER, $('game'), models);
   view.quality = asked ?? (touch ? 'medium' : 'high');
   resize();
   view.setQuality(view.quality);
@@ -454,7 +455,7 @@ async function boot() {
     backdrop();
     screen = 'menu';
     lobby.open(params.get('room'));
-  } else if (MODES[params.get('mode')]) {
+  } else if (MODES[params.get('mode')] && (params.get('mode') !== 'practice' || venue.practice)) {
     screen = 'menu';
     startMatch(params.get('mode'));
   } else {

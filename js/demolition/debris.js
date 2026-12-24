@@ -33,18 +33,24 @@ export class Debris {
     this.quaternion = new THREE.Quaternion();
     this.scale = new THREE.Vector3();
     this.zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    this.pools = this.makePools(mats);
+    this.reset();
+  }
+
+  /** The kinds of rubble this stage makes, and how many of each at most. */
+  makePools(mats) {
+    const { THREE } = this;
     const shard = mats.steelRed.clone();
     shard.color.set(0xff6a4a);
     shard.side = THREE.DoubleSide;
     const unit = new THREE.BoxGeometry(1, 1, 1);
-    this.pools = {
+    return {
       brick: this.pool(unit, mats.brick, 520),
       rubble: this.pool(new THREE.DodecahedronGeometry(0.62, 0), mats.rubble, 420),
       wood: this.pool(unit, mats.wood, 90),
       shard: this.pool(unit, shard, 80),
       metal: this.pool(unit, mats.steelYellow, 40),
     };
-    this.reset();
   }
 
   pool(geometry, material, size) {
