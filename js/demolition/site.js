@@ -24,6 +24,7 @@
 import { itemHit } from '../items.js';
 import { LIMP, overlaps, settle, stepLimp, surfaceUnder } from './bodies.js';
 import { BALL, ballSpeed, createBall, dropBall, moveBall, swingAhead } from './ball.js';
+import { callCpu, createControls, stepControls } from './controls.js';
 import { JIB, createJib, jibTouches, moveJib } from './jib.js';
 import { PROPS, batProps, createLoose, createProp, flingProps, leaveLumps, noteBurdens, propInputs, stepHeld, stepLoose, stepThrown } from './props.js';
 import { dodgeThrown, propCpu } from './propscpu.js';
@@ -70,6 +71,7 @@ export const SITE = {
 export const TIMES = {
   firstWait: BALL.firstWait,
   wait: BALL.wait,
+  ready: [360, 300], // it has to have hung this long before the controls work: at the start, and after a swing
   drums: [0, 0, 0], // when the crane lowers each drum; 0: it is there from the start
   fuse: SITE.barrel.fuse,
   respawn: SITE.barrel.respawn,
@@ -109,6 +111,7 @@ export function createSiteState(times = TIMES) {
     struck: [], // 'who:use:piece', so one attack hits a piece once
     ball: createBall(times),
     jib: createJib(),
+    controls: createControls(),
     broken: 0, // pieces destroyed so far
     lastEvent: 0, // clock when the last big event finished (see settled)
   };
@@ -231,6 +234,7 @@ function adjustCpu(stage, brain, self, target, want) {
   const flee = !!site && fleeCrane(brain, self, site.jib, want);
   if (!flee && site && (dodgeBall(brain, self, site.ball, want) || dodgeThrown(brain, self, site, want))) return;
   const here = stage.byId[self.groundId];
+  if (site && !flee && here && !self.carry && callCpu(brain, self, want, here)) return;
   if (site && !flee && here && propCpu(brain, self, target, want, held, here)) return;
   if (held && !flee && here) hangBack(stage.turns, self, target, want, here);
   if (site && !flee && here?.kind === 'base') climbFromBase(brain, self, target, site, want);
@@ -544,6 +548,7 @@ export function stepSite(game, events) {
   attackDamage(game, st, live, events);
   stepHeld(game, st, events);
   stepCollapse(game, st, events);
+  stepControls(game, st, live, events, settled(game, st));
   stepBall(game, st, live, events);
   stepJib(game, st, live, events);
   stepLoad(game, st, live, events);

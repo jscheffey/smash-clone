@@ -32,22 +32,23 @@ the switch (checked over 40 CPU matches), bar the fix to climbing CPUs noted und
   its distance for 1.5–2.5 s (×0.4 of that in a duel). Waiting, it only swings back at whoever
   swings at it, or if it is cornered. Nobody goes in for the first 2.5 s. The count is on the brain
   (`brain.turn`), so it rolls back.
-- **The site** (`site`, over `TIMES` in site.js): nothing of its own happens for 19 s; no drums on
-  the deck until the crane lowers one at about 32 s and another from 51 s; the ball every 24 s or so;
-  the finale at 56 s; overtime at 66 s. The ball, a new drum and the finale each wait for 110
+- **The site** (`site`, over `TIMES` in site.js): nothing of its own happens for 25 s, unless somebody
+  hits the crane's controls (from 8 s in; below); no drums on the deck until the crane lowers one at
+  about 32 s and another from 51 s; the ball by itself every 30 s or so; the finale at 56 s; overtime
+  at 66 s. The ball, a new drum and the finale each wait for 110
   frames of quiet after the last big event (`settled`). A lit drum burns for a second, not half.
 - **Kept wild:** launches, limp bodies, blasts and the crane coming down are the same.
 
 CPU matches at normal, four fighters (90 each), original → slower: median length 55 → 81 s, hits a
 second 1.7 → 1.0, first hit 0.2 → 3.7 s after GO, three or more swinging or flying 46 → 27% of the
-time, hit by two others within 2 s 22 → 11%, the site's first event 3 → 21 s. Duels: 53 → 74 s,
+time, hit by two others within 2 s 22 → 11%, the site's first event 3 → 21 s (before the controls). Duels: 53 → 74 s,
 hits a second 0.8 → 0.54. Chud wins fewer of these slower CPU matches (18 of 90, from 26).
 
 ## Practice
 
 PRACTICE on the menu: one fighter and a dummy, for getting the feel of each fighter and move.
 
-- `practice.js` (pure, tested): `practiceGame` (endless, `QUIET` timetable: no ball, no finale, always
+- `practice.js` (pure, tested): `practiceGame` (endless, `QUIET` timetable: no ball unless you hit the controls, no finale, always
   sunset; the dummy is always Chud, so hits can be compared), `NAMES` and `moveList` (what each move
   is called and pressed by), `Tried` (which have been done, and what is next) and `Practice`, which
   after each step mends whatever has been left alone for 8 s, brings blocks and the drum back, holds
@@ -79,7 +80,7 @@ everyone keeps the same pace. Esc (or the touch menu button) leaves the room.
 - `match.js` (pure) builds the game from the host's `start` message (`onlineSiteGame`), lists the
   characters with a model (`SITE_ROSTER`) and stamps the build (`SITE_BUILD`), so this page only
   pairs with the same version of itself, never with the main game. **Bump `SITE_PROTOCOL` when the
-  site's rules change in code**; changes to `SITE`, `PROPS`, `CARRY`, `FETCH`, `BALL`, `JIB`, `RULES`, `PACES` or the game's numbers
+  site's rules change in code**; changes to `SITE`, `PROPS`, `CARRY`, `FETCH`, `BALL`, `CONTROLS`, `JIB`, `RULES`, `PACES` or the game's numbers
   change the stamp by themselves.
 - `online.js` is the room screen and the connections. The destruction is simulation state
   (`game.site`), so a rollback puts broken pieces back and the stage's surfaces with them; the
@@ -135,9 +136,33 @@ other side). The first swing comes at about 14 s, then every 16 s, alternating s
 finale). Later releases pay out more chain, which only a match held up long enough would see. It goes through whatever it touches and
 keeps a share of its speed each time (`keep`); the chain cuts the scaffold boards and the hung load.
 Faster than `hitSpeed` it launches fighters the way it is going and knocks them limp; slower, it
-only shoves them aside. The CPU walks out of its half when the horn goes and shields a late one,
+only shoves them aside. The times are the original pace's; either pace's ball can also be called
+(next section). The CPU walks out of its half when the horn goes and shields a late one,
 about two times in three. `crane.js` draws it (the chain's bow and shudder are cosmetic). The
 Construction Site's ball (hazards.js) is a different, simpler one and is unchanged.
+
+## The crane's controls (js/demolition/controls.js, pure; numbers in `CONTROLS`)
+
+State in `game.site.controls`. A push-button box on a cable over the middle of the deck, above
+everybody's head but Juice Boy's and within reach of every fighter's up attack. While its lamp is
+green, anything that hits it has the ball hauled back and let go, sooner than by the clock
+(`CONTROLS.haul`), from the side of the lit arrow: an attack, a shot, a thrown block or drum, or
+somebody flying into it (`body`), which counts as whoever hit them. The lamp is off (dull red) until
+the ball has hung for `TIMES.ready` frames (longer before the first swing), while anything else big is
+going on (`settled`), and once there is no time for a swing before the finale; it blinks amber while
+the ball is about. Hit then, the box only rattles (`bonk`). Nobody at the controls: the ball comes by
+the clock, later than it did before there were any.
+
+Why: over 40 matches the fighters' own moves did 70% of the damage, the ball 7%, and nobody had any say
+in when it came. It is the same number of swings, not more, but now it is somebody's doing.
+
+- CPUs (`callCpu`): with the lamp on, somebody over on the ball's side and nobody at its elbow, a CPU
+  goes for it three times in five, after a second or so, walks under the box and swings up.
+- `pendant.js` draws it: the lamp, the arrows, and a box that swings on its cable when hit and comes
+  down with the crane.
+- 150 slower matches of four CPUs: 2.4 swings a match (2.0 before), nearly all of them called and 1.4
+  meant; they hit others three times for every time they hit the caller, and nobody at all in one in
+  five. Match length and who wins: no real change.
 
 ## Things to pick up and throw (js/demolition/props.js, pure; numbers in `PROPS` and `CARRY`)
 
@@ -192,7 +217,7 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 ## Look (cosmetic, js/demolition/)
 
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `framing.js` what the camera frames (pure) · `crane.js` the ball,
-chain, trolley and the falling jib · `world.js` scenery and lights ·
+chain, trolley and the falling jib · `pendant.js` the crane's controls · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice ·
 `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact

@@ -7,7 +7,7 @@ import { CARRY, createProp } from './props.js';
 import { SITE, pieceRects } from './site.js';
 
 /** The site's timetable for practice (over TIMES, site.js): nothing happens by itself. */
-export const QUIET = { firstWait: 1e9, jib: 1e9, drums: [0, 1e9, 1e9], respawn: 420, settle: 0 };
+export const QUIET = { firstWait: 1e9, ready: [60, 60], jib: 1e9, drums: [0, 1e9, 1e9], respawn: 420, settle: 0 };
 
 export const MEND = 480; // frames after the last damage to a piece before it is whole again
 const RESTOCK = 240; // frames before a block that has gone is replaced
@@ -39,7 +39,7 @@ const PRESS = {
   nspecial: ['special'], nspecialFull: ['special'], sspecial: ['side', 'special'], shoulderDash: ['side', 'special'], uspecial: ['up', 'special'], dspecial: ['down', 'special'],
   grab: ['shield', 'attack'], pummel: ['attack'], fthrow: ['ahead'], bthrow: ['behind'], uthrow: ['up'], dthrow: ['down'],
   shield: ['shield'], roll: ['shield', 'side'], airdodge: ['shield'],
-  lift: ['shield', 'attack'], hurl: ['attack'],
+  lift: ['shield', 'attack'], hurl: ['attack'], ballcall: ['up', 'attack'],
 };
 
 const GROUPS = [
@@ -49,9 +49,10 @@ const GROUPS = [
   ['Grab', 'then throw them', ['grab', 'pummel', 'fthrow', 'bthrow', 'uthrow', 'dthrow']],
   ['Guard', '', ['shield', 'roll', 'airdodge']],
   ['Drums and blocks', 'stand beside one', ['lift', 'hurl']],
+  ['The crane', 'stand under the yellow box, lamp green', ['ballcall']],
 ];
 
-const COMMON = { shield: 'Shield', roll: 'Roll', airdodge: 'Dodge in the air', lift: 'Lift it', hurl: 'Throw it' };
+const COMMON = { shield: 'Shield', roll: 'Roll', airdodge: 'Dodge in the air', lift: 'Lift it', hurl: 'Throw it', ballcall: 'Swing the ball' };
 
 /** What each fighter's moves are called, by move id. One without a name here is not listed. */
 export const NAMES = {
@@ -99,8 +100,10 @@ export class Tried {
   }
 
   /** After each step. True if anything to show changed. */
-  see(f) {
-    const id = f.out ? null : doing(f);
+  see(f, events = []) {
+    // Having the ball swung (controls.js) takes an attack like any other: it is what came of it that counts.
+    const called = events.some((e) => e.type === 'ballcall' && e.id === f.id);
+    const id = f.out ? null : called ? 'ballcall' : doing(f);
     const now = this.ids.includes(id) ? id : null;
     if (now === this.now) return false;
     this.now = now;

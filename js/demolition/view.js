@@ -14,6 +14,7 @@ import { Framing } from './framing.js';
 import { Lumps } from './lumps.js';
 import { PROPS } from './props.js';
 import { box, mesh } from './geo.js';
+import { Pendant } from './pendant.js';
 import { Particles } from './particles.js';
 import { Pieces } from './pieces.js';
 import { Hang } from './sway.js';
@@ -74,10 +75,12 @@ export class DemolitionView {
     this.hang = new Hang();
     this.debris = new Debris(THREE, RAPIER, mats, scene);
     this.crane = new Crane(THREE, mats, scene, this.world.jib);
+    this.pendant = new Pendant(THREE, mats, scene);
   }
 
   resetStage() {
     this.crane.reset();
+    this.pendant.reset();
     this.pieces.wallShown = {};
     this.pieces.loadFell = this.pieces.loadLanded = null;
   }
@@ -86,6 +89,7 @@ export class DemolitionView {
     const ball = game.site.ball;
     this.debris.setBall(ball.x, -ball.y, ball.mode !== 'gone');
     this.crane.step(ball);
+    this.pendant.step(game);
     this.creak(game.site.jib);
   }
 
@@ -98,6 +102,7 @@ export class DemolitionView {
 
   drawStage(game, alpha, t) {
     this.crane.draw(game, alpha, t);
+    this.pendant.draw(game, alpha, t);
     this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.jib, this.clock + alpha, this.dip);
   }
 
@@ -365,6 +370,16 @@ export class DemolitionView {
         }
         break;
       }
+      case 'ballcall': // somebody hit the crane's controls
+        this.pendant.kick(e.vx, true);
+        p.flash(x, y, 70, c.white, 6);
+        p.sparks(x, y, 12, 8, { dir: e.vx < 0 ? Math.PI : 0, spread: 0.9 });
+        this.shake(0.12);
+        break;
+      case 'bonk': // ...while they weren't listening
+        this.pendant.kick(e.vx);
+        p.sparks(x, y, 4, 5, { dir: e.vx < 0 ? Math.PI : 0, spread: 0.9 });
+        break;
       case 'ballwhoosh':
         // Low over the floor, it drags the dust up after it.
         if (-y > -90) for (let i = -2; i <= 2; i++) p.dust(x + i * 30, 4, 3, Math.abs(e.vx) * 0.4, 16, { alpha: 0.4 });
@@ -415,6 +430,7 @@ export class DemolitionView {
         p.sparks(-860, 815, 40, 10, { life: 40 });
         p.flash(540, 678, 150, c.white, 6);
         this.shake(0.4);
+        this.pendant.fall(this.debris);
         break;
       case 'jibhit':
         p.sparks(x, y, 22, 11);

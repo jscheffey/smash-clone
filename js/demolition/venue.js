@@ -13,6 +13,7 @@ export const venue = {
   roster: SITE_ROSTER,
   practice: true,
   music: 'construction', // a key of TRACKS (music.js)
+  tip: 'hit the hanging yellow box while its lamp is green and the wrecking ball swings, on the side of the lit arrow',
   things: 'a drum or a block', // what there is to lift
   tally: (game) => `${game.site.broken} pieces wrecked`,
   /** The fight behind the menu has gone on long enough: start another. */

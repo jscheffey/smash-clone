@@ -9,7 +9,7 @@ import test from 'node:test';
 const PURE = [
   'body', 'combat', 'config', 'cpu', 'fakenet', 'fighter', 'game', 'hazards', 'input', 'items', 'loop',
   'gauntlet', 'mutators', 'netplay', 'projectile', 'session', 'snapshot', 'stage', 'tutorial',
-  'demolition/site', 'demolition/ball', 'demolition/jib', 'demolition/match',
+  'demolition/site', 'demolition/ball', 'demolition/controls', 'demolition/jib', 'demolition/match',
   'demolition/pace', 'demolition/turns', 'demolition/props', 'demolition/propscpu', 'demolition/practice', 'demolition/bodies', 'retime',
   'airport/gate', 'airport/engine', 'airport/buggy', 'airport/roll', 'airport/gatecpu', 'airport/match',
 ];

@@ -54,8 +54,9 @@ export const PACES = {
         duelSpawns: [{ x: -240, groundId: 'main', facing: 1 }, { x: 240, groundId: 'main', facing: -1 }],
         crowdSpawns: { 3: [-290, 0, 290], 4: [-330, -115, 115, 330] },
       },
-      firstWait: 1140, // the ball's first haul, 19 s in
-      wait: 620, // and between its swings
+      firstWait: 1500, // the ball's first haul if nobody has called for it (controls.js), 25 s in
+      wait: 1000, // and between its swings
+      ready: [480, 240], // the controls work from 8 s in, and 4 s after it is back
       drums: [1920, 3060, 0], // when the crane lowers each one; 0: it is there from the start
       fuse: 58, // a second to get clear of a lit one
       respawn: 2100,

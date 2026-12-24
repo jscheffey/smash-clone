@@ -165,10 +165,13 @@ function startMatch(key) {
   $('hint').innerHTML = practice
     ? '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump, twice for a second one · <kbd>R</kbd> start again · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu'
     : key === '2p'
-    ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu'
-    : `<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts ${venue.things}: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu`;
+    ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu' + tip
+    : `<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts ${venue.things}: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu${tip}`;
   show('match');
 }
+
+/** One more line for the hint: what this stage has that people can use. */
+const tip = venue.tip ? `<br>${venue.tip[0].toUpperCase()}${venue.tip.slice(1)}` : '';
 
 const panel = new PracticePanel($('practice'), venue.roster.map((key) => [key, CHARACTERS[key].name]), touch, {
   who(key) {
@@ -225,7 +228,7 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
     view.reset(game, game.fighters.filter((_, i) => session.spec.players[i].seat === session.seat).map((f) => f.id));
     hud.reset(game, onlineLabels(session));
     document.body.classList.remove('finisher');
-    $('hint').innerHTML = `<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts ${venue.things}: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>Esc</kbd> leave`;
+    $('hint').innerHTML = `<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts ${venue.things}: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>Esc</kbd> leave${tip}`;
     document.activeElement?.blur?.(); // Space and Enter are the fighter's now, not a button's
     show('match');
   },
@@ -291,7 +294,7 @@ function step() {
   else game.step(frames[0]);
   if (practice && mode === 'practice') {
     practice.tidy.tend();
-    if (practice.tried.see(game.fighters[0])) panel.update(practice.tried);
+    if (practice.tried.see(game.fighters[0], game.events)) panel.update(practice.tried);
   }
   present(game.events);
 

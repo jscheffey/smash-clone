@@ -236,6 +236,11 @@ slashes, thick juice, purple and gold bat arcs; red on the Juice), a glint warns
 bursts are smaller, point the way of the blow and carry its owner's colours. Cosmetic only. Unchecked:
 frame rate on real hardware, Safari.
 
+**Demolition Site, the crane's controls (2026-12-24):** the site did little to decide a match and
+nobody had a say in it. A box now hangs over the middle: hit it while its lamp is green and the wrecking
+ball swings, on the side of the arrow. The same number of swings as before, but called. Playtest: is it
+noticed and understood without being told, and is it too easy to be the one under it?
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.
