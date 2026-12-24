@@ -220,3 +220,89 @@ test('the CPU Slugger juices up once the target is worth finishing, from a safe 
   assert.ok(CPU.juicePercent > 20 && CPU.juicePercent < 80);
   assert.ok(new CpuController({ seed: 1 }));
 });
+
+/** Run the Slugger's `moveId` against the dummy, returning every event of the run. */
+function swing(game, s, moveId, n = s.moves[moveId].frames + 12) {
+  s.startMove(moveId);
+  const events = [];
+  for (let i = 0; i < n; i++) {
+    game.step([NO_INPUT, NO_INPUT]);
+    events.push(...game.events);
+  }
+  return events;
+}
+
+test('Triple Play: one press, three hits that link, the last one pops them up', () => {
+  const { game, s, d } = setup();
+  d.placeOnGround(70, game.stage.byId.main);
+  const hits = swing(game, s, 'jab').filter((e) => e.type === 'hit' && e.id === d.id);
+  assert.equal(hits.length, 3);
+  assert.ok(hits.every((h) => h.bat));
+  assert.ok(hits[2].strength > hits[0].strength, 'the finisher is the big one');
+});
+
+test('the tip of the Home Run Swing is the sweet spot; the handle is not', () => {
+  for (const [x, sweet] of [[110, true], [40, false]]) {
+    const { game, s, d } = setup();
+    d.placeOnGround(x, game.stage.byId.main);
+    const hit = swing(game, s, 'side').find((e) => e.type === 'hit');
+    assert.equal(!!hit.sweet, sweet, `dummy at ${x}`);
+  }
+});
+
+test('his bat swats a shot back the way he swings, as his own, faster and harder', () => {
+  const { game, s, d } = setup('brawler');
+  d.placeOnGround(330, game.stage.byId.main);
+  d.facing = -1;
+  d.startMove('nspecial');
+  let shot;
+  for (let i = 0; i < 60 && !(shot && shot.x < s.x + 120); i++) {
+    game.step([NO_INPUT, NO_INPUT]);
+    shot = game.projectiles.find((p) => p.owner === d.id);
+  }
+  assert.ok(shot && shot.vx < 0, 'it is on its way to him');
+  const events = swing(game, s, 'jab', 60);
+  const batted = events.find((e) => e.type === 'batted');
+  assert.ok(batted, 'batted');
+  assert.equal(batted.by, s.id);
+  assert.ok(!events.some((e) => e.type === 'hit' && e.id === s.id), 'it never touched him');
+  assert.ok(events.some((e) => e.type === 'hit' && e.id === d.id && e.by === s.id), 'and it went back and hit them');
+  assert.equal(batted.dir, 1);
+});
+
+test('Fungo then swing: his own ball goes faster off the bat', () => {
+  const { game, s, d } = setup();
+  d.placeOnGround(-420, game.stage.byId.main); // out of the ball's way
+  s.startMove('nspecial');
+  let ball;
+  for (let i = 0; i < 80 && s.state === 'attack'; i++) game.step([NO_INPUT, NO_INPUT]);
+  ball = game.projectiles.find((p) => p.owner === s.id);
+  assert.ok(ball, 'the ball is out');
+  const main = game.stage.byId.main;
+  s.placeOnGround(ball.x - 50, main);
+  Object.assign(ball, { x: s.x + 50, y: -50, vx: 3, vy: 0 });
+  const before = Math.abs(ball.vx);
+  swing(game, s, 'jab', 7);
+  assert.ok(ball.vx > before + 5, `vx ${ball.vx}`);
+});
+
+test('Stake Driver bounces him back up off whoever it lands on', () => {
+  const { game, s, d } = setup();
+  d.placeOnGround(0, game.stage.byId.main);
+  Object.assign(s, { x: 0, y: -150, prevY: -150, groundId: null, state: 'air', vy: 0, vx: 0 });
+  s.startMove('dair');
+  let bounced = false;
+  for (let i = 0; i < 40 && !bounced; i++) {
+    game.step([NO_INPUT, NO_INPUT]);
+    if (game.events.some((e) => e.type === 'hit' && e.id === d.id)) bounced = s.vy <= -S.moves.dair.pogo + 1;
+  }
+  assert.ok(bounced, `vy ${s.vy}`);
+});
+
+test('Earthshaker shakes the floor and the Juice makes him roar, each once', () => {
+  const { game, s } = setup();
+  const down = swing(game, s, 'down');
+  assert.equal(down.filter((e) => e.type === 'quake' && e.id === s.id).length, 1);
+  const juice = swing(game, s, 'dspecial');
+  assert.equal(juice.filter((e) => e.type === 'roar' && e.id === s.id).length, 1);
+});

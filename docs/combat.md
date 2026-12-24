@@ -50,7 +50,7 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
     | pip → brawler | 106 | 71 | 146 | 141 | 163 | 103 | 240 | 87 |
     | pip → kettle | 142 | 100 | 214 | 184 | 211 | 136 | >300 | 119 |
     | pip → pip | 89 | 57 | 115 | 120 | 140 | 87 | 205 | 72 |
-    | slugger → brawler | 70 | 36 | 101 | 84 | 95 | 72 | 105 | 55 |
+    | slugger → brawler | 63 | 32 | 101 | 107 | 95 | 72 | 105 | 50 |
     | looks → brawler | 71 | 40 | 123 | >300 | 121 | 85 | 154 | 58 |
     | brawler → looks | 68 | 42 | 62 | 74 | 87 | 62 | 111 | 54 |
 
@@ -88,6 +88,21 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
   sideways ones, and launches under ~35° are flat skids.
 - **Determinism.** `angleVector` rounds cos and sin to 1e-6 so V8 and JavaScriptCore agree. Round
   any new trig in the simulation the same way.
+
+## Batting and the pogo
+
+Two move fields (the Slugger's, but any move may use them):
+
+- `bat: true`: an active hitbox that touches a projectile, anyone's, knocks it back as the batter's
+  own (`resolveBats`, before projectiles hit anyone, so it never touches the batter). It leaves at
+  `max(batSpeed 12, its speed × batSpeedMul 1.25)` up to `batMaxSpeed` (22), along the swing's
+  angle, flattened to `batMaxAngle` (8°) unless the swing is nearly straight up (> 70°) or
+  downward. Damage and launch are × `batMul` (1.25) each time, up to `batMaxMul` (2). Its lifetime
+  and bounces start again, it no longer returns (a leaf-a-rang), and both sides freeze for the
+  hit-pause. One swat per projectile per use. Event `batted { id, by, x, y, strength, dir }`.
+  A `hit` event from a `bat` move has `bat: true`; a hitbox with `sweet: true` adds `sweet: true`.
+- `pogo: speed`: an airborne attacker whose hit (or shield hit) lands is sent up at that speed
+  (the Stake Driver, 10.5).
 
 ## Stale moves and cooldowns (anti-spam)
 

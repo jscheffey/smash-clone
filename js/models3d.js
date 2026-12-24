@@ -9,6 +9,7 @@ import { JuiceAnimator } from './juiceanim.js';
 import { JuiceGauge } from './juicegauge.js';
 import { loadGlb } from './model3d.js';
 import { SluggerAnimator } from './sluggeranim.js';
+import { SLUGGER_CLIPS_URL, SluggerClips } from './sluggerclips.js';
 import { SluggerProps } from './sluggerprops.js';
 
 export const MODELS_3D = {
@@ -46,8 +47,11 @@ export const MODELS_3D = {
     credit: 'Slugger model made with Meshy (CC BY 4.0), modified',
     url: new URL('../assets/slugger.glb', import.meta.url),
     animator: () => new SluggerAnimator(),
+    clips: SLUGGER_CLIPS_URL, // motion capture: stance, run, swing, slam, roar (sluggerclips.js)
+    clipPlayer: (data) => new SluggerClips(data),
+    clipYaw: 0, // the clips are baked already turned the way he stands
     attach: (THREE, model, opts) => new SluggerProps(THREE, model, opts), // bat, syringe, ball, dreads
-    finish: (model, world, c, f) => model.extra.finish(world, c, f), // where the bat arm goes
+    finish: (model, world, c, f, alpha) => model.extra.finish(world, c, f, alpha), // both hands to the bat
     stance: 1.2,
     tuck: 0.3, // his arms stay clear of that chest
     alt: { jersey: 0x1f6fc4, cuff: 0x1f6fc4, cap: 0x175aa0, shoe: 0x175aa0, belt: 0x0d2446 },

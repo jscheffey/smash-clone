@@ -1056,7 +1056,16 @@ export class Renderer3D {
     for (const e of events) {
       if (e.type === 'hit' || e.type === 'shieldhit' || e.type === 'ko' || e.type === 'explode') {
         this.shake = Math.min(22, this.shake + (e.type === 'ko' ? 16 : e.type === 'explode' ? 10 : Math.min(8, (e.strength ?? 6) * 0.45)));
-        this.addImpact(e);
+        // Off the sweet spot of the bat: a bigger burst.
+        this.addImpact(e.sweet ? { ...e, strength: (e.strength ?? 6) + 7 } : e);
+      } else if (e.type === 'roar') {
+        this.shake = Math.min(22, this.shake + 11);
+        this.addImpact({ type: 'roar', x: e.x, y: e.y - 55, strength: 16 });
+      } else if (e.type === 'quake') {
+        this.shake = Math.min(22, this.shake + 9);
+      } else if (e.type === 'batted') {
+        this.shake = Math.min(22, this.shake + 5);
+        this.addImpact({ type: 'batted', x: e.x, y: e.y, strength: 11 });
       }
     }
   }
@@ -1070,7 +1079,7 @@ export class Renderer3D {
     const isKo = e.type === 'ko';
     const blocked = e.type === 'shieldhit';
     const strength = isKo || e.type === 'explode' ? 20 : clamp(e.strength ?? 6, 3, 20);
-    const color = blocked ? 0x7fe7ff : isKo ? 0xff8a4d : 0xffc24a;
+    const color = blocked ? 0x7fe7ff : isKo ? 0xff8a4d : e.type === 'roar' ? 0xff3a1c : e.type === 'batted' ? 0xffffff : 0xffc24a;
     const x = e.x ?? 0;
     const y = toY(e.y ?? -40);
     const glow = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false };
@@ -1519,6 +1528,7 @@ export class Renderer3D {
       punch: this.punch,
       holding: this.holding,
       replay: !!replay,
+      rages: (f) => !!this.fighters.get(f.id)?.model?.extra?.rage,
     });
     this.updateHud(game);
     this.three.render(this.scene, this.camera);

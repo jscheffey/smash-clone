@@ -18,6 +18,10 @@
 - **Chud's standing guard, leg sweep and ground pound** (in the same file): animations from Adobe's
   [Mixamo](https://www.mixamo.com), cut, retargeted onto Chud's skeleton and turned toward his
   opponent. Mixamo's original files are not included.
+- **Slugger's stance, run, swing, roar and leap** (`assets/slugger-clips.json`, used by
+  `?render=3d`): animations from Adobe's [Mixamo](https://www.mixamo.com), cut, retargeted onto the
+  Slugger's skeleton and turned for the side view, with his bat's path worked out from their hands.
+  Mixamo's original files are not included.
 - **Barlow Condensed** (`assets/fonts/`, the interface's typeface): © 2017 The Barlow Project
   Authors, [SIL Open Font License 1.1](assets/fonts/OFL.txt). Latin subset, unmodified.
 - **Three.js** r170 (`js/vendor/three.module.js`): MIT licence, © Three.js authors.

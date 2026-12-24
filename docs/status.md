@@ -217,5 +217,17 @@ dev`, not across homes.
 **The Slugger in 3D (2026-12-23):** John's sculpt is in `?render=3d` as the third skinned model,
 with his bat, syringe, fungo ball and tied-back dreads built by the game and key poses for his
 moves. See [presentation.md](presentation.md).
-- Awaiting John's verdict. The 2D art and the select screen still show the old red bobblehead.
+- John's verdict on the first version: "Be way more ambitious with Slugger. He should look
+  incredibly smooth and fun and cool. Steroids should make him have visible rage. His moveset is
+  kinda boring. IMO most of his moves should be with two hands on the bat, including his idle."
+
+**Slugger overhaul (2026-12-24):** two hands on the bat for his stance, run and swings; five Mixamo
+clips; visible rage on the Juice; and a new moveset (Triple Play, Moonshot, Earthshaker, a two-turn
+Batting Circle, Stake Driver with a pogo, Dizzy Bat in place of Charge the Mound, batting
+projectiles back, a roar). The moves and their effects are in the 2D game too; its art is unchanged
+apart from the new effects.
+- CPU vs CPU (60 a side): he wins 61% vs Chud, 57% vs Juice Boy, 55% vs Pip, 54% vs the
+  Looksmaxxer (before: 54 / 58 / 23 / 47%). Playtest whether he is now too strong.
+- Unchecked: phone frame rate (the rage adds a second skinned draw while juiced), Safari, sound by
+  ear, and how the new moves feel in the hand.
 

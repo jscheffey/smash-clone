@@ -103,7 +103,9 @@ js/juiceanim.js  JuiceAnimator: the Animator made heavy (stance, waddle, springs
 js/juicemoves.js Juice Boy's hand-set key poses per move (pure)
 js/juicegauge.js JuiceGauge: the juice strip, the cap and the juice sprays on his model; render3d.js only
 js/juiceliquid.js the sprays as liquid: streamRings (the shape, pure) and LiquidStream (the skin); juicegauge.js only
-js/sluggeranim.js SluggerAnimator: how the Slugger stands, runs and carries his bat (carry) (pure, cosmetic)
+js/sluggeranim.js SluggerAnimator: how the Slugger stands, runs, rages and where the bat is outside moves (pure, cosmetic)
+js/sluggerclips.js SluggerClips: his stance, run, swing, roar and winner's leap (assets/slugger-clips.json, Mixamo) over the procedural pose (pure, cosmetic)
+js/sluggerrage.js SluggerRage: what the Juice does to his model (swell, halo, face, vein, steam); sluggerprops.js only
 js/sluggermoves.js the Slugger's hand-set key poses per move, with where the bat points (pure)
 js/sluggerprops.js SluggerProps: his bat, syringe, fungo ball and dreads, the two-handed grip and juiced colours; models3d.js only
 js/vendor/three.module.js  Three.js r170 (MIT), vendored as one file: no CDN, no build step; loaded only by render3d.js

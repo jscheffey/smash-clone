@@ -503,8 +503,14 @@ function poseAttack(f, L, t, pose, move, plant) {
       break;
     }
     case 'rise': {
-      // A corkscrew: crouch, then spin up with both arms straight overhead.
-      if (fr < tm.startup) {
+      // A corkscrew: crouch, then spin up with both arms straight overhead. A move with a smash
+      // at the top (`smashFrom`) stops spinning there and brings both arms down in front.
+      if (move.smashFrom !== undefined && fr >= move.smashFrom) {
+        pose.fa = [0.55, armSeg * 1.6];
+        pose.ba = [0.35, armSeg * 1.5];
+        pose.fl = [DOWN - 0.5, legSeg];
+        pose.bl = [DOWN + 0.4, legSeg];
+      } else if (fr < tm.startup) {
         const k = smooth(pre);
         pose.dy = 5 * k;
         pose.fa = [lerp(DOWN - 0.4, DOWN + 0.6, k), armSeg];

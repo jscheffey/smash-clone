@@ -1,7 +1,7 @@
 // How the Slugger's 3D model moves (anim3d.js's Animator; ?render=3d only): a ballplayer's easy
 // stance with the bat on his shoulder, and where the bat points in every state that has no key poses
 // of its own (those are in sluggermoves.js). Pure (no DOM, clock or randomness) and cosmetic.
-import { Animator } from './anim3d.js';
+import { Animator, CHEER_RATE } from './anim3d.js';
 import { SLUGGER_MOVES } from './sluggermoves.js';
 
 const PI = Math.PI;
@@ -13,16 +13,17 @@ export const SLUGGER_BODY = { hipY: 0.8, thigh: 0.312, shin: 0.313, ankle: 0.182
 /** His shoulder joint (model units from the middle and from the soles) and arm length. */
 const SHOULDER = { x: 0.31, y: 1.29 };
 const ARM = 0.64;
-/** The channels the Animator doesn't have. */
-const EXTRA = ['bat', 'batOut', 'batYaw', 'two', 'needle', 'flex'];
+/** And how high his chest joint stands: the bat's grip is measured from it. */
+const CHEST = 1.03;
+/** The channels the Animator doesn't have (see sluggermoves.js). */
+const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'two', 'ik', 'needle', 'flex'];
 
-/** Where the bat is: in his hand, or slung on his back while he needs both. */
+/** Where the bat is: in his hands, or slung on his back while they're busy. */
 export function carry(f) {
   const { state, move } = f;
-  if (f.holding || state === 'ledge' || state === 'ledgeclimb' || state === 'roll') return 'back';
-  if (!move) return 'hand';
-  if (move.pose === 'throw') return move.turn && f.stateFrame >= move.release ? 'hand' : 'back'; // Batting Practice
-  if (move.juice !== undefined || move.pose === 'grab' || move.pose === 'pummel' || move.pose === 'dash') return 'back';
+  if (state === 'ledge' || state === 'ledgeclimb' || state === 'roll') return 'back';
+  // Out of his hands for the syringe.
+  if (move?.juice !== undefined && f.stateFrame < move.juice + 5) return 'back';
   return 'hand';
 }
 
@@ -30,34 +31,49 @@ export class SluggerAnimator extends Animator {
   constructor() {
     super({ body: SLUGGER_BODY, moves: SLUGGER_MOVES });
     this.turn = { idle: 0.66, busy: 0.42 };
-    this.cheering = false;
+    this.cheer = null; // steps into the winner's dance
   }
 
   step(f, L, t, ctx = {}) {
-    this.cheering = ctx.cheer != null;
+    this.cheer = ctx.cheer ?? null;
     super.step(f, L, t, ctx);
   }
 
+  /** A batter's stance, the bat cocked over his shoulder (the idle clip takes over when loaded). */
   stand(T, f, t, kind, pose) {
     if (kind !== 'idle' && kind !== 'run') return super.stand(T, f, t, kind, pose);
     const at = t + f.slot * 23;
     const breath = Math.sin(at * 0.085);
     const shift = Math.sin(at * 0.033); // his weight going from foot to foot
-    T.footNx = 0.2;
-    T.footFx = -0.24;
+    T.footNx = 0.26;
+    T.footFx = -0.3;
     T.footFp = 0;
-    T.hipY = Math.min(T.hipY, this.body.hips - 0.035) + breath * 0.012;
-    T.hipX = shift * 0.05;
+    T.hipY = Math.min(T.hipY, this.body.hips - 0.06) + breath * 0.016;
+    T.hipX = shift * 0.06 - 0.03;
     T.sway = shift * 0.05;
     T.hipTwist = shift * -0.05;
-    T.lean = 0.04 + breath * 0.02;
-    T.twist = -0.1 + shift * 0.1;
+    T.lean = 0.1 + breath * 0.025;
+    T.twist = -0.22 + shift * 0.1;
     T.nod += breath * -0.025;
-    T.outN = T.outF = 0.22;
-    T.fist = 1.1;
-    T.armF = DOWN - 0.25 - breath * 0.05;
-    T.bendF = 0.6 + breath * 0.1;
     T.sx *= 1 + breath * 0.008;
+    // Raging: hunched over a wide stance, head down and glaring, heaving.
+    if (f.juiceFrames > 0) {
+      const heave = Math.sin(at * 0.25);
+      T.footNx = 0.38;
+      T.footFx = -0.38;
+      T.hipY = this.body.hips - 0.12 + heave * 0.022;
+      T.hipX = Math.sin(at * 0.05) * 0.05;
+      T.lean = 0.3 + heave * 0.07;
+      T.nod = 0.3 - heave * 0.1;
+      T.twist = -0.05 + Math.sin(at * 0.05) * 0.16;
+      T.sx = 1 + heave * 0.03;
+      T.sy = 1 - heave * 0.02;
+    } else if (f.crashFrames > 0) {
+      // Crashed after the Juice: slumped, heaving.
+      T.lean = 0.42 + breath * 0.06;
+      T.nod += 0.34;
+      T.hipY -= 0.08;
+    }
   }
 
   /** Reach for a ledge corner from his own shoulders (the pose was worked out for the 2D rig's). */
@@ -74,51 +90,45 @@ export class SluggerAnimator extends Animator {
     }
   }
 
-  /** Where the bat (and the hand holding it) goes when no move says. */
-  hold(T, f, t, rag, extra) {
+  /** Where the bat (and so his hands) goes when no move says. */
+  hold(T, f, L, t, rag, extra) {
     const at = t + f.slot * 23;
     const bob = Math.sin(at * 0.085);
-    const free = !rag && !extra && !f.move;
-    // Screen angles for the arm; the channels are in the leaning torso's frame.
-    const arm = (a, bend) => {
-      if (!free) return;
-      T.armN = a - T.lean;
-      T.bendN = bend;
-    };
-    T.batOut = 0.12;
-    if (this.cheering) {
-      T.bat = -DOWN - 0.2 + Math.sin(t * 0.2) * 0.35;
+    const grip = (gx, gy, gz, az, el) => Object.assign(T, { gx, gy, gz, az, el });
+    T.ik = 1;
+    T.two = 1;
+    // Cocked behind his ear, waggling.
+    grip(-0.08, 0.16 + bob * 0.012, 0.36, PI - 0.5 + Math.sin(at * 0.11) * 0.16, 0.9 + bob * 0.07);
+    if (this.cheer !== null) {
+      // The winner, without the captured moves: the bat pumped up over his head in both fists.
+      grip(0.02, 0.68 + Math.sin(this.cheer * CHEER_RATE) * 0.05, 0.26, 0, 1.5);
+    } else if (rag || f.state === 'hitstun' || f.state === 'grabbed') {
+      // Loose in his fist: his arms flail and the bat goes with the near one.
+      T.ik = 0;
       T.two = 0;
-    } else if (rag || f.state === 'hitstun' || f.state === 'grabbed' || f.state === 'helpless') {
-      // Loose in his fist: it carries on from the forearm and waggles.
-      T.bat = T.armN - T.bendN / 2 + T.lean + Math.sin(t * 0.4) * 0.3;
-    } else if (f.move || extra || f.state === 'ledge' || f.state === 'ledgeclimb') {
-      T.bat = -2.2;
+    } else if (extra?.hand && (f.holding || f.move)) {
+      // Holding them: both hands on the bat where the hold is, the bat across them.
+      const unit = L.height / 2;
+      grip((extra.hand[0] * f.facing) / unit - 0.06, -extra.hand[1] / unit - CHEST, 0.14, PI / 2 + 0.1, 0.08);
     } else if (f.state === 'shield') {
-      // Squared up to bunt: the bat across in front of him, both hands on it.
-      arm(0.85, 1.5);
-      T.bat = -0.45;
-      T.two = 1;
+      grip(0.4, 0.14, 0.2, PI / 2 - 0.5, 0.12); // squared up to bunt
     } else if (f.state === 'airdodge') {
-      arm(1.0, 1.9);
-      T.bat = -2.2;
-    } else if (f.state === 'roll') {
-      T.bat = -2.2;
-    } else if (f.grounded) {
-      const running = Math.abs(f.vx) > 0.5;
-      // On his shoulder.
-      arm(running ? 1.3 : 1.15 + bob * 0.04, running ? 1.8 : 2.1);
-      T.bat = running ? -2.75 + Math.sin(t * 0.34) * 0.08 : -2.42 + bob * 0.045;
-      if (free && !running && f.state !== 'jumpsquat' && f.state !== 'landing') {
-        T.armF = DOWN - 0.25 - bob * 0.05 - T.lean;
-        T.bendF = 0.6 + bob * 0.1;
-      }
-    } else if (f.vy > 3) {
-      arm(-1.75, 0.35); // held up over his head
-      T.bat = -1.95 + Math.sin(t * 0.3) * 0.15;
-    } else {
-      arm(0.95, 1.3); // low, clear of his face
-      T.bat = -2.75;
+      grip(0.16, 0.06, 0.36, 1.9, 1.25);
+    } else if (f.state === 'helpless') {
+      T.two = 0;
+      grip(0.1, 0.4, 0.3, PI - 0.2, 0.2 + Math.sin(t * 0.3) * 0.25);
+    } else if (f.state === 'landing' || f.state === 'jumpsquat') {
+      grip(0.18, -0.04, 0.36, PI - 0.7, 0.35);
+    } else if (!f.grounded) {
+      if (f.vy > 3) grip(-0.02, 0.5, 0.26, 0, 2.2 + Math.sin(t * 0.3) * 0.12); // up over his head
+      else grip(-0.08, 0.24, 0.36, PI - 0.45, 0.6);
+    } else if (Math.abs(f.vx) > 0.5) {
+      grip(0.06, 0.1 + Math.sin(t * 0.37) * 0.03, 0.36, PI - 0.3, 0.55); // over his shoulder
+    } else if (f.juiceFrames > 0) {
+      // Wrung in both fists low in front of him, shaking, his face over it.
+      grip(0.36, -0.14 + Math.sin(at * 0.25) * 0.03, 0.34, 2.85 + Math.sin(at * 1.9) * 0.05, 0.4 + Math.sin(at * 2.3) * 0.05);
+    } else if (f.crashFrames > 0) {
+      grip(0.34, -0.2, 0.3, 0.25, -0.46); // the barrel resting on the floor
     }
   }
 
@@ -128,7 +138,11 @@ export class SluggerAnimator extends Animator {
     const keyed = !!f.move && !extra && !rag && !!this.moves.tracks[f.moveId];
     if (!keyed) {
       for (const k of EXTRA) T[k] = 0;
-      this.hold(T, f, t, rag, extra);
+      this.hold(T, f, L, t, rag, extra);
+    } else if (f.charging) {
+      // Quivering with it.
+      T.el += Math.sin(t * 2.1) * 0.05;
+      T.gy += Math.sin(t * 1.7) * 0.012;
     }
     if (extra?.hand && (f.state === 'ledge' || f.state === 'ledgeclimb')) this.hang(T, f, L, extra.hand);
     for (const k of EXTRA) {

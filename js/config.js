@@ -50,7 +50,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 4,
+  protocol: 5,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -192,6 +192,17 @@ export const COMBAT = {
   bodyHitGrowth: 0.05,
   bodyHitAngle: 40,
   bodyHitRecoil: 0.4,
+
+  // Batting: a hitbox of a `bat` move that touches a projectile (anyone's) knocks it back as the
+  // batter's own, at max(batSpeed, its speed × batSpeedMul) up to batMaxSpeed, along the swing:
+  // flattened to batMaxAngle unless the swing is nearly straight up (> 70°) or downward. Each
+  // time its damage and launch are × batMul, up to batMaxMul in all.
+  batSpeed: 12,
+  batSpeedMul: 1.25,
+  batMaxSpeed: 22,
+  batMul: 1.25,
+  batMaxMul: 2,
+  batMaxAngle: 8,
 };
 
 /**
@@ -1564,15 +1575,21 @@ CHARACTERS.slugger = withBodyBoxes({
   },
   moveset: { ...FULL_MOVESET },
   moves: {
-    // Bat poke: shoves the knob of the bat forward.
+    // Triple Play: knob jab, backhand tap, then a short pop-up swing. One press throws all three.
     jab: {
-      damage: 4,
-      baseKnockback: 4,
-      knockbackGrowth: 0.04,
-      angle: 30,
+      damage: 2,
+      baseKnockback: 2.5,
+      knockbackGrowth: 0,
+      angle: 20,
       launchDir: 'facing',
-      hitboxes: [{ x: 52, y: -52, w: 48, h: 30, frames: [4, 7] }],
-      frames: 20,
+      hitstunMul: 1.6, // the first two link into the third
+      hitboxes: [
+        { x: 50, y: -52, w: 44, h: 30, frames: [4, 6], group: 0 },
+        { x: 56, y: -50, w: 56, h: 34, frames: [10, 12], group: 1, angle: 30 },
+        { x: 60, y: -64, w: 62, h: 66, frames: [18, 21], group: 2, damage: 3, baseKnockback: 5, knockbackGrowth: 0.045, angle: 55, hitstunMul: 1 },
+      ],
+      frames: 36,
+      bat: true, // its swings also knock projectiles back (see COMBAT.batSpeed)
       pose: 'punch',
     },
     // Home Run Swing: a huge two-handed swing, chargeable. The bat tip is the sweet spot; the
@@ -1580,22 +1597,23 @@ CHARACTERS.slugger = withBodyBoxes({
     side: {
       damage: 17,
       baseKnockback: 7,
-      knockbackGrowth: 0.13,
+      knockbackGrowth: 0.14,
       angle: 38,
       launchDir: 'facing',
       hitboxes: [
-        { x: 84, y: -50, w: 44, h: 40, frames: [16, 19] },
+        { x: 84, y: -50, w: 44, h: 40, frames: [16, 19], sweet: true },
         { x: 40, y: -50, w: 44, h: 44, frames: [16, 19], damage: 11, baseKnockback: 5, knockbackGrowth: 0.09 },
       ],
       frames: 50,
       charge: { at: 10, max: 60, mul: 1.3 },
       motion: [{ frame: 15, vx: 2, add: true }],
       slideFriction: 0.4,
+      bat: true,
       pose: 'punch',
     },
-    // Pop-Up: the bat swept overhead, front to back. Chargeable.
+    // Moonshot: the bat from low in front, up and over his head. Chargeable.
     up: {
-      damage: 13,
+      damage: 12,
       baseKnockback: 7,
       knockbackGrowth: 0.12,
       angle: 86,
@@ -1606,33 +1624,43 @@ CHARACTERS.slugger = withBodyBoxes({
       ],
       frames: 40,
       charge: { at: 7, max: 60, mul: 1.25 },
+      bat: true,
       pose: 'uppercut',
     },
-    // Grounder: a low sweeping bunt, front then back. Chargeable.
+    // Earthshaker: the bat heaved overhead and slammed into the ground. The blow in front pops
+    // them up; the shockwave runs out along the floor both ways. Chargeable.
     down: {
-      damage: 11,
-      baseKnockback: 6,
-      knockbackGrowth: 0.115,
-      angle: 26,
+      damage: 13,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.125,
+      angle: 68,
       launchDir: 'away',
       hitboxes: [
-        { x: 56, y: -12, w: 72, h: 24, frames: [8, 11] },
-        { x: -56, y: -12, w: 72, h: 24, frames: [13, 16], group: 1, damage: 9 },
+        { x: 52, y: -32, w: 66, h: 64, frames: [12, 15] },
+        { x: 80, y: -11, w: 70, h: 26, frames: [13, 17], damage: 10, baseKnockback: 6.5, knockbackGrowth: 0.11, angle: 36 },
+        { x: -62, y: -11, w: 92, h: 26, frames: [13, 17], damage: 10, baseKnockback: 6.5, knockbackGrowth: 0.11, angle: 36 },
       ],
-      frames: 34,
-      charge: { at: 5, max: 60, mul: 1.25 },
+      frames: 38,
+      charge: { at: 7, max: 60, mul: 1.25 },
+      quake: 12, // the frame the bat hits the floor (dust, shake, thud)
+      bat: true,
       pose: 'punch',
     },
-    // Batting Circle: spins with the bat out.
+    // Batting Circle: two turns with the bat out. The first is the real one; the second catches
+    // whoever the first missed.
     nair: {
       damage: 10,
       baseKnockback: 5,
       knockbackGrowth: 0.085,
       angle: 55,
       launchDir: 'away',
-      hitboxes: [{ x: 0, y: -48, w: 128, h: 100, frames: [5, 13] }],
-      frames: 32,
+      hitboxes: [
+        { x: 0, y: -48, w: 124, h: 96, frames: [5, 11], group: 0 },
+        { x: 0, y: -48, w: 132, h: 100, frames: [15, 19], group: 1, damage: 5, baseKnockback: 4, knockbackGrowth: 0.045, angle: 45 },
+      ],
+      frames: 34,
       landingLag: 10,
+      bat: true,
       pose: 'spin',
     },
     // Chop Swing: an overhead bat chop. The tip spikes; nearer in it knocks forward.
@@ -1648,6 +1676,7 @@ CHARACTERS.slugger = withBodyBoxes({
       ],
       frames: 40,
       landingLag: 16,
+      bat: true,
       pose: 'punch',
     },
     // Backhand: the bat swung behind him. Strong.
@@ -1660,6 +1689,7 @@ CHARACTERS.slugger = withBodyBoxes({
       hitboxes: [{ x: -62, y: -48, w: 52, h: 40, frames: [9, 12] }],
       frames: 34,
       landingLag: 13,
+      bat: true,
       pose: 'punch',
     },
     // Can of Corn: the bat swept straight up. A juggler.
@@ -1673,25 +1703,29 @@ CHARACTERS.slugger = withBodyBoxes({
       hitboxes: [{ x: 6, y: -124, w: 88, h: 46, frames: [5, 10] }],
       frames: 26,
       landingLag: 8,
+      bat: true,
       pose: 'uppercut',
     },
-    // Cleats: both spiked feet stomp down. The soles spike; the shins pop up.
+    // Stake Driver: plunges the bat straight down, both hands. The tip spikes, and landing it on
+    // someone (or their shield) bounces him back up off it.
     dair: {
-      damage: 11,
+      damage: 12,
       baseKnockback: 5,
       knockbackGrowth: 0.1,
       angle: -70,
       launchDir: 'facing',
       hitboxes: [
-        { x: 0, y: -2, w: 42, h: 30, frames: [10, 13] },
-        { x: 0, y: -24, w: 56, h: 38, frames: [10, 16], damage: 6, baseKnockback: 4, knockbackGrowth: 0.05, angle: 60 },
+        { x: 4, y: 6, w: 34, h: 42, frames: [10, 20] },
+        { x: 2, y: -28, w: 56, h: 44, frames: [10, 16], damage: 7, baseKnockback: 4, knockbackGrowth: 0.05, angle: 60 },
       ],
-      frames: 36,
-      landingLag: 15,
+      frames: 40,
+      landingLag: 16,
+      pogo: 10.5, // wu/frame upward, off a hit or a shield
+      bat: true,
       pose: 'stomp',
     },
-    // Fungo: tosses a ball up and bats it. Hold special to charge: the ball flies faster and hits
-    // harder (×1.6 at full).
+    // Fungo: tosses a ball up and bats it. It skips along the floor a few times, and any of his
+    // swings can hit it again (faster and harder each time). Hold special to charge: ×1.6 at full.
     nspecial: {
       frames: 48,
       charge: { at: 14, max: 40, mul: 1.6 },
@@ -1699,34 +1733,37 @@ CHARACTERS.slugger = withBodyBoxes({
       landingLag: 10,
       pose: 'punch',
     },
-    // Charge the Mound: drops the bat and runs in head-down (armored). A hit turns into a dogpile:
-    // two small hits, then a launch.
+    // Dizzy Bat: a hammer-throw spin across the stage with the bat out, three clips and a launch,
+    // then he staggers. Armored as it winds up.
     sspecial: {
-      damage: 3,
-      baseKnockback: 2.5,
+      damage: 2,
+      baseKnockback: 6,
       knockbackGrowth: 0,
-      angle: 60,
+      angle: 32,
       launchDir: 'facing',
-      hitstunMul: 2,
+      hitstunMul: 1.6,
       hitboxes: [
-        { x: 30, y: -46, w: 50, h: 70, frames: [10, 22], group: 0 },
-        { x: 34, y: -36, w: 80, h: 72, frames: [24, 27], group: 1 },
-        { x: 34, y: -40, w: 90, h: 80, frames: [30, 33], group: 2, damage: 7, baseKnockback: 7, knockbackGrowth: 0.1, angle: 40, hitstunMul: 1 },
+        { x: 8, y: -48, w: 146, h: 76, frames: [10, 13], group: 0 },
+        { x: 8, y: -48, w: 146, h: 76, frames: [17, 20], group: 1 },
+        { x: 8, y: -48, w: 146, h: 76, frames: [24, 27], group: 2 },
+        { x: 22, y: -52, w: 156, h: 90, frames: [32, 35], group: 3, damage: 7, baseKnockback: 7, knockbackGrowth: 0.1, angle: 40, hitstunMul: 1 },
       ],
-      frames: 50,
+      frames: 56,
       motion: [
-        { frame: 10, vx: 11, vy: 0 },
-        { frame: 22, vx: 0 },
+        { frame: 10, vx: 6.5, vy: 0 },
+        { frame: 34, vx: 0 },
       ],
-      noGravity: [10, 22],
+      noGravity: [10, 30],
       noDrift: true,
-      momentumMul: 0, // the dogpile holds them in place; the run-in mustn't fling them first
+      momentumMul: 0, // the spin carries them along; the run-in mustn't fling them out of it
       armor: [8, 20],
       armorMax: 9,
       landingLag: 14,
-      pose: 'dash',
+      bat: true,
+      pose: 'spin',
     },
-    // Pole Vault: plants the bat and vaults up and forward, hitting on the way. Helpless after.
+    // Pole Vault: plants the bat and vaults up and forward, hitting on the way, then smashes down
+    // from the top. Helpless after.
     uspecial: {
       groundCooldown: 150, // anti-spam: from the ground, not again for 2.5 s (~1.2 s after landing); the air is never blocked
       damage: 9,
@@ -1734,19 +1771,31 @@ CHARACTERS.slugger = withBodyBoxes({
       knockbackGrowth: 0.08,
       angle: 70,
       launchDir: 'away',
-      hitboxes: [{ x: 16, y: -58, w: 76, h: 96, frames: [8, 15] }],
-      frames: 40,
+      hitboxes: [
+        { x: 16, y: -58, w: 76, h: 96, frames: [8, 15], group: 0 },
+        { x: 46, y: -30, w: 72, h: 72, frames: [31, 35], group: 1, damage: 7, baseKnockback: 5, knockbackGrowth: 0.07, angle: -55, launchDir: 'facing' },
+      ],
+      frames: 46,
       motion: [{ frame: 7, vx: 4, vy: -13 }],
       helpless: true,
+      smashFrom: 28, // 2D art: the spin stops and the bat comes down
       landingLag: 16,
+      bat: true,
       pose: 'rise',
     },
-    // The Juice: a jab of the giant syringe, then 8 s juiced and 3 s crashed (character `juice`).
-    // Armored once the needle goes in; it can be hit out of before that.
+    // The Juice: a jab of the giant syringe, then a roar that blasts people back; 8 s juiced and
+    // 3 s crashed (character `juice`). Armored once the needle goes in; it can be hit out of before.
     dspecial: {
-      frames: 40,
+      frames: 44,
       juice: 12, // the stateFrame it takes effect
-      armor: [10, 40],
+      roar: 18, // the frame he bellows
+      hitboxes: [{ x: 0, y: -44, w: 180, h: 124, frames: [18, 23] }],
+      damage: 3,
+      baseKnockback: 7,
+      knockbackGrowth: 0.02,
+      angle: 40,
+      launchDir: 'away',
+      armor: [10, 44],
       armorMax: 12,
       pose: 'juice',
     },
@@ -1760,22 +1809,23 @@ CHARACTERS.slugger = withBodyBoxes({
       hitboxes: [{ x: 46, y: -24, w: 84, h: 40, frames: [14, 18] }],
       frames: 40,
       intangible: [0, 16],
+      bat: true,
       pose: 'sweep',
     },
-    // Collar grab: one-handed, slow, long reach.
+    // Bat Clinch: hooks the bat behind them and reels them in. Slow, long reach.
     grab: {
       grabbox: { x: 52, y: -52, w: 60, h: 50, frames: [8, 11] },
       frames: 38,
       pose: 'grab',
     },
-    // Pummel: blows a bubble that pops in their face.
+    // Pummel: bonks them with the knob.
     pummel: {
       damage: 2,
       pummelAt: 6,
       frames: 18,
       pose: 'pummel',
     },
-    // Fastball: winds up and pitches them forward.
+    // Line Drive: hoists them and drives them forward off the barrel.
     fthrow: {
       damage: 9,
       baseKnockback: 8,
@@ -2263,9 +2313,10 @@ export const PROJECTILES = {
     h: 18,
     gravity: 0.06,
     maxFall: 8,
-    lifetime: 50,
-    bounces: 1,
-    restitution: 0.5,
+    lifetime: 150, // skips along the floor long enough to be hit again
+    bounces: 3,
+    limit: 2,
+    restitution: 0.65,
     bounceKeep: 0.8,
     pierce: false,
     damage: 6.5,

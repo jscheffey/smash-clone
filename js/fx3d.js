@@ -315,6 +315,14 @@ export class Fx3D {
       }
     } else if (e.type === 'roll') {
       this.burst(x, y, 5, 2.4, 15, 20);
+    } else if (e.type === 'quake') {
+      // The Slugger's bat into the ground: a wall of dust both ways.
+      const at = x + (e.facing ?? 1) * 46;
+      this.burst(at, y, 20, 8.5, 26, 30);
+      this.ring(at, y, 0.6, 22);
+    } else if (e.type === 'roar') {
+      this.burst(x, y, 12, 6, 18, 22);
+      this.ring(x, y, 0.55, 22);
     } else if (e.type === 'splat') {
       const f = game.fighters.find((g) => g.id === e.id);
       const mid = f ? layoutOf(f).centreY : -36;

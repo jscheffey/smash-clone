@@ -14,6 +14,7 @@ import { JuiceAnimator } from '../js/juiceanim.js';
 import { jetOf, levelOf } from '../js/juicegauge.js';
 import { SluggerAnimator, carry } from '../js/sluggeranim.js';
 import { SLUGGER_MOVES } from '../js/sluggermoves.js';
+import { CLIP_MOVES, SluggerClips, clipTime } from '../js/sluggerclips.js';
 import { RINGS, streamRings } from '../js/juiceliquid.js';
 import { CHARACTERS } from '../js/config.js';
 import { timingOf } from '../js/figure.js';
@@ -159,9 +160,16 @@ test('key poses belong to real moves and put the strike on the hit frame', () =>
     for (const id of Object.keys(set.tracks)) assert.ok(moves[id], `${key} has no move called ${id}`);
     for (const id of ['jab', 'side', 'up']) {
       const timing = timingOf(moves[id]);
+      const end = timing.startup + timing.active + timing.recovery;
+      if (key === 'slugger') {
+        // Both hands are on the bat, so it is the bat that goes out and comes home.
+        const gx = (fr) => movePose(set, id, timing, fr).gx;
+        assert.ok(gx(timing.startup) > set.guard.gx + 0.4, `${key} ${id}: bat out as the hitbox appears`);
+        assert.ok(Math.abs(gx(end) - set.guard.gx) < 0.05, `${key} ${id}: settled back to guard`);
+        continue;
+      }
       const bend = (fr) => movePose(set, id, timing, fr).bendN;
       assert.ok(bend(timing.startup) < 0.3, `${key} ${id}: arm out as the hitbox appears`);
-      const end = timing.startup + timing.active + timing.recovery;
       assert.ok(bend(end) > (key === 'kettle' ? 0.7 : 1.5), `${key} ${id}: settled back to guard`);
     }
   }
@@ -173,7 +181,8 @@ test('a wind-up moves against the strike before driving through it', () => {
     const pose = (fr) => movePose(set, 'side', timing, fr);
     const coil = pose(Math.floor(timing.startup * 0.85));
     const hit = pose(timing.startup);
-    assert.ok(coil.hipX < 0 && hit.hipX > 0.2, 'weight goes back, then forward');
+    // (The Slugger stays balanced over his bat: less of a lunge.)
+    assert.ok(coil.hipX < 0 && hit.hipX > (key === 'slugger' ? 0.1 : 0.2), 'weight goes back, then forward');
     assert.ok(coil.twist < -0.8 && hit.twist > 0.4, 'shoulders coil, then unwind');
   }
 });
@@ -326,8 +335,7 @@ test('hanging, Juice Boy reaches from his own high shoulders to the ledge corner
 test('the Slugger has a key pose for every attack, and swings the bat through its hitboxes', () => {
   const { moves } = new Game({ characters: ['slugger', 'brawler'] }).fighters[0];
   for (const [id, m] of Object.entries(moves)) if (m.hitboxes?.length) assert.ok(SLUGGER_MOVES.tracks[id], `no key pose for ${id}`);
-  // Not the shoulder charge (the bat is on his back) or the stomp (that one is his cleats).
-  for (const id of ['jab', 'side', 'up', 'down', 'nair', 'fair', 'bair', 'uair', 'uspecial', 'ledgeAttack']) {
+  for (const id of ['jab', 'side', 'up', 'down', 'nair', 'fair', 'bair', 'uair', 'dair', 'sspecial', 'uspecial', 'ledgeAttack']) {
     const { f, L, m } = stand('slugger');
     let t = 0;
     for (; t < 30; t++) m.step(f, L, t, {});
@@ -369,12 +377,84 @@ test('the Slugger slings his bat when his hands are busy, and gets the syringe o
     return [m.extra.bat.visible, m.extra.slung.visible, m.extra.syringe.visible];
   };
   assert.deepEqual(show({}, 10), [true, false, false], 'on his shoulder');
-  assert.deepEqual(show({ state: 'attack', moveId: 'grab' }, 6), [false, true, false], 'grabbing');
+  assert.deepEqual(show({ state: 'attack', moveId: 'grab' }, 6), [true, false, false], 'grabbing with it');
   assert.deepEqual(show({ state: 'ledge' }, 6), [false, true, false], 'on a ledge');
   assert.deepEqual(show({ state: 'attack', moveId: 'dspecial' }, f.moves.dspecial.juice), [false, true, true], 'juicing');
-  // Batting Practice: he has let go of them, and swings.
-  const bthrow = f.moves.bthrow;
-  Object.assign(f, { state: 'attack', moveId: 'bthrow' });
-  assert.equal(carry(Object.assign(f, { stateFrame: 0 })), 'back');
-  assert.equal(carry(Object.assign(f, { stateFrame: bthrow.release })), 'hand');
+  // Once it is in, the bat is back in his hands for the roar.
+  assert.deepEqual(show({ state: 'attack', moveId: 'dspecial' }, f.moves.dspecial.roar), [true, false, false], 'roaring');
+  assert.equal(carry(Object.assign(f, { state: 'idle', moveId: null })), 'hand');
+});
+
+test('the Slugger stands, runs and waits with both hands on the bat', () => {
+  const data = JSON.parse(readFileSync(new URL('../assets/slugger-clips.json', import.meta.url)));
+  for (const clips of [null, data]) {
+    const f = new Game({ characters: ['slugger', 'brawler'] }).fighters[0];
+    const L = layoutOf(f);
+    const m = new FighterModel(THREE, MODELS_3D.slugger, load('slugger'), { height: L.height, clips });
+    for (const [state, vx] of [['idle', 0], ['run', f.p.runSpeed], ['shield', 0], ['air', 0]]) {
+      Object.assign(f, { state, vx, groundId: state === 'air' ? null : 'main' });
+      for (let t = 0; t < 40; t++) m.step(f, L, t, {});
+      m.pose(f, L, 1);
+      m.object.updateMatrixWorld(true);
+      const grip = m.extra.bat.getWorldPosition(new THREE.Vector3());
+      for (const side of ['R', 'L']) {
+        const d = at(m, `fingers${side}`).distanceTo(grip) / m.unit;
+        assert.ok(d < 0.3, `${clips ? 'clip' : 'keys'} ${state}: hand ${side} is ${d.toFixed(2)} from the grip`);
+      }
+    }
+  }
+});
+
+test('Slugger clips: the file covers his skeleton, and each is picked for its state', () => {
+  const data = JSON.parse(readFileSync(new URL('../assets/slugger-clips.json', import.meta.url)));
+  const joints = load('slugger').json.skins[0].joints.length;
+  assert.equal(data.joints.length, joints);
+  for (const [name, c] of Object.entries(data.clips)) {
+    assert.equal(c.q.length, c.frames * joints * 4, name);
+    for (const [field, n] of [['hips', 3], ['grip', 3], ['bat', 3], ['pole', 6]]) assert.equal(c[field].length, c.frames * n, `${name} ${field}`);
+    assert.ok(c.q.every(Number.isFinite), name);
+  }
+  assert.match(readFileSync(new URL('../CREDITS.md', import.meta.url)).toString(), /slugger-clips\.json[\s\S]*Mixamo|Mixamo[\s\S]*slugger-clips\.json/);
+  const { moves } = new Game({ characters: ['slugger', 'brawler'] }).fighters[0];
+  for (const [id, m] of Object.entries(CLIP_MOVES)) {
+    assert.ok(moves[id], id);
+    assert.ok(m.keys.every(([fr, to]) => fr <= moves[id].frames && to < data.clips[m.clip].frames), id);
+  }
+  assert.equal(clipTime(CLIP_MOVES.side.keys, 16), 68, 'the swing meets the ball as the hitbox does');
+  assert.equal(clipTime(CLIP_MOVES.side.keys, 30), null, 'then the key poses take over');
+
+  const clips = new SluggerClips(data);
+  const f = { state: 'idle', move: null, moveId: null, vx: 0, p: { runSpeed: 7 }, hitpause: 0, juiceFrames: 0, crashFrames: 0, stateFrame: 0 };
+  assert.equal(clips.choose(f, {}).name, 'idle');
+  assert.equal(clips.choose({ ...f, state: 'run', vx: 7 }, {}).name, 'run');
+  assert.equal(clips.choose({ ...f, juiceFrames: 100 }, {}), null, 'raging, he heaves instead');
+  assert.equal(clips.choose({ ...f, crashFrames: 100 }, {}), null);
+  assert.equal(clips.choose(f, { rag: {} }), null, 'launched: the ragdoll has him');
+  assert.equal(clips.choose(f, { cheer: 0 }).name, 'slam');
+  for (let i = 0; i < 12; i++) clips.step(f, {});
+  const bat = clips.batAt(0.5);
+  assert.equal(bat.weight, 1);
+  assert.ok(Math.abs(Math.sqrt(bat.dir.reduce((sum, v) => sum + v * v, 0)) - 1) < 0.01);
+});
+
+test('on the Juice he swells, glows and snarls, and comes back down after', () => {
+  const { f, L, m } = stand('slugger');
+  const { rage } = m.extra;
+  let t = 0;
+  const run = (juiceFrames) => {
+    f.juiceFrames = juiceFrames;
+    for (let i = 0; i < 60; i++) {
+      m.step(f, L, t++, {});
+      m.pose(f, L, 1);
+    }
+    return [m.mesh.morphTargetInfluences[0], rage.glow.visible, rage.face.visible, rage.vein.visible];
+  };
+  const [swell, ...on] = run(400);
+  assert.ok(Math.abs(swell - 1) < 0.02, `swell ${swell}`);
+  assert.deepEqual(on, [true, true, true]);
+  assert.ok(rage.puffs.some((p) => p.mesh.visible), 'steam off his head');
+  const [after, ...off] = run(0);
+  assert.ok(Math.abs(after) < 0.02);
+  assert.deepEqual(off, [false, false, false]);
+  assert.ok(rage.puffs.every((p) => !p.mesh.visible));
 });

@@ -148,6 +148,13 @@ export class Sound {
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+/** Wood on something: a sharp knock with a ring to it, `k` (0 to 1) how cleanly it was struck. */
+function batCrack(s, k) {
+  s.noise({ filter: 'bandpass', f0: 2600, f1: 1700, q: 3, dur: 0.05 + 0.04 * k, gain: 0.18 + 0.32 * k });
+  s.tone({ type: 'triangle', f0: 1100, f1: 620, dur: 0.07 + 0.08 * k, gain: 0.1 + 0.14 * k });
+  if (k >= 1) s.tone({ type: 'sine', f0: 2100, f1: 2040, dur: 0.3, gain: 0.07, delay: 0.02 });
+}
+
 /** One function per simulation event type. Cartoon sounds: boings, bonks, whistles. */
 const SOUNDS = {
   jump: (s) => s.tone({ type: 'square', f0: 260, f1: 620, dur: 0.1, gain: 0.05 }),
@@ -161,6 +168,7 @@ const SOUNDS = {
       : s.noise({ filter: 'bandpass', f0: 1400, f1: 3200, q: 2, dur: 0.08, gain: 0.09 }),
   hit: (s, e) => {
     const k = clamp(e.strength / 18, 0.15, 1);
+    if (e.bat) batCrack(s, e.sweet ? 1 : 0.5 * k + 0.2);
     // A bonk: a pitched thump with a crack on top, deeper and louder for bigger hits.
     s.tone({ type: 'sine', f0: 260 - 120 * k, f1: 45, dur: 0.12 + 0.15 * k, gain: 0.3 + 0.35 * k });
     s.noise({ filter: 'highpass', f0: 1800, f1: 900, dur: 0.05 + 0.05 * k, gain: 0.12 + 0.2 * k });
@@ -280,6 +288,17 @@ const SOUNDS = {
     s.tone({ type: 'sawtooth', f0: 160, f1: 90, dur: 0.18, gain: 0.1, delay: 0.05 });
     s.tone({ type: 'sine', f0: 120, f1: 480, dur: 0.6, gain: 0.12, delay: 0.15, vibrato: 25, vibratoRate: 14 });
   },
+  // The Slugger: the roar as the Juice takes hold, the ground he hits, a shot he swats back.
+  roar: (s) => {
+    s.tone({ type: 'sawtooth', f0: 95, f1: 165, dur: 0.5, gain: 0.16, vibrato: 14, vibratoRate: 31 });
+    s.tone({ type: 'sawtooth', f0: 150, f1: 70, dur: 0.45, gain: 0.12, delay: 0.3, vibrato: 18, vibratoRate: 24 });
+    s.noise({ filter: 'bandpass', f0: 500, f1: 900, q: 1, dur: 0.6, gain: 0.2 });
+  },
+  quake: (s) => {
+    s.tone({ type: 'sine', f0: 90, f1: 34, dur: 0.4, gain: 0.5 });
+    s.noise({ filter: 'lowpass', f0: 800, f1: 60, dur: 0.45, gain: 0.4 });
+  },
+  batted: (s) => batCrack(s, 1),
   crash: (s) => s.tone({ type: 'sine', f0: 700, f1: 160, dur: 0.9, gain: 0.08, vibrato: 30, vibratoRate: 6 }),
   // Mog: a sparkly rising chime; a face hit ends it with a sad slide down.
   glowup: (s) => [1047, 1319, 1568, 2093].forEach((f, i) => s.tone({ type: 'triangle', f0: f, dur: 0.12, gain: 0.05, delay: i * 0.04 })),
