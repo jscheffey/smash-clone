@@ -51,7 +51,7 @@ platforms and ledges from it, and `snapshot.restore` calls it, so it rolls back.
 
 | Piece | Breaks by |
 |---|---|
-| 7 deck slabs | launched bodies, hard landings, bounces, attacks (ground pounds ×3, anything from underneath ×5), blasts, the ball, the load |
+| 7 deck slabs | launched bodies, hard landings, bounces, attacks (ground pounds and the Slugger's Earthshaker ×3, anything from underneath ×5), blasts, the ball, the load |
 | 2 walls, 3 courses each | a body through them, or damage; courses above a gap fall |
 | 2 scaffold boards | a body through them, attacks, the ball or its chain |
 | the hung load | enough damage cuts it loose: it hits fighters and goes through the deck to the base |
@@ -129,6 +129,10 @@ draw calls.
 stands on them (more at that end), bounce under a hard landing, and swing when struck or caught by a
 blast. It is drawing only: collision stays level and still, and riders (and their rings) are drawn
 moved by the same amount, at most 13 wu down and 24 wu across.
+
+**The Slugger:** his Earthshaker throws dust both ways and makes the rubble jump, his roar rings red
+and a batted shot sparks (`quake`, `roar`, `batted` in view.js). What the Juice does to his model is
+its own (`sluggerrage.js`).
 
 Rubble and ragdolls are scenery: the fight never reads them, so they may differ between screens.
 
