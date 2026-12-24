@@ -32,6 +32,12 @@
       <button type="button" data-start="watch"><b>Watch</b><small>CPU against CPU</small></button>
       <button type="button" data-start="online"><b>Play online</b><small>with friends, by link</small></button>
     </div>
+    <div class="d-levels d-pace" aria-label="Pace">
+      <span>Pace</span>
+      <button type="button" data-pace="slower">Slower</button>
+      <button type="button" data-pace="original">Original</button>
+      <small class="d-pace-note"></small>
+    </div>
     <div class="d-levels" aria-label="Fighters and CPU level">
       <span>Fighters</span>
       <button type="button" data-count="4">4</button>
@@ -75,6 +81,7 @@
         <span>Empty places</span><button type="button" data-fill="1">CPUs</button><button type="button" data-fill="0">Nobody</button>
         <span>CPU</span><button type="button" data-cpu="easy">Easy</button><button type="button" data-cpu="normal">Normal</button><button type="button" data-cpu="hard">Hard</button>
       </div>
+      <div class="d-levels d-rules"><span>Pace</span><button type="button" data-tempo="slower">Slower</button><button type="button" data-tempo="original">Original</button></div>
       <div class="d-choices"><button type="button" data-online="go"><b>Ready</b></button></div>
       <p class="d-wait"></p>
     </section>
@@ -87,6 +94,7 @@
     <p id="winner-sub"></p>
     <div class="d-choices">
       <button type="button" id="again"><b>Again</b></button>
+      <button type="button" id="other-pace"><b></b></button>
       <button type="button" id="to-lobby" hidden><b>Change fighter</b></button>
       <button type="button" id="to-menu"><b>Menu</b></button>
     </div>

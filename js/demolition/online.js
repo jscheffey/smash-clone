@@ -6,6 +6,7 @@ import { CHARACTERS } from '../config.js';
 import { RoomLink, cleanCode, createRoom, serverUrl } from '../online.js';
 import { OnlineSession } from '../session.js';
 import { SITE_BUILD, SITE_ROSTER, onlineSiteGame } from './match.js';
+import { paceOf } from './pace.js';
 
 const ERRORS = {
   'not-found': "That room doesn't exist. Check the code, or ask for a new link.",
@@ -25,7 +26,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 export class Lobby {
   /**
-   * `root` is #rooms, `readout` the ping line. `hooks`: level() the CPU level chosen on the menu;
+   * `root` is #rooms, `readout` the ping line. `hooks`: level() and pace(), chosen on the menu;
    * show() the room screen; start(session) a match; back() out of a match to the room; left() the
    * room; gone(slot) a CPU has someone's fighter; results(session) who wants a rematch changed.
    */
@@ -114,6 +115,7 @@ export class Lobby {
       this.fill = b.dataset.fill === '1';
       s.setRules({ cpus: this.fill ? PLACES - 1 : 0 });
     } else if (b.dataset.cpu && s) s.setRules({ level: b.dataset.cpu });
+    else if (b.dataset.tempo && s) s.setRules({ pace: b.dataset.tempo });
     else return;
     this.pump();
     this.render();
@@ -172,7 +174,7 @@ export class Lobby {
     const session = new OnlineSession({
       role,
       character: this.fighter,
-      rules: { cpus: this.fill ? PLACES - 1 : 0, level: this.hooks.level() },
+      rules: { cpus: this.fill ? PLACES - 1 : 0, level: this.hooks.level(), pace: this.hooks.pace() },
       build: SITE_BUILD,
       roster: SITE_ROSTER,
       makeGame: onlineSiteGame,
@@ -321,9 +323,10 @@ export class Lobby {
       list.appendChild(row);
     }
     for (const b of this.root.querySelectorAll('[data-fighter]')) b.classList.toggle('on', b.dataset.fighter === s.me.character);
-    this.q('.d-rules').hidden = !s.host;
+    for (const row of this.root.querySelectorAll('.d-rules')) row.hidden = !s.host;
     for (const b of this.root.querySelectorAll('[data-fill]')) b.classList.toggle('on', (b.dataset.fill === '1') === s.rules.cpus > 0);
     for (const b of this.root.querySelectorAll('[data-cpu]')) b.classList.toggle('on', b.dataset.cpu === s.rules.level);
+    for (const b of this.root.querySelectorAll('[data-tempo]')) b.classList.toggle('on', b.dataset.tempo === s.rules.pace);
     const go = this.q('[data-online="go"]');
     const others = people.some((p) => p.seat !== null && !p.me);
     let wait = '';
@@ -337,6 +340,7 @@ export class Lobby {
       go.disabled = s.playing;
       if (s.playing) wait = "A match is on. You're in the next one.";
       else wait = s.me.ready ? 'Waiting for the host to start.' : 'Pick a fighter and press Ready.';
+      if (s.rules.pace) wait += ` Pace: ${paceOf(s.rules.pace).label.toLowerCase()}.`;
     }
     this.q('.d-wait').textContent = wait;
   }

@@ -16,6 +16,7 @@ import { SiteAudio } from './audio.js';
 import { Hud } from './hud.js';
 import { SITE_ROSTER, siteGame } from './match.js';
 import { Lobby } from './online.js';
+import { PACES } from './pace.js';
 import { DemolitionView, QUALITY } from './view.js';
 
 const params = new URLSearchParams(location.search);
@@ -51,6 +52,7 @@ let game = null;
 let mode = null; // key of MODES while a match is on
 let screen = 'loading'; // 'loading' | 'menu' | 'online' (the room) | 'match' | 'results'
 let level = CPU_LEVEL_NAMES.includes(params.get('cpu')) ? params.get('cpu') : 'normal';
+let pace = Object.hasOwn(PACES, params.get('pace') ?? '') ? params.get('pace') : 'slower';
 let matches = Number(params.get('seed')) || 1;
 let overFor = 0;
 let slowParity = 0;
@@ -61,6 +63,7 @@ function newGame(key, extra = {}) {
   matches++;
   const from = SITE_ROSTER.indexOf(spec.first);
   return siteGame({
+    pace,
     ...extra,
     lineup: Array.from({ length: count }, (_, i) => ({
       kind: i < spec.players ? 'player' : 'cpu',
@@ -78,6 +81,23 @@ function describeModes() {
   const said = { chud: solo, kettle: solo, slugger: solo, '2p': four ? 'one keyboard, two CPUs join' : 'one keyboard', watch: four ? 'four CPUs' : 'CPU against CPU' };
   for (const b of document.querySelectorAll('[data-start]')) if (said[b.dataset.start]) b.querySelector('small').textContent = said[b.dataset.start];
   for (const b of document.querySelectorAll('[data-count]')) b.classList.toggle('on', Number(b.dataset.count) === count);
+}
+
+const otherPace = () => (pace === 'slower' ? 'original' : 'slower');
+
+/** Everything on the page that says which pace is on. */
+function describePace() {
+  for (const b of document.querySelectorAll('[data-pace]')) b.classList.toggle('on', b.dataset.pace === pace);
+  document.querySelector('.d-pace-note').textContent = pace === 'slower' ? 'bigger wind-ups, one thing at a time' : 'as it was before';
+  $('other-pace').querySelector('b').textContent = `Try the ${PACES[otherPace()].label.toLowerCase()} pace`;
+}
+
+/** The same fight again at the other pace, to compare the two. */
+function swapPace() {
+  pace = otherPace();
+  describePace();
+  matches--; // (newGame counts on)
+  startMatch(mode);
 }
 
 function setBindings() {
@@ -126,8 +146,8 @@ function startMatch(key) {
   view.reset(game);
   hud.reset(game, labelsFor(key, game.fighters.length));
   $('hint').innerHTML = key === '2p'
-    ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>Esc</kbd> menu'
-    : '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>Esc</kbd> menu';
+    ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu'
+    : '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu';
   show('match');
 }
 
@@ -142,6 +162,7 @@ function results() {
   $('winner').textContent = winner ? `${winner.p.name} wins` : 'Draw';
   $('winner-sub').textContent = winner ? `${labels[i]} · ${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left · ${game.site.broken} pieces wrecked` : `${game.site.broken} pieces wrecked`;
   $('to-lobby').hidden = !online;
+  $('other-pace').hidden = online; // (online the host picks it, in the room)
   $('to-menu').querySelector('b').textContent = online ? 'Leave' : 'Menu';
   $('rematch').hidden = !online;
   $('rematch').textContent = '';
@@ -162,6 +183,7 @@ function rematchStatus(session) {
 
 const lobby = new Lobby($('rooms'), $('net'), params, {
   level: () => level,
+  pace: () => pace,
   show() {
     if (screen === 'online') return;
     if (screen !== 'menu') backdrop();
@@ -275,7 +297,12 @@ document.addEventListener('click', (e) => {
   } else if (b.dataset.level) {
     level = b.dataset.level;
     for (const other of document.querySelectorAll('[data-level]')) other.classList.toggle('on', other.dataset.level === level);
-  } else if (b.id === 'again') {
+  } else if (b.dataset.pace) {
+    pace = b.dataset.pace;
+    describePace();
+    attract();
+  } else if (b.id === 'other-pace') swapPace();
+  else if (b.id === 'again') {
     if (mode !== 'online') return startMatch(mode);
     lobby.session?.again();
     lobby.tick(); // the host's press may start the next one at once
@@ -292,7 +319,9 @@ window.addEventListener('keydown', (e) => {
   else if (UI_KEYS.music.includes(e.code)) music.setEnabled(!music.enabled);
   else if (UI_KEYS.debug.includes(e.code)) setMeter(!meterOn);
   else if (e.code === 'Escape' && screen !== 'menu') attract();
-  else if (e.code === 'KeyR' && screen !== 'menu') {
+  else if (e.code === 'KeyP' && (screen === 'match' || screen === 'results')) {
+    if (mode !== null && mode !== 'online') swapPace();
+  } else if (e.code === 'KeyR' && screen !== 'menu') {
     if (mode !== null && mode !== 'online') startMatch(mode); // no restarting an online match
   } else if (screen === 'menu' || screen === 'online' || screen === 'results') {
     if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') moveFocus(-1);
@@ -383,6 +412,7 @@ async function boot() {
   });
   for (const b of document.querySelectorAll('[data-level]')) b.classList.toggle('on', b.dataset.level === level);
   describeModes();
+  describePace();
   setMeter(meterOn);
   if (params.has('room')) {
     backdrop();

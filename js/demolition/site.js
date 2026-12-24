@@ -22,6 +22,7 @@
 import { itemHit } from '../items.js';
 import { BALL, ballSpeed, createBall, dropBall, moveBall, swingAhead } from './ball.js';
 import { JIB, createJib, jibTouches, moveJib } from './jib.js';
+import { countTurn, hangBack } from './turns.js';
 
 export const SITE = {
   deck: { count: 7, width: 120, left: -420, top: 0, thick: 36, hp: 95, smashSpeed: 11, keep: 0.62 },
@@ -61,6 +62,19 @@ export const SITE = {
   jibHit: { damage: 18, baseKnockback: 11, knockbackGrowth: 0.05, angle: 34 },
 };
 
+/** When things happen here, in frames. A pace (pace.js, its `site`) may change any of them. */
+export const TIMES = {
+  firstWait: BALL.firstWait,
+  wait: BALL.wait,
+  drums: [0, 0, 0], // when the crane lowers each drum; 0: it is there from the start
+  fuse: SITE.barrel.fuse,
+  respawn: SITE.barrel.respawn,
+  settle: 0, // the ball, a new drum and the finale each wait for this much quiet after the last big event (0: they don't)
+  wear: SITE.wear.frames,
+  getup: SITE.limp.getupInvincible,
+  jib: JIB.at,
+};
+
 const deckRect = (i, c = SITE.deck) => ({ left: c.left + i * c.width, right: c.left + (i + 1) * c.width, top: c.top, bottom: c.top + c.thick });
 const wallRect = (side, j, c = SITE.wall) => ({
   left: side < 0 ? -c.outer : c.inner,
@@ -75,19 +89,20 @@ const barrelRect = (b, c = SITE.barrel) => ({ left: b.x - c.w / 2, right: b.x + 
 export const pieceRects = { deck: deckRect, wall: wallRect, plank: plankRect, load: loadRect, barrel: barrelRect };
 
 /** A fresh, unbroken site. */
-export function createSiteState() {
+export function createSiteState(times = TIMES) {
   return {
     deck: new Array(SITE.deck.count).fill(SITE.deck.hp), // hp; 0 = gone
     wallL: new Array(SITE.wall.courses).fill(SITE.wall.hp),
     wallR: new Array(SITE.wall.courses).fill(SITE.wall.hp),
     planks: SITE.plank.spans.map(() => SITE.plank.hp),
     load: { state: 'hung', hp: SITE.load.hp, x: 0, y: SITE.load.top, vy: 0, hit: [] },
-    barrels: SITE.barrelSpots.map((s) => ({ state: 'idle', hp: SITE.barrel.hp, x: s.x, y: s.y, vy: 0, fuse: 0, timer: 0 })),
+    barrels: SITE.barrelSpots.map((s, i) => ({ state: times.drums[i] ? 'gone' : 'idle', hp: SITE.barrel.hp, x: s.x, y: s.y, vy: 0, fuse: 0, timer: times.drums[i] })),
     falling: [], // { wall: 'wallL'|'wallR', j, in }: courses about to come down
     struck: [], // 'who:use:piece', so one attack hits a piece once
-    ball: createBall(),
+    ball: createBall(times),
     jib: createJib(),
     broken: 0, // pieces destroyed so far
+    lastEvent: 0, // clock when the last big event finished (see settled)
   };
 }
 
@@ -203,7 +218,11 @@ const gap = (s, x) => Math.max(0, s.left - x, x - s.right);
  */
 function adjustCpu(stage, brain, self, target, want) {
   const site = brain.world?.site;
+  const held = !countTurn(stage.turns, brain, self, target);
   if (!self.grounded) {
+    // (Off the end of the floor, or below it, getting back comes first.)
+    const over = self.state === 'air' && self.y < SITE.deck.top + 10 && Math.abs(self.x) < -SITE.deck.left;
+    if (held && over) hangBack(stage.turns, self, target, want, null);
     climbAir(brain, self, target, want);
     return;
   }
@@ -212,9 +231,10 @@ function adjustCpu(stage, brain, self, target, want) {
   const flee = !!site && fleeCrane(brain, self, site.jib, want);
   if (!flee && site && dodgeBall(brain, self, site.ball, want)) return;
   const here = stage.byId[self.groundId];
+  if (held && !flee && here) hangBack(stage.turns, self, target, want, here);
   if (site && !flee && here?.kind === 'base') climbFromBase(brain, self, target, site, want);
   if (!here || here.kind !== 'deck') return;
-  const below = !flee && target && !target.out && target.y > here.top + 120 && target.y < SITE.base.top + 40;
+  const below = !flee && !held && target && !target.out && target.y > here.top + 120 && target.y < SITE.base.top + 40;
   if (below) {
     // Over them: smash down. Otherwise head for the end of this stretch on their side.
     const over = Math.abs(target.x - self.x) < 46;
@@ -287,7 +307,8 @@ function onlyClimb(want) {
 function climbFromBase(brain, self, target, st, want) {
   if (!target || target.out || target.y > SITE.deck.top + 60) return;
   const far = (g) => Math.abs(self.x - Math.max(g.left, Math.min(self.x, g.right)));
-  const gap = gaps(st).sort((p, q) => far(p) - far(q))[0];
+  // (A hole with no floor left on either side of it leads nowhere.)
+  const gap = gaps(st).filter((g) => g.onLeft || g.onRight).sort((p, q) => far(p) - far(q))[0];
   // No way through: knock one out of the weakest slab overhead.
   const way = gap ?? weakest(st, far);
   if (!way) return;
@@ -381,10 +402,16 @@ function dodgeBall(brain, self, ball, want) {
   return true;
 }
 
-/** The stage for Game. One per Game: its surfaces change as the match goes on. */
-export function createSiteStage() {
+/**
+ * The stage for Game. One per Game: its surfaces change as the match goes on. `pace` (pace.js) may
+ * give it other times (`site`) and have the CPUs take turns (`turns`).
+ */
+export function createSiteStage(pace = {}) {
+  const times = { ...TIMES, ...pace.site };
   const stage = {
     key: 'demolition',
+    times,
+    turns: pace.turns ?? null,
     spawn: { x: 0, groundId: 'main' },
     dummySpawn: { x: 160, groundId: 'main', facing: -1 },
     duelSpawns: [
@@ -395,9 +422,10 @@ export function createSiteStage() {
     blastZone: { left: -1000, right: 1000, top: -820, bottom: 600 },
     camera: { left: -640, right: 640, top: -620, bottom: 350 },
   };
-  syncSite(stage, createSiteState());
+  if (pace.site?.spawns) Object.assign(stage, pace.site.spawns);
+  syncSite(stage, createSiteState(times));
   stage.byId.main = stage.byId.deck0; // the spawns name it (also spawnsFor's)
-  stage.createState = createSiteState;
+  stage.createState = () => createSiteState(times);
   stage.sync = (state) => syncSite(stage, state);
   stage.step = (game, events) => stepSite(game, events);
   stage.groundFor = (self) => groundFor(stage, self);
@@ -448,7 +476,8 @@ function damage(game, st, p, amount, blow, events) {
   if (p.kind === 'barrel' && st.barrels[p.i].state === 'fused') return false;
   // (A body going clean through something is not a matter of wear.)
   if (p.kind !== 'barrel' && blow.by && blow.cause !== 'smash') {
-    const { from, to, frames } = SITE.wear;
+    const { from, to } = SITE.wear;
+    const frames = game.stage.times.wear;
     // More fighters swing more often: the site takes each one's share less hard.
     amount *= (from + (to - from) * Math.min(1, game.clock / frames)) * Math.min(1, 2 / game.fighters.length);
   }
@@ -470,7 +499,7 @@ function damage(game, st, p, amount, blow, events) {
   if (p.kind === 'barrel') {
     const b = st.barrels[p.i];
     b.state = 'fused';
-    b.fuse = blow.cause === 'boom' ? SITE.barrel.chainFuse : SITE.barrel.fuse;
+    b.fuse = blow.cause === 'boom' ? SITE.barrel.chainFuse : game.stage.times.fuse;
     events.push({ type: 'fuse', ...info, x: b.x, y: b.y - SITE.barrel.h / 2 });
     return true;
   }
@@ -523,6 +552,14 @@ export function stepSite(game, events) {
   for (const f of live) settle(stage, f);
   stepLimp(game, st, events, events.length); // the ball's, the drums' and the beams' hits too
   return before;
+}
+
+/** Nothing big is going on, and hasn't been for a moment (TIMES.settle)? */
+function settled(game, st) {
+  if (st.ball.mode === 'haul' || st.ball.mode === 'swing' || st.load.state === 'falling') return false;
+  if (st.jib.mode === 'warn' || st.jib.mode === 'fall') return false;
+  if (st.barrels.some((b) => b.state === 'fused' || b.state === 'lowering')) return false;
+  return game.clock - st.lastEvent >= game.stage.times.settle;
 }
 
 /** Damage from bodies hitting things: smashing through, hard landings, bounces and splats. */
@@ -632,7 +669,11 @@ function stepBall(game, st, live, events) {
     ball.vx = ball.vy = 0;
     return;
   }
-  moveBall(ball, events, st.jib.mode !== 'up');
+  const { times } = game.stage;
+  // One thing at a time: it waits for the last one to settle, and isn't still at it for the finale.
+  const wait = times.settle > 0 && (!settled(game, st) || game.clock > times.jib - BALL.haul - BALL.maxSwing);
+  moveBall(ball, events, st.jib.mode !== 'up' || wait, times);
+  if (ball.mode === 'hoist' && ball.t === 0) st.lastEvent = game.clock;
   if (ball.mode === 'gone') return;
   const speed = ballSpeed(ball);
   const fast = speed >= BALL.hitSpeed;
@@ -694,7 +735,8 @@ function stepJib(game, st, live, events) {
   const jib = st.jib;
   if (game.phase !== 'play') return;
   const was = jib.mode;
-  moveJib(jib, game.clock, events);
+  const { times } = game.stage;
+  moveJib(jib, game.clock, events, times.jib, times.settle > 0 && game.clock < times.jib + 600 && !settled(game, st));
   if (jib.mode !== 'fall') return;
   if (was !== 'fall') dropBall(st.ball);
   for (const p of livePieces(st)) {
@@ -716,6 +758,7 @@ function stepJib(game, st, live, events) {
   const ground = jibTouches(jib.angle, game.stage.byId.base);
   if (!ground && jib.angle < JIB.max) return;
   events.push({ type: 'cranecrash', x: ground?.x ?? 0, y: ground?.y ?? SITE.base.top, angle: jib.angle, strength: jib.vel });
+  st.lastEvent = game.clock;
   jib.mode = 'down';
   jib.t = 0;
   jib.vel = 0;
@@ -771,15 +814,17 @@ function stepLoad(game, st, live, events) {
     load.y = floor - c.thick;
     load.vy = 0;
     load.state = 'rest';
+    st.lastEvent = game.clock;
     events.push({ type: 'loadland', x: load.x, y: floor, strength: speed, rect: loadRect(load) });
   }
 }
 
 function stepBarrels(game, st, live, events) {
   const c = SITE.barrel;
+  const { times } = game.stage;
   st.barrels.forEach((b, i) => {
     if (b.state === 'gone') {
-      if (--b.timer <= 0) {
+      if (--b.timer <= 0 && (!times.settle || (st.jib.mode === 'up' && settled(game, st)))) {
         // The crane lowers a new one onto the same spot.
         const spot = SITE.barrelSpots[i];
         Object.assign(b, { state: 'lowering', hp: c.hp, x: spot.x, y: -560, vy: c.lower });
@@ -814,7 +859,7 @@ function stepBarrels(game, st, live, events) {
       else events.push({ type: 'barrelland', x: b.x, y: b.y, strength: speed });
     } else if (b.y > game.stage.blastZone.bottom) {
       b.state = 'gone';
-      b.timer = c.respawn;
+      b.timer = times.respawn;
     }
   });
 }
@@ -824,7 +869,8 @@ function explode(game, st, live, barrel, events) {
   const x = barrel.x;
   const y = barrel.y - c.h / 2;
   barrel.state = 'gone';
-  barrel.timer = c.respawn;
+  barrel.timer = game.stage.times.respawn;
+  st.lastEvent = game.clock;
   st.broken++;
   events.push({ type: 'boom', x, y, radius: c.radius });
   for (const f of live) {
@@ -918,7 +964,7 @@ function stepLimp(game, st, events, seen) {
     if (floor && !f.grounded && !f.limpDown && f.limp < 1) f.limp = 1;
     if (floor && f.limp > 0) f.hitstunFrames = Math.max(f.hitstunFrames, f.stateFrame + 2);
     if (f.limp === 0 && f.grounded) {
-      f.invincible = Math.max(f.invincible, c.getupInvincible);
+      f.invincible = Math.max(f.invincible, game.stage.times.getup);
       events.push({ type: 'getup', id: f.id, x: f.x, y: f.y });
     }
   }

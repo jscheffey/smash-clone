@@ -143,6 +143,22 @@ test('hello, picks and the host rules: START begins the same match on both sides
   assert.ok(env.notes[1].includes('start'));
 });
 
+test("a page's own pace travels with the rules, and only as a plain word", () => {
+  const env = room({ opts: [{ character: 'kettle', rules: { pace: 'slower' } }] });
+  const [h, g] = env.s;
+  assert.equal(g.rules.pace, 'slower');
+  h.setRules({ pace: 'original' });
+  g.setPick('pip', true);
+  h.setPick('kettle', true);
+  env.run(200);
+  h.start();
+  env.run(200);
+  assert.equal(g.spec.pace, 'original');
+  assert.deepEqual(h.spec, g.spec);
+  for (const pace of [7, {}, '<b>', 'x'.repeat(40)]) assert.equal('pace' in new OnlineSession({ role: 'host', rules: { pace } }).rules, false);
+  assert.equal('pace' in new OnlineSession({ role: 'host' }).rules, false, 'the main game has none');
+});
+
 test('a whole match over a lossy link ends identical, then a rematch once all have asked', () => {
   const env = room({ rtt: 100, jitter: 120, loss: 0.05, seed: 5 });
   const [h, g] = env.s;
@@ -422,8 +438,9 @@ test('the Demolition Site online: two people and two CPUs end identical as the s
 
 test('the Demolition Site online: when a guest of three leaves, a CPU takes over and the rest stay in step', () => {
   const env = room({ guests: 2, rtt: 80, seed: 13, opts: [SITE, SITE, SITE] });
-  env.host.setRules({ cpus: 3 });
+  env.host.setRules({ cpus: 3, pace: 'slower' });
   begin(env, ['kettle', 'brawler', 'kettle']);
+  for (const i of env.present) assert.ok(env.s[i].game.stage.turns, 'at the slower pace the host picked');
   env.run(6000, 'cpu');
   env.s[2].leave();
   for (const { msg, ch } of env.s[2].drain()) env.links[2].up[ch].send(env.now, msg);

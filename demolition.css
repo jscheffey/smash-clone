@@ -207,6 +207,10 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 .d-levels button.on { background: var(--accent); border-color: var(--accent); color: #1c1422; font-weight: 800; }
 
 .d-levels .d-fps-toggle { margin-left: 10px; }
+/* The pace is the thing being judged, so it stands out a little from the settings under it. */
+.d-pace { font-size: 15px; }
+.d-pace button { padding: 7px 18px; }
+.d-pace small { margin-left: 6px; font-size: 13px; }
 
 /* The frame-rate readout, under the clock. */
 .d-fps {

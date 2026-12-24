@@ -106,6 +106,6 @@ function finish(stage) {
 export function spawnsFor(stage, n) {
   if (n <= 1) return [stage.spawn];
   if (n === 2) return stage.duelSpawns;
-  const xs = n === 3 ? [-220, 0, 220] : [-250, -85, 85, 250];
+  const xs = stage.crowdSpawns?.[n] ?? (n === 3 ? [-220, 0, 220] : [-250, -85, 85, 250]);
   return xs.map((x, i) => ({ x, groundId: 'main', facing: x < 0 || (x === 0 && i === 0) ? 1 : -1 }));
 }
