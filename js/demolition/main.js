@@ -221,6 +221,7 @@ function present(events) {
   view.step(game, events);
   document.body.classList.toggle('finisher', view.finishing || (view.finished && overFor < MATCH.slowMoFrames));
   siteAudio.play(events, game.frame);
+  if (view.struck && screen !== 'menu' && screen !== 'online') siteAudio.lamps();
   if (view.sting) siteAudio.sting();
   siteAudio.thud(view.thud, game.frame);
   // The key reminder gets out of the way once the fight is going.
