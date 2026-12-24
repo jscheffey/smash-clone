@@ -19,7 +19,7 @@ const JOINTS = {
   hjR: ['thighR', 0.13], knR: ['shinR', 0.1], ftR: ['footR', 0.11],
   hjL: ['thighL', 0.13], knL: ['shinL', 0.1], ftL: ['footL', 0.11],
 };
-const NAMES = Object.keys(JOINTS);
+export const NAMES = Object.keys(JOINTS);
 // In the air, how much of the simulation's correction to the hips each joint gets: the further from
 // them, the less, so that hands, feet and head lag behind and get dragged along.
 const CARRY = {
@@ -62,20 +62,27 @@ export class Ragdoll3 {
     this.depth = {};
     this.weight = 0;
     this.active = false;
+    this.gravity = GRAVITY;
     this.free = false; // swung right round someone: not kept near the fighting plane
     this.v = new THREE.Vector3();
     this.q = new THREE.Quaternion();
   }
 
-  /** Take over from the pose the model is in now, moving at (vx, vy) (scene, wu/frame) and spinning. */
-  start(vx, vy, spin) {
+  /** Where the model's joints are as it was last posed (scene), into `out` ({ joint: Vector3 }). */
+  read(out) {
     const { bones, mesh } = this.model;
     mesh.parent.updateWorldMatrix(true, true);
-    for (const [name, [bone]] of Object.entries(JOINTS)) if (bone) bones[bone].getWorldPosition(this.p[name]);
-    this.p.chest.copy(this.p.shR).add(this.p.shL).multiplyScalar(0.5);
-    const up = this.v.copy(this.p.neck).sub(this.p.chest);
+    for (const [name, [bone]] of Object.entries(JOINTS)) if (bone) bones[bone].getWorldPosition(out[name]);
+    out.chest.copy(out.shR).add(out.shL).multiplyScalar(0.5);
+    const up = this.v.copy(out.neck).sub(out.chest);
     if (up.lengthSq() < 1) up.set(0, 1, 0);
-    this.p.crown.copy(this.p.neck).addScaledVector(up.normalize(), distance(this.rest.neck, this.rest.crown) * this.model.unit);
+    out.crown.copy(out.neck).addScaledVector(up.normalize(), distance(this.rest.neck, this.rest.crown) * this.model.unit);
+    return out;
+  }
+
+  /** Take over from the pose the model is in now, moving at (vx, vy) (scene, wu/frame) and spinning. */
+  start(vx, vy, spin) {
+    this.read(this.p);
     const centre = this.p.hips.clone().add(this.p.chest).multiplyScalar(0.5);
     for (const name of NAMES) {
       const p = this.p[name];
@@ -130,7 +137,7 @@ export class Ragdoll3 {
         const y = p.y;
         const z = p.z;
         p.x += (p.x - prev.x) * 0.992;
-        p.y += (p.y - prev.y) * 0.992 - GRAVITY * h * h;
+        p.y += (p.y - prev.y) * 0.992 - this.gravity * h * h;
         p.z += (p.z - prev.z) * 0.9 + (this.free ? 0 : (this.depth[name] - p.z) * 0.05);
         prev.set(x, y, z);
       }

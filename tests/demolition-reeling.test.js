@@ -1,0 +1,115 @@
+// How fighters on the Demolition Site take a hit (reeling.js), on the real models: the body gives
+// where it is struck, stays with the fighter, and is back on its feet soon after they are in control.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { NO_INPUT } from '../js/input.js';
+import { layoutOf } from '../js/figure.js';
+import { FighterModel, readGlb } from '../js/model3d.js';
+import { MODELS_3D } from '../js/models3d.js';
+import * as THREE from '../js/vendor/three.module.js';
+import { siteGame } from '../js/demolition/match.js';
+import { composed, daze, REEL, Reeling, riseRate, rousing } from '../js/demolition/reeling.js';
+
+const glb = (key) => {
+  const b = readFileSync(new URL(`../assets/${MODELS_3D[key].url.pathname.split('/').pop()}`, import.meta.url));
+  return readGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+};
+
+/** Somebody standing on the open deck, drawn and stepped as fighters.js does it. */
+function standing(key) {
+  const game = siteGame({ pace: 'slower', seed: 1, countdownFrames: 0, lineup: [{ kind: 'player', character: key }, { kind: 'dummy', character: 'brawler' }] });
+  const [f, other] = game.fighters;
+  f.placeOnGround(-150, game.stage.byId.deck0);
+  other.placeOnGround(300, game.stage.byId.deck0);
+  const L = layoutOf(f);
+  const root = new THREE.Group();
+  const side = new THREE.Group();
+  root.add(side);
+  const model = new FighterModel(THREE, MODELS_3D[key], glb(key), { height: L.height });
+  side.add(model.object);
+  const reeling = new Reeling(THREE, model, key, root, side);
+  const step = (events = null) => {
+    if (!events) {
+      game.step([NO_INPUT]);
+      events = game.events;
+    }
+    model.step(composed(f), L, game.frame, {});
+    reeling.step(f, game, events.filter((e) => e.id === f.id), (f.limp ?? 0) > 0);
+    root.position.set(f.x, -f.y, 0);
+    side.scale.x = f.facing;
+    model.pose(f, L, 1);
+    reeling.drawBody();
+    root.updateWorldMatrix(true, true);
+  };
+  for (let i = 0; i < 20; i++) step();
+  /** Struck at `height` (0 the feet, 1 the crown) and launched at (vx, vy). */
+  const strike = (height, vx, vy, { stun = 26, limp = 0, freeze = 8 } = {}) => {
+    f.applyHit({ vx, vy, hitstun: stun, facing: f.facing });
+    f.hitpause = freeze;
+    if (limp) [f.limp, f.limpDown] = [limp, false];
+    const strength = Math.sqrt(vx * vx + vy * vy);
+    step([{ type: 'hit', id: f.id, x: f.x, y: f.y - L.height * height, strength, dir: Math.sign(vx) }]);
+  };
+  const at = (bone) => model.bones[bone].getWorldPosition(new THREE.Vector3());
+  return { game, f, L, model, reeling, step, strike, at };
+}
+
+for (const key of Object.keys(MODELS_3D)) {
+  test(`${MODELS_3D[key].name}: the body gives where it is struck while the hit freezes`, () => {
+    const moved = (height) => {
+      const s = standing(key);
+      const [head, foot] = [s.at('head'), s.at('footR')];
+      s.strike(height, 6, -3);
+      for (let i = 0; i < 6; i++) s.step();
+      assert.ok(s.f.hitpause > 0, 'still frozen');
+      return { head: s.at('head').x - head.x, foot: s.at('footR').x - foot.x };
+    };
+    const high = moved(0.85);
+    assert.ok(high.head > 6, `struck in the face, it goes back (${high.head})`);
+    assert.ok(high.head > high.foot * 2, 'further than the feet');
+    const low = moved(0.1);
+    assert.ok(low.foot > low.head * 0.6 && low.head < high.head * 0.7, `struck at the ankles, the head stays (${low.foot}, ${low.head})`);
+  });
+
+  test(`${MODELS_3D[key].name}: sent flying or knocked cold, the body stays with them and gets back up once`, () => {
+    for (const [vx, vy, limp] of [[7, -8, 0], [-5, -9, 50], [10, 0, 0], [2, -1, 0]]) {
+      const s = standing(key);
+      s.strike(0.6, vx, vy, { stun: 30, limp });
+      let free = null;
+      let last = -1;
+      for (let i = 0; i < 260; i++) {
+        s.step();
+        const { reeling, f } = s;
+        if (reeling.body.active) {
+          const { hips } = reeling.body.p;
+          assert.ok(Math.abs(hips.x - f.x) < 40 && Math.abs(hips.y + f.y - 30) < 45, `hips at ${hips.x - f.x}, ${hips.y + f.y}`);
+          for (const p of Object.values(reeling.body.p)) assert.ok(Number.isFinite(p.x + p.y + p.z));
+          assert.ok(reeling.wake >= last, 'once it is coming round it does not start again');
+          last = reeling.wake;
+        }
+        if (f.state !== 'hitstun') free ??= i;
+        if (free !== null && i > free + 45) assert.ok(!reeling.body.active, `up by ${i - free} steps after`);
+      }
+      assert.ok(free !== null);
+      assert.ok(s.at('head').y + s.f.y > s.L.height * 0.5, 'on its feet at the end');
+    }
+  });
+}
+
+test('a tap rocks them, a launch makes a rag of them', () => {
+  assert.equal(daze(2), 0);
+  assert.equal(daze(REEL.floppy), 1);
+  assert.ok(daze(5) > 0 && daze(5) < 1);
+});
+
+test('they come round just before they are back in control, and faster with something to do', () => {
+  const f = { state: 'hitstun', hitstunFrames: 40, stateFrame: 20, hitpause: 0, splat: 0, limp: 0, grounded: true, vx: 0 };
+  assert.equal(rousing(f), false);
+  assert.equal(rousing({ ...f, stateFrame: 35 }), true);
+  assert.equal(rousing({ ...f, stateFrame: 35, limp: 60 }), false, 'out cold');
+  assert.equal(rousing({ ...f, state: 'idle' }), true);
+  assert.ok(riseRate({ ...f, state: 'attack', move: {} }, true) > riseRate(f, true));
+  assert.equal(composed({ state: 'run' }).state, 'run');
+  assert.equal(composed(f).state, 'idle');
+});
