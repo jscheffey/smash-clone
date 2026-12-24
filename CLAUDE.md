@@ -119,6 +119,8 @@ js/demolition/jib.js   the finale: that crane's jib falling across the site (pur
 js/demolition/match.js how its matches are set up, offline and online; the online build stamp (pure)
 js/demolition/pace.js its two paces, slower and original: every number that differs (pure)
 js/demolition/turns.js CPUs that wait their turn, at the slower pace (pure)
+js/demolition/daylight.js its evening, sunset to floodlit night by the match clock (pure, cosmetic)
+js/demolition/city.js  its sky and city, by their own shaders
 js/demolition/online.js its online room screen and connections (session.js + online.js glue)
 js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, ragdoll3, fighters, particles, post, hud, audio, textures, geo, sway)
 js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble

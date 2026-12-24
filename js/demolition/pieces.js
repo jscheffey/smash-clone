@@ -2,7 +2,7 @@
 // breaks into (debris.js throws them about). Follows game.site; cosmetic only.
 import { box, boxBatch, mesh, tiledBox } from './geo.js';
 import { SITE, pieceRects } from './site.js';
-import { seeded } from './textures.js';
+import { seeded, wet } from './textures.js';
 
 const DECK_Z = { back: -120, front: 70 };
 const WALL_Z = { back: -90, front: 50 };
@@ -134,7 +134,7 @@ export class Pieces {
     const { THREE, mats } = this;
     const b = SITE.base;
     const w = b.right - b.left;
-    this.group.add(box(THREE, w, b.thick, 210, mats.concreteDark, 0, -b.top - b.thick / 2, -25));
+    this.group.add(box(THREE, w, b.thick, 210, wet(mats.concreteDark.clone(), { edge: -b.top }), 0, -b.top - b.thick / 2, -25));
     this.group.add(mesh(THREE, tiledBox(THREE, w, 9, 2, 36), mats.stripes, 0, -b.top - 12, 81));
     const bolts = boxBatch(THREE, mats.black);
     for (let x = b.left + 20; x < b.right; x += 60) bolts.add(x, -b.top - b.thick + 20, 81, 9, 9, 3);
@@ -148,12 +148,15 @@ export class Pieces {
     const z = (DECK_Z.front + DECK_Z.back) / 2;
     const top = mats.concrete.clone();
     top.color.set(0xe8e2d8);
+    // Rained on earlier: the slabs are wet while they lie there (the pieces they break into are not).
+    const floor = wet(top.clone());
+    const side = wet(mats.concrete.clone());
     this.deck = [];
     this.chunks = [];
     for (let i = 0; i < d.count; i++) {
       const x = d.left + d.width * (i + 0.5);
       const slab = new THREE.Group();
-      const body = mesh(THREE, tiledBox(THREE, d.width - 0.8, d.thick, depth, 160, i * 0.37), [mats.concrete, mats.concrete, top, mats.concrete, mats.concrete, mats.concrete], x, -d.thick / 2, z);
+      const body = mesh(THREE, tiledBox(THREE, d.width - 0.8, d.thick, depth, 160, i * 0.37), [side, side, floor, side, side, side], x, -d.thick / 2, z);
       slab.add(body);
       slab.add(mesh(THREE, tiledBox(THREE, d.width - 0.8, 8, 2, 32), mats.stripes, x, -d.thick + 7, DECK_Z.front + 0.6));
       slab.add(box(THREE, d.width - 0.8, 5, 4, mats.steelGrey, x, -2.6, DECK_Z.front + 0.4));

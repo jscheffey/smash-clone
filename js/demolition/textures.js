@@ -106,7 +106,7 @@ function concrete(THREE, seed, base = [150, 146, 140]) {
   const fine = fbm(seed + 7, 64, 2);
   const R = seeded(seed + 3);
   const pits = new Float32Array(size * size);
-  for (let n = 0; n < 1400; n++) {
+  for (let n = 0; n < 900; n++) {
     const cx = Math.floor(R() * size);
     const cy = Math.floor(R() * size);
     const r = 1 + Math.floor(R() * R() * 4);
@@ -118,11 +118,11 @@ function concrete(THREE, seed, base = [150, 146, 140]) {
     }
   }
   const height = paint(size, size, (x, y, i, j) => {
-    const v = 150 + (big(x, y) - 0.5) * 90 + (fine(x, y) - 0.5) * 70 - pits[j * size + i] * 90;
+    const v = 150 + (big(x, y) - 0.5) * 90 + (fine(x, y) - 0.5) * 70 - pits[j * size + i] * 46;
     return [v, v, v];
   });
   const color = paint(size, size, (x, y, i, j) => {
-    const m = (big(x, y) - 0.5) * 70 + (fine(x, y) - 0.5) * 34 - pits[j * size + i] * 36;
+    const m = (big(x, y) - 0.5) * 70 + (fine(x, y) - 0.5) * 34 - pits[j * size + i] * 17;
     const stain = clamp((big(y * 0.7 + 0.3, x * 0.7 + 0.1) - 0.56) * 4, 0, 1);
     return mix(base.map((v) => v + m), [88, 80, 72], stain * 0.45);
   });
@@ -173,13 +173,13 @@ function wood(THREE, seed) {
   const fine = fbm(seed + 9, 64, 2);
   const knots = Array.from({ length: 4 }, () => [R(), R(), 0.012 + R() * 0.02]);
   const grain = (x, y) => {
-    let warp = wander(x, y) * 0.34;
+    let warp = wander(x, y) * 0.09;
     let knot = 0;
     for (const [kx, ky, r] of knots) {
       const dx = (x - kx) * 4;
       const dy = y - ky;
       const d = Math.sqrt(dx * dx + dy * dy);
-      warp += Math.max(0, 1 - d / (r * 8)) * 0.08;
+      warp += Math.max(0, 1 - d / (r * 8)) * 0.05;
       if (d < r * 4) knot = 1;
     }
     return { ring: 0.5 + 0.5 * Math.sin((y + warp) * 90 + fine(x * 0.2, y) * 4), knot };
@@ -265,67 +265,58 @@ function stripes(THREE) {
 }
 
 /**
- * A tower block's face at dusk, `FACADE.cols` windows by `FACADE.rows` floors, in one of three
- * styles. Offices light up in runs along a floor, homes a window here and there, glass towers hardly
- * at all. Returns colour and glow maps.
+ * A tower block's face, `FACADE.cols` windows by `FACADE.rows` floors, in one of three styles:
+ * offices with ribbon windows, homes with single ones, glass curtain walls. Returns `map`, the face
+ * unlit, and `lamps`, the glow of every window as if all were on (city.js picks which are; black
+ * means wall).
  */
 export const FACADE = { cols: 8, rows: 32, px: 16 };
 function windows(THREE, seed, wall, lit, style) {
   const R = seeded(seed);
   const { cols, rows, px } = FACADE;
   const map = canvas(cols * px, rows * px);
-  const glow = canvas(cols * px, rows * px);
+  const lamps = canvas(cols * px, rows * px);
   const a = map.getContext('2d');
-  const b = glow.getContext('2d');
+  const b = lamps.getContext('2d');
   a.fillStyle = wall;
   a.fillRect(0, 0, cols * px, rows * px);
   b.fillStyle = '#000';
   b.fillRect(0, 0, cols * px, rows * px);
-  const glass = 'rgba(22, 26, 50, 0.7)';
-  const light = (x, y, w, h, k) => {
-    a.fillStyle = lit;
-    a.globalAlpha = 0.35 + k * 0.5;
+  const pane = (x, y, w, h) => {
+    a.fillStyle = `rgba(20, 24, 48, ${0.72 + R() * 0.16})`;
     a.fillRect(x, y, w, h);
-    a.globalAlpha = 1;
     b.fillStyle = lit;
-    b.globalAlpha = k;
+    b.globalAlpha = 0.75 + R() * 0.25;
     b.fillRect(x, y, w, h);
+    // Blinds, or the ceiling lights showing along the top.
     b.globalAlpha = 1;
+    b.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    if (R() < 0.35) b.fillRect(x, y + h * 0.5, w, h * 0.5);
   };
   for (let row = 0; row < rows; row++) {
     const y = row * px;
     if (style === 'office') {
-      // Ribbon windows between darker floor slabs.
       a.fillStyle = 'rgba(12, 10, 26, 0.35)';
       a.fillRect(0, y + 12, cols * px, 4);
-      const from = Math.floor(R() * cols);
-      const run = R() < 0.2 ? 2 + Math.floor(R() * 5) : 0;
-      const k = 0.45 + R() * 0.3;
-      for (let col = 0; col < cols; col++) {
-        a.fillStyle = glass;
-        a.fillRect(col * px + 1, y + 3, px - 2, 8);
-        if ((col - from + cols) % cols < run) light(col * px + 1, y + 3, px - 2, 8, k);
-      }
+      a.fillStyle = 'rgba(255, 235, 220, 0.14)';
+      a.fillRect(0, y + 11, cols * px, 1);
+      for (let col = 0; col < cols; col++) pane(col * px + 1, y + 3, px - 2, 8);
     } else if (style === 'homes') {
-      // Separate windows between piers, lit one at a time.
       for (let col = 0; col < cols; col++) {
-        a.fillStyle = glass;
-        a.fillRect(col * px + 4, y + 3, 7, 9);
-        if (R() < 0.09) light(col * px + 4, y + 3, 7, 9, 0.4 + R() * 0.55);
-        a.fillStyle = 'rgba(255, 220, 200, 0.12)';
+        pane(col * px + 4, y + 3, 7, 9);
+        a.fillStyle = 'rgba(255, 225, 205, 0.22)';
         a.fillRect(col * px + 3, y + 12, 9, 1);
       }
+      // Balconies up one pair of bays.
+      a.fillStyle = 'rgba(10, 8, 20, 0.4)';
+      a.fillRect(2 * px + 1, y + 13, px * 2 - 2, 2);
     } else {
-      // A curtain wall: thin mullions, and the sky showing in the panes.
-      a.fillStyle = `rgba(150, 170, 235, ${0.08 + 0.1 * R()})`;
-      a.fillRect(0, y + 2, cols * px, 13);
-      a.fillStyle = 'rgba(14, 14, 34, 0.55)';
-      a.fillRect(0, y, cols * px, 2);
-      for (let col = 0; col < cols * 2; col++) a.fillRect(col * (px / 2), y, 1, px);
-      if (R() < 0.07) light(Math.floor(R() * 4) * px, y + 3, px * 4, 9, 0.3);
+      for (let col = 0; col < cols; col++) pane(col * px + 1, y + 2, px - 1, 13);
+      a.fillStyle = 'rgba(200, 215, 255, 0.16)';
+      a.fillRect(0, y, cols * px, 1);
     }
   }
-  return { map: texture(THREE, map), emissiveMap: texture(THREE, glow) };
+  return { map: texture(THREE, map), lamps: texture(THREE, lamps) };
 }
 
 /** Cracks spreading over a face, on clear: three of them, worse each time. */
@@ -419,6 +410,54 @@ export function glow(THREE, hard = 0.35) {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   return texture(THREE, c);
+}
+
+/**
+ * Make a floor's material wet: damp patches, puddles standing in the hollows (written into the
+ * picture's alpha for post.js to mirror the fight in), and dark runs down the faces below them.
+ * For slabs that stay where they are: the pattern belongs to the place, not to the piece.
+ */
+export function wet(material, { amount = 1, edge = 0 } = {}) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.wetness = { value: amount };
+    shader.uniforms.lip = { value: edge };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nvarying vec3 vFace;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvFace = mat3(modelMatrix) * objectNormal;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vPlace, vFace;
+        uniform float wetness, lip;
+        float wHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float wNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y);
+        }
+        float wField(vec2 p) { return wNoise(p) * 0.6 + wNoise(p * 2.3 + 5.2) * 0.28 + wNoise(p * 6.1 + 1.7) * 0.12; }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float up = smoothstep(0.9, 0.98, normalize(vFace).y);
+        float field = wField(vPlace.xz * vec2(0.0058, 0.013) + lip * 0.01);
+        float damp = smoothstep(0.36, 0.52, field) * up * wetness;
+        float pool = smoothstep(0.5, 0.535, field) * up * wetness;
+        // Down the faces: narrow runs, each its own length, fading as they go.
+        float run = wNoise(vec2(vPlace.x * 0.06 + vPlace.z * 0.05, 3.0)) * 0.55 + wNoise(vec2(vPlace.x * 0.23, 9.0)) * 0.45;
+        float down = max(0.0, lip - vPlace.y);
+        float streak = smoothstep(0.42, 0.7, run) * (1.0 - smoothstep(0.0, 22.0 + 60.0 * run, down)) * (1.0 - up) * wetness;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.46, 0.46, 0.51), max(damp * 0.8, streak * 0.75));
+        diffuseColor.rgb *= 1.0 - 0.3 * pool;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.68, max(damp, streak * 0.7));
+        roughnessFactor = mix(roughnessFactor, 0.06, pool);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, max(pool, damp * 0.4)));`)
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        // The lower the angle it is seen at, the more of a mirror it is.
+        float graze = 1.0 - max(dot(normalize(vViewPosition), nonPerturbedNormal), 0.0);
+        gl_FragColor.a = 1.0 - (pool * 0.92 + damp * (1.0 - pool) * 0.2) * (0.08 + 0.92 * pow(graze, 4.0));`);
+  };
+  material.customProgramCacheKey = () => 'wet';
+  return material;
 }
 
 /** Every texture and shared material of the site. */

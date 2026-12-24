@@ -1,0 +1,81 @@
+// The evening on the Demolition Site, as numbers: a match starts at sunset and ends at night under
+// the floodlights. `evening(clock, last)` says how far on it is (0 sunset .. 1 night), `daylight(k)`
+// what colour everything is then, and `lampPower` how the floodlights come on. Pure and cosmetic:
+// it all follows from the match clock, so every online player sees the same sky.
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const hex = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((v) => {
+  const s = v / 255;
+  return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+});
+
+export const EVENING = {
+  from: 420, // frames of full sunset first
+  until: 0.9, // night has fallen by this share of the way to the finale
+  lamps: 0.58, // how far on it is when the floodlights come on
+  strike: 34, // frames a floodlight takes to strike and settle
+  apart: 26, // the second bank follows the first
+};
+
+/** Sky, light and haze at four moments of the evening. Colours are hex, the rest plain numbers. */
+const MOMENTS = [
+  {
+    at: 0, // sunset
+    top: 0x232a63, mid: 0x8a5688, horizon: 0xffa257, glow: 0xffb468, sunY: 0.066, disc: 1, stars: 0,
+    key: 0xffc996, keyPower: 2.9, sky: 0xb4bcff, ground: 0x8a5a44, ambient: 1.02, back: 0xff9a50, backPower: 2.6, rim: 0x86a4ff, rimPower: 1.1,
+    hazeWarm: 0xe8804a, hazeCool: 0x754c7a, haze: 0.9, cityLight: 0x8c86b4, citySun: 1, lit: 0.12, windows: 1.3, env: 0.45, shafts: 1,
+  },
+  {
+    at: 0.36, // the sun going under
+    top: 0x141c50, mid: 0x6e3f7c, horizon: 0xff7440, glow: 0xff8a48, sunY: 0.012, disc: 0.85, stars: 0.05,
+    key: 0xff9c74, keyPower: 2.1, sky: 0x9a9cf0, ground: 0x6e4650, ambient: 0.95, back: 0xff6a38, backPower: 2.4, rim: 0x7c94ff, rimPower: 1.2,
+    hazeWarm: 0xf07446, hazeCool: 0x5c3f74, haze: 1, cityLight: 0x5c5890, citySun: 0.8, lit: 0.26, windows: 1.5, env: 0.4, shafts: 0.9,
+  },
+  {
+    at: 0.62, // blue hour
+    top: 0x0a1138, mid: 0x2c3170, horizon: 0xb0567a, glow: 0xd0605a, sunY: -0.05, disc: 0, stars: 0.45,
+    key: 0xb4b2ff, keyPower: 1.6, sky: 0x8490e8, ground: 0x4a3c58, ambient: 1.15, back: 0xb0607c, backPower: 0.9, rim: 0x6c88ff, rimPower: 1.3,
+    hazeWarm: 0x944a70, hazeCool: 0x2e2f62, haze: 0.95, cityLight: 0x343a72, citySun: 0.1, lit: 0.4, windows: 1.5, env: 0.34, shafts: 0,
+  },
+  {
+    at: 1, // night
+    top: 0x040718, mid: 0x0e1536, horizon: 0x4a3558, glow: 0x5c3c50, sunY: -0.12, disc: 0, stars: 1,
+    key: 0x8090e8, keyPower: 0.7, sky: 0x4c5cb0, ground: 0x2a2438, ambient: 0.78, back: 0x5060a0, backPower: 0.5, rim: 0x6480ff, rimPower: 1.3,
+    hazeWarm: 0x54355c, hazeCool: 0x191d44, haze: 0.9, cityLight: 0x1c2148, citySun: 0, lit: 0.46, windows: 1.5, env: 0.3, shafts: 0,
+  },
+];
+const COLOURS = ['top', 'mid', 'horizon', 'glow', 'key', 'sky', 'ground', 'back', 'rim', 'hazeWarm', 'hazeCool', 'cityLight'];
+const STOPS = MOMENTS.map((m) => ({ ...m, ...Object.fromEntries(COLOURS.map((c) => [c, hex(m[c])])) }));
+
+/** How far on the evening is `clock` frames into a match whose finale comes at `finale`. */
+export function evening(clock, finale) {
+  const until = finale * EVENING.until;
+  return clamp((clock - EVENING.from) / Math.max(1, until - EVENING.from), 0, 1);
+}
+
+/** Everything about the light at `k` (0..1). Colours come as linear [r, g, b]. */
+export function daylight(k) {
+  let i = 1;
+  while (i < STOPS.length - 1 && k > STOPS[i].at) i++;
+  const a = STOPS[i - 1];
+  const b = STOPS[i];
+  const t = clamp((k - a.at) / (b.at - a.at), 0, 1);
+  const out = {};
+  for (const name of Object.keys(a)) out[name] = Array.isArray(a[name]) ? a[name].map((v, n) => lerp(v, b[name][n], t)) : lerp(a[name], b[name], t);
+  return out;
+}
+
+/** The frame of the match the first bank of floodlights is switched on. */
+export const lampsAt = (finale) => Math.round(EVENING.from + EVENING.lamps * (finale * EVENING.until - EVENING.from));
+
+/** Brightness 0..1 of floodlight bank 0 or 1: it catches, drops, catches again and warms up. */
+export function lampPower(clock, finale, bank) {
+  const t = clock - lampsAt(finale) - bank * EVENING.apart;
+  if (t < 0) return 0;
+  if (t < 4) return 0.7;
+  if (t < 11) return 0.08;
+  if (t < 14) return 0.85;
+  if (t < 19) return 0.2;
+  return clamp(0.55 + (0.45 * (t - 19)) / (EVENING.strike - 19), 0, 1);
+}

@@ -124,6 +124,16 @@ export class SiteAudio {
     s.noise({ filter: 'lowpass', f0: 2400, f1: 80, dur: 1.2, gain: 0.3 });
   }
 
+  /** A bank of floodlights thrown on: the breaker, a stutter, the ballast humming up. */
+  lamps() {
+    const s = this.sound;
+    if (!s.ready) return;
+    s.noise({ filter: 'lowpass', f0: 1800, f1: 200, dur: 0.09, gain: 0.34 });
+    s.tone({ f0: 150, f1: 62, dur: 0.16, gain: 0.34 });
+    for (const delay of [0.07, 0.19, 0.24]) s.noise({ filter: 'bandpass', f0: 5200, q: 4, dur: 0.03, gain: 0.1, delay });
+    s.tone({ type: 'sawtooth', f0: 98, f1: 120, dur: 1.3, gain: 0.035, delay: 0.2 });
+  }
+
   /** Rubble coming down, `weight` 0..1. */
   thud(weight, frame) {
     const s = this.sound;

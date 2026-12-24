@@ -55,7 +55,10 @@ class Sheet {
         fragmentShader: fragment,
         transparent: true,
         depthWrite: false,
-        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+        // Light adds to the picture's colour but leaves its alpha, which marks the wet floor (post.js).
+        ...(additive
+          ? { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }
+          : { blending: THREE.NormalBlending }),
       }),
     );
     this.mesh.frustumCulled = false;
@@ -150,7 +153,7 @@ export class Particles {
       blue: colour(0x7ec8ff, 2.6),
     };
     // A fireball's life: white-hot, orange, a dull red, then smoke.
-    this.flame = [[0, colour(0xffffff, 5)], [0.16, colour(0xffb030, 4)], [0.42, colour(0xe0480e, 2)], [0.66, colour(0x4a1c10)], [1, colour(0x3a3230)]];
+    this.flame = [[0, colour(0xffdc98, 3.4)], [0.05, colour(0xff9c24, 3)], [0.34, colour(0xe0480e, 2)], [0.66, colour(0x4a1c10)], [1, colour(0x3a3230)]];
     this.fires = []; // { x, y, left }
     this.rings = [];
     this.flashes = [];

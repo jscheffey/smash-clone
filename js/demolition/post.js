@@ -1,5 +1,8 @@
-// The finishing pass: the scene is drawn in HDR, then bloom, a soft blur on the far distance,
-// film tone mapping, grade, vignette and the ripple off an explosion are laid over it.
+// The finishing pass: the scene is drawn in HDR, then soft shadow where things meet (ambient
+// occlusion), reflections in the wet concrete, light shafts from the low sun, bloom, a soft blur on
+// the far distance, film tone mapping, grade, vignette and the ripple off an explosion are laid over
+// it. The scene's alpha channel says how much of a mirror each point is: 1 none, 0 all (wet() in
+// textures.js); anything see-through drawn on top pushes it back to 1.
 
 const quad = `
   varying vec2 vUv;
@@ -43,11 +46,156 @@ const up = `
     gl_FragColor = vec4(c / 16.0 * strength, 1.0);
   }`;
 
+// Where a point of the picture is, seen from the camera.
+const PLACE = `
+  uniform sampler2D depth;
+  uniform vec2 lens; // tangent of half the view, across and up
+  uniform float near, far;
+  float away(vec2 uv) {
+    float z = texture2D(depth, uv).x * 2.0 - 1.0;
+    return 2.0 * near * far / (far + near - z * (far - near));
+  }
+  vec3 place(vec2 uv, float d) { return vec3((uv * 2.0 - 1.0) * lens * d, -d); }
+  // Interleaved gradient noise: neighbouring pixels sample differently, and the blur evens it out.
+  float dither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
+
+// How shut in each point is by what is around it, from the depth alone. Red: 1 open .. 0 shut in;
+// green: how far off it is, for the blur.
+const occlusion = `
+  ${PLACE}
+  uniform vec2 texel;
+  uniform float reach, limit;
+  varying vec2 vUv;
+  void main() {
+    float d = away(vUv);
+    if (d > limit) { gl_FragColor = vec4(1.0, d, 0.0, 1.0); return; }
+    vec3 p = place(vUv, d);
+    vec2 dx = vec2(texel.x, 0.0), dy = vec2(0.0, texel.y);
+    vec3 r = place(vUv + dx, away(vUv + dx)) - p, l = p - place(vUv - dx, away(vUv - dx));
+    vec3 u = place(vUv + dy, away(vUv + dy)) - p, b = p - place(vUv - dy, away(vUv - dy));
+    vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b));
+    vec2 size = reach / d / lens * 0.5;
+    float turn = dither(gl_FragCoord.xy) * 6.2832;
+    float sum = 0.0;
+    for (int i = 0; i < TAPS; i++) {
+      float k = (float(i) + 0.5) / float(TAPS);
+      float a = turn + float(i) * 2.39996;
+      vec2 at = vUv + vec2(cos(a), sin(a)) * size * k;
+      vec3 v = place(at, away(at)) - p;
+      float vv = dot(v, v);
+      float fall = max(0.0, 1.0 - vv / (reach * reach));
+      sum += fall * fall * max(0.0, dot(v, n) - 0.5 - d * 0.0008) / (sqrt(vv) + 0.5);
+    }
+    gl_FragColor = vec4(clamp(1.0 - sum / float(TAPS) * 9.0, 0.12, 1.0), d, 0.0, 1.0);
+  }`;
+
+const smooth4 = `
+  uniform sampler2D map;
+  uniform vec2 texel;
+  varying vec2 vUv;
+  void main() {
+    vec2 mid = texture2D(map, vUv).rg;
+    float sum = 0.0, all = 0.0;
+    for (int i = 0; i < 4; i++) {
+      for (int j = 0; j < 4; j++) {
+        vec2 s = texture2D(map, vUv + texel * (vec2(float(i), float(j)) - 1.5)).rg;
+        float w = max(0.0, 1.0 - abs(s.g - mid.g) / 14.0) + 1e-4;
+        sum += s.r * w;
+        all += w;
+      }
+    }
+    gl_FragColor = vec4(sum / all, mid.g, 0.0, 1.0);
+  }`;
+
+// What the wet floor shows: follow the mirrored line of sight through the picture until it runs
+// into something. rgb: what it sees, times how much of a mirror the floor is there (alpha).
+const mirror = `
+  ${PLACE}
+  uniform sampler2D scene;
+  uniform mat4 toWorld;
+  varying vec2 vUv;
+  float ripple(vec2 p) { return sin(p.x * 0.09 + sin(p.y * 0.13) * 1.7) * sin(p.y * 0.17 + sin(p.x * 0.05) * 2.3); }
+  void main() {
+    float wet = 1.0 - texture2D(scene, vUv).a;
+    gl_FragColor = vec4(0.0);
+    if (wet < 0.02) return;
+    float d = away(vUv);
+    vec3 p = place(vUv, d);
+    vec3 w = (toWorld * vec4(p, 1.0)).xyz;
+    vec3 up = vec3(ripple(w.xz) * 0.012, 1.0, ripple(w.zx * 1.3) * 0.012);
+    vec3 n = normalize((vec4(up, 0.0) * toWorld).xyz); // the inverse of a turn is its transpose
+    vec3 r = reflect(normalize(p), n);
+    float t = 3.0, step = 5.0, before = 0.0;
+    vec2 at = vUv;
+    float seen = 0.0;
+    for (int i = 0; i < TAPS; i++) {
+      vec3 q = p + r * t;
+      if (q.z > -near) break;
+      vec2 uv = q.xy / -q.z / lens * 0.5 + 0.5;
+      if (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
+      at = uv;
+      seen = 1.0;
+      float gap = -q.z - away(uv);
+      if (gap > 0.0 && gap < step * 1.6 + 26.0) {
+        // Close in on the edge it crossed.
+        float lo = before, hi = t;
+        for (int k = 0; k < 4; k++) {
+          float m = (lo + hi) * 0.5;
+          vec3 s = p + r * m;
+          vec2 su = s.xy / -s.z / lens * 0.5 + 0.5;
+          if (-s.z - away(su) > 0.0) { hi = m; at = su; } else lo = m;
+        }
+        break;
+      }
+      before = t;
+      step *= GROW;
+      t += step;
+    }
+    vec2 edge = smoothstep(vec2(0.0), vec2(0.06, 0.1), min(at, 1.0 - at));
+    float k = wet * seen * edge.x * edge.y;
+    gl_FragColor = vec4(min(texture2D(scene, at).rgb, vec3(6.0)) * k, k);
+  }`;
+
+// Light shafts: the bright sky round the sun, smeared away from it, so that what stands in front
+// leaves a gap in the glow.
+const sunlit = `
+  ${PLACE}
+  uniform sampler2D scene;
+  uniform vec2 sun;
+  uniform float aspect;
+  varying vec2 vUv;
+  void main() {
+    float open = step(0.99999, texture2D(depth, vUv).x);
+    float r = length((vUv - sun) * vec2(aspect, 1.0));
+    vec3 c = texture2D(scene, vUv).rgb;
+    c *= min(1.0, 2.6 / max(max(c.r, c.g), 1e-3)); // held down without losing its colour
+    gl_FragColor = vec4(c * open * exp(-r * r * 9.0), 1.0);
+  }`;
+const smear = `
+  uniform sampler2D map;
+  uniform vec2 sun;
+  uniform float reach;
+  varying vec2 vUv;
+  float dither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  void main() {
+    vec2 step = (sun - vUv) * reach / float(TAPS);
+    vec2 at = vUv + step * dither(gl_FragCoord.xy);
+    vec3 sum = vec3(0.0);
+    float w = 1.0, all = 0.0;
+    for (int i = 0; i < TAPS; i++) {
+      sum += texture2D(map, at).rgb * w;
+      all += w;
+      w *= 0.955;
+      at += step;
+    }
+    gl_FragColor = vec4(sum / all, 1.0);
+  }`;
+
 const composite = `
-  uniform sampler2D scene, bloom, soft, depth;
+  uniform sampler2D scene, bloom, soft, depth, shade, glass, rays;
   uniform float near, far, focus, dof, exposure, bloomStrength, aberration, time, flash, darken;
   uniform vec4 waves[3]; // centre (uv), radius, strength
-  uniform float aspect;
+  uniform float aspect, shading, mirrors, shafts;
   varying vec2 vUv;
   vec3 aces(vec3 x) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -64,12 +212,25 @@ const composite = `
     }
     vec2 off = (uv - 0.5) * aberration;
     vec3 c = vec3(texture2D(scene, uv + off).r, texture2D(scene, uv).g, texture2D(scene, uv - off).b);
+    if (mirrors > 0.0) {
+      // Drawn out up and down, as reflections in rough water are.
+      vec2 up = vec2(0.0, 1.0 / float(textureSize(glass, 0).y));
+      vec4 m = texture2D(glass, uv) * 0.34 + (texture2D(glass, uv + up) + texture2D(glass, uv - up)) * 0.22 + (texture2D(glass, uv + up * 2.2) + texture2D(glass, uv - up * 2.2)) * 0.11;
+      c = c * (1.0 - m.a) + m.rgb;
+    }
+    if (shading > 0.0) {
+      // Not on what glows of its own accord.
+      float open = mix(texture2D(shade, uv).r, 1.0, smoothstep(2.4, 6.0, max(c.r, max(c.g, c.b))));
+      c *= mix(vec3(1.0), mix(vec3(0.1, 0.07, 0.13), vec3(1.0), open), shading);
+    }
+    float z = texture2D(depth, uv).x * 2.0 - 1.0;
+    float dist = 2.0 * near * far / (far + near - z * (far - near));
     if (dof > 0.0) {
-      float z = texture2D(depth, uv).x * 2.0 - 1.0;
-      float dist = 2.0 * near * far / (far + near - z * (far - near));
       float blur = smoothstep(focus + 220.0, focus + 1500.0, dist) * dof;
       c = mix(c, texture2D(soft, uv).rgb, blur);
     }
+    // The glare stays mostly behind the fight, so nobody is lost in it.
+    if (shafts > 0.0) c += texture2D(rays, uv).rgb * shafts * mix(0.4, 1.0, smoothstep(focus + 100.0, focus + 500.0, dist));
     c += texture2D(bloom, uv).rgb * bloomStrength;
     c *= exposure;
     c = aces(c);
@@ -108,15 +269,33 @@ export class Post {
       exposure: { value: 1.0 }, bloomStrength: { value: 0.34 }, aberration: { value: 0 }, time: { value: 0 },
       flash: { value: 0 }, darken: { value: 0 }, aspect: { value: 16 / 9 },
       waves: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+      shade: { value: null }, glass: { value: null }, rays: { value: null },
+      shading: { value: 0 }, mirrors: { value: 0 }, shafts: { value: 0 },
     });
+    // What the passes that work from depth share.
+    this.eye = { depth: { value: null }, lens: { value: new THREE.Vector2() }, near: { value: 10 }, far: { value: 20000 } };
+    this.occlusion = material(occlusion, { ...this.eye, texel: { value: new THREE.Vector2() }, reach: { value: 34 }, limit: { value: 2200 } }, { defines: { TAPS: 12 } });
+    this.smooth = material(smooth4, { map: { value: null }, texel: { value: new THREE.Vector2() } });
+    this.mirror = material(mirror, { ...this.eye, scene: { value: null }, toWorld: { value: null } }, { defines: { TAPS: 26, GROW: '1.22' } });
+    this.sunlit = material(sunlit, { ...this.eye, scene: { value: null }, sun: { value: new THREE.Vector2() }, aspect: { value: 1 } });
+    this.smear = material(smear, { map: { value: null }, sun: { value: new THREE.Vector2() }, reach: { value: 0.55 } }, { defines: { TAPS: 14 } });
+    this.sun = new THREE.Vector3();
     this.samples = 4;
     this.levels = 5;
+    this.detail = 2; // 0 plain, 1 some, 2 all of the depth passes
     this.targets = null;
   }
 
-  setQuality({ samples, levels, dof }) {
+  setQuality({ samples, levels, dof, detail }) {
     this.samples = samples;
     this.levels = levels;
+    this.detail = detail;
+    const taps = (m, n, more = {}) => {
+      Object.assign(m.defines, { TAPS: n }, more);
+      m.needsUpdate = true;
+    };
+    taps(this.occlusion, detail > 1 ? 12 : 8);
+    taps(this.mirror, detail > 1 ? 26 : 16, { GROW: detail > 1 ? '1.22' : '1.42' });
     this.composite.uniforms.dof.value = dof;
     if (this.width) this.resize(this.width, this.height, true);
   }
@@ -143,14 +322,16 @@ export class Post {
     const qh = Math.max(2, height >> 2);
     const half = new THREE.WebGLRenderTarget(Math.max(2, width >> 1), Math.max(2, height >> 1), options);
     const soft = new THREE.WebGLRenderTarget(qw, qh, options);
-    this.targets = { main, chain, half, soft };
+    const small = () => new THREE.WebGLRenderTarget(qw, qh, options);
+    const deep = this.detail ? { shade: half.clone(), shadeRaw: half.clone(), glass: half.clone(), rays: small(), raysRaw: small() } : null;
+    this.targets = { main, chain, half, soft, deep };
     this.composite.uniforms.aspect.value = width / height;
   }
 
   dispose() {
     if (!this.targets) return;
-    const { main, chain, half, soft } = this.targets;
-    for (const t of [main, ...chain, half, soft]) t.dispose();
+    const { main, chain, half, soft, deep } = this.targets;
+    for (const t of [main, ...chain, half, soft, ...Object.values(deep ?? {})]) t.dispose();
     this.targets = null;
   }
 
@@ -170,7 +351,54 @@ export class Post {
     this.pass(this.down, to);
   }
 
-  render(scene, camera) {
+  /** The passes that work from the depth of the scene. `sunDir`: toward the sun, `shafts` 0..1. */
+  look(camera, sunDir, shafts) {
+    const { main, deep } = this.targets;
+    const u = this.composite.uniforms;
+    u.shading.value = u.mirrors.value = u.shafts.value = 0;
+    if (!deep) return;
+    const eye = this.eye;
+    eye.depth.value = main.depthTexture;
+    eye.near.value = camera.near;
+    eye.far.value = camera.far;
+    eye.lens.value.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5]);
+
+    this.occlusion.uniforms.texel.value.set(1 / main.width, 1 / main.height);
+    this.pass(this.occlusion, deep.shadeRaw);
+    this.smooth.uniforms.map.value = deep.shadeRaw.texture;
+    this.smooth.uniforms.texel.value.set(1 / deep.shade.width, 1 / deep.shade.height);
+    this.pass(this.smooth, deep.shade);
+    u.shade.value = deep.shade.texture;
+    u.shading.value = 1;
+
+    this.mirror.uniforms.scene.value = main.texture;
+    this.mirror.uniforms.toWorld.value = camera.matrixWorld;
+    this.pass(this.mirror, deep.glass);
+    u.glass.value = deep.glass.texture;
+    u.mirrors.value = 1;
+
+    // The sun, if it is in front of the camera and not far off the edge of the picture.
+    const at = this.sun.set(...sunDir).multiplyScalar(8000).add(camera.position).project(camera);
+    const x = (at.x + 1) / 2;
+    const y = (at.y + 1) / 2;
+    const off = Math.max(0, -x, x - 1, -y, y - 1);
+    const strength = at.z < 1 ? shafts * Math.max(0, 1 - off / 0.35) : 0;
+    if (strength <= 0) return;
+    for (const m of [this.sunlit, this.smear]) m.uniforms.sun.value.set(x, y);
+    this.sunlit.uniforms.scene.value = main.texture;
+    this.sunlit.uniforms.aspect.value = main.width / main.height;
+    this.pass(this.sunlit, deep.rays);
+    // Twice, the second finer: long smooth shafts for few samples.
+    for (const [from, to, reach] of [[deep.rays, deep.raysRaw, 0.8], [deep.raysRaw, deep.rays, 0.12]]) {
+      this.smear.uniforms.map.value = from.texture;
+      this.smear.uniforms.reach.value = reach;
+      this.pass(this.smear, to);
+    }
+    u.rays.value = deep.rays.texture;
+    u.shafts.value = strength * 0.3;
+  }
+
+  render(scene, camera, { sunDir = [0, 0, -1], shafts = 0 } = {}) {
     const { main, chain, half, soft } = this.targets;
     const r = this.renderer;
     r.setRenderTarget(main);
@@ -186,11 +414,18 @@ export class Post {
     if (u.dof.value > 0) {
       this.blit(main, half);
       this.blit(half, soft);
+      // And back up through a tent filter, or the quarter-size picture shows its pixels.
+      this.up.uniforms.map.value = soft.texture;
+      this.up.uniforms.texel.value.set(1 / soft.width, 1 / soft.height);
+      this.up.blending = this.THREE.NoBlending;
+      this.pass(this.up, half);
+      this.up.blending = this.THREE.AdditiveBlending;
     }
+    this.look(camera, sunDir, shafts);
     u.scene.value = main.texture;
     u.depth.value = main.depthTexture;
     u.bloom.value = chain[0].texture;
-    u.soft.value = soft.texture;
+    u.soft.value = half.texture;
     u.near.value = camera.near;
     u.far.value = camera.far;
     this.pass(this.composite, null);
