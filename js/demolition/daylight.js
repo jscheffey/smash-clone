@@ -23,13 +23,13 @@ const MOMENTS = [
   {
     at: 0, // sunset
     top: 0x232a63, mid: 0x8a5688, horizon: 0xffa257, glow: 0xffb468, sunY: 0.066, disc: 1, stars: 0,
-    key: 0xffc996, keyPower: 2.9, sky: 0xb4bcff, ground: 0x8a5a44, ambient: 1.02, back: 0xff9a50, backPower: 2.6, rim: 0x86a4ff, rimPower: 1.1,
-    hazeWarm: 0xe8804a, hazeCool: 0x754c7a, haze: 0.9, cityLight: 0x8c86b4, citySun: 1, lit: 0.12, windows: 1.3, env: 0.45, shafts: 1,
+    key: 0xffd0a2, keyPower: 3.5, sky: 0xb4bcff, ground: 0x8a5a44, ambient: 1.02, back: 0xff9a50, backPower: 2.6, rim: 0x86a4ff, rimPower: 1.1,
+    hazeWarm: 0xd06a44, hazeCool: 0x6a4474, haze: 0.86, cityLight: 0x8c86b4, citySun: 1, lit: 0.12, windows: 1.3, env: 0.45, shafts: 1,
   },
   {
     at: 0.36, // the sun going under
     top: 0x141c50, mid: 0x6e3f7c, horizon: 0xff7440, glow: 0xff8a48, sunY: 0.012, disc: 0.85, stars: 0.05,
-    key: 0xff9c74, keyPower: 2.1, sky: 0x9a9cf0, ground: 0x6e4650, ambient: 0.95, back: 0xff6a38, backPower: 2.4, rim: 0x7c94ff, rimPower: 1.2,
+    key: 0xffac84, keyPower: 2.6, sky: 0x9a9cf0, ground: 0x6e4650, ambient: 0.95, back: 0xff6a38, backPower: 2.4, rim: 0x7c94ff, rimPower: 1.2,
     hazeWarm: 0xf07446, hazeCool: 0x5c3f74, haze: 1, cityLight: 0x5c5890, citySun: 0.8, lit: 0.26, windows: 1.5, env: 0.4, shafts: 0.9,
   },
   {

@@ -395,7 +395,7 @@ export class Post {
       this.pass(this.smear, to);
     }
     u.rays.value = deep.rays.texture;
-    u.shafts.value = strength * 0.3;
+    u.shafts.value = strength * 0.22;
   }
 
   render(scene, camera, { sunDir = [0, 0, -1], shafts = 0 } = {}) {
