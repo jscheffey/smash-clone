@@ -130,6 +130,7 @@ js/demolition/props.js what can be picked up, carried and thrown there (drums, b
 js/demolition/propscpu.js CPUs fetching and throwing them (pure)
 js/demolition/practice.js its practice mode: move lists, the dummy, mending the site (pure); panel.js draws it
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
+js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
 js/demolition/daylight.js its evening, sunset to floodlit night by the match clock (pure, cosmetic)
 js/demolition/framing.js what its camera frames: close on the fight, stragglers left to an arrow (pure, cosmetic)
 js/demolition/city.js  its sky and city, by their own shaders
