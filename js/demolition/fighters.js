@@ -4,11 +4,11 @@
 import { layoutOf } from '../figure.js';
 import { CHEER_RATE } from '../anim3d.js';
 import { throwing } from '../grapple3d.js';
-import { FighterModel } from '../model3d.js';
+import { FighterModel, MODEL_HEIGHT } from '../model3d.js';
 import { ledgeCorner } from '../render.js';
 import { Alive } from './alive.js';
-import { BLUE } from './cabin.js';
 import { teachHeaving } from './heaves.js';
+import { Marks, addMarks, paint } from './marks.js';
 import { PASSING, asides } from './passing.js';
 import { Reeling, composed } from './reeling.js';
 import { addEdge, edgeLight, hiddenPart } from './standout.js';
@@ -90,6 +90,7 @@ class FighterView {
       teachHeaving(this.model.anim);
       this.alive = new Alive(THREE, this.model, this.key);
       addEdge(this.model.object, edge);
+      this.painted = addMarks(THREE, this.model.material, MODEL_HEIGHT, this.key === 'kettle' ? 0.36 : 0.78); // (Juice Boy's face is on his body)
       this.hidden = hiddenPart(THREE, this.model.mesh, color);
       this.load = { key: null, k: 0 }; // the prop its hands are on (lumps.js), and how firmly
     } else {
@@ -114,7 +115,7 @@ class FighterView {
     this.frame = undefined;
     this.aside = 0; // toward the camera, going round somebody (passing.js)
     this.wasAside = 0;
-    this.dye = 0; // how blue, 0 to 1 (cabin.js)
+    this.marks = new Marks(); // what the fight has left on them
     this.lift = { x: 0, y: 0 }; // how far off level what they stand on is (sway.js)
   }
 
@@ -131,7 +132,7 @@ class FighterView {
     // White for a blink, and only whoever took the blow: the one who landed it keeps his colours.
     this.struck = f.hitpause > 0 && f.state === 'hitstun' ? this.struck + 1 : 0;
     const mine = events.filter((e) => e.id === f.id);
-    this.dye = f.respawnTimer > 0 ? 0 : Math.max(0, this.dye - 1 / 360);
+    this.marks.step(f, events);
     if (!this.model) return;
 
     const L = layoutOf(f);
@@ -158,7 +159,7 @@ class FighterView {
 
   /** Caught in the toilet's burst: `k` blue all over, for some seconds. */
   soak(k) {
-    this.dye = Math.max(this.dye, k);
+    this.marks.wet = Math.max(this.marks.wet, k);
   }
 
   /** Draw it `alpha` of the way between the last two steps. `hang`: the hung things' give. */
@@ -187,13 +188,7 @@ class FighterView {
         this.model.material.emissive.setHex(0xffb040);
         this.model.material.emissiveIntensity = 0.12 + 0.12 * Math.sin(t * 0.6);
       }
-      // Blue, and it wears off.
-      const blue = Math.min(1, this.dye * 1.3);
-      this.model.material.color.setRGB(1 - 0.6 * blue, 1 - 0.33 * blue, 1);
-      if (blue && !struck && !f.charging) {
-        this.model.material.emissive.setHex(BLUE);
-        this.model.material.emissiveIntensity = 0.13 * blue;
-      }
+      paint(this.painted, this.marks);
     }
     ghost(this.facing, f);
 

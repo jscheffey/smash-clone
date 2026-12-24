@@ -268,6 +268,16 @@ export class Particles {
     this.rings.push({ mesh, from, to, life, age: 0, opacity });
   }
 
+  /** A cloud of dust of a colour ([r, g, b], linear) knocked out of somebody. */
+  puff(x, y, tone, k) {
+    const color = new this.THREE.Color(...tone);
+    for (let i = 0; i < 4 + 8 * k; i++) {
+      const a = rand(0, Math.PI * 2);
+      const s = rand(0.6, 3.6);
+      this.emit(this.smoke, { x: x + rand(-14, 14), y: y + rand(-22, 22), z: rand(4, 22), vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(0, 0.8), from: rand(8, 14), to: rand(26, 46), life: rand(18, 34), alpha: 0.55 * k, color, drag: 0.9, gravity: 0.03, rise: 2 });
+    }
+  }
+
   lampAt(x, y, power) {
     if (power < this.lamp.intensity) return;
     this.lamp.position.set(x, y, 80);

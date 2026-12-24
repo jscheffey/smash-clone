@@ -249,6 +249,9 @@ break it and throw the bowl. Playtest: is it funny the fifth time, and is it eve
 picked, in place of a dark list of buttons; the key help is legible; the results show places, knockouts,
 damage and pieces broken instead of lying over the damage cards.
 
+**Marks on the fighters (2026-12-24):** soot after a blast, dust after going through a wall or floor, scuffs as
+damage builds; they wear off. Drawing only, on both breakable stages.
+
 **Fighters take up room (2026-12-24):** on both breakable stages two fighters no longer stand inside each
 other: on their feet they ease apart, and when they cross, one passes in front. Playtest: does being
 nudged ever feel like the controls are fighting you?

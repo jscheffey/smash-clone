@@ -135,6 +135,7 @@ js/demolition/placings.js the results' places, knockouts and damage (pure)
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
 js/demolition/alive.js  what fighters notice: looking, ducking, teetering, slumping, windmilling (cosmetic)
+js/demolition/marks.js  soot, dust, blue and scuffs on the fighters (cosmetic)
 js/demolition/passing.js two who cross go round each other in the picture (pure, cosmetic)
 js/demolition/daylight.js its evening, sunset to floodlit night by the match clock (pure, cosmetic)
 js/demolition/framing.js what its camera frames: close on the fight, stragglers left to an arrow (pure, cosmetic)

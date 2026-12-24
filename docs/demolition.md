@@ -200,7 +200,7 @@ anything broke between then and the finale, so there was nothing left to knock a
   Slugger 68, Juice Boy 46, Chud 36 (61, 59, 30: no more than chance moves them).
 - `cabin.js` draws it: a blue plastic box on a hook that rocks and whose door swings when hit, leans once
   it is worn, and bursts into its panels, blue water and paper. Whoever is close goes blue for some
-  seconds (`FighterView.soak`). The panels fly slower than whoever went through, so as not to hide them.
+  seconds (`FighterView.soak`, marks.js). The panels fly slower than whoever went through, so as not to hide them.
 - None in practice.
 
 ## Things to pick up and throw (js/demolition/props.js, pure; numbers in `PROPS` and `CARRY`)
@@ -395,6 +395,14 @@ hips never further than 45 wu from the fighter the simulation has.
 It stands aside at once for an attack, a hold, a ledge or the floppy body. A stage says what is worth
 watching in its view's `alarms(st)` (the Airport adds its buggy). In three CPU matches: 9 to 17 ducks,
 9 or 10 long falls and 3 to 6 teeters each.
+
+**Marks** (`marks.js`, numbers in `MARKS`): soot in patches from a blast nearby (or from coming out of the
+Airport's engine), brick or concrete dust from going through things, blue from the toilet, and scuffs that
+build from 30% damage. `Marks` works out how much of each from the events; `addMarks` paints them in the
+fighter's own shader, by where on the resting body a spot is, so they stay put as it moves. All but the
+scuffs wear off in 6 to 10 s, a hit knocks some of the dust out in a cloud, and a new life starts clean. Soot
+keeps to clothes and limbs: faces stay clear on purpose, so leave `faceFrom` alone. Over 60 CPU matches a
+fighter is sooty 5% of the time and dusty 4%.
 
 **Cost:** still scenery is merged by material (`mergeStatic`, geo.js) and only rubble slots in use
 are drawn: with four fighters about 250–395 draw calls and 160–290k triangles a frame with shadows,
