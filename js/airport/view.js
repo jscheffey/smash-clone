@@ -63,7 +63,6 @@ export class GateView extends DemolitionView {
     for (const f of game.fighters) {
       if (!f.swallowed) continue;
       const view = this.fighters.of(f, game);
-      view.flail.active = false;
       view.grapple?.reset();
       this.waitBehind(view, f);
     }
