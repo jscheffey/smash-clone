@@ -125,6 +125,7 @@ js/demolition/pace.js its two paces, slower and original: every number that diff
 js/demolition/turns.js CPUs that wait their turn, at the slower pace (pure)
 js/demolition/props.js what can be picked up, carried and thrown there (drums, blocks, lumps, a beam) (pure)
 js/demolition/propscpu.js CPUs fetching and throwing them (pure)
+js/demolition/practice.js its practice mode: move lists, the dummy, mending the site (pure); panel.js draws it
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/daylight.js its evening, sunset to floodlit night by the match clock (pure, cosmetic)
 js/demolition/framing.js what its camera frames: close on the fight, stragglers left to an arrow (pure, cosmetic)

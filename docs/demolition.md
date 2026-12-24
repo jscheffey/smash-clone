@@ -6,8 +6,8 @@ It waits on John's verdict before any of it moves into the main game.
 
 ## Running it
 
-`python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|slugger|2p|watch`
-(skip the menu), `?pace=slower|original` (slower otherwise), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it starts high on
+`python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|slugger|2p|watch|practice`
+(skip the menu; `&who=slugger` for practice), `?pace=slower|original` (slower otherwise), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it starts high on
 desktop, medium on touch, and steps down if frames run slow), `?seed=N` (the CPU's seed), `?mute`,
 `?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button), `?room=CODE` (a friend's
 room), `?server=…` and `?rtc=0` as for the main game. For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
@@ -42,6 +42,20 @@ CPU matches at normal, four fighters (90 each), original → slower: median leng
 second 1.7 → 1.0, first hit 0.2 → 3.7 s after GO, three or more swinging or flying 46 → 27% of the
 time, hit by two others within 2 s 22 → 11%, the site's first event 3 → 21 s. Duels: 53 → 74 s,
 hits a second 0.8 → 0.54. Chud wins fewer of these slower CPU matches (18 of 90, from 26).
+
+## Practice
+
+PRACTICE on the menu: one fighter and a dummy, for getting the feel of each fighter and move.
+
+- `practice.js` (pure, tested): `practiceGame` (endless, `QUIET` timetable: no ball, no finale, always
+  sunset; the dummy is always Chud, so hits can be compared), `NAMES` and `moveList` (what each move
+  is called and pressed by), `Tried` (which have been done, and what is next) and `Practice`, which
+  after each step mends whatever has been left alone for 8 s, brings blocks and the drum back, holds
+  the dummy's damage at 0, 60 or 120% if asked, and stands it back up top if it falls below. It
+  changes the game from outside its step, so it can't be used online.
+- `panel.js`: the panel. Fighter, dummy's damage, full or half speed, and the list: the move you are
+  doing is lit and stays ticked. On a phone there is only the next one to try, between the thumbs.
+- A new move or fighter needs a name in `NAMES`; the test presses every row's keys and expects that move.
 
 ## Four fighters
 

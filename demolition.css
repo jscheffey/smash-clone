@@ -186,8 +186,10 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 .d-tag { font-size: clamp(13px, 2.4vmin, 19px); color: #e8d8c8; }
 
 .d-choices { display: flex; flex-wrap: wrap; gap: 10px; }
-/* The fighters in one row, the other ways to play in the next. */
-.d-menu .d-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(640px, 88vw); }
+/* The fighters in one row, the other ways to play in the next (one fewer of them on a phone). */
+.d-menu .d-choices { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); width: min(720px, 88vw); }
+.d-menu .d-choices button { grid-column: span 3; }
+.d-menu .d-choices button:nth-child(-n + 3), body.touch .d-menu .d-choices button { grid-column: span 4; }
 .d-menu .d-choices button { flex-direction: column; align-items: flex-start; gap: 2px; }
 
 .d-screen button {
@@ -319,6 +321,67 @@ body.touch .d-net { top: auto; bottom: calc(2px + var(--safe-bottom)); left: 50%
   .d-online .d-levels button { padding: 2px 10px; }
   .d-online .d-seats li { padding: 1px 10px; }
 }
+
+/* ---- Practice (panel.js) ------------------------------------------------ */
+
+#practice {
+  position: fixed;
+  z-index: 3;
+  left: calc(12px + var(--safe-left));
+  top: calc(12px + var(--safe-top));
+  bottom: calc(12px + var(--safe-bottom));
+  width: 268px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  color: #efe8f4;
+  font-size: clamp(11.5px, 1.9vh, 15px);
+  line-height: 1.3;
+  background: linear-gradient(180deg, rgba(20, 17, 34, 0.72), rgba(12, 10, 20, 0.84));
+  border-radius: 12px;
+}
+#practice[hidden] { display: none; }
+#practice p { margin: 0; }
+.p-bar { display: grid; gap: 5px; }
+.p-choice { display: flex; align-items: center; gap: 4px; }
+.p-choice span { width: 48px; color: #b9aec6; }
+.p-choice button { font: inherit; font-size: 0.92em; padding: 2px 7px; color: #fff; white-space: nowrap; cursor: pointer; background: rgba(48, 40, 72, 0.9); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 6px; touch-action: manipulation; }
+.p-choice button:hover { border-color: var(--accent); }
+.p-choice button.on { background: var(--accent); border-color: var(--accent); color: #1c1422; font-weight: 800; }
+.p-next { display: none; }
+.p-list { display: grid; gap: clamp(3px, 0.9vh, 9px); }
+.p-list h3 { margin: 0 0 1px; font-size: 0.92em; letter-spacing: 0.04em; color: var(--accent); }
+.p-list h3 small { margin-left: 6px; font-size: 0.92em; font-weight: 400; letter-spacing: 0; color: #b9aec6; }
+.p-row { display: flex; align-items: baseline; gap: 8px; padding: 0 4px; border-radius: 5px; }
+.p-row b { font-weight: 600; }
+.p-row::after { content: ''; margin-left: auto; }
+.p-row.done::after { content: '✓'; color: #7fe08a; }
+.p-row.now { background: var(--accent); color: #1c1422; }
+.p-row.now::after { color: inherit; }
+.p-keys { flex: none; min-width: 62px; display: inline-flex; align-items: baseline; gap: 3px; }
+.p-keys kbd { font: inherit; font-size: 0.86em; font-weight: 700; padding: 0 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.16); }
+.p-keys i { font-size: 0.86em; font-style: normal; color: #cfc4dc; }
+.p-row.now kbd { background: rgba(0, 0, 0, 0.2); }
+.p-row.now i { color: inherit; }
+
+body.practising #hud .clock { display: none; }
+body.practising:not(.touch) #hud .cards { left: 280px; }
+body.demolition.practising:not(.touch) #hint { left: 480px; }
+
+/* A phone has room for the choices along the top and the next move to try between the thumbs. */
+body.touch #practice { inset: 0; width: auto; padding: 0; background: none; overflow: visible; pointer-events: none; font-size: 11px; }
+body.touch .p-list { display: none; }
+body.touch .p-bar { position: absolute; top: calc(7px + var(--safe-top)); left: calc(60px + var(--safe-left)); right: calc(8px + var(--safe-right)); display: flex; justify-content: space-between; gap: 6px; }
+body.touch .p-choice { gap: 3px; pointer-events: auto; }
+body.touch .p-choice span { display: none; }
+body.touch .p-choice button { padding: 6px 7px; }
+body.touch .p-next { position: absolute; bottom: calc(8px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); padding: 4px 14px 5px; border-radius: 10px; background: rgba(14, 11, 24, 0.55); white-space: nowrap; display: grid; justify-items: center; gap: 2px; text-align: center; text-shadow: 0 1px 3px #000; }
+body.touch .p-next b { font-size: 15px; }
+body.touch .p-next .p-keys { min-width: 0; }
 
 /* The winning blow plays letterboxed: two bars slide in under the HUD. */
 #bars::before,

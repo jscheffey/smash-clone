@@ -61,6 +61,7 @@ export class DemolitionView {
     this.v = new THREE.Vector3();
     this.quality = 'high';
     this.size = { w: 1, h: 1, dpr: 1 };
+    this.inset = 0; // CSS px of the left of the picture the page covers
     this.attract = false;
     this.mine = []; // ids of the fighters played by people at this screen: always in the picture
     this.framing = new Framing();
@@ -609,6 +610,9 @@ export class DemolitionView {
       shot = { x: shot.x * 0.4, y: shot.y * 0.5 - 70, w: Math.max(shot.w, 940) };
       pitch = 0.04;
     }
+    // Something of the page covers this much of the left: keep the fight clear of it.
+    const covered = this.inset / this.size.w;
+    if (covered > 0) shot = { x: shot.x - shot.w * covered * 0.55, y: shot.y, w: shot.w * (1 + covered * 0.4) };
     const pose = cameraPose(shot, aspect);
     const [tx, ty, tz] = pose.target;
     const dx = pose.position[0] - tx;

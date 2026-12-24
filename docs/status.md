@@ -183,6 +183,7 @@ barrels explode, a load of beams drops, and big hits knock fighters limp. See
 - John (2026-12-24): the site is too chaotic to get a feel for the fighters and moves. A slower pace
   is now the default there, with a switch back to the original to compare (`pace.js`). He likes it,
   so it stays the default; the regular game's pace is unchanged.
+- A practice mode: any fighter against a dummy, every move named and ticked off, half speed.
 - Drums, blocks, lumps of wall and floor and a steel beam can be picked up and thrown (`props.js`).
   Needs a playtest: whether people find it, and whether a block is worth the slower legs.
 - The Slugger's 3D model is on this page too (its own baseballs in white); matches still run
