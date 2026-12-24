@@ -166,7 +166,7 @@ export class Animator {
     this.accel = 0;
   }
 
-  /** One simulation step. ctx: { extra (ledge/grab hands), rag (a Ragdoll pose or null), roll, cheer }. */
+  /** One simulation step. ctx: { extra (ledge/grab hands, or { carry }), rag (a Ragdoll pose or null), roll, cheer }. */
   step(f, L, t, { extra = null, rag = null, roll = 0, cheer = null } = {}) {
     if (this.facing && f.facing !== this.facing) this.mirror();
     this.facing = f.facing;
@@ -226,7 +226,7 @@ export class Animator {
     const move = f.move;
     const kind = rag ? 'rag' : move ? move.pose ?? 'punch' : f.state;
     const planted = f.grounded && !rag && kind !== 'ledge' && kind !== 'ledgeclimb' && kind !== 'roll';
-    const running = planted && speed > 0.08 && (!move || kind === 'dash') && !extra && kind !== 'landing' && kind !== 'jumpsquat';
+    const running = planted && speed > 0.08 && (!move || kind === 'dash') && (!extra || extra.carry) && kind !== 'landing' && kind !== 'jumpsquat';
     const striking = !!move && !f.charging;
 
     const T = {
@@ -278,11 +278,12 @@ export class Animator {
       }
     }
     // A move with key poses of its own takes over the channels they set.
-    const keys = move && (!extra || extra.grip) && !rag
+    const keys = move && (!extra || extra.grip || extra.carry) && !rag
       ? movePose(this.moves, f.moveId, timingOf(move), f.stateFrame + (extra?.grip ? 3 : 2), { turn: move.turn, turned: f.stateFrame >= move.turn })
       : null;
     if (extra?.grip && !move && this.moves.hold) this.holding(T, f, t, extra);
     if (extra?.held && !rag) this.heldUp(T, f, t, extra.held);
+    if (extra?.carry && !move && !rag) this.carrying(T, f, t, extra.carry); // something over his head (demolition/heaves.js)
     if (keys) {
       Object.assign(T, keys);
       T.hipTwist = keys.hipTwist || (keys.twist ?? 0) * 0.4;

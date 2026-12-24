@@ -59,7 +59,7 @@ function fracture(THREE, x0, x1, y0, y1, z0, z1, nx, nz, seed) {
 }
 
 /** An eight-cornered block (corners 0-3 the top ring, 4-7 the bottom). Group 0: top; 1: the rest. */
-function prism(THREE, c, mid) {
+export function prism(THREE, c, mid) {
   const position = [];
   const uv = [];
   const face = (a, b, d, e, plane) => {
@@ -435,15 +435,13 @@ export class Pieces {
 
     st.barrels.forEach((b, i) => {
       const view = this.barrels[i];
+      // (Where it is, and which way up, is lumps.js's.)
       view.group.visible = b.state !== 'gone';
-      const by = b.y - (b.state === 'falling' || b.state === 'lowering' ? b.vy * (1 - alpha) : 0);
-      view.group.position.set(b.x, -by + SITE.barrel.h / 2, 0);
-      const fused = b.state === 'fused';
+      const by = b.y - (b.state === 'lowering' ? b.vy * (1 - alpha) : 0);
+      const fused = b.fuse > 0;
       const blink = fused && Math.floor(frame / Math.max(2, b.fuse / 4)) % 2 === 0;
       view.shell.emissive.setHex(fused ? (blink ? 0xff7a20 : 0x551100) : 0x000000);
       view.shell.emissiveIntensity = blink ? 2.4 : 1;
-      // A falling drum tips as it goes.
-      view.group.rotation.z = fused ? Math.sin(frame * 1.7) * 0.09 : b.state === 'falling' ? (i % 2 ? 1 : -1) * Math.min(0.6, b.vy * 0.035) : 0;
       view.rope.visible = b.state === 'lowering';
       if (view.rope.visible) {
         const top = -by + SITE.barrel.h;

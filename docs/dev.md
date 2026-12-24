@@ -69,6 +69,7 @@ tests/demolition-pace.test.js  its two paces: retimed moves, CPUs taking turns, 
 tests/demolition-framing.test.js  what its camera frames: a straggler left out of a crowd, never the person's own fighter or a duel
 tests/demolition-swings.test.js  its attack trails: every attack knows what it hits with, blades and wakes
 tests/demolition-daylight.test.js  its evening: one way from sunset to night by the match clock, the floodlights striking
+tests/demolition-props.test.js  its drums, blocks and lumps: lifting, throwing, catching, dropping, CPUs using them, rollback and netplay
 tests/demolition-sway.test.js  how its hung planks and beams give under weight and blows (drawing only)
 tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash, armored moves), Kettle/Pip recovery, determinism
 tests/chud-juiceboy.test.js  Chud's Tackle and hip thrust, Juice Boy's jug (fill, Gusher, overflow, CPU pours before overflowing)

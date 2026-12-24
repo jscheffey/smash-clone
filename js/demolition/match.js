@@ -8,6 +8,8 @@ import { checksum } from '../snapshot.js';
 import { BALL } from './ball.js';
 import { JIB } from './jib.js';
 import { PACES, pacedCharacter, pacedCpu, paceOf } from './pace.js';
+import { CARRY, PROPS, heaver } from './props.js';
+import { FETCH } from './propscpu.js';
 import { SITE, createSiteStage } from './site.js';
 
 export const RULES = {
@@ -34,7 +36,7 @@ export function siteGame({ lineup, seed, pace: name = 'original', ...extra }) {
     ...pace.rules,
     ...extra,
     stage: createSiteStage(pace),
-    lineup: lineup.map((e) => ({ ...e, character: pacedCharacter(e.character, pace) })),
+    lineup: lineup.map((e) => ({ ...e, character: heaver(pacedCharacter(e.character, pace)) })),
     cpuSeed: seed,
   });
   for (const brain of game.cpus.values()) brain.p = pacedCpu(brain.p, pace);
@@ -54,7 +56,7 @@ export function onlineSiteGame(spec) {
 
 // Bump when the site's rules change in code, so an old open tab is turned away instead of
 // desyncing. (Changes to the numbers are caught by the hash below.)
-const SITE_PROTOCOL = 5;
+const SITE_PROTOCOL = 6;
 
 /** This page's build stamp: it only plays with the same version of itself, never with the main game. */
-export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, RULES, SITE, BALL, JIB, PACES });
+export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, RULES, SITE, PROPS, CARRY, FETCH, BALL, JIB, PACES });

@@ -1,5 +1,6 @@
 // The showpiece's heads-up display, in the page's DOM over the canvas: clock, one card per fighter,
 // the 3-2-1, small name tags and arrows to whoever is off the screen. Nothing pops up on a hit.
+import { PROPS, heldBy } from './props.js';
 
 const COLOURS = ['#ff4d6d', '#3da5ff', '#ffc93c', '#4be07a'];
 const RAMP = [[0, [255, 255, 255]], [50, [255, 224, 138]], [100, [255, 150, 74]], [160, [255, 76, 70]]];
@@ -109,7 +110,9 @@ export class Hud {
       const x = f.prevX + (f.x - f.prevX) * alpha;
       const y = f.prevY + (f.y - f.prevY) * alpha;
       const feet = toScreen(x, y);
-      const head = toScreen(x, y - f.p.ecbHeight - 14);
+      // (Above whatever is over their head.)
+      const load = heldBy(game.site, f);
+      const head = toScreen(x, Math.min(y - f.p.ecbHeight, load ? load.y - PROPS[load.kind].h : Infinity) - 14);
       const on = !f.out && feet.y > 0 && head.y < h && head.x > 0 && head.x < w;
       p.tag.style.display = f.out ? 'none' : '';
       p.tag.classList.toggle('away', !on);

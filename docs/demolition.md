@@ -65,7 +65,7 @@ everyone keeps the same pace. Esc (or the touch menu button) leaves the room.
 - `match.js` (pure) builds the game from the host's `start` message (`onlineSiteGame`), lists the
   characters with a model (`SITE_ROSTER`) and stamps the build (`SITE_BUILD`), so this page only
   pairs with the same version of itself, never with the main game. **Bump `SITE_PROTOCOL` when the
-  site's rules change in code**; changes to `SITE`, `BALL`, `JIB`, `RULES`, `PACES` or the game's numbers
+  site's rules change in code**; changes to `SITE`, `PROPS`, `CARRY`, `FETCH`, `BALL`, `JIB`, `RULES`, `PACES` or the game's numbers
   change the stamp by themselves.
 - `online.js` is the room screen and the connections. The destruction is simulation state
   (`game.site`), so a rollback puts broken pieces back and the stage's surfaces with them; the
@@ -125,20 +125,51 @@ only shoves them aside. The CPU walks out of its half when the horn goes and shi
 about two times in three. `crane.js` draws it (the chain's bow and shudder are cosmetic). The
 Construction Site's ball (hazards.js) is a different, simpler one and is unchanged.
 
+## Things to pick up and throw (js/demolition/props.js, pure; numbers in `PROPS` and `CARRY`)
+
+The fuel drums, two concrete blocks lying on the deck from the start, lumps of whatever wall or floor
+has broken, and a steel beam once the hung load has come down. **Shield + attack** next to one heaves
+it overhead (a rival in front within grab range goes first; beside nothing it is the ordinary grab).
+Attack then throws it, the way that is held: ahead, up, or down in the air. Shield sets it down, or
+lets go of it in the air. A thrown one can be caught the same way.
+
+- **State:** the drums are `site.barrels`, everything else `site.loose` (at most `CARRY.most`), plain
+  data named by `key`; whoever has one carries that key in `fighter.carry`, set each step from the
+  props. `stage.inputs` (called by `Game` before the fighters step, a hook like the others) turns the
+  buttons into the moves `lift`, `setdown`, `hurl`, `hurlUp`, `hurlDown`, which `heaver()` adds to each
+  character for this stage only. They hit nobody themselves; the prop does.
+- **Weight:** `fighter.burden` slows running and jumping by the prop's `load`, less for a heavy fighter.
+  No attacks, specials or shield while carrying. Being hit makes him drop it.
+- **A thrown prop** hits whoever it meets but not the thrower for a moment (`free`), and breaks what
+  it lands on. Lumps have `lives`, one lost to each hard knock. A drum goes off on contact, and a
+  drum struck while it is held lights in his hands. A strong attack (`CARRY.bat`) sends a loose lump
+  flying, more weakly than a throw.
+- **CPUs** (`propscpu.js`, `FETCH`) go for one now and then, mostly while waiting their turn, throw
+  from a distance, hold a drum until its blast would miss them, and shield two throws in five.
+
+CPU matches of four at the slower pace (150 before, 150 after): the same length (median about 82 s) and
+hits a second (1.0), about 4.5 throws and 7 batted lumps a match. Wins went from Slugger 70, Juice Boy
+47, Chud 33 to 61, 51 and 38.
+
+Drawn by `lumps.js` (the props, and a ring round whatever this screen's players could lift) and
+`heaves.js` (key poses for the five moves and the walk under a load: `teachHeaving` adds them to a
+fighter's Animator); the hands are put on the prop by `Lumps.hands`. The Slugger slings his bat on his
+back meanwhile.
+
 **Limp:** a launch of speed `limp.minSpeed` (16.5) or more, or
 crashing through something, takes control away for 1–2 s: in the air until it lands, then at least
 `limp.lie` frames on the floor, then a moment of invincibility. `fighter.limp` exists only on this
 stage.
 
 Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with `smash`),
-`stage.createState/sync/step`, `stage.groundFor/adjustCpu` (cpu.js).
+`stage.createState/sync/step`, `stage.inputs` (game.js), `stage.groundFor/adjustCpu` (cpu.js), `fighter.burden`.
 
 ## Look (cosmetic, js/demolition/)
 
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `framing.js` what the camera frames (pure) · `crane.js` the ball,
 chain, trolley and the falling jib · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
-(js/vendor/rapier.mjs) · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held, thrown or limp) ·
+(js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held, thrown or limp) ·
 `fighters.js` the two models (model3d.js, as ?render=3d) · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.

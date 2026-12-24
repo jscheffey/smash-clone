@@ -471,7 +471,7 @@ export class Fighter {
     // Jump still held when the crouch ends → full hop. Released (or only tapped) → short hop.
     const hopAttack = this.hopAttack;
     const full = input.jump && !hopAttack;
-    this.vy = -(full ? p.fullHopVelocity : p.shortHopVelocity);
+    this.vy = -this.jumpSpeed(full ? p.fullHopVelocity : p.shortHopVelocity);
     this.vx = clamp(
       this.vx * p.jumpMomentumKeep + input.dirX * p.jumpDirSpeed,
       -p.jumpMaxTakeoffSpeed,
@@ -500,7 +500,7 @@ export class Fighter {
     if (this.jumpBuffer > 0 && this.coyote > 0) {
       this.jumpBuffer = 0;
       this.coyote = 0;
-      this.vy = -p.fullHopVelocity;
+      this.vy = -this.jumpSpeed(p.fullHopVelocity);
       this.vx = clamp(this.vx * p.jumpMomentumKeep + input.dirX * p.jumpDirSpeed, -p.jumpMaxTakeoffSpeed, p.jumpMaxTakeoffSpeed);
       this.fastFalling = false;
       this.emit('jump', { coyote: true });
@@ -510,7 +510,7 @@ export class Fighter {
     if (this.jumpBuffer > 0 && this.airJumpsLeft > 0) {
       this.jumpBuffer = 0;
       this.airJumpsLeft--;
-      this.vy = -p.doubleJumpVelocity;
+      this.vy = -this.jumpSpeed(p.doubleJumpVelocity);
       this.fastFalling = false;
       if (input.dirX !== 0) this.vx = input.dirX * p.doubleJumpDriftSpeed;
       this.doubleJumpTimer = p.doubleJumpSpinFrames;
@@ -727,11 +727,18 @@ export class Fighter {
     return this.juiceFrames > 0;
   }
 
-  /** Run speed now: the character's, faster juiced, slower crashed. */
+  /** Run speed now: the character's, faster juiced, slower crashed or with a `burden` (a prop
+   *  carried on the Demolition Site: the share of his speed it leaves him). */
   get runSpeed() {
     const j = this.p.juice;
-    if (!j) return this.p.runSpeed;
-    return this.p.runSpeed * (this.juiceFrames > 0 ? j.runMul : this.crashFrames > 0 ? j.crashRunMul : 1);
+    const speed = this.p.runSpeed * (this.burden ?? 1);
+    if (!j) return speed;
+    return speed * (this.juiceFrames > 0 ? j.runMul : this.crashFrames > 0 ? j.crashRunMul : 1);
+  }
+
+  /** A jump's take-off speed now: a burden costs it half as much as it does the run. */
+  jumpSpeed(speed) {
+    return this.burden === undefined ? speed : speed * (0.5 + 0.5 * this.burden);
   }
 
   /** Launch multiplier on this fighter's own hits from the Juice. */

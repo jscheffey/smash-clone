@@ -234,6 +234,7 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
   pointer-events: none;
 }
 
+.d-how { font-size: clamp(11px, 1.9vmin, 15px); color: #e8d8c8; max-width: 52ch; }
 .d-note, .d-credit { font-size: clamp(10px, 1.7vmin, 13px); color: #b9aec6; max-width: 46ch; }
 .d-note a { color: #ffd08a; }
 
@@ -306,6 +307,7 @@ body.touch .d-net { top: auto; bottom: calc(2px + var(--safe-bottom)); left: 50%
 
 @media (max-height: 480px) {
   .d-tag { display: none; }
+  .d-how, .d-note, .d-credit { max-width: 88vw; }
   .d-screen { gap: 6px; }
   .d-menu h1 { flex-direction: row; gap: 0.25em; }
   .d-menu .d-choices { width: min(520px, 82vw); gap: 6px; }
