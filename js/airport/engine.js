@@ -1,0 +1,156 @@
+// The engine on the jet's tail (pure; numbers in ENGINE). Now and then it runs up: a warning while the
+// fan winds round, then it pulls everything along the roof toward its mouth, harder the nearer it is.
+// Whoever goes in is thrown out of the back, over the bridge and through the lounge's glass. A
+// suitcase that goes in chokes it: it bangs, coughs fire and stops.
+//
+// off → warn → pull → down → off. State: game.site.engine.
+import { itemHit } from '../items.js';
+import { PROPS } from '../demolition/props.js';
+import { GATE, settled } from './gate.js';
+
+export const ENGINE = {
+  warn: 130, // winding up: a hum rising, the lip lights, no pull yet
+  pull: 200,
+  down: 90,
+  reach: 330, // wu in front of the mouth it is felt at
+  high: 150, // ... and this far above the roof
+  near: 7.4, // wu/frame at the mouth (nobody outruns it there)
+  far: 1.2, // ... and at the end of its reach
+  brace: 0.45, // × that with a shield up
+  bite: 9, // this close to the mouth and in it goes
+  inside: 38, // frames going through
+  out: { damage: 14, baseKnockback: 14.5, knockbackGrowth: 0.06, angle: 26 },
+  choke: { radius: 130, damage: 8, baseKnockback: 9, knockbackGrowth: 0.05, angle: 40 },
+  blast: 3.2, // wu/frame straight behind it, fading to nothing `trail` away
+  trail: 260,
+};
+
+export const createEngine = () => ({ mode: 'off', t: 0, runs: 0, last: -1, choked: 0 });
+
+/** How hard it pulls at a point `d` in front of the mouth: 0..1 of the way from `far` to `near`. */
+const close = (d) => {
+  const k = 1 - Math.max(0, d) / ENGINE.reach;
+  return k * k;
+};
+
+/** The pull (wu/frame, toward the mouth) on a body at (x, y feet), or 0. */
+export function pullAt(st, x, y) {
+  const d = x - GATE.engine.right;
+  if (st.engine.mode !== 'pull' || d < -10 || d > ENGINE.reach || y > 30 || y < -ENGINE.high) return 0;
+  const on = Math.min(1, st.engine.t / 30); // comes on over half a second
+  return on * (ENGINE.far + (ENGINE.near - ENGINE.far) * close(d));
+}
+
+export function stepEngine(game, st, live, events) {
+  const e = st.engine;
+  const { times } = game.stage;
+  e.t++;
+  if (e.choked > 0) e.choked--;
+  if (e.mode === 'off') {
+    const due = e.last < 0 ? times.engine : e.last + times.again;
+    // One thing at a time: not while something else is happening, nor just before the jet leaves.
+    const soon = st.roll.mode === 'gate' && game.clock > times.roll - ENGINE.warn - ENGINE.pull - ENGINE.down;
+    if (game.clock >= due && !soon && settled(game, st)) {
+      Object.assign(e, { mode: 'warn', t: 0, runs: e.runs + 1 });
+      events.push({ type: 'enginewarn', x: GATE.engine.right, y: -56 });
+    }
+  } else if (e.mode === 'warn' && e.t >= ENGINE.warn) {
+    Object.assign(e, { mode: 'pull', t: 0 });
+    events.push({ type: 'enginepull', x: GATE.engine.right, y: -56 });
+  } else if (e.mode === 'pull' && e.t >= ENGINE.pull) stop(game, st, events);
+  else if (e.mode === 'down' && e.t >= ENGINE.down) {
+    Object.assign(e, { mode: 'off', t: 0, last: game.clock });
+    st.lastEvent = game.clock;
+  }
+  if (e.mode === 'pull') {
+    pullBodies(st, live, events);
+    pullProps(game, st, live, events);
+    blowBehind(st, live);
+  }
+  for (const f of game.fighters) if (f.swallowed) passThrough(game, f, events);
+}
+
+function stop(game, st, events) {
+  Object.assign(st.engine, { mode: 'down', t: 0 });
+  events.push({ type: 'enginedown', x: GATE.engine.right, y: -56 });
+}
+
+const FREE = ['idle', 'run', 'air', 'landing', 'jumpsquat', 'attack', 'shield', 'hitstun', 'helpless', 'airdodge', 'roll', 'ledgeclimb'];
+
+function pullBodies(st, live, events) {
+  const mouth = GATE.engine.right;
+  for (const f of live) {
+    if (f.swallowed || f.intangible || f.invincible > 0 || !FREE.includes(f.state)) continue;
+    const pull = pullAt(st, f.x, f.y) * (f.shielding ? ENGINE.brace : 1);
+    if (!pull) continue;
+    const hw = f.p.ecbWidth / 2;
+    f.x = Math.max(mouth + hw, f.x - pull);
+    // Off the floor it lifts them toward the middle of the mouth.
+    if (!f.grounded && f.y < -40) f.vy = Math.min(f.vy + 0.12, 6);
+    const inMouth = f.y > GATE.engine.top + 14 && f.y < 12;
+    if (f.x - hw > mouth + ENGINE.bite || !inMouth) continue;
+    f.swallowed = ENGINE.inside;
+    f.holding = f.grabbedBy = null;
+    events.push({ type: 'swallow', id: f.id, x: mouth, y: -56 });
+  }
+}
+
+/** Going through the engine: nowhere to be seen, then out of the back, flat out. */
+function passThrough(game, f, events) {
+  const { left, right } = GATE.engine;
+  const k = 1 - f.swallowed / ENGINE.inside;
+  f.swallowed--;
+  f.x = f.prevX = right - (right - left) * k;
+  f.y = f.prevY = -14;
+  f.vx = f.vy = 0;
+  f.groundId = null;
+  f.hitpause = 0;
+  if (f.out) f.swallowed = 0;
+  if (f.swallowed > 0) {
+    // Out of everyone's reach meanwhile, and in no state to act.
+    f.invincible = Math.max(f.invincible, 2);
+    f.applyHit({ vx: 0, vy: 0, hitstun: ENGINE.inside + 2, facing: f.facing });
+    f.invincible = Math.max(f.invincible, 2);
+    return;
+  }
+  f.x = f.prevX = left - f.p.ecbWidth / 2 - 4;
+  f.y = f.prevY = -18;
+  f.invincible = 0;
+  itemHit(game, f, ENGINE.out, -1, { x: f.x, y: f.y - f.p.ecbHeight / 2, item: 'engine' }, events);
+  events.push({ type: 'spitout', id: f.id, x: left - 10, y: -56 });
+}
+
+/** Loose things are pulled in too, and one of those is more than it can take. */
+function pullProps(game, st, live, events) {
+  const mouth = GATE.engine.right;
+  for (const q of st.loose) {
+    if (q.state === 'held' || q.state === 'gone') continue;
+    const pull = pullAt(st, q.x, q.y);
+    if (!pull) continue;
+    q.x -= pull * 1.15;
+    if (q.x - PROPS[q.kind].w / 2 > mouth + ENGINE.bite || q.y < GATE.engine.top + 10) continue;
+    q.state = 'gone';
+    st.engine.choked = 150;
+    st.broken++;
+    events.push({ type: 'choke', kind: q.kind, x: mouth, y: -56 });
+    for (const f of live) {
+      const dx = f.x - mouth;
+      if (f.swallowed || f.intangible || f.invincible > 0 || dx < 0 || dx > ENGINE.choke.radius || Math.abs(f.y - 0) > 130) continue;
+      if (q.owner && q.owner !== f.id) f.lastHitBy = q.owner;
+      itemHit(game, f, ENGINE.choke, 1, { x: f.x, y: f.y - f.p.ecbHeight / 2, by: q.owner, item: 'engine' }, events);
+    }
+    stop(game, st, events);
+    return;
+  }
+}
+
+/** Behind it, everything is blown back toward the lounge. */
+function blowBehind(st, live) {
+  const from = GATE.engine.left;
+  const push = (x, y) => {
+    const d = from - x;
+    return d < 0 || d > ENGINE.trail || y > 10 || y < GATE.engine.top ? 0 : ENGINE.blast * (1 - d / ENGINE.trail);
+  };
+  for (const f of live) if (!f.swallowed && FREE.includes(f.state)) f.x -= push(f.x, f.y) * (f.shielding ? ENGINE.brace : 1);
+  for (const q of st.loose) if (q.state !== 'held') q.x -= push(q.x, q.y);
+}

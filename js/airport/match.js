@@ -1,0 +1,56 @@
+// How an Airport match is set up, offline and online (pure). The paces, the carrying moves and the
+// characters are the Demolition Site's; the stage and its timetable are this one's.
+import { MATCH } from '../config.js';
+import { Game } from '../game.js';
+import { PACES, pacedCharacter, pacedCpu, paceOf } from '../demolition/pace.js';
+import { CARRY, PROPS, heaver } from '../demolition/props.js';
+import { FETCH } from '../demolition/propscpu.js';
+import { SITE_ROSTER } from '../demolition/match.js';
+import { BUILD } from '../session.js';
+import { checksum } from '../snapshot.js';
+import { BUGGY } from './buggy.js';
+import { ENGINE } from './engine.js';
+import { GATE, TIMES, createGateStage } from './gate.js';
+import { ROLL } from './roll.js';
+
+export const RULES = {
+  stocks: MATCH.stocks,
+  countdownFrames: MATCH.countdownFrames,
+  invincibleFrames: MATCH.respawnInvincibleFrames,
+  squeezeStart: MATCH.squeezeStart,
+  squeezeFrames: MATCH.squeezeFrames,
+  // Closes in on the jet, not on the middle of the airport: by then the rest has gone.
+  squeezeMin: { left: -330, right: 830, top: -430, bottom: 350 },
+  squeezeLaunch: MATCH.squeezeLaunch,
+};
+
+export const ROSTER = SITE_ROSTER;
+
+/** A new match. `lineup` as Game takes it; `pace` a key of PACES; `extra` over the rules. */
+export function airportGame({ lineup, seed, pace: name = 'slower', ...extra }) {
+  const pace = paceOf(name);
+  const game = new Game({
+    ...RULES,
+    ...pace.rules,
+    ...extra,
+    stage: createGateStage(pace, TIMES[Object.hasOwn(TIMES, name) ? name : 'original']),
+    lineup: lineup.map((e) => ({ ...e, character: heaver(pacedCharacter(e.character, pace)) })),
+    cpuSeed: seed,
+  });
+  for (const brain of game.cpus.values()) brain.p = pacedCpu(brain.p, pace);
+  return game;
+}
+
+/** The game an online 'start' message describes: every page builds exactly this. */
+export function onlineAirportGame(spec) {
+  return airportGame({
+    lineup: spec.players.map((p) => (p.seat === null ? { kind: 'cpu', character: p.character, level: spec.level } : { kind: 'player', character: p.character })),
+    seed: spec.seed,
+    pace: spec.pace,
+  });
+}
+
+// Bump when the airport's rules change in code; changes to the numbers are caught by the hash.
+const PROTOCOL = 1;
+
+export const AIRPORT_BUILD = checksum({ page: 'airport', protocol: PROTOCOL, game: BUILD, ROSTER, RULES, GATE, TIMES, ENGINE, BUGGY, ROLL, PROPS, CARRY, FETCH, PACES });

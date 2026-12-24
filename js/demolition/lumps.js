@@ -21,10 +21,14 @@ const GRIPS = {
   brick: { up: [[6, -15, 13], [-6, -15, -13]], low: [[0, -6, 17], [0, -6, -17]] },
   slab: { up: [[8, -11, 14], [-8, -11, -14]], low: [[0, -5, 21], [0, -5, -21]] },
   beam: { up: [[17, -8, 6], [-17, -8, -2]], low: [[15, -4, 9], [-15, -4, -9]] },
+  // The airport's (../airport/).
+  suitcase: { up: [[8, -17, 10], [-8, -17, -10]], low: [[0, 2, 12], [0, 2, -12]] },
+  carryon: { up: [[5, -21, 10], [-5, -21, -10]], low: [[0, 2, 12], [0, 2, -12]] },
+  vending: { up: [[10, -42, 16], [-10, -42, -16]], low: [[0, -14, 22], [0, -14, -22]] },
 };
 
 /** Turns it takes in the air per wu it covers, and what it may come to rest on (radians apart). */
-const SPIN = { drum: [0.021, PI * 2], block: [0.017, PI], brick: [0.015, PI], slab: [0.013, PI], beam: [0.022, PI] };
+const SPIN = { drum: [0.021, PI * 2], block: [0.017, PI], brick: [0.015, PI], slab: [0.013, PI], beam: [0.022, PI], suitcase: [0.02, PI], carryon: [0.022, PI], vending: [0.011, PI * 2] };
 
 /**
  * Lying about, they keep behind the line the fighters fight on, so that nobody's legs are lost in
@@ -37,6 +41,7 @@ export class Lumps {
     this.THREE = THREE;
     this.mats = mats;
     this.scene = scene;
+    this.behind = BEHIND;
     this.barrels = barrels; // the drums, from pieces.js
     this.block = mats.concrete.clone();
     this.block.color.set(0xcfd2d6);
@@ -103,6 +108,8 @@ export class Lumps {
         bar.rotation.z = PI / 2 + j(0.16);
         group.add(bar);
       }
+    } else if (this.buildOwn(q, group, add, R)) {
+      // Another stage's.
     } else {
       for (const y of [-h / 2 + 1.6, h / 2 - 1.6]) add(w, 3.2, 20, mats.steelRed, 0, y, 0);
       add(w - 1, h - 6, 4, mats.steelRed, 0, 0, 0);
@@ -110,6 +117,11 @@ export class Lumps {
     }
     this.scene.add(group);
     return group;
+  }
+
+  /** Another stage's kinds of thing: build it into `group` with `add` and say so. */
+  buildOwn() {
+    return false;
   }
 
   // ---- Movement -------------------------------------------------------------------------------
@@ -124,8 +136,8 @@ export class Lumps {
       let v = this.shown.get(q.key);
       if (!v) {
         const barrel = q.kind === 'drum' ? this.barrels[Number(q.key.slice(6))] : null;
-        v = { group: barrel ? barrel.group : this.build(q), own: !barrel, kind: q.kind, x: q.x, y: q.y, z: BEHIND, angle: 0, turn: 0, lag: 0, slip: 0 };
-        v.prev = { x: q.x, y: q.y, z: BEHIND, angle: 0 };
+        v = { group: barrel ? barrel.group : this.build(q), own: !barrel, kind: q.kind, x: q.x, y: q.y, z: this.behind, angle: 0, turn: 0, lag: 0, slip: 0 };
+        v.prev = { x: q.x, y: q.y, z: this.behind, angle: 0 };
         this.shown.set(q.key, v);
       }
       this.move(q, v, game, particles);
@@ -145,7 +157,7 @@ export class Lumps {
     v.y = q.y;
     v.state = q.state;
     const flying = q.state === 'thrown' || (q.state === 'falling' && Math.abs(q.vx) + Math.abs(q.vy) > 6);
-    v.z += ((holder || flying ? 0 : BEHIND) - v.z) * (holder ? 0.26 : flying ? 0.5 : 0.12);
+    v.z += ((holder || flying ? 0 : this.behind) - v.z) * (holder ? 0.26 : flying ? 0.5 : 0.12);
     const [rate, rest] = SPIN[q.kind];
     const level = Math.round(v.angle / rest) * rest;
     if (holder) {
@@ -199,7 +211,7 @@ export class Lumps {
       v.group.position.set(lerp(v.prev.x, v.x, alpha), -lerp(v.prev.y, v.y, alpha) + h / 2 + corner, lerp(v.prev.z, v.z, alpha));
       v.group.rotation.z = angle;
       // In or near somebody's hands it is drawn with the fighters, or his fingers show through it.
-      const order = v.z > BEHIND * 0.8 ? ORDER : 0;
+      const order = v.z > this.behind * 0.8 ? ORDER : 0;
       if (v.order !== order) {
         v.order = order;
         v.group.traverse((o) => (o.renderOrder = order));

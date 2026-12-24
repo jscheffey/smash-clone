@@ -223,6 +223,12 @@ back about a third of the time, mostly by one fighter sent flying or coming back
 tiny. It now stays with the fight and leaves a straggler to an arrow with their name; a person's own
 fighter is always in the picture. Playtest: does it ever lose somebody you were watching?
 
+**The Airport (2026-12-24):** John asked for a stage "loosely modeled on Terminal" from another game.
+Built as our own airport on its own test page (airport.html, [airport.md](airport.md)): an engine on the
+jet's tail that swallows people and spits them through the lounge, a runaway buggy, and a finale where
+the jet takes off with everyone on it. Awaits his playtest: is the engine fair, does the take-off come
+at the right time, and is it different enough from the Demolition Site.
+
 **Demolition Site, attack trails (2026-12-24):** each fighter's attacks leave their own trail (teal
 slashes, thick juice, purple and gold bat arcs; red on the Juice), a glint warns of a big hit, and hit
 bursts are smaller, point the way of the blow and carry its owner's colours. Cosmetic only. Unchecked:
