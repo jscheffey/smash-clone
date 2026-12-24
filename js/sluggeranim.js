@@ -20,6 +20,7 @@ const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'two', 'ik', 'needle', 'flex'];
 export function carry(f) {
   const { state, move } = f;
   if (state === 'ledge' || state === 'ledgeclimb' || state === 'roll') return 'back';
+  if (f.carry || move?.heave) return 'back'; // both hands on something heavier (demolition/props.js)
   // Out of his hands for the syringe.
   if (move?.juice !== undefined && f.stateFrame < move.juice + 5) return 'back';
   return 'hand';
@@ -151,6 +152,7 @@ export class SluggerAnimator extends Animator {
       T.gy += Math.sin(t * 1.7) * 0.012;
     }
     if (extra?.hand && (f.state === 'ledge' || f.state === 'ledgeclimb')) this.hang(T, f, L, extra.hand);
+    if (f.carry) T.ik = T.two = 0;
     for (const k of EXTRA) {
       T[k] ??= 0;
       springs[k] ??= this.springs.quick;

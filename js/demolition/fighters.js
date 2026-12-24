@@ -6,6 +6,7 @@ import { CHEER_RATE } from '../anim3d.js';
 import { Grapple, throwing } from '../grapple3d.js';
 import { FighterModel } from '../model3d.js';
 import { Ragdoll } from '../ragdoll.js';
+import { teachHeaving } from './heaves.js';
 import { ledgeCorner, surfaceBelow } from '../render.js';
 
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
@@ -79,6 +80,8 @@ class FighterView {
     if (this.model) {
       this.facing.add(this.model.object);
       this.grapple = new Grapple(THREE, this.model, this.key, this.root, this.facing);
+      teachHeaving(this.model.anim);
+      this.load = { key: null, k: 0 }; // the prop its hands are on (lumps.js), and how firmly
     } else {
       // The model didn't load: a capsule in the player's colour keeps the match playable.
       const stand = new THREE.Mesh(new THREE.CapsuleGeometry(f.p.ecbWidth * 0.5, f.p.ecbHeight - f.p.ecbWidth, 6, 16), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
@@ -125,7 +128,12 @@ class FighterView {
 
     const L = layoutOf(f);
     const corner = ledgeCorner(f, game.stage);
-    const extra = corner ? { hand: [corner.x - f.x + f.facing * 10 * L.scale, corner.y - f.y - 4] } : this.grapple.context(f, game);
+    const extra = corner ? { hand: [corner.x - f.x + f.facing * 10 * L.scale, corner.y - f.y - 4] }
+      : f.carry ? { carry: { strain: (1 - f.burden) * 3 } } // 0.5 to 1 or so
+        : this.grapple.context(f, game);
+    // Onto it at once, and off it a moment after it has gone.
+    if (f.carry) this.load.key = f.carry;
+    this.load.k = f.carry ? Math.min(1, this.load.k + 0.3) : Math.max(0, this.load.k - 0.4);
     const rollK = clamp(f.stateFrame / (f.p.rollIntangible?.[1] ?? 1), 0, 1);
     const roll = f.state === 'roll' ? f.dodgeDir * f.facing * (1 - (1 - rollK) * (1 - rollK)) * Math.PI * 2 : 0;
     // The winner dances, whenever they're stood still after the match.
@@ -221,8 +229,17 @@ export class Fighters {
     for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple);
   }
 
-  /** Once they are all drawn: the hands of anyone holding somebody. */
-  drawHands(game) {
-    for (const f of game.fighters) if (!f.out) this.views.get(f.id)?.grapple?.drawHands(f, game, (id) => this.views.get(id)?.grapple);
+  /** Once they are all drawn: the hands of anyone holding somebody, or something (`lumps`). */
+  drawHands(game, lumps) {
+    for (const f of game.fighters) {
+      const view = !f.out && this.views.get(f.id);
+      if (!view?.model) continue;
+      view.grapple.drawHands(f, game, (id) => this.views.get(id)?.grapple);
+      const at = view.load.k > 0 && lumps.hands(f, view.load.key);
+      if (!at) continue;
+      view.root.updateWorldMatrix(true, true);
+      view.model.grasp('R', at.near, view.load.k);
+      view.model.grasp('L', at.far, view.load.k);
+    }
   }
 }

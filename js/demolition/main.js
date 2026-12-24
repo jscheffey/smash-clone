@@ -147,7 +147,7 @@ function startMatch(key) {
   hud.reset(game, labelsFor(key, game.fighters.length));
   $('hint').innerHTML = key === '2p'
     ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu'
-    : '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu';
+    : '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts a drum or a block: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu';
   show('match');
 }
 
@@ -196,7 +196,7 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
     view.reset(game, game.fighters.filter((_, i) => session.spec.players[i].seat === session.seat).map((f) => f.id));
     hud.reset(game, onlineLabels(session));
     document.body.classList.remove('finisher');
-    $('hint').innerHTML = '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>Esc</kbd> leave';
+    $('hint').innerHTML = '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts a drum or a block: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>Esc</kbd> leave';
     document.activeElement?.blur?.(); // Space and Enter are the fighter's now, not a button's
     show('match');
   },

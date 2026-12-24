@@ -123,6 +123,9 @@ js/demolition/jib.js   the finale: that crane's jib falling across the site (pur
 js/demolition/match.js how its matches are set up, offline and online; the online build stamp (pure)
 js/demolition/pace.js its two paces, slower and original: every number that differs (pure)
 js/demolition/turns.js CPUs that wait their turn, at the slower pace (pure)
+js/demolition/props.js what can be picked up, carried and thrown there (drums, blocks, lumps, a beam) (pure)
+js/demolition/propscpu.js CPUs fetching and throwing them (pure)
+js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/daylight.js its evening, sunset to floodlit night by the match clock (pure, cosmetic)
 js/demolition/framing.js what its camera frames: close on the fight, stragglers left to an arrow (pure, cosmetic)
 js/demolition/city.js  its sky and city, by their own shaders
@@ -154,7 +157,7 @@ tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-C
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, ball, jib, pace, turns and match, retime, curve, grapplemoves)
+**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, ball, jib, pace, turns, props, propscpu and match, retime, curve, grapplemoves)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.

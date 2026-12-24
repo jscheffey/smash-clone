@@ -28,6 +28,11 @@ const BREAKS = {
   },
 };
 
+const CLANG = (s, k) => {
+  for (const [f, d] of [[311, 0.7], [523, 0.5], [884, 0.35]]) s.tone({ type: 'triangle', f0: f, f1: f * 0.985, dur: d * (0.5 + 0.5 * k), gain: 0.1 * k });
+  s.noise({ filter: 'lowpass', f0: 1800, f1: 200, dur: 0.12, gain: 0.25 * k });
+};
+
 const SITE_SOUNDS = {
   // Tonnes of iron landing on something: a deep knock, a clank that rings, the chain rattling.
   ballhit: (s, e) => {
@@ -67,6 +72,33 @@ const SITE_SOUNDS = {
     const k = clamp((e.strength ?? 4) / 10, 0.3, 1);
     s.tone({ type: 'triangle', f0: 240, f1: 120, dur: 0.18, gain: 0.2 * k });
     s.noise({ filter: 'bandpass', f0: 900, q: 5, dur: 0.12, gain: 0.2 * k });
+  },
+  // Something heavy coming up off the floor, on its way through the air, landing and breaking up.
+  lift: (s, e) => {
+    s.noise({ filter: 'bandpass', f0: e.kind === 'beam' ? 1500 : 620, f1: 300, q: 1.2, dur: 0.22, gain: 0.16 });
+    s.tone({ f0: 92, f1: 60, dur: 0.16, gain: 0.16, delay: 0.16 });
+  },
+  catch: (s) => {
+    s.noise({ filter: 'lowpass', f0: 1500, f1: 200, dur: 0.09, gain: 0.3 });
+    s.tone({ f0: 150, f1: 70, dur: 0.14, gain: 0.25 });
+  },
+  hurl: (s, e) => {
+    s.noise({ filter: 'bandpass', f0: 240, f1: e.kind === 'beam' ? 900 : 560, q: 0.9, dur: 0.32, gain: 0.26 });
+    if (e.kind === 'drum') s.tone({ type: 'triangle', f0: 170, f1: 110, dur: 0.24, gain: 0.1 });
+  },
+  propbat: (s, e) => (e.kind === 'beam' ? CLANG(s, 0.8) : s.noise({ filter: 'bandpass', f0: 1700, f1: 700, q: 1.5, dur: 0.09, gain: 0.32 })),
+  propland: (s, e) => {
+    const k = clamp((e.strength ?? 6) / 13, 0.2, 1);
+    if (e.kind === 'beam') return CLANG(s, k);
+    s.tone({ f0: 120, f1: 46, dur: 0.2, gain: 0.34 * k });
+    s.noise({ filter: 'lowpass', f0: 1200, f1: 150, dur: 0.14, gain: 0.3 * k });
+    if (k > 0.5) rattle(s, 3, 0.2, 0.1, 1500, 0.03);
+    return undefined;
+  },
+  crumble: (s) => {
+    s.noise({ filter: 'lowpass', f0: 2600, f1: 160, dur: 0.3, gain: 0.42 });
+    s.tone({ f0: 140, f1: 48, dur: 0.2, gain: 0.3 });
+    rattle(s, 9, 0.5, 0.18, 1500, 0.04);
   },
   fuse: (s) => {
     s.noise({ filter: 'highpass', f0: 4200, f1: 6500, dur: 0.55, gain: 0.12 });

@@ -10,6 +10,8 @@ import { EVENING, lampsAt } from './daylight.js';
 import { Debris } from './debris.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
 import { Framing } from './framing.js';
+import { Lumps } from './lumps.js';
+import { PROPS } from './props.js';
 import { box, mesh } from './geo.js';
 import { Particles } from './particles.js';
 import { Pieces } from './pieces.js';
@@ -44,6 +46,7 @@ export class DemolitionView {
     this.world = world;
     this.sun = world.sun;
     this.pieces = new Pieces(THREE, this.mats, this.scene);
+    this.lumps = new Lumps(THREE, this.mats, this.scene, this.pieces.barrels);
     this.hang = new Hang();
     this.debris = new Debris(THREE, RAPIER, this.mats, this.scene);
     this.fighters = new Fighters(THREE, models, this.scene);
@@ -153,7 +156,9 @@ export class DemolitionView {
     this.pieces.wallShown = {};
     this.pieces.loadFell = this.pieces.loadLanded = null;
     this.hang.reset();
+    this.lumps.reset();
     this.pieces.sync(game.site, 0);
+    this.lumps.step(game, this.particles);
     this.debris.syncSite(game.site);
     this.fighters.step(game, []);
   }
@@ -329,6 +334,39 @@ export class DemolitionView {
         // Low over the floor, it drags the dust up after it.
         if (-y > -90) for (let i = -2; i <= 2; i++) p.dust(x + i * 30, 4, 3, Math.abs(e.vx) * 0.4, 16, { alpha: 0.4 });
         break;
+      case 'lift':
+        p.dust(x, y, 5, 1.8, 13, { alpha: 0.45 });
+        break;
+      case 'catch':
+        p.flash(x, y + 20, 46, c.white, 5);
+        p.dust(x, y, 6, 3, 16, { alpha: 0.4 });
+        this.shake(0.1);
+        break;
+      case 'hurl': {
+        const by = game.fighters.find((f) => f.id === e.id);
+        if (by) p.dust(by.x, -by.y, 6, 2.6, 15, { alpha: 0.4 });
+        this.shake(0.06);
+        break;
+      }
+      case 'propbat':
+        p.flash(x, y, 40, c.white, 4);
+        p.sparks(x, y, 8, 8, { dir: Math.atan2(-e.vy, e.vx), spread: 0.6 });
+        this.debris.crumbs(x, y, 0, (e.vx ?? 0) * 0.4, 4, 3, 'rubble', [3, 7]);
+        this.shake(0.1);
+        break;
+      case 'propland': {
+        const k = clamp(e.strength / 13, 0.15, 1.2);
+        const steel = e.kind === 'beam';
+        p.dust(x, y, Math.round(3 + 6 * k), 1.6 + 2.6 * k, 10 + 9 * k, { alpha: 0.5 });
+        if (k > 0.5) this.debris.crumbs(x, y + 6, 0, 0, 4, Math.round(3 * k), 'rubble', [3, 7]);
+        if (steel && k > 0.4) p.sparks(x, y + 4, 8, 7, { dir: Math.PI / 2, spread: 1.2 });
+        this.debris.explode(x, y, 60 * k, 5 * k);
+        this.shake(0.16 * k);
+        break;
+      }
+      case 'crumble':
+        this.crumbled(e);
+        break;
       case 'barrelland':
         p.dust(x, y, 6, 2.4, 14);
         break;
@@ -414,6 +452,35 @@ export class DemolitionView {
     }
   }
 
+  /** A lump somebody threw has had enough: it comes apart where it hit. */
+  crumbled(e) {
+    const p = this.particles;
+    const { x } = e;
+    const y = -e.y;
+    const { w, h } = PROPS[e.kind];
+    const bricks = e.kind === 'brick';
+    const color = new this.THREE.Color();
+    if (e.kind === 'beam') {
+      this.debris.spawn({ pool: 'metal', size: [w * 0.55, h * 0.7, 14], at: [x, y, 0], vel: [e.vx * 0.3, 5, 3], spin: [2, 3, 9] });
+      p.sparks(x, y, 18, 9);
+    }
+    for (let i = 0; i < (e.kind === 'beam' ? 0 : 9); i++) {
+      const tone = 0.5 + Math.random() * 0.3;
+      const s = 0.6 + Math.random() * 0.6;
+      this.debris.spawn({
+        pool: bricks ? 'brick' : 'rubble',
+        size: bricks ? [20 * s, 10 * s, 14 * s] : [17 * s, 14 * s, 16 * s],
+        color: bricks ? color.setRGB(tone, tone * 0.95, tone * 0.93) : null,
+        at: [x + (Math.random() - 0.5) * w * 0.8, y + (Math.random() - 0.5) * h, (Math.random() - 0.5) * 26],
+        vel: [e.vx * (0.1 + Math.random() * 0.5) + (Math.random() - 0.5) * 6, 2 + Math.random() * 6, (Math.random() - 0.4) * 8],
+        spin: [(Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14],
+      });
+    }
+    this.debris.crumbs(x, y, 0, e.vx * 0.4, 5, 7, 'rubble', [3, 8]);
+    p.crumble(x, y, w, h, bricks ? p.colours.brick : p.colours.concrete, 5);
+    this.shake(0.16);
+  }
+
   /** A burst in the loser's colour where they left the screen, pointing back in. */
   knockout(e, game) {
     const f = game.fighters.find((o) => o.id === e.id);
@@ -465,6 +532,7 @@ export class DemolitionView {
     this.fighters.step(game, events);
     for (const f of game.fighters) if (!f.out) this.swings.step(f, this.fighters.of(f, game), this.particles.shed);
     this.hang.step(game, events);
+    this.lumps.step(game, this.particles);
     for (const e of events) this.handle(e, game);
 
     this.debris.setFighters(game.fighters.map((f) => ({ id: f.id, x: f.x, y: f.out ? 2000 : -f.y, vx: f.vx, vy: -f.vy, halfW: f.p.ecbWidth / 2, height: f.p.ecbHeight })));
@@ -600,7 +668,8 @@ export class DemolitionView {
       else this.swings.follow(f, view, alpha);
     }
     this.swings.draw();
-    this.fighters.drawHands(game);
+    this.lumps.draw(game, alpha, this.mine, SLOT_COLORS);
+    this.fighters.drawHands(game, this.lumps);
     this.drawProjectiles(game, alpha);
     this.crane.draw(game, alpha, t);
     this.debris.draw();
