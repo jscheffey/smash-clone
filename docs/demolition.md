@@ -175,8 +175,19 @@ crashing through something, takes control away for 1–2 s: in the air until it 
 `limp.lie` frames on the floor, then a moment of invincibility. `fighter.limp` exists only on this
 stage.
 
+The limp rule, and putting fighters right after a floor has gone, are in `bodies.js` (pure, `LIMP`),
+which any breakable stage can use.
+
 Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with `smash`),
 `stage.createState/sync/step`, `stage.inputs` (game.js), `stage.groundFor/adjustCpu` (cpu.js), `fighter.burden`.
+
+## Another stage on the same page code
+
+`main.js`, `online.js` and `view.js` are not tied to this stage. `<body data-venue="…">` picks a venue
+(`venue.js` is this one): how a match is built, its build stamp, view, sounds, and the few words that
+differ. A view of another stage extends `DemolitionView` and has its own `buildStage`, `resetStage`,
+`stepStage`, `stepLights`, `drawStage` and, if it wants, `leanCamera`, `handle` and `broke`; `Framing`
+subclasses say what the floors and the shows are (`floorOf`, `shows`).
 
 ## Look (cosmetic, js/demolition/)
 

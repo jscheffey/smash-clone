@@ -39,7 +39,7 @@ function floorOf(f) {
 }
 
 /** Those of `live` who are not where most of the fight is. */
-function adrift(live) {
+function adrift(live, floorOf) {
   const floors = live.map(floorOf);
   const on = [0, 1].map((n) => floors.filter((v) => v === n).length);
   if (!on[0] && !on[1]) return []; // nobody is stood anywhere: no fight to stay with
@@ -82,7 +82,7 @@ export class Framing {
     for (const f of live) if (!this.pulls.has(f.id)) this.pulls.set(f.id, { pull: 1, out: false, since: FRAMING.hold });
     const all = shot(live).w;
     let core = live;
-    const stray = adrift(live).filter((f) => !keep.includes(f.id));
+    const stray = adrift(live, this.floorOf).filter((f) => !keep.includes(f.id));
     // If their own fighter is the one away from the rest, they need to see the way back: keep it all.
     const away = keep.length < live.length && live.some((f) => keep.includes(f.id) && this.without(live, f, shot) < all * FRAMING.gain);
     while (!away && core.length > 2) {
@@ -105,6 +105,11 @@ export class Framing {
       }
       p.pull += ((p.out ? 0 : 1) - p.pull) * FRAMING.ease;
     }
+  }
+
+  /** Another stage (../airport/) has floors and shows of its own. */
+  floorOf(f) {
+    return floorOf(f);
   }
 
   without = (list, f, shot) => shot(list.filter((o) => o !== f)).w;

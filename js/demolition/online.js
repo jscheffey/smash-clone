@@ -1,11 +1,10 @@
 // Online play for demolition.html: the room screen (make or join, then who's here and their picks),
 // and the session and connections that carry a match. The netcode and the room server are the main
-// game's (js/session.js, js/netplay.js, js/online.js); match.js says how this page builds a match
+// game's (js/session.js, js/netplay.js, js/online.js); venue.js says how this page builds a match
 // and keeps it from pairing with a main-game page. main.js draws and steps the match itself.
 import { CHARACTERS } from '../config.js';
 import { RoomLink, cleanCode, createRoom, serverUrl } from '../online.js';
 import { OnlineSession } from '../session.js';
-import { SITE_BUILD, SITE_ROSTER, onlineSiteGame } from './match.js';
 import { paceOf } from './pace.js';
 
 const ERRORS = {
@@ -29,8 +28,10 @@ export class Lobby {
    * `root` is #rooms, `readout` the ping line. `hooks`: level() and pace(), chosen on the menu;
    * show() the room screen; start(session) a match; back() out of a match to the room; left() the
    * room; gone(slot) a CPU has someone's fighter; results(session) who wants a rematch changed.
+   * `venue`: which stage this page is (venue.js).
    */
-  constructor(root, readout, params, hooks) {
+  constructor(root, readout, params, hooks, venue) {
+    this.venue = venue;
     this.root = root;
     this.readout = readout;
     this.params = params;
@@ -40,7 +41,7 @@ export class Lobby {
     this.link = null;
     this.code = null;
     this.url = '';
-    this.fighter = SITE_ROSTER[0];
+    this.fighter = venue.roster[0];
     this.fill = true; // CPUs in the empty places
     this.message = null; // { text, until }: a line about someone leaving and the like
     this.view = 'home';
@@ -175,9 +176,9 @@ export class Lobby {
       role,
       character: this.fighter,
       rules: { cpus: this.fill ? PLACES - 1 : 0, level: this.hooks.level(), pace: this.hooks.pace() },
-      build: SITE_BUILD,
-      roster: SITE_ROSTER,
-      makeGame: onlineSiteGame,
+      build: this.venue.build,
+      roster: this.venue.roster,
+      makeGame: this.venue.onlineGame,
     });
     this.session = session;
     this.link = new RoomLink({

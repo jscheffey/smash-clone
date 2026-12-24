@@ -42,18 +42,13 @@ export class DemolitionView {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(CAMERA3D.fov, 16 / 9, 20, 14000);
     this.mats = createMaterials(THREE);
-    const world = buildWorld(THREE, renderer, this.scene, this.mats);
-    this.world = world;
-    this.sun = world.sun;
-    this.pieces = new Pieces(THREE, this.mats, this.scene);
-    this.lumps = new Lumps(THREE, this.mats, this.scene, this.pieces.barrels);
-    this.hang = new Hang();
-    this.debris = new Debris(THREE, RAPIER, this.mats, this.scene);
+    this.framing = new Framing();
+    this.buildStage(RAPIER);
+    this.sun = this.world.sun;
     this.fighters = new Fighters(THREE, models, this.scene);
     this.particles = new Particles(THREE, this.scene, this.mats);
     this.swings = new Swings(THREE, this.scene);
     this.post = new Post(THREE, renderer);
-    this.crane = new Crane(THREE, this.mats, this.scene, world.jib);
     this.projectiles = new Map();
     this.ballGeo = new THREE.SphereGeometry(1, 20, 14);
     this.ballMat = new THREE.MeshStandardMaterial({ color: 0xd8362a, roughness: 0.3, metalness: 0.1, emissive: 0x340805 });
@@ -64,9 +59,49 @@ export class DemolitionView {
     this.inset = 0; // CSS px of the left of the picture the page covers
     this.attract = false;
     this.mine = []; // ids of the fighters played by people at this screen: always in the picture
-    this.framing = new Framing();
     this.resetCamera();
   }
+
+  // ---- What is this stage's own (../airport/view.js has others) ---------------------------------
+
+  /** Its scenery, breakable pieces, props and rubble. */
+  buildStage(RAPIER) {
+    const { THREE, mats, scene } = this;
+    this.world = buildWorld(THREE, this.renderer, scene, mats);
+    this.pieces = new Pieces(THREE, mats, scene);
+    this.lumps = new Lumps(THREE, mats, scene, this.pieces.barrels);
+    this.hang = new Hang();
+    this.debris = new Debris(THREE, RAPIER, mats, scene);
+    this.crane = new Crane(THREE, mats, scene, this.world.jib);
+  }
+
+  resetStage() {
+    this.crane.reset();
+    this.pieces.wallShown = {};
+    this.pieces.loadFell = this.pieces.loadLanded = null;
+  }
+
+  stepStage(game) {
+    const ball = game.site.ball;
+    this.debris.setBall(ball.x, -ball.y, ball.mode !== 'gone');
+    this.crane.step(ball);
+    this.creak(game.site.jib);
+  }
+
+  /** The floodlights coming on: `struck` is for the sound. */
+  stepLights(game) {
+    const lamps = lampsAt(game.stage.times.jib);
+    this.struck = this.banks < 2 && game.clock >= lamps + this.banks * EVENING.apart;
+    if (this.struck) this.banks++;
+  }
+
+  drawStage(game, alpha, t) {
+    this.crane.draw(game, alpha, t);
+    this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.jib, this.clock + alpha, this.dip);
+  }
+
+  /** A last touch on the camera, after everything else has placed it. */
+  leanCamera() {}
 
   setQuality(name) {
     const q = QUALITY[name];
@@ -151,11 +186,9 @@ export class DemolitionView {
     this.particles.reset();
     this.swings.reset();
     this.fighters.reset();
-    this.crane.reset();
+    this.resetStage(game);
     for (const m of this.projectiles.values()) this.scene.remove(m);
     this.projectiles.clear();
-    this.pieces.wallShown = {};
-    this.pieces.loadFell = this.pieces.loadLanded = null;
     this.hang.reset();
     this.lumps.reset();
     this.pieces.sync(game.site, 0);
@@ -537,18 +570,13 @@ export class DemolitionView {
     for (const e of events) this.handle(e, game);
 
     this.debris.setFighters(game.fighters.map((f) => ({ id: f.id, x: f.x, y: f.out ? 2000 : -f.y, vx: f.vx, vy: -f.vy, halfW: f.p.ecbWidth / 2, height: f.p.ecbHeight })));
-    const ball = game.site.ball;
-    this.debris.setBall(ball.x, -ball.y, ball.mode !== 'gone');
-    this.crane.step(ball);
-    this.creak(game.site.jib);
+    this.stepStage(game);
     this.debris.step();
     this.land(this.debris.thuds);
     for (const c of this.debris.crumbled.slice(0, 5)) this.particles.dust(c.x, c.y, c.big ? 3 : 1, 1, c.big ? 15 : 8, { alpha: 0.22, up: 0.4, z: c.z, life: 30 });
     this.particles.step();
 
-    const lamps = lampsAt(game.stage.times.jib);
-    this.struck = this.banks < 2 && game.clock >= lamps + this.banks * EVENING.apart;
-    if (this.struck) this.banks++;
+    this.stepLights(game);
     this.findFinisher(game, events);
     this.stepCamera(game);
     this.trauma = Math.max(0, this.trauma - 0.022);
@@ -626,6 +654,7 @@ export class DemolitionView {
     this.camera.position.set(tx + Math.sin(heading) * dist + jx, ty + dy + pitch * dist + jy, tz + Math.cos(heading) * dist);
     this.camera.lookAt(tx + jx * 0.6, ty + jy * 0.6, tz);
     this.camera.rotateZ((Math.random() - 0.5) * 0.02 * trauma);
+    this.leanCamera(game, alpha);
     this.camera.updateMatrixWorld();
     this.post.composite.uniforms.focus.value = Math.hypot(dist, dy);
   }
@@ -676,10 +705,9 @@ export class DemolitionView {
     this.lumps.draw(game, alpha, this.mine, SLOT_COLORS);
     this.fighters.drawHands(game, this.lumps);
     this.drawProjectiles(game, alpha);
-    this.crane.draw(game, alpha, t);
     this.debris.draw();
     this.particles.draw();
-    this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.jib, this.clock + alpha, this.dip);
+    this.drawStage(game, alpha, t);
     this.fighters.light(this.world.night);
     this.placeCamera(game, alpha, this.clock + alpha);
 
