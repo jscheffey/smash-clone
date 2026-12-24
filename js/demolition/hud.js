@@ -2,7 +2,7 @@
 // the 3-2-1, small name tags and arrows to whoever is off the screen. Nothing pops up on a hit.
 import { PROPS, heldBy } from './props.js';
 
-const COLOURS = ['#ff4d6d', '#3da5ff', '#ffc93c', '#4be07a'];
+export const COLOURS = ['#ff4d6d', '#3da5ff', '#ffc93c', '#4be07a'];
 const RAMP = [[0, [255, 255, 255]], [50, [255, 224, 138]], [100, [255, 150, 74]], [160, [255, 76, 70]]];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 

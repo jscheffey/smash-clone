@@ -108,6 +108,10 @@ export class Pendant {
     });
   }
 
+  hide() {
+    this.group.visible = false;
+  }
+
   draw(game, alpha, t) {
     if (!this.group.visible) return;
     const { ball, controls } = game.site;

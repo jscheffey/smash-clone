@@ -21,37 +21,41 @@
 
   <div id="loading">Building the site…</div>
 
-  <div id="menu" class="d-screen d-menu" hidden>
-    <h1><span>DEMOLITION</span><span>SITE</span></h1>
-    <p class="d-tag">Two lives each. Nothing here is built to last.</p>
-    <div class="d-choices">
-      <button type="button" data-start="chud"><b>Play Chud</b><small>against the CPU</small></button>
-      <button type="button" data-start="kettle"><b>Play Juice Boy</b><small>against the CPU</small></button>
-      <button type="button" data-start="slugger"><b>Play Slugger</b><small>against the CPU</small></button>
-      <button type="button" data-start="2p" class="d-keys"><b>Two players</b><small>one keyboard</small></button>
-      <button type="button" data-start="watch"><b>Watch</b><small>CPU against CPU</small></button>
-      <button type="button" data-start="practice"><b>Practice</b><small>learn every move</small></button>
-      <button type="button" data-start="online"><b>Play online</b><small>with friends, by link</small></button>
+  <div id="menu" class="d-screen d-front" hidden>
+    <header>
+      <h1><span>DEMOLITION</span><span>SITE</span></h1>
+      <p class="d-tag">Pick your fighter. Two lives each, and nothing here is built to last.</p>
+    </header>
+    <!-- A button over each fighter (main.js). -->
+    <div id="cast"></div>
+    <div class="d-options">
+      <div class="d-levels" aria-label="Fighters">
+        <span>Fighters</span>
+        <button type="button" data-count="4">4</button>
+        <button type="button" data-count="2">2</button>
+      </div>
+      <div class="d-levels" aria-label="CPU level">
+        <span>CPU</span>
+        <button type="button" data-level="easy">Easy</button>
+        <button type="button" data-level="normal">Normal</button>
+        <button type="button" data-level="hard">Hard</button>
+      </div>
+      <div class="d-levels" aria-label="Pace">
+        <span>Pace</span>
+        <button type="button" data-pace="slower">Slower</button>
+        <button type="button" data-pace="original">Original</button>
+      </div>
     </div>
-    <div class="d-levels d-pace" aria-label="Pace">
-      <span>Pace</span>
-      <button type="button" data-pace="slower">Slower</button>
-      <button type="button" data-pace="original">Original</button>
-      <small class="d-pace-note"></small>
-    </div>
-    <div class="d-levels" aria-label="Fighters and CPU level">
-      <span>Fighters</span>
-      <button type="button" data-count="4">4</button>
-      <button type="button" data-count="2">2</button>
-      <span>CPU</span>
-      <button type="button" data-level="easy">Easy</button>
-      <button type="button" data-level="normal">Normal</button>
-      <button type="button" data-level="hard">Hard</button>
-      <button type="button" data-fps class="d-fps-toggle">Frame rate</button>
-    </div>
-    <p class="d-how">Shield + attack beside a fuel drum, a block or a lump of wall lifts it. Attack throws it, the way you hold.</p>
-    <p class="d-note">A test version on its own page. See also the <a href="./airport.html">Airport</a> and <a href="./">the regular game</a>.</p>
-    <p class="d-credit">Chud, Juice Boy and Slugger models made with Meshy (CC BY 4.0), modified. Rubble physics: Rapier.</p>
+    <footer>
+      <div class="d-ways">
+        <button type="button" data-start="2p" class="d-keys"><b>Two players</b><small>one keyboard</small></button>
+        <button type="button" data-start="practice"><b>Practice</b><small>learn every move</small></button>
+        <button type="button" data-start="watch"><b>Watch</b><small>four CPUs</small></button>
+        <button type="button" data-start="online"><b>Play online</b><small>with friends, by link</small></button>
+      </div>
+      <p class="d-note">A test version on its own page. See also the <a href="./airport.html">Airport</a> and <a href="./">the regular game</a>. <button type="button" data-fps>Frame rate</button></p>
+      <p class="d-credit">Models made with Meshy (CC BY 4.0), modified. Rubble physics: Rapier.</p>
+    </footer>
   </div>
 
   <!-- Online: make a room or join one, then who's here (online.js shows one part at a time). -->
@@ -94,6 +98,7 @@
   <div id="results" class="d-screen d-results" hidden>
     <h2 id="winner"></h2>
     <p id="winner-sub"></p>
+    <ol id="places"></ol>
     <div class="d-choices">
       <button type="button" id="again"><b>Again</b></button>
       <button type="button" id="other-pace"><b></b></button>

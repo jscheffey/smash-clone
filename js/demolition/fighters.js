@@ -14,6 +14,8 @@ import { Reeling, composed } from './reeling.js';
 import { addEdge, edgeLight, hiddenPart } from './standout.js';
 
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
+// On the front page: how far whoever is picked steps forward, how long they show off, and how often.
+const SHOW = { forward: 62, hops: Math.round((Math.PI * 8) / CHEER_RATE), again: 460 };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -117,9 +119,9 @@ class FighterView {
   }
 
   /** One simulation step: the animation, and the floppy body if it has the fighter. */
-  step(f, game, events, of, alarms, aside = 0) {
+  step(f, game, events, of, alarms, aside = 0, shown = null) {
     this.wasAside = this.aside;
-    this.aside += (aside - this.aside) * (f.out ? 1 : PASSING.ease);
+    this.aside += ((shown === null ? aside : SHOW.forward) - this.aside) * (f.out ? 1 : PASSING.ease);
     this.root.position.z = 0; // the floppy body and the hands work on the plane; draw() moves the lot
     if (f.out) {
       this.grapple?.reset();
@@ -145,7 +147,8 @@ class FighterView {
     // The winner dances, whenever they're stood still after the match.
     const still = f.grounded && !f.move && (f.state === 'idle' || f.state === 'run') && Math.abs(f.vx) < 1.5 && !this.grapple.body.active;
     const won = game.phase === 'over' && game.winner === f.id && game.frame - game.overFrame > 14;
-    this.cheer = won && still ? (this.cheer === null ? 0 : this.cheer + 1) : null;
+    const showing = shown !== null && shown % SHOW.again < SHOW.hops;
+    this.cheer = (won || showing) && still ? (this.cheer === null ? 0 : this.cheer + 1) : null;
     this.model.step(composed(f), L, game.frame, { extra, roll, cheer: this.cheer });
 
     this.grapple.step(f, game, mine, (f.limp ?? 0) > 0, of);
@@ -252,10 +255,11 @@ export class Fighters {
     this.edge.value.setRGB(...edgeLight(night));
   }
 
-  /** `alarms`: what is on the move that they should watch out for (alive.js). */
-  step(game, events, alarms = []) {
+  /** `alarms`: what is on the move that they should watch out for (alive.js). `picked`: on the front page,
+   *  { id, age }: who is picked and for how many steps. */
+  step(game, events, alarms = [], picked = null) {
     const aside = asides(game.fighters);
-    for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple, alarms, aside[f.id]);
+    for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple, alarms, aside[f.id], picked?.id === f.id ? picked.age : null);
   }
 
   /** Once they are all drawn: the hands of anyone holding somebody, or something (`lumps`). */

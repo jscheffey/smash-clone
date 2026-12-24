@@ -24,6 +24,9 @@ export const RULES = {
   squeezeLaunch: MATCH.squeezeLaunch,
 };
 
+/** The site's timetable (over TIMES, site.js) when nothing is to happen by itself: practice, the front page. */
+export const QUIET = { firstWait: 1e9, ready: [60, 60], loo: [1e9, 1e9], jib: 1e9, drums: [0, 1e9, 1e9], respawn: 420, settle: 0 };
+
 /** The fighters this page has a 3D model for. */
 export const SITE_ROSTER = ['brawler', 'kettle', 'slugger'];
 
@@ -43,6 +46,23 @@ export function siteGame({ lineup, seed, pace: name = 'original', times = null, 
   });
   for (const brain of game.cpus.values()) brain.p = pacedCpu(brain.p, pace);
   return game;
+}
+
+export const CAST = { apart: 132, rules: { stocks: null, countdownFrames: 0, squeezeStart: null } };
+
+/** For the front page: one of each fighter side by side, `at` along `floor`, with nothing going on. */
+export function standCast(game, at, floor) {
+  const mid = (game.fighters.length - 1) / 2;
+  game.fighters.forEach((f, i) => {
+    f.placeOnGround(at + (i - mid) * CAST.apart, floor);
+    f.facing = i > mid ? -1 : 1;
+  });
+  return game;
+}
+
+export function siteCast(pace) {
+  const game = siteGame({ lineup: SITE_ROSTER.map((character) => ({ kind: 'player', character })), seed: 1, pace, times: { ...QUIET, drums: [1e9, 1e9, 1e9] }, ...CAST.rules });
+  return standCast(game, 0, game.stage.byId.deck0);
 }
 
 /** The game an online 'start' message describes: every page builds exactly this. */

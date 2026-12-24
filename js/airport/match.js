@@ -6,7 +6,7 @@ import { ELBOW } from '../demolition/bodies.js';
 import { PACES, pacedCharacter, pacedCpu, paceOf } from '../demolition/pace.js';
 import { CARRY, PROPS, heaver } from '../demolition/props.js';
 import { FETCH } from '../demolition/propscpu.js';
-import { SITE_ROSTER } from '../demolition/match.js';
+import { CAST, SITE_ROSTER, standCast } from '../demolition/match.js';
 import { BUILD } from '../session.js';
 import { checksum } from '../snapshot.js';
 import { BUGGY } from './buggy.js';
@@ -27,19 +27,25 @@ export const RULES = {
 
 export const ROSTER = SITE_ROSTER;
 
-/** A new match. `lineup` as Game takes it; `pace` a key of PACES; `extra` over the rules. */
-export function airportGame({ lineup, seed, pace: name = 'slower', ...extra }) {
+/** A new match. `lineup` as Game takes it; `pace` a key of PACES; `times` over the timetable, `extra` over the rules. */
+export function airportGame({ lineup, seed, pace: name = 'slower', times = null, ...extra }) {
   const pace = paceOf(name);
   const game = new Game({
     ...RULES,
     ...pace.rules,
     ...extra,
-    stage: createGateStage(pace, TIMES[Object.hasOwn(TIMES, name) ? name : 'original']),
+    stage: createGateStage(pace, { ...TIMES[Object.hasOwn(TIMES, name) ? name : 'original'], ...times }),
     lineup: lineup.map((e) => ({ ...e, character: heaver(pacedCharacter(e.character, pace)) })),
     cpuSeed: seed,
   });
   for (const brain of game.cpus.values()) brain.p = pacedCpu(brain.p, pace);
   return game;
+}
+
+/** For the front page: one of each fighter at the gate, and nothing leaving (../demolition/match.js). */
+export function airportCast(pace) {
+  const game = airportGame({ lineup: ROSTER.map((character) => ({ kind: 'player', character })), seed: 1, pace, times: { engine: 1e9, buggy: 1e9, roll: 1e9, bags: 1e9 }, ...CAST.rules });
+  return standCast(game, -235, game.stage.byId.deck);
 }
 
 /** The game an online 'start' message describes: every page builds exactly this. */

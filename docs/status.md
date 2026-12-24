@@ -245,6 +245,10 @@ noticed and understood without being told, and is it too easy to be the one unde
 anybody through. The crane now sets one down at about 22 s, and again later: knock somebody through it, or
 break it and throw the bowl. Playtest: is it funny the fifth time, and is it ever just in the way?
 
+**Demolition Site and Airport, front page and results (2026-12-24):** the fighters stand on the front page to be
+picked, in place of a dark list of buttons; the key help is legible; the results show places, knockouts,
+damage and pieces broken instead of lying over the damage cards.
+
 **Fighters take up room (2026-12-24):** on both breakable stages two fighters no longer stand inside each
 other: on their feet they ease apart, and when they cross, one passes in front. Playtest: does being
 nudged ever feel like the controls are fighting you?
