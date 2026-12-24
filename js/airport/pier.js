@@ -173,16 +173,25 @@ export class Pier {
     this.put(g, 64, 40, 26, m.dark, -236, 20, -146);
     this.put(g, 70, 4, 32, m.trim, -236, 42, -146);
     this.put(g, 22, 16, 3, m.lamp, -244, 53, -142, { cast: false }).rotation.x = -0.2;
-    this.put(g, 78, 38, 5, m.dark, -268, 178, BACK + 20, { cast: false });
-    g.add(mesh(THREE, new THREE.PlaneGeometry(74, 34), sign(THREE, 'GATE 7', 74, 34), -268, 178, BACK + 23, { cast: false }));
+    // (The sign hangs from the roof, and swings in the engine's blast.)
+    const hung = (this.sign = new THREE.Group());
+    hung.position.set(-268, 224, BACK + 20);
+    this.put(hung, 78, 38, 5, m.dark, 0, -46, 0, { cast: false });
+    for (const x of [-30, 30]) this.put(hung, 2.5, 28, 2.5, m.trim, x, -14, 0, { cast: false });
+    hung.add(mesh(THREE, new THREE.PlaneGeometry(74, 34), sign(THREE, 'GATE 7', 74, 34), 0, -46, 3, { cast: false }));
+    this.group.add(hung);
     const leaf = new THREE.MeshStandardMaterial({ color: 0x3f7a4c, roughness: 0.8, side: THREE.DoubleSide });
     g.add(mesh(THREE, new THREE.CylinderGeometry(13, 9, 24, 14), m.panel, -372, 12, -150));
+    const plant = (this.plant = new THREE.Group());
     for (let i = 0; i < 9; i++) {
-      const l = mesh(THREE, new THREE.ConeGeometry(5, 48, 4), leaf, -372, 42, -150);
+      const l = mesh(THREE, new THREE.ConeGeometry(5, 48, 4), leaf, 0, 18, 0);
       l.rotation.set(Math.cos(i * 2.4) * 0.6, 0, Math.sin(i * 2.4) * 0.6);
       l.translateY(14);
-      g.add(l);
+      plant.add(l);
     }
+    mergeStatic(THREE, plant);
+    plant.position.set(-372, 24, -150);
+    this.group.add(plant);
     // Posts holding the pier up.
     for (const x of [left + 26, mid, right - 26]) this.put(g, 26, 206, 26, m.wall, x, -139, -126);
     mergeStatic(THREE, g);
@@ -406,15 +415,21 @@ export class Pier {
 
   // ---- Each frame -------------------------------------------------------------------------------
 
-  /** Match the state, `alpha` through the last step. `gone`, `up`: where the airport is drawn. */
-  sync(st, frame, alpha, { gone, up }) {
+  /** Match the state, `alpha` through the last step. `gone`, `up`: where the airport is drawn. `gust`: 0..1, the blast in the lounge. */
+  sync(st, frame, alpha, { gone, up }, gust = 0) {
     this.group.visible = gone < 1900;
     if (!this.group.visible) return;
     this.group.position.set(-gone, -up, 0);
+    const t = frame + alpha;
+    const blowing = st.engine.mode === 'pull';
+    this.sign.rotation.z = -gust * (0.42 + 0.16 * Math.sin(t * 0.19));
+    this.plant.rotation.z = gust * (0.85 + 0.12 * Math.sin(t * 0.55));
     st.glass.forEach((panes, side) => panes.forEach((hp, j) => {
       const g = this.glass[side][j];
       g.visible = hp > 0;
       g.userData.cracked.visible = hp > 0 && hp < GATE.glass.hp;
+      // It rattles in its frame while the engine blows at it.
+      g.position.x = side && blowing ? Math.sin(t * 2.9 + j * 2) * (0.5 + 1.3 * (1 - hp / GATE.glass.hp)) : 0;
     }));
     st.bridge.forEach((hp, i) => {
       const g = this.bridge[i];

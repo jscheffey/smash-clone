@@ -1,12 +1,14 @@
 // The engine on the jet's tail (pure; numbers in ENGINE). Now and then it runs up: a warning while the
 // fan winds round, then it pulls everything along the roof toward its mouth, harder the nearer it is.
-// Whoever goes in is thrown out of the back, over the bridge and through the lounge's glass. A
-// suitcase that goes in chokes it: it bangs, coughs fire and stops.
+// Whoever goes in is thrown out of the back, over the bridge and through the lounge's glass. All the
+// while its blast goes the same way: over the tail and the bridge, up to the lounge's end wall, which
+// shelters whoever is behind it until it bursts, and then on through. A suitcase that goes in chokes
+// it: it bangs, coughs fire and stops.
 //
 // off → warn → pull → down → off. State: game.site.engine.
 import { itemHit } from '../items.js';
 import { PROPS } from '../demolition/props.js';
-import { GATE, settled } from './gate.js';
+import { GATE, paneRect, settled } from './gate.js';
 
 export const ENGINE = {
   warn: 130, // winding up: a hum rising, the lip lights, no pull yet
@@ -17,12 +19,18 @@ export const ENGINE = {
   near: 7.4, // wu/frame at the mouth (nobody outruns it there)
   far: 1.2, // ... and at the end of its reach
   brace: 0.45, // × that with a shield up
+  takes: 1.15, // × that for a thing in the air: thrown at the engine, in it goes,
+  drags: 0.2, // ... and for one standing on the roof, which goes in by itself only from close by
   bite: 9, // this close to the mouth and in it goes
   inside: 38, // frames going through
-  out: { damage: 14, baseKnockback: 14.5, knockbackGrowth: 0.06, angle: 26 },
+  out: { damage: 16, baseKnockback: 14.5, knockbackGrowth: 0.14, angle: 26 },
   choke: { radius: 130, damage: 8, baseKnockback: 9, knockbackGrowth: 0.05, angle: 40 },
-  blast: 3.2, // wu/frame straight behind it, fading to nothing `trail` away
-  trail: 260,
+  // The blast behind it:
+  blast: 5, // wu/frame right behind it,
+  gust: 1.7, // ... `trail` away, as far as it is felt,
+  trail: 560,
+  aloft: 1.25, // × that with nothing underfoot to hold on to
+  pane: 80, // frames of it that a pane of glass takes
 };
 
 export const createEngine = () => ({ mode: 'off', t: 0, runs: 0, last: -1, choked: 0 });
@@ -41,7 +49,23 @@ export function pullAt(st, x, y) {
   return on * (ENGINE.far + (ENGINE.near - ENGINE.far) * close(d));
 }
 
-export function stepEngine(game, st, live, events) {
+/** The wall of the lounge that faces the engine is still up at the height of a body at `y` (feet)? */
+const sheltered = (st, x, y) => {
+  if (st.roll.gone || x > GATE.glass.at[1]) return false;
+  const j = Math.max(0, Math.floor((40 - y) / GATE.glass.pane)); // (the pane level with their middle)
+  return j < GATE.glass.panes && st.glass[1][j] > 0;
+};
+
+/** The blast (wu/frame, away from the engine) on a body at (x, y feet), or 0. */
+export function blastAt(st, x, y) {
+  const d = GATE.engine.left - x;
+  if (st.engine.mode !== 'pull' || d < 0 || d > ENGINE.trail || y > 24 || y < GATE.engine.top - 40 || sheltered(st, x, y)) return 0;
+  const on = Math.min(1, st.engine.t / 30);
+  const k = 1 - d / ENGINE.trail;
+  return on * (ENGINE.gust + (ENGINE.blast - ENGINE.gust) * k * k) * Math.min(1, k * 8);
+}
+
+export function stepEngine(game, st, live, events, kit) {
   const e = st.engine;
   const { times } = game.stage;
   e.t++;
@@ -65,7 +89,7 @@ export function stepEngine(game, st, live, events) {
   if (e.mode === 'pull') {
     pullBodies(st, live, events);
     pullProps(game, st, live, events);
-    blowBehind(st, live);
+    blowBehind(st, live, kit);
   }
   for (const f of game.fighters) if (f.swallowed) passThrough(game, f, events);
 }
@@ -127,7 +151,7 @@ function pullProps(game, st, live, events) {
     if (q.state === 'held' || q.state === 'gone') continue;
     const pull = pullAt(st, q.x, q.y);
     if (!pull) continue;
-    q.x -= pull * 1.15;
+    q.x -= pull * (q.state === 'idle' ? ENGINE.drags : ENGINE.takes);
     if (q.x - PROPS[q.kind].w / 2 > mouth + ENGINE.bite || q.y < GATE.engine.top + 10) continue;
     q.state = 'gone';
     st.engine.choked = 150;
@@ -144,13 +168,16 @@ function pullProps(game, st, live, events) {
   }
 }
 
-/** Behind it, everything is blown back toward the lounge. */
-function blowBehind(st, live) {
-  const from = GATE.engine.left;
-  const push = (x, y) => {
-    const d = from - x;
-    return d < 0 || d > ENGINE.trail || y > 10 || y < GATE.engine.top ? 0 : ENGINE.blast * (1 - d / ENGINE.trail);
-  };
-  for (const f of live) if (!f.swallowed && FREE.includes(f.state)) f.x -= push(f.x, f.y) * (f.shielding ? ENGINE.brace : 1);
-  for (const q of st.loose) if (q.state !== 'held') q.x -= push(q.x, q.y);
+/** Behind it, everything goes the way of the blast: people, cases, and in the end the lounge's glass. */
+function blowBehind(st, live, kit) {
+  for (const f of live) {
+    if (f.swallowed || f.intangible || f.invincible > 0 || !FREE.includes(f.state)) continue;
+    f.x -= blastAt(st, f.x, f.y) * (f.shielding ? ENGINE.brace : 1) * (f.grounded ? 1 : ENGINE.aloft);
+  }
+  for (const q of st.loose) if (q.state !== 'held' && q.state !== 'gone') q.x -= blastAt(st, q.x, q.y) * (q.kind === 'vending' ? 0.2 : 0.8);
+  if (st.roll.gone || st.engine.t % 16) return;
+  for (let j = 0; j < GATE.glass.panes; j++) {
+    const rect = paneRect(st, 1, j);
+    if (st.glass[1][j] > 0) kit.damage({ key: `glass1${j}`, kind: 'glass', side: 1, j, rect }, (GATE.glass.hp * 16) / ENGINE.pane + 0.01, { x: rect.right, y: (rect.top + rect.bottom) / 2, vx: -11, vy: -1, cause: 'blast' });
+  }
 }

@@ -4,7 +4,7 @@ import { DemolitionView } from '../demolition/view.js';
 import { propAlarms } from '../demolition/alive.js';
 import { PROPS } from '../demolition/props.js';
 import { BUGGY } from './buggy.js';
-import { ENGINE } from './engine.js';
+import { ENGINE, blastAt, pullAt } from './engine.js';
 import { GateFraming } from './framing.js';
 import { GATE } from './gate.js';
 import { buildJet } from './jet.js';
@@ -19,6 +19,9 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const MOUTH = { x: GATE.engine.right, y: -GATE.engine.top / 2 };
 const NOTHING = { x: 0, y: 0, lean: 0 };
 
+/** The wind on a fighter: into the engine, out of the back of it, or the jet's own speed. It all blows to the left. */
+const windOn = (f, st) => -Math.max(pullAt(st, f.x, f.y), blastAt(st, f.x, f.y), st.roll.v * 0.16);
+
 export class GateView extends DemolitionView {
   buildStage(RAPIER) {
     const { THREE, mats, scene } = this;
@@ -28,7 +31,7 @@ export class GateView extends DemolitionView {
     scene.add(this.jet.group);
     this.pier = new Pier(THREE, mats, scene);
     // The base view asks its pieces to keep up with the state; ours need to know where the airport is.
-    this.pieces = { sync: (st, frame, alpha = 1) => this.pier.sync(st, frame, alpha, this.drawn(st, alpha)) };
+    this.pieces = { sync: (st, frame, alpha = 1) => this.pier.sync(st, frame, alpha, this.drawn(st, alpha), this.gust) };
     this.lumps = new Luggage(THREE, mats, scene);
     this.hang = { reset() {}, step() {}, of: () => NOTHING, under: () => NOTHING }; // nothing here sways
     this.debris = new Rubble(THREE, RAPIER, mats, scene);
@@ -39,6 +42,7 @@ export class GateView extends DemolitionView {
     this.haze = new THREE.Color(0xc8d0dc);
     this.spin = 0;
     this.rate = 0;
+    this.gust = 0; // how hard the blast blows in the lounge, 0..1
   }
 
   /** Where the airport is, `alpha` through the last step: { gone, up, v }. */
@@ -49,8 +53,10 @@ export class GateView extends DemolitionView {
 
   resetStage() {
     this.spin = this.rate = 0;
+    this.gust = 0;
     this.lean = 0;
     this.jet.gear.scale.y = 1;
+    this.fighters.windOn = (f, game) => windOn(f, game.site);
   }
 
   /** The buggy is worth keeping an eye on too. */
@@ -80,7 +86,12 @@ export class GateView extends DemolitionView {
     const rolling = roll.mode === 'gate' ? 0 : roll.mode === 'warn' ? (0.3 * roll.t) / ROLL.warn : 0.3 + 0.3 * clamp(roll.v / 20, 0, 1);
     this.rate += (Math.max(full, rolling) - this.rate) * 0.12;
     this.spin += this.rate;
-    if (engine.mode === 'pull') this.inflow(engine);
+    if (engine.mode === 'pull') {
+      this.inflow(engine);
+      this.outflow(game.site);
+    }
+    const inside = engine.mode === 'pull' && !roll.gone && game.site.glass[1].some((hp) => hp <= 0);
+    this.gust += ((inside ? 1 : 0) - this.gust) * (inside ? 0.09 : 0.035);
     if (engine.mode === 'warn' && engine.t % 5 === 0) this.particles.dust(MOUTH.x + rand(60, 220), 4, 1, 0.8, 7, { alpha: 0.25, up: 0.2 });
     if (engine.choked > 0) this.smoulder(engine.choked);
     if (roll.v > 0) this.slipstream(game, roll);
@@ -109,9 +120,28 @@ export class GateView extends DemolitionView {
       });
     }
     p.emit(p.smoke, { x: MOUTH.x + rand(40, 260), y: rand(2, 46), z: rand(-40, 40), vx: rand(-10, -5), vy: rand(0, 1.8), from: 9, to: 32, life: 20, alpha: 0.34, color: this.haze, drag: 1.03 });
-    // The jet blast behind, back across the bridge.
-    p.emit(p.smoke, { x: GATE.engine.left - 14, y: MOUTH.y + rand(-22, 22), z: rand(-20, 20), vx: rand(-17, -11), vy: rand(-1.8, 0.6), from: 22, to: rand(60, 100), life: rand(16, 28), alpha: 0.2, color: this.haze, drag: 0.96, rise: 3 });
     this.shake(0.018);
+  }
+
+  /** The blast behind it: hot haze and streaks over the bridge, up to the glass, or on through the lounge once that has gone. */
+  outflow(st) {
+    const p = this.particles;
+    const on = Math.min(1, st.engine.t / 30);
+    const back = GATE.engine.left - 12;
+    const wall = GATE.glass.at[1];
+    p.emit(p.smoke, { x: back, y: MOUTH.y + rand(-24, 20), z: rand(-24, 24), vx: rand(-19, -13), vy: rand(-2, 0.4), from: 22, to: rand(70, 120), life: rand(12, 18), alpha: 0.2 * on, color: this.haze, drag: 0.98, rise: 3 });
+    p.emit(p.light, { x: back + 6, y: MOUTH.y + rand(-14, 10), z: rand(-16, 22), vx: rand(-13, -8), vy: rand(-0.6, 0.6), from: rand(26, 44) * on, to: 8, life: rand(6, 11), color: p.colours.fire, cool: p.colours.red, alpha: 0.42 * on });
+    for (let i = 0; i < 5; i++) {
+      if (Math.random() > on) continue;
+      const y = rand(6, 140);
+      const open = st.roll.gone || st.glass[1][Math.min(GATE.glass.panes - 1, Math.floor(y / GATE.glass.pane))] <= 0;
+      const x = open ? rand(-430, back) : rand(wall + 70, back);
+      const vx = -rand(17, 25) * (1 - 0.45 * clamp((back - x) / ENGINE.trail, 0, 1));
+      const life = open ? rand(12, 20) : Math.min(16, (x - wall) / -vx);
+      p.emit(p.spark, { x, y, z: rand(-70, 60), vx, vy: rand(-0.7, 0.4), from: 2.8, to: 1.6, life, color: this.white, alpha: 0.5 * on, drag: 1, stretch: 4.6, rise: 4, fade: 0.5, spin: 0 });
+    }
+    // What does not get through the glass goes up it.
+    if (!st.roll.gone && st.glass[1][0] > 0 && st.engine.t % 3 === 0) p.emit(p.smoke, { x: wall + 14, y: rand(10, 120), z: rand(-40, 40), vx: rand(0, 1.5), vy: rand(3, 7), from: 14, to: 50, life: 18, alpha: 0.2 * on, color: this.haze, drag: 0.97 });
   }
 
   /** A choked engine smokes for a while. */
@@ -195,8 +225,15 @@ export class GateView extends DemolitionView {
   // ---- Events ---------------------------------------------------------------------------------------
 
   handle(e, game) {
-    super.handle(e, game);
     const p = this.particles;
+    if (e.type === 'crack' && e.kind === 'glass') {
+      // Splinters of it, not the grey chips of a building site.
+      this.debris.crumbs(e.x, -e.y, 40, (e.vx ?? 0) * 0.4, 3, 3, 'glass', [3, 7]);
+      p.sparks(e.x, -e.y, 5, 5, { color: this.white, size: 2, life: 16 });
+      this.shake(0.05);
+      return;
+    }
+    super.handle(e, game);
     const c = p.colours;
     const x = e.x ?? 0;
     const y = -(e.y ?? 0);
@@ -274,6 +311,8 @@ export class GateView extends DemolitionView {
       p.crumble(x, y, 30, 70, this.haze, 3);
       this.shake(e.cause === 'collapse' ? 0.12 : 0.36);
       if (e.cause === 'smash') this.zoom(x, y, 0.12, 40);
+      // Every loose bit of paper in the place goes with it.
+      if (e.cause === 'blast') this.debris.unpack(x - 30, y, -26, 1, 6);
     } else if (e.kind === 'deck') {
       this.debris.breakBridge(e, r);
       p.crumble(x, y, 90, 40, c.concrete, 8);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { BUGGY } from '../js/airport/buggy.js';
-import { ENGINE, pullAt } from '../js/airport/engine.js';
+import { ENGINE, blastAt, pullAt } from '../js/airport/engine.js';
 import { GATE, TIMES } from '../js/airport/gate.js';
 import { AIRPORT_BUILD, airportGame, onlineAirportGame } from '../js/airport/match.js';
 import { GateFraming } from '../js/airport/framing.js';
@@ -94,6 +94,52 @@ test('running away early gets clear of the engine; over the top of it there is n
   assert.ok(pullAt(game.site, 200, 0) > pullAt(game.site, 400, 0));
 });
 
+test('its blast blows people back over the bridge, and a shield holds against it', () => {
+  const blown = (input) => {
+    const game = duel();
+    const [f, other] = game.fighters;
+    stand(game, f, -60);
+    stand(game, other, 420);
+    game.site.engine = { mode: 'pull', t: 40, runs: 1, last: -1, choked: 0 };
+    run(game, 25, input);
+    return -60 - f.x;
+  };
+  const stood = blown(NO_INPUT);
+  assert.ok(stood > 60, `${stood}`);
+  assert.ok(blown({ ...NO_INPUT, shield: true }) < stood * 0.6);
+});
+
+test('the glass shelters the lounge from the blast until it bursts, and then it blows through', () => {
+  const game = duel();
+  const [f, other] = game.fighters;
+  stand(game, f, -300);
+  stand(game, other, 420);
+  at(game, TIMES.slower.engine);
+  run(game, ENGINE.warn + 40);
+  assert.equal(game.site.engine.mode, 'pull');
+  assert.equal(f.x, -300);
+  assert.equal(blastAt(game.site, -300, 0), 0);
+  const events = run(game, ENGINE.pane);
+  assert.ok(events.some((e) => e.type === 'break' && e.kind === 'glass' && e.cause === 'blast'));
+  assert.deepEqual(game.site.glass[1], [0, 0, 0]);
+  assert.ok(blastAt(game.site, -300, 0) > 0 && f.x < -300);
+  assert.ok(blastAt(game.site, -60, 0) > blastAt(game.site, -300, 0));
+  assert.equal(blastAt(game.site, -60, GATE.apron.top), 0, 'nothing of it down on the ground');
+});
+
+test('at the slower pace the engine gets two runs in before the jet leaves, and nothing overlaps', () => {
+  const game = duel();
+  game.fighters.forEach((f, i) => stand(game, f, -420 + i * 60, 'apron'));
+  game.site.loose = [];
+  const events = run(game, TIMES.slower.roll + 200);
+  const when = (type) => events.filter((e) => e.type === type).map((e) => e.frame);
+  assert.equal(when('enginewarn').length, 2);
+  assert.equal(when('buggywarn').length, 1);
+  const [first, second] = when('enginewarn');
+  assert.ok(when('enginedown')[0] < when('buggywarn')[0] && when('buggyland')[0] < second && first < second);
+  assert.ok(when('enginedown')[1] < when('rollwarn')[0]);
+});
+
 test('a suitcase in the engine chokes it', () => {
   const game = duel();
   game.fighters.forEach((f, i) => stand(game, f, -420 + i * 60));
@@ -103,6 +149,15 @@ test('a suitcase in the engine chokes it', () => {
   assert.ok(events.some((e) => e.type === 'choke'));
   assert.equal(game.site.engine.mode, 'down');
   assert.ok(!game.site.loose.some((q) => q.key === 'loose9'));
+});
+
+test('the suitcase on the roof does not choke the engine by itself', () => {
+  const game = duel();
+  game.fighters.forEach((f, i) => stand(game, f, -420 + i * 60));
+  at(game, TIMES.slower.engine);
+  const events = run(game, ENGINE.warn + ENGINE.pull + 10);
+  assert.ok(!events.some((e) => e.type === 'choke'));
+  assert.ok(events.some((e) => e.type === 'enginedown'));
 });
 
 test('the buggy smashes the glass, takes the bridge down and hits whoever is in the lane', () => {
@@ -155,6 +210,14 @@ test('it speeds up without a jolt, lifts off, and the ground falls away', () => 
   assert.equal(game.stage.byId.apron, undefined);
   assert.equal(game.stage.byId.belt, undefined);
   assert.ok(game.stage.byId.deck && game.stage.byId.hood && game.stage.byId.pod);
+});
+
+test('the engine keeps out of it until the wheels are off the ground', () => {
+  const game = rolling((g) => g.fighters.forEach((f, i) => stand(g, f, 240 + i * 100)));
+  game.site.engine.last = -1; // (due long ago)
+  const events = run(game, ROLL.quiet + 150, NO_INPUT);
+  const when = (type) => events.find((e) => e.type === type)?.frame;
+  assert.ok(when('enginewarn') > when('liftoff'));
 });
 
 test('feet on the runway at speed: over they go, back along it', () => {

@@ -51,7 +51,7 @@ export const GATE = {
 /** When things happen here at each pace (../demolition/pace.js), in frames of play. */
 export const TIMES = {
   original: { engine: 540, again: 840, buggy: 1080, roll: 1980, bags: 300, settle: 40, getup: 26 },
-  slower: { engine: 1020, again: 900, buggy: 1800, roll: 2820, bags: 420, settle: 110, getup: 44 },
+  slower: { engine: 780, again: 780, buggy: 1560, roll: 2580, bags: 420, settle: 110, getup: 44 },
 };
 
 
@@ -301,7 +301,7 @@ function attackDamage(game, st, live, events) {
 /** Nothing big is going on, and hasn't been for a moment? */
 export function settled(game, st) {
   if (st.engine.mode !== 'off' || st.buggy.mode === 'warn' || st.buggy.mode === 'go') return false;
-  if (st.roll.mode === 'warn' || (st.roll.mode === 'roll' && st.roll.t < ROLL.quiet)) return false;
+  if (st.roll.mode === 'warn' || (st.roll.mode !== 'gate' && st.roll.t < ROLL.quiet)) return false;
   return game.clock - st.lastEvent >= game.stage.times.settle;
 }
 
@@ -328,7 +328,7 @@ export function stepGate(game, events) {
   };
   if (game.phase === 'play') {
     stepRoll(game, st, events, kit);
-    stepEngine(game, st, live, events);
+    stepEngine(game, st, live, events, kit);
     stepBuggy(game, st, live, events, kit);
     stepBelt(game, st);
   }

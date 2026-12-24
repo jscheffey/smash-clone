@@ -86,9 +86,9 @@ const SOUNDS = {
     s.noise({ filter: 'lowpass', f0: 300, f1: 420, dur: 6, gain: 0.22 });
   },
   takeoff: (s) => {
-    s.noise({ filter: 'lowpass', f0: 380, f1: 1500, dur: 7.5, gain: 0.34 });
-    s.tone({ type: 'triangle', f0: 700, f1: 2300, dur: 7, gain: 0.03 });
-    s.tone({ type: 'sawtooth', f0: 64, f1: 128, dur: 7, gain: 0.05 });
+    s.noise({ filter: 'lowpass', f0: 380, f1: 1500, dur: 6.6, gain: 0.34 });
+    s.tone({ type: 'triangle', f0: 700, f1: 2300, dur: 6.3, gain: 0.03 });
+    s.tone({ type: 'sawtooth', f0: 64, f1: 128, dur: 6.3, gain: 0.05 });
   },
   liftoff: (s) => {
     s.noise({ filter: 'bandpass', f0: 1200, f1: 380, q: 0.6, dur: 3, gain: 0.3 });

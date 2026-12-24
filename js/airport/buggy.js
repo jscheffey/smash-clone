@@ -15,7 +15,7 @@ export const BUGGY = {
   accel: 0.16,
   top: 9.5,
   stop: 20, // where its front meets the tail
-  hit: { damage: 13, baseKnockback: 9.5, knockbackGrowth: 0.07, angle: 48 },
+  hit: { damage: 18, baseKnockback: 12, knockbackGrowth: 0.16, angle: 48 },
   minSpeed: 2,
   gravity: 0.6,
 };
