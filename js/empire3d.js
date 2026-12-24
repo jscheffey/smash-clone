@@ -1,5 +1,6 @@
-// Napoleon's stand-in body in the 3D view (render3d.js, ?render=3d), and the things he leaves
-// about: plain solids in his 2D colours, until he has a sculpted model like the others. Cosmetic.
+// Napoleon's things in the 3D view (render3d.js, ?render=3d) as plain solids: his hat, on his head
+// (napoleonprops.js) or loose on the stage, the field cannon, the stick horse, the barrel and the
+// cannonball. And a body of the same, for when his sculpted model fails to load. Cosmetic.
 import { GADGETS } from './config.js';
 
 const PI = Math.PI;
@@ -25,26 +26,66 @@ function kit(THREE) {
 
 const C = { felt: 0x23222e, gold: 0xd8b04a, steel: 0xdfe6f2, brass: 0xc8923a, wood: 0x8a5a34, iron: 0x3a3f4c, cream: 0xf6f1e6, skin: 0xf0c39c, hair: 0x3b2a22, red: 0xc93a46, blue: 0x31508f };
 
-/** The hat, its brim's middle at the origin: 60 body units wide, as in empire.js. */
-function bicorne(THREE, s) {
+/** How big the hat is in the world (wu a body unit), on his model's head or off it. */
+export const HAT = 0.7;
+
+/** One turned-up side of the hat, `front` 1 or −1: where it is at `u` (−1 to 1, tip to tip) and `v` (0 brim, 1 top). */
+function flap(u, v, front) {
+  const a = Math.abs(u);
+  const low = -1.5 - 3.5 * a * a;
+  const high = 22 - 9 * a - 12 * a ** 5;
+  const depth = 13.5 * (1 - a ** 2.4) * (1 - 0.42 * v * v);
+  return [31 * u, low + (high - low) * v, front * (depth + 0.6)];
+}
+
+/** The hat, its brim's middle at the origin: 62 body units from tip to tip, as in empire.js. */
+export function bicorne(THREE, s) {
   const g = new THREE.Group();
   const { mat, add } = kit(THREE);
-  const shape = new THREE.Shape();
-  shape.moveTo(-31, -3);
-  shape.quadraticCurveTo(-25, 9, -14, 14);
-  shape.quadraticCurveTo(0, 25, 14, 14);
-  shape.quadraticCurveTo(25, 9, 31, -3);
-  shape.quadraticCurveTo(0, 5, -31, -3);
-  const panel = (z, material, grow, depth) => {
-    const m = add(g, new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }), material, 0, 0, z);
-    m.scale.set(grow, grow, 1);
-  };
-  panel(-10, mat(C.felt, 0.8), 1, 20); // wide enough to sit on his head
-  panel(-11, mat(C.gold, 0.4, 0.3), 1.05, 3);
-  panel(8, mat(C.gold, 0.4, 0.3), 1.05, 3);
-  panel(9, mat(C.felt, 0.8), 0.97, 3);
-  for (const [r, c, z] of [[5, C.red, 12.4], [3.2, 0xffffff, 13], [1.6, C.blue, 13.6]]) {
-    const m = add(g, new THREE.CylinderGeometry(r, r, 1.2, 18), mat(c), 5, 10, z);
+  const felt = mat(C.felt, 0.85, 0.02);
+  const gold = mat(C.gold, 0.4, 0.3);
+  const across = 28;
+  const up = 6;
+  for (const front of [1, -1]) {
+    // Two skins a little apart, so the edge has some thickness under its braid.
+    for (const skin of [0, 1]) {
+      const pos = [];
+      const index = [];
+      for (let i = 0; i <= across; i++) for (let k = 0; k <= up; k++) {
+        const [x, y, z] = flap((i / across) * 2 - 1, k / up, front);
+        pos.push(x, y, z - front * skin * 1.6);
+      }
+      for (let i = 0; i < across; i++) for (let k = 0; k < up; k++) {
+        const a = i * (up + 1) + k;
+        const b = a + up + 1;
+        if ((front > 0) === (skin === 0)) index.push(a, b, a + 1, b, b + 1, a + 1);
+        else index.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(index);
+      geo.computeVertexNormals();
+      add(g, geo, felt);
+    }
+    const edge = Array.from({ length: 25 }, (_, i) => {
+      const [x, y, z] = flap((i / 24) * 2 - 1, 1, front);
+      return new THREE.Vector3(x, y, z - front * 0.8);
+    });
+    add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge), 48, 1.35, 8), gold);
+  }
+  // The crown between them, down over the top of his head.
+  const crown = add(g, new THREE.SphereGeometry(1, 22, 14, 0, PI * 2, 0, PI * 0.55), felt, 0, 0, 0);
+  crown.scale.set(14, 15.5, 12.6);
+  // The cockade, and the gold loop that holds it on.
+  const [x, y, z] = flap(0.2, 0.6, 1);
+  const badge = new THREE.Group();
+  badge.position.set(x, y, z + 0.6);
+  badge.rotation.set(-0.24, 0.12, 0);
+  g.add(badge);
+  const loop = add(badge, new THREE.BoxGeometry(2, 9, 0.8), gold, 0, -5, 0);
+  loop.rotation.z = 0.08;
+  for (const [r, c, d] of [[5, C.red, 0.3], [3.4, 0xffffff, 0.8], [1.8, C.blue, 1.3]]) {
+    const m = add(badge, new THREE.CylinderGeometry(r, r, 1.2, 20), mat(c), 0, 0, d);
     m.rotation.x = PI / 2;
   }
   g.scale.setScalar(s);
@@ -132,7 +173,8 @@ export function poseEmperor(e, f) {
   e.mounts.barrel.visible = !!move?.aim && f.stateFrame < move.aim.frame;
 }
 
-function stickHorse(THREE, s) {
+/** The stick horse, along +x, in body units times `s`. */
+export function stickHorse(THREE, s) {
   const g = new THREE.Group();
   const { mat, add, rod } = kit(THREE);
   rod(g, 2.2 * s, 62 * s, mat(C.wood), 4 * s, 0);
@@ -162,7 +204,7 @@ export function ironBall(THREE, r) {
 }
 
 /** The big gun he climbs down: standing on end round his legs. */
-function barrel(THREE, s) {
+export function barrel(THREE, s) {
   const g = new THREE.Group();
   const { mat, add } = kit(THREE);
   const brass = mat(C.brass, 0.35, 0.45);
@@ -176,8 +218,8 @@ function barrel(THREE, s) {
 export function buildGadget(THREE, kind) {
   const g = new THREE.Group();
   if (kind === 'hat') {
-    const hat = bicorne(THREE, 0.8);
-    hat.position.y = -GADGETS.hat.h / 2 + 3;
+    const hat = bicorne(THREE, HAT);
+    hat.position.y = -GADGETS.hat.h / 2 + 4;
     hat.rotation.y = 0.35;
     g.add(hat);
     return g;

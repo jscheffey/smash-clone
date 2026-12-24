@@ -8,6 +8,8 @@ import { CHUD_MOVES } from './chudmoves.js';
 import { JuiceAnimator } from './juiceanim.js';
 import { JuiceGauge } from './juicegauge.js';
 import { loadGlb } from './model3d.js';
+import { NapoleonAnimator } from './napoleonanim.js';
+import { NapoleonProps } from './napoleonprops.js';
 import { SluggerAnimator } from './sluggeranim.js';
 import { SLUGGER_CLIPS_URL, SluggerClips } from './sluggerclips.js';
 import { SluggerProps } from './sluggerprops.js';
@@ -55,6 +57,17 @@ export const MODELS_3D = {
     stance: 1.2,
     tuck: 0.3, // his arms stay clear of that chest
     alt: { jersey: 0x1f6fc4, cuff: 0x1f6fc4, cap: 0x175aa0, shoe: 0x175aa0, belt: 0x0d2446, panel: 0x1f6fc4, cuffpad: 0x1f6fc4 },
+  },
+  napoleon: {
+    name: 'Napoleon',
+    credit: 'Napoleon model made with Meshy (CC BY 4.0), modified',
+    url: new URL('../assets/napoleon.glb', import.meta.url),
+    animator: () => new NapoleonAnimator(),
+    attach: (THREE, model, opts) => new NapoleonProps(THREE, model, opts), // hat, sabre, coat tails, temper
+    finish: (model, world, c) => model.extra.finish(world, c), // his hand in his waistcoat, or on a hilt
+    stance: 1.25,
+    tuck: 0.3,
+    alt: { coat: 0x7e2433, cuff: 0x92303f, collar: 0x6b1c2a, sash: 0x2b55a8 }, // a red coat
   },
 };
 

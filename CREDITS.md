@@ -12,6 +12,10 @@
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 36k triangles, coloured, given eyes, new gloved hands, a skeleton
   and a slightly bigger head. His bat, syringe and extra dreads are built by the game.
+- **Napoleon's 3D model** (`assets/napoleon.glb`, used by `?render=3d`): sculpt made with
+  [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Modified for this game: reduced to 34k triangles, coloured, given eyes, two faces, new hands,
+  buttons and a skeleton. His hat, coat tails and props are built by the game.
 - **Chud's run, jog and jab motion** (`assets/chud-clips.json`): from Quaternius's
   [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0,
   retargeted onto Chud's skeleton.

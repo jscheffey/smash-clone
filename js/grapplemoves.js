@@ -1,6 +1,6 @@
 // How a grab looks in 3D: where the held body is and which way up, and where the holder's hands have
 // hold of it, through every hold, pummel and throw. The holder's own key poses are in chudmoves.js,
-// juicemoves.js and sluggermoves.js; the path the held body's middle takes is the simulation's
+// juicemoves.js, sluggermoves.js and napoleonmoves.js; the path the held body's middle takes is the simulation's
 // (`swing` in config.js), and this turns the body round it. grapple3d.js plays it. Pure data and
 // lookups, cosmetic.
 //
@@ -114,6 +114,35 @@ export const GRAPPLES = {
       firm: 'chest',
       keys: [[0, {}], [0.25, { tip: 0.2, loose: 0.6 }], [0.54, { tip: -PI / 2, ny: -36, loose: 1 }], [1, { tip: -PI / 2 }]],
       hands: [[0, { N: null, F: [0.78, 0.95, 0] }], [0.54, { N: null, F: null }]],
+    },
+  },
+  // Napoleon: one fist in their collar and the other in his waistcoat, until he throws.
+  napoleon: {
+    hold: { hands: { N: null, F: [0.6, 0.95, 0] } },
+    pummel: { hands: { N: null, F: [0.6, 0.95, 0] } },
+    // Shown the way out, and booted along it.
+    fthrow: {
+      firm: 'chest',
+      keys: [[0, {}], [0.45, { tip: 0.12, nx: 0 }], [0.85, { tip: 0.3, loose: 0.8 }], [1, { tip: -0.5, nx: 3, loose: 1 }]],
+      hands: [[0, { N: null, F: [0.6, 0.95, 0] }], [0.86, { N: null, F: null }]],
+    },
+    // Up over his head and down on the other side of him.
+    bthrow: {
+      firm: 'hips',
+      keys: [[0, {}], [0.36, { tip: 0.2, nx: -3, ny: -4, loose: 0.6 }], [0.68, { tip: PI / 2, ny: -20, loose: 1 }], [1, { tip: 3.6, nx: 0, ny: 0 }]],
+      hands: [[0, COLLAR], [0.15, WAIST]],
+    },
+    // Hoisted, stuffed down the barrel feet first, and fired.
+    uthrow: {
+      firm: 'chest', // so the legs hang straight, into the barrel
+      keys: [[0, {}], [0.36, { loose: 1 }], [0.62, { loose: 0 }], [0.84, {}], [0.92, { loose: 1 }], [1, {}]], // no kicking in there
+      hands: [[0, COLLAR], [0.12, WAIST], [0.8, { N: null, F: null }]],
+    },
+    // Laid on the floor.
+    dthrow: {
+      firm: 'chest',
+      keys: [[0, {}], [0.3, { tip: -0.4, loose: 1 }], [0.6, { tip: -PI / 2, ny: -36 }], [1, { tip: -PI / 2 - 0.04, ny: -42 }]],
+      hands: [[0, COLLAR], [0.6, { N: [0.75, 0.9, 0.4], F: [0.15, 0.9, -0.4] }]],
     },
   },
 };

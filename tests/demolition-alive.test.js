@@ -145,7 +145,7 @@ for (const key of Object.keys(MODELS_3D)) {
       if (i > 30) [high, low] = [Math.max(high, now[0].y), Math.min(low, now[0].y)];
       last = now;
     }
-    assert.ok(s.alive.now.teeter > 0.5 && high - low > 40, `they go round (${low} to ${high})`);
+    assert.ok(s.alive.now.teeter > 0.5 && high - low > 40 * Math.min(1, layoutOf(s.f).height / 78), `they go round (${low} to ${high})`);
     assert.ok(jump < 20, `the most in a step is ${jump}`);
   });
 

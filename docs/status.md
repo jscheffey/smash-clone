@@ -280,13 +280,14 @@ moves. See [presentation.md](presentation.md).
   incredibly smooth and fun and cool. Steroids should make him have visible rage. His moveset is
   kinda boring. IMO most of his moves should be with two hands on the bat, including his idle."
 
-**Napoleon (2026-12-24):** a sixth fighter (key `napoleon`), playable with a stand-in body in 2D and 3D
-while John makes his sculpt. His hat comes off in a big hit and he is in a tantrum until he has it back;
+**Napoleon (2026-12-24):** a sixth fighter (key `napoleon`), in 3D as John's sculpt (the fourth skinned
+model, [presentation.md](presentation.md)) and in 2D still a stand-in body. His hat comes off in a big hit and he is in a tantrum until he has it back;
 a field cannon anyone can turn round; a stick horse; an aimed barrel recovery; a counter. See
 [characters.md](characters.md). Not on the Demolition Site or the Airport.
 - CPU vs CPU (200 each): he wins 49% vs Chud, 59% vs Juice Boy, 50% vs Pip, 37% vs the Slugger, 61% vs
   the Looksmaxxer; 51% overall. Bareheaded a third of the time. Pace with six (`matchlength 10 1 roster`):
   Hover Deck mean 54.0 s, p90 61.6, 55% of KOs before overtime; Construction Site 54.4 s, 62.6, 53%.
+- His 3D look awaits John's verdict: the size of the hat, the angry face, the frame round the Portrait.
 - Needs a human playtest: whether the tantrum is fun or something to milk (raise `takenMul`), whether
   people turn the cannon round, whether the horse is too hard to stop. The CPU rarely lands the horse, the
   cannonball or the counter, so those numbers have hardly been tested.

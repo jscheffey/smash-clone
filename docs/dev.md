@@ -84,7 +84,7 @@ tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash
 tests/chud-juiceboy.test.js  Chud's Tackle and hip thrust, Juice Boy's jug (fill, Gusher, overflow, CPU pours before overflowing)
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
-tests/model3d.test.js  the skinned 3D models (Chud, Juice Boy, the Slugger): file size, skin weights, credit, posing, animator, key poses, the juice gauge, the bat through its hitboxes, his fists closed on the bat, his batting stance, his closed mesh, his clips and rage
+tests/model3d.test.js  the skinned 3D models (Chud, Juice Boy, the Slugger, Napoleon): file size, skin weights, credit, posing, animator, key poses, the juice gauge, the bat through its hitboxes, his fists closed on the bat, his batting stance, his closed mesh, his clips and rage
 tests/render3d.test.js  the ?render=3d prototype: no remote imports, main.js loads it only behind the flag, vendored Three.js, a sky theme per stage, which frames and limb steps smear, damage cards, the KO rules shared with 2D, the boss and dummy rigs, the blink, the words and KO flare drawn over it, the replay, the clip's layers and the power-up effects
 tests/fallback.test.js  when ?render=3d gives up for 2D: the slow-frame watch and main.js's switch
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
@@ -114,7 +114,7 @@ tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim predicti
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
 tests/grapple.test.js  the 3D look of grabs: every hold/pummel/throw is there, smooth and in step; the curves they and throws use
 tests/looks.test.js   the Looksmaxxer: glass face (launch, hitstun, not lying), Ring Light stun and cooldown, Mog shove/glow-up/face ends it, selfie-stick tip, snapshot, CPU specials
-tests/napoleon.test.js  Napoleon: the hat and the tantrum, the cannon and whose shot it is, the horse, the aimed barrel, the counter, the repeated slap, rollback with gadgets out, his CPU
+tests/napoleon.test.js  Napoleon: the hat and the tantrum, the cannon and whose shot it is, the horse, the aimed barrel, the counter, the repeated slap, rollback with gadgets out, his 3D model (hand in his waistcoat, two faces, the sabre's reach), his CPU
 tests/slugger.test.js  the Slugger: the Juice (timing, once per stock, buffs, crash, armor, hit out of), KO*, charged Fungo, snapshot fields, CPU Juice, the jab's three hits, the sweet spot, batting shots back, the pogo, quake and roar events
 tests/matchstats.test.js  ?stats playtest recorder: every KO with percent and time, the copyable text
 tests/hazards.test.js  stage keys, the tilted seesaw plank, seesaw tip/slam/catapult, wrecking-ball timer/hit/shield, ballAhead, CPU dodging the ball
