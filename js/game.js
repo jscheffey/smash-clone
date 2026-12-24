@@ -2,6 +2,7 @@ import { resolveGrabs, resolveHits } from './combat.js';
 import { COMBAT, MECHANICS, PROJECTILES, cpuParams } from './config.js';
 import { CpuController } from './cpu.js';
 import { Fighter } from './fighter.js';
+import { hasGadgets, stepGadgets } from './gadgets.js';
 import { createHazards, stepHazards } from './hazards.js';
 import { ItemManager } from './items.js';
 import { mutateCharacter, mutateCombat, mutateMechanics } from './mutators.js';
@@ -150,6 +151,12 @@ export class Game {
       if (opponent) add(opponent, opponent, stage.dummySpawn);
       const cpuFighter = this.cpu;
       if (cpuFighter) this.cpus.set(cpuFighter, new CpuController({ params: cpu, seed: cpuSeed }));
+    }
+    // What fighters leave on the stage: Napoleon's hat and cannon (gadgets.js), as plain objects.
+    // Only in a match with someone who has any.
+    if (this.fighters.some(hasGadgets)) {
+      this.gadgets = [];
+      this.gadgetCount = 0;
     }
     // A stage that changes during the match (demolition/site.js) keeps its state here, so that a
     // snapshot holds it. No other stage adds the field.
@@ -304,6 +311,9 @@ export class Game {
         this.events.push({ type: 'projectile', id: pr.id, kind: pr.kind, owner: f.id, x: pr.x, y: pr.y });
       }
     }
+
+    // The cannon and the hat: they land, get knocked about, go off and are picked up.
+    if (this.gadgets) stepGadgets(this, live, this.events);
 
     // Items drop, move, and do their thing to whoever touches (or whacks) them.
     if (this.items) this.items.step(this, this.events);

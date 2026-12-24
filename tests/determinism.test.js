@@ -7,7 +7,7 @@ import test from 'node:test';
 
 // Every module the simulation runs (CLAUDE.md "Pure modules", plus what they import).
 const PURE = [
-  'body', 'combat', 'config', 'cpu', 'fakenet', 'fighter', 'game', 'hazards', 'input', 'items', 'loop',
+  'body', 'combat', 'config', 'cpu', 'fakenet', 'fighter', 'gadgets', 'game', 'hazards', 'input', 'items', 'loop',
   'gauntlet', 'mutators', 'netplay', 'projectile', 'session', 'snapshot', 'stage', 'tutorial',
   'demolition/site', 'demolition/ball', 'demolition/controls', 'demolition/loo', 'demolition/placings', 'demolition/jib', 'demolition/match',
   'demolition/pace', 'demolition/turns', 'demolition/props', 'demolition/propscpu', 'demolition/practice', 'demolition/bodies', 'retime',

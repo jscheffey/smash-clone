@@ -6,6 +6,7 @@
 // main.js imports this module (and it imports the vendored Three.js in js/vendor/) only when
 // `?render=3d` is set, so the default Canvas 2D page never downloads either.
 import { bobbleKey } from './bobble.js';
+import { armEmperor, buildEmperor, buildGadget, ironBall, poseEmperor, poseGadget } from './empire3d.js';
 import { CAMERA3D, cameraPose, edgeMarker, mixShot, shot3d, stepShot, view3d } from './camera3d.js';
 import { layoutOf, poseFigure } from './figure.js';
 import { FighterModel } from './model3d.js';
@@ -394,6 +395,7 @@ function buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras) 
 /** Which rig draws a fighter. The boss has no art of its own: it is the jug at twice the size. */
 export function rigKey(f) {
   if (f.kind === 'dummy') return 'dummy';
+  if (f.p?.bicorne) return 'napoleon';
   return bobbleKey(f) ?? (f.p?.jug ? 'kettle' : (f.p?.art ?? 'brawler'));
 }
 
@@ -471,6 +473,8 @@ function buildFighterRig(THREE, fighter, models = {}) {
     buildDummy(THREE, s, torsoGroup, flashMats);
   } else if (key === 'brawler') {
     limbStyle = buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras);
+  } else if (key === 'napoleon') {
+    limbStyle = buildEmperor(THREE, s, alt, torsoGroup, headGroup, bodyPivot, flashMats, extras);
   } else {
     const skinColor = key === 'pip' ? 0x62d94e : 0xffbd86;
     const bodyColor = key === 'kettle'
@@ -639,6 +643,7 @@ function buildFighterRig(THREE, fighter, models = {}) {
       phone.position.set(3 * s, -armLen * 0.95, 0);
       pivot.add(phone);
     }
+    if (key === 'napoleon' && zOff > 0) armEmperor(THREE, s, extras, pivot, armLen * 0.95);
     bodyPivot.add(pivot);
     return pivot;
   };
@@ -658,8 +663,9 @@ function buildFighterRig(THREE, fighter, models = {}) {
 
   // The dummy has no limbs: empty pivots, so posing it needs no special case.
   const limb = (make, z) => (model ? null : key === 'dummy' ? new THREE.Group() : make(z));
-  const frontArm = limb(makeArm, key === 'brawler' ? 13.5 : 11);
-  const backArm = limb(makeArm, key === 'brawler' ? -13.5 : -11);
+  const shoulder = key === 'brawler' ? 13.5 : key === 'napoleon' ? 15 : 11;
+  const frontArm = limb(makeArm, shoulder);
+  const backArm = limb(makeArm, -shoulder);
   const frontLeg = limb(makeLeg, 6.4);
   const backLeg = limb(makeLeg, -6.4);
 
@@ -875,6 +881,7 @@ export class Renderer3D {
     this.models = {}; // key → { spec, glb, clips } (models3d.js)
     this.projectiles = new Map();
     this.items = new Map();
+    this.gadgets = new Map();
     this.particles = [];
     this.rings = [];
     this.hitWirePool = [];
@@ -998,6 +1005,11 @@ export class Renderer3D {
       disposeObject(m);
     }
     this.items.clear();
+    for (const m of this.gadgets.values()) {
+      this.scene.remove(m);
+      disposeObject(m);
+    }
+    this.gadgets.clear();
     for (const w of this.hitWirePool) {
       this.scene.remove(w);
       disposeObject(w);
@@ -1067,7 +1079,10 @@ export class Renderer3D {
         this.addImpact({ type: 'roar', x: e.x, y: e.y - 55, strength: 16 });
       } else if (e.type === 'quake') {
         this.shake = Math.min(22, this.shake + 9);
-      } else if (e.type === 'batted') {
+      } else if (e.type === 'cannonfire' || e.type === 'cannonball') {
+        this.shake = Math.min(22, this.shake + 6);
+        this.addImpact({ type: 'cannonfire', x: e.x, y: e.type === 'cannonball' ? e.y - 16 : e.y, strength: 10 });
+      } else if (e.type === 'batted' || e.type === 'counter') {
         this.shake = Math.min(22, this.shake + 5);
         this.addImpact({ type: 'batted', x: e.x, y: e.y, strength: 11 });
       }
@@ -1415,6 +1430,8 @@ export class Renderer3D {
         rig.extras.scarfB.rotation.z = Math.sin(t * 0.28 - 1.15) * (0.22 + 0.28 * spd + air);
       }
 
+      if (rig.extras.emperor) poseEmperor(rig.extras.emperor, f);
+
       // Juice Boy's jug level.
       if (rig.extras.juice && f.p.jug) {
         const fill = clamp((f.jug ?? 0) / f.p.jug.max, 0, 1);
@@ -1492,7 +1509,7 @@ export class Renderer3D {
       projIds.add(pr.id);
       let m = this.projectiles.get(pr.id);
       if (!m) {
-        m = makeSphere(THREE, Math.max(8, (pr.w + pr.h) * 0.28), toyMat(THREE, 0xffe066, { roughness: 0.18, emissive: 0xff9f1c, emissiveIntensity: 0.45 }));
+        m = pr.kind === 'cannonball' ? ironBall(THREE, pr.w / 2) : makeSphere(THREE, Math.max(8, (pr.w + pr.h) * 0.28), toyMat(THREE, 0xffe066, { roughness: 0.18, emissive: 0xff9f1c, emissiveIntensity: 0.45 }));
         this.projectiles.set(pr.id, m);
         this.scene.add(m);
       }
@@ -1526,6 +1543,26 @@ export class Renderer3D {
         this.scene.remove(m);
         disposeObject(m);
         this.items.delete(id);
+      }
+    }
+
+    // Sync gadgets: a loose hat, a cannon.
+    const gadgetIds = new Set();
+    for (const g of game.gadgets ?? []) {
+      gadgetIds.add(g.id);
+      let m = this.gadgets.get(g.id);
+      if (!m) {
+        this.gadgets.set(g.id, (m = buildGadget(THREE, g.kind)));
+        this.scene.add(m);
+      }
+      m.position.set(lerp(g.prevX, g.x, alpha), toY(lerp(g.prevY, g.y, alpha)), 0);
+      poseGadget(m, g, t);
+    }
+    for (const [id, m] of this.gadgets) {
+      if (!gadgetIds.has(id)) {
+        this.scene.remove(m);
+        disposeObject(m);
+        this.gadgets.delete(id);
       }
     }
 

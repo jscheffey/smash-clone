@@ -50,7 +50,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 6,
+  protocol: 7,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -205,6 +205,9 @@ export const COMBAT = {
   batMul: 1.25,
   batMaxMul: 2,
   batMaxAngle: 8,
+
+  // A blow met by a `counter` pose leaves the attacker frozen this long: time for the answer.
+  counterFreeze: 14,
 };
 
 /**
@@ -299,6 +302,7 @@ export const MECHANICS = {
  *              there for up to `max` frames. Damage and launch × 1 + (mul − 1) × charged / max.
  *   motion     [{ frame, vx?, vy?, add? }]: sets (or with add: true adds to) the fighter's speed on
  *              that stateFrame; vx is mirrored by facing. A negative vy lifts a grounded fighter off.
+ *              `chargeVx`: a full charge adds this share to vx (a lunge that goes further).
  *   noDrift    true: no air control during the move.  noGravity: [start, end) frames with no gravity.
  *   landingLag frames of `landing` after touching down during the move in the air (aerials,
  *              specials). Missing: the character's `landFrames`.
@@ -311,7 +315,9 @@ export const MECHANICS = {
  *              `projectile` (a key of PROJECTILES) at (x, y) from the feet with speed (vx, vy);
  *              x and vx mirrored by facing.
  *   pose       how render.js draws it: 'punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin',
- *              'shoot', 'dash', 'rise', 'slam', 'grab', 'pummel' or 'throw'.
+ *              'shoot', 'dash', 'rise', 'slam', 'ride', 'launch', 'butt', 'portrait', 'grab', 'pummel' or
+ *              'throw' (and the Slugger's and Looksmaxxer's own: 'juice', 'flex').
+ *   prop       cosmetic: what Napoleon's stand-in art holds or sits on (js/empire.js).
  *   slideFriction  ground friction during the move (default the character's groundFriction): low
  *              keeps a run's speed, so the move slides in (and its momentum hit is stronger).
  *   momentumMul  × the momentum-hit bonus (MECHANICS; default 1, 0 = none).
@@ -319,6 +325,18 @@ export const MECHANICS = {
  *              it is eaten, with a 'cooldown' event).
  *   groundCooldown  the same for ground starts only: set by a start on the ground, it blocks only
  *              another ground start, so the up special still recovers in the air.
+ *
+ *   repeat     { at, from, max }: tapping the button again by stateFrame `at` runs the move again from
+ *              frame `from`, up to `max` times in all, each time able to hit anew.
+ *   ride       { frames: [start, end), speed, accel, jump, max, mul }: on those frames the stick steers
+ *              at up to `speed`, a jump press hops, and damage and launch grow with the frames
+ *              ridden, to × mul at `max`. A shield or a wall ends it (a 'bucked' event).
+ *   aim        { frame, speed }: launched on that frame the way the stick points (straight up without one).
+ *   deploy     { frame, kind, x, y }: leaves a gadget (GADGETS, gadgets.js) on the stage.
+ *   counter    { frames: [start, end), mul, maxMul, into }: a hit or shot (not a grab) landing on those
+ *              frames does nothing but start the move `into`, which has `answer: true`: its damage
+ *              and launch grow with the blow it answers, × mul to × maxMul.
+ *   hatless    the key of the move that replaces this one while a `bicorne` is off his head.
  *
  * GRABS (slots grab, pummel, fthrow, bthrow, uthrow, dthrow; a character without them can't grab):
  *   grab     { grabbox: { x, y, w, h, frames: [start, end) }, frames }: like a hitbox, but it
@@ -2238,8 +2256,381 @@ CHARACTERS.looks = withBodyBoxes({
   },
 });
 
+/**
+ * Napoleon: a tiny emperor with an enormous hat, a field cannon and no patience. Small and light,
+ * fairly quick, with a long sabre for his size. A big hit knocks his hat off (`bicorne`, gadgets.js) and he is
+ * in a tantrum until he reaches it: faster and stronger, but launched further. He sets down a
+ * cannon anyone can turn round, rides a stick horse, fires himself back to the stage the way he
+ * points, and answers a blow with his hand in his coat (`counter`). No 3D model yet: drawn from
+ * the rig, with his props by js/empire.js.
+ */
+CHARACTERS.napoleon = withBodyBoxes({
+  ...BASE_STATS,
+  name: 'Napoleon',
+  body: {
+    scale: 0.8,
+    torsoW: 40,
+    torsoH: 34,
+    torsoR: 14,
+    headR: 17,
+    legLen: 18,
+    legW: 11,
+    armLen: 15,
+    armW: 9,
+    fistR: 6,
+    eye: 'dots',
+    hat: 'bicorne',
+    scarf: false,
+    belt: true,
+    feet: true,
+    palette: { body: '#31508f', shade: '#223a6c', accent: '#d8b04a', outline: '#1d1a33', eye: '#1d1a33', legs: '#efe9dc', fist: '#f0c39c', skin: '#f0c39c', trim: '#f6f1e6' },
+    altPalette: { body: '#8d2f3c', shade: '#66202c', accent: '#d8b04a', outline: '#1d1a33', eye: '#1d1a33', legs: '#efe9dc', fist: '#f0c39c', skin: '#f0c39c', trim: '#f6f1e6' },
+  },
+  // The hat comes off in a launch of at least `minSpeed` (wu/frame). Until it is back on: run ×
+  // runMul, his own hits launch × launchMul, he is launched × takenMul. Lost off the stage, a new
+  // one comes down returnFrames after it was knocked off.
+  koThrow: 'fthrow', // Exile, not the back throw, is the one that knocks out (the CPU asks)
+  bicorne: { minSpeed: 14, runMul: 1.15, launchMul: 1.2, takenMul: 1.15, returnFrames: 600 },
+  stats: { weight: 2, speed: 3, power: 3 },
+  blurb: 'Tiny emperor. Cannon, stick horse. Mind the hat.',
+  weight: 86,
+  runSpeed: 8.4,
+  runAccel: 1.4,
+  turnAccel: 2.5,
+  gravity: 0.42,
+  maxFallSpeed: 8,
+  fastFallSpeed: 13,
+  airSpeed: 6.2,
+  airAccel: 0.65,
+  jumpsquatFrames: 3,
+  fullHopVelocity: 12.6,
+  shortHopVelocity: 8,
+  doubleJumpVelocity: 11.4,
+  doubleJumpDriftSpeed: 5.2,
+  landFrames: 2,
+  helplessLandFrames: 12,
+  shieldMax: 46,
+  rollFrames: 23,
+  rollIntangible: [2, 15],
+  rollSpeed: 9,
+  airDodgeFrames: 25,
+  airDodgeIntangible: [2, 17],
+  landSquashFrames: 5,
+  moveset: { ...FULL_MOVESET },
+  moves: {
+    // Glove Slap: left and right with an empty glove, again for every tap, five at most.
+    jab: {
+      damage: 2,
+      baseKnockback: 2.4,
+      knockbackGrowth: 0.008,
+      angle: 20,
+      launchDir: 'facing',
+      hitstunMul: 2,
+      hitboxes: [{ x: 28, y: -36, w: 38, h: 26, frames: [3, 5] }],
+      frames: 17,
+      repeat: { at: 8, from: 1, max: 5 },
+      prop: 'glove',
+      pose: 'punch',
+    },
+    // Sabre Lunge: flat and fast. A charge carries him further as well as hitting harder.
+    side: {
+      damage: 13,
+      baseKnockback: 6,
+      knockbackGrowth: 0.115,
+      angle: 36,
+      launchDir: 'facing',
+      hitboxes: [{ x: 34, y: -32, w: 82, h: 18, frames: [11, 15] }], // back to his own body: a full charge can't leap past them
+      frames: 38,
+      charge: { at: 7, max: 60, mul: 1.25 },
+      motion: [{ frame: 9, vx: 9, chargeVx: 0.9 }],
+      prop: 'sabre',
+      pose: 'punch',
+    },
+    // Raise the Standard: a flagpole driven straight up. Thin and tall.
+    up: {
+      damage: 11,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.115,
+      angle: 88,
+      launchDir: 'facing',
+      hitboxes: [{ x: 8, y: -84, w: 26, h: 84, frames: [9, 14] }],
+      frames: 34,
+      charge: { at: 5, max: 60, mul: 1.25 },
+      prop: 'standard',
+      pose: 'uppercut',
+    },
+    // Foot Stamp: one stamp, both sides. Bareheaded it is three.
+    down: {
+      damage: 9,
+      baseKnockback: 5.5,
+      knockbackGrowth: 0.105,
+      angle: 42,
+      launchDir: 'away',
+      hitboxes: [
+        { x: 30, y: -9, w: 52, h: 20, frames: [7, 10] },
+        { x: -30, y: -9, w: 52, h: 20, frames: [7, 10] },
+      ],
+      frames: 26,
+      charge: { at: 4, max: 60, mul: 1.25 },
+      hatless: 'stamps',
+      pose: 'stomp',
+    },
+    stamps: {
+      damage: 3,
+      baseKnockback: 2.5,
+      knockbackGrowth: 0,
+      angle: 80,
+      launchDir: 'away',
+      hitstunMul: 1.9,
+      hitboxes: [
+        { x: 30, y: -10, w: 56, h: 22, frames: [6, 8] },
+        { x: -30, y: -10, w: 56, h: 22, frames: [6, 8] },
+        { x: 30, y: -10, w: 56, h: 22, frames: [13, 15], group: 1 },
+        { x: -30, y: -10, w: 56, h: 22, frames: [13, 15], group: 1 },
+        { x: 32, y: -12, w: 64, h: 26, frames: [21, 24], group: 2, damage: 7, baseKnockback: 5.5, knockbackGrowth: 0.09, angle: 45, hitstunMul: 1 },
+        { x: -32, y: -12, w: 64, h: 26, frames: [21, 24], group: 2, damage: 7, baseKnockback: 5.5, knockbackGrowth: 0.09, angle: 45, hitstunMul: 1 },
+      ],
+      frames: 42,
+      pose: 'stomp',
+    },
+    // Fit of Rage: fists and boots in all directions, four small hits.
+    nair: {
+      damage: 1.5,
+      baseKnockback: 2.5,
+      knockbackGrowth: 0,
+      angle: 65,
+      launchDir: 'away',
+      hitstunMul: 1.6,
+      hitboxes: [
+        { x: 0, y: -31, w: 74, h: 62, frames: [4, 6], group: 0 },
+        { x: 0, y: -31, w: 74, h: 62, frames: [9, 11], group: 1 },
+        { x: 0, y: -31, w: 74, h: 62, frames: [14, 16], group: 2 },
+        { x: 0, y: -31, w: 80, h: 66, frames: [19, 22], group: 3, damage: 3.5, baseKnockback: 5, knockbackGrowth: 0.065, angle: 50, hitstunMul: 1 },
+      ],
+      frames: 32,
+      landingLag: 7,
+      pose: 'spin',
+    },
+    // Sabre Cut: down across the front.
+    fair: {
+      damage: 11,
+      baseKnockback: 5,
+      knockbackGrowth: 0.105,
+      angle: 40,
+      launchDir: 'facing',
+      hitboxes: [{ x: 38, y: -34, w: 48, h: 50, frames: [9, 13] }],
+      frames: 30,
+      landingLag: 9,
+      prop: 'sabre',
+      pose: 'punch',
+    },
+    // Boot Heel: a riding boot straight back. His strongest hit in the air.
+    bair: {
+      damage: 13,
+      baseKnockback: 6,
+      knockbackGrowth: 0.128,
+      angle: 36,
+      launchDir: 'back',
+      hitboxes: [{ x: -32, y: -26, w: 40, h: 26, frames: [8, 11] }],
+      frames: 28,
+      landingLag: 9,
+      pose: 'kick',
+    },
+    // Hat Butt: wide with the hat on, narrow without it.
+    uair: {
+      damage: 8,
+      baseKnockback: 5.5,
+      knockbackGrowth: 0.045,
+      angle: 86,
+      launchDir: 'facing',
+      hitstunMul: 1.2,
+      hitboxes: [{ x: 0, y: -76, w: 74, h: 34, frames: [5, 9] }],
+      frames: 22,
+      landingLag: 6,
+      hatless: 'headbutt',
+      pose: 'butt',
+    },
+    headbutt: {
+      damage: 8,
+      baseKnockback: 5.5,
+      knockbackGrowth: 0.045,
+      angle: 86,
+      launchDir: 'facing',
+      hitstunMul: 1.2,
+      hitboxes: [{ x: 4, y: -66, w: 34, h: 28, frames: [5, 9] }],
+      frames: 22,
+      landingLag: 6,
+      pose: 'butt',
+    },
+    // Waterloo: sits on a cannonball and goes down with it. Spikes as the fall starts.
+    dair: {
+      damage: 12,
+      baseKnockback: 5,
+      knockbackGrowth: 0.085,
+      angle: -65,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 0, y: -2, w: 34, h: 30, frames: [12, 17] },
+        { x: 0, y: -2, w: 34, h: 30, frames: [17, 50], damage: 9, baseKnockback: 5, knockbackGrowth: 0.07, angle: 55 },
+      ],
+      frames: 54,
+      motion: [
+        { frame: 1, vx: 0, vy: -3 },
+        { frame: 11, vy: 13 },
+      ],
+      noGravity: [11, 50],
+      landingLag: 16,
+      prop: 'ball',
+      pose: 'slam',
+    },
+    // Field Cannon: sets one down (gadgets.js). It goes off by itself; hit it and it turns round.
+    nspecial: {
+      frames: 32,
+      cooldown: 170, // one cannon at a time: longer than its fuse and what follows
+      deploy: { frame: 14, kind: 'cannon', x: 40, y: 0 },
+      landingLag: 8,
+      pose: 'shoot',
+    },
+    // Cavalry Charge: up to a second and a half on a stick horse. Steer it, jump it; it hits
+    // harder the longer he has ridden. A shield or a wall throws him off.
+    sspecial: {
+      damage: 6,
+      baseKnockback: 3.4,
+      knockbackGrowth: 0.055,
+      angle: 42,
+      launchDir: 'facing',
+      momentumMul: 0,
+      hitboxes: [{ x: 24, y: -28, w: 44, h: 46, frames: [12, 102] }],
+      frames: 122,
+      ride: { frames: [12, 102], speed: 10, accel: 0.5, jump: 10.5, max: 70, mul: 2.33 },
+      cooldown: 170,
+      landingLag: 14,
+      prop: 'horse',
+      pose: 'ride',
+    },
+    // Human Cannonball: out of the barrel the way he points. Helpless afterwards.
+    uspecial: {
+      groundCooldown: 150,
+      damage: 9,
+      baseKnockback: 6,
+      knockbackGrowth: 0.06,
+      angle: 60,
+      launchDir: 'facing',
+      hitboxes: [{ x: 0, y: -32, w: 50, h: 62, frames: [15, 32] }],
+      frames: 40,
+      aim: { frame: 14, speed: 12.6 },
+      noGravity: [1, 14],
+      motion: [{ frame: 1, vx: 0 }, { frame: 2, vy: 0 }],
+      noDrift: true,
+      helpless: true,
+      landingLag: 14,
+      prop: 'barrel',
+      pose: 'launch',
+    },
+    // The Portrait: a hand in his coat. Hit him now and he steps aside and slaps you for it.
+    dspecial: {
+      frames: 46,
+      counter: { frames: [5, 30], mul: 1.2, maxMul: 2, into: 'riposte' },
+      cooldown: 70,
+      landingLag: 10,
+      pose: 'portrait',
+    },
+    riposte: {
+      answer: true, // damage and launch × fighter.counterMul, from the blow it answers
+      damage: 10,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.075,
+      angle: 40,
+      launchDir: 'facing',
+      intangible: [0, 12],
+      hitboxes: [{ x: 40, y: -38, w: 78, h: 60, frames: [7, 11] }],
+      frames: 30,
+      prop: 'glove',
+      pose: 'punch',
+    },
+    // Ledge getup attack: over the edge sabre first.
+    ledgeAttack: {
+      damage: 6,
+      baseKnockback: 5,
+      knockbackGrowth: 0.05,
+      angle: 35,
+      launchDir: 'facing',
+      hitboxes: [{ x: 32, y: -16, w: 54, h: 26, frames: [9, 12] }],
+      frames: 27,
+      intangible: [0, 11],
+      prop: 'sabre',
+      pose: 'punch',
+    },
+    // Lapel Grab: down to his level by the collar.
+    grab: {
+      grabbox: { x: 28, y: -34, w: 36, h: 34, frames: [6, 8] },
+      frames: 29,
+      pose: 'grab',
+    },
+    // Finger Jab.
+    pummel: {
+      damage: 1,
+      pummelAt: 4,
+      frames: 11,
+      pose: 'pummel',
+    },
+    // Exile: a boot toward the horizon. His knockout throw.
+    fthrow: {
+      damage: 11,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.092,
+      angle: 40,
+      launchDir: 'facing',
+      release: 24,
+      frames: 44,
+      swing: [[0, 1, 0], [9, 0.85, -4], [18, 1.15, -10], [24, 1.25, -14]],
+      pose: 'throw',
+    },
+    // Retreat: over backwards, and over his head they go.
+    bthrow: {
+      damage: 8,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.045,
+      angle: 42,
+      launchDir: 'facing',
+      turn: 14,
+      release: 22,
+      frames: 42,
+      swing: [[0, 1, 0], [8, 0.7, -12], [15, -0.1, -58], [22, -1.2, -18]],
+      pose: 'throw',
+    },
+    // Loading Drill: into a cannon and out of the top.
+    uthrow: {
+      damage: 9,
+      baseKnockback: 8,
+      knockbackGrowth: 0.03,
+      angle: 88,
+      launchDir: 'facing',
+      release: 22,
+      frames: 38,
+      swing: [[0, 1, 0], [9, 0.9, -34], [16, 0.95, -4], [22, 0.95, -44]],
+      prop: 'barrel',
+      pose: 'throw',
+    },
+    // Coronation: flat on the floor, and both boots on top. A combo starter.
+    dthrow: {
+      damage: 6,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.025,
+      angle: 72,
+      floorBounce: true,
+      launchDir: 'facing',
+      hitstunMul: 1.25,
+      release: 20,
+      frames: 33,
+      swing: [[0, 1, 0], [6, 0.9, -14], [12, 1.05, 4], [20, 1.05, 4]],
+      pose: 'throw',
+    },
+  },
+});
+
 /** Character select order. */
-export const ROSTER = ['brawler', 'kettle', 'pip', 'slugger', 'looks'];
+export const ROSTER = ['brawler', 'kettle', 'pip', 'slugger', 'looks', 'napoleon'];
 
 export const DEFAULT_CHARACTER = 'brawler';
 
@@ -2345,6 +2736,43 @@ export const PROJECTILES = {
     radius: 8,
     color: '#fff6e6',
     look: 'baseball',
+  },
+  // Napoleon's field cannon (gadgets.js fires it): flat and fast, one skip off the floor.
+  cannonball: {
+    w: 24,
+    h: 24,
+    gravity: 0.05,
+    maxFall: 8,
+    lifetime: 75,
+    bounces: 1,
+    restitution: 0.4,
+    bounceKeep: 0.85,
+    pierce: false,
+    damage: 14,
+    baseKnockback: 6,
+    knockbackGrowth: 0.105,
+    angle: 38,
+    launchDir: 'velocity',
+    radius: 12,
+    color: '#3a3f4c',
+    look: 'cannonball',
+  },
+};
+
+/**
+ * Gadgets (js/gadgets.js): what a fighter leaves on the stage for anyone to knock about. Sizes in
+ * wu, times in frames; (x, y) is the centre. An attack sends one off at whackSpeed and whackAngle.
+ *   hat     Napoleon's. It pops off at (popVx, popVy), drifts down, and can't be picked up for the
+ *           first `grace` frames.
+ *   cannon  goes off after `fuse` frames, firing `projectile` at `speed` from its muzzle, rolls
+ *           back at `recoil` and is gone `linger` frames later. An attack also turns it to point
+ *           the way it was hit, its shot now the hitter's, and leaves at least minFuse on the fuse.
+ */
+export const GADGETS = {
+  hat: { w: 46, h: 22, gravity: 0.25, maxFall: 3, drag: 0.985, friction: 0.35, popVx: 3, popVy: 8, whackSpeed: 9, whackAngle: 45, over: 14, grace: 40 },
+  cannon: {
+    w: 48, h: 34, gravity: 0.6, maxFall: 12, drag: 1, friction: 0.35, whackSpeed: 3, whackAngle: 30, over: 30,
+    fuse: 90, minFuse: 24, linger: 40, recoil: 4.5, projectile: 'cannonball', speed: 13, muzzleX: 30, muzzleY: -6,
   },
 };
 
@@ -2489,6 +2917,17 @@ export const CPU = {
   projectileMax: 520,
   projectileHeight: 70,
   projectileCooldown: 50,
+  // Napoleon (cpu.js "Napoleon"): sees a blow coming and poses for it instead of shielding with
+  // counterChance; goes back for his hat from hatPercent up, if it lies within hatRange on his
+  // level; taps the Glove Slap again with slapChance per hit; turns round a cannon that points the
+  // wrong way with cannonChance per decision (anyone does); lets go of the horse this near an edge.
+  counterChance: 0.4,
+  hatPercent: 40,
+  hatRange: 320,
+  slapChance: 0.75,
+  cannonChance: 0.6,
+  dismount: 110,
+  rideChance: 0.4, // a dash that is a ride (the stick horse), instead of dashChance
   gushLate: 40, // Juice Boy pours the Gusher this many steps before his full jug would overflow, in reach or not
   // armored moves (Kettle's strongs and steam burst) as soon as they reach, with this chance;
   armorChance: 0.6,

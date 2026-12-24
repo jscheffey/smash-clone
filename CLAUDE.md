@@ -58,7 +58,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Gauntlet: `node tools/gauntlet.js [runs] [seed] [pilot]` (clear rate and run length).
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss] [people]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
-  `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
+  `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`, `napoleon`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
   `?gauntlet` (`=6`: from the boss), `?fallback=0` (3D never hands over to 2D), `?netsim=120` (VS CPU as an online match over a fake 120 ms link), `?server=http://127.0.0.1:8787` (a local room server), `?room=CODE`, `?rtc=0`.
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
@@ -84,6 +84,7 @@ js/combat.js   normaliseMove, hit resolution: hitboxes and projectiles vs hurtbo
 js/retime.js   retimeMove: a move with a longer wind-up and recovery around the same hit; writtenFrame for art set to fixed frames (pure)
 js/curve.js    smooth curves through keys: a throw's path and the 3D key poses (pure)
 js/projectile.js  Projectile: flight, gravity, bounces off the stage, lifetime, boomerang return/catch, hit data (pure)
+js/gadgets.js  what a fighter leaves on the stage: Napoleon's hat and field cannon (`GADGETS`), only in matches with him (pure)
 js/body.js     body rigs: BASE_BODY, bodyLayout (where everything sits), deriveBoxes / withBodyBoxes (pure)
 js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
 js/game.js     Game: stage + fighters (player + CPU or dummy, or 2 players), step, stocks/KO/respawn, countdown, winner, hits, events (pure)
@@ -150,6 +151,7 @@ js/airport/*.js        its view (view, jet, pier, world, morning, luggage, rubbl
 js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
 js/bobble.js   bobblehead art: every roster character as a caricature bobblehead (the Slugger's bat and syringe, the Looksmaxxer's phone, stick and ring light too), drawn from figure.js's pose
+js/empire.js   Napoleon's stand-in 2D art: coat, face, hat, props, the loose hat and cannon; js/empire3d.js the same as 3D solids (render3d.js only)
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
 js/music.js    Music + TRACKS: a synthesised loop per stage and the menus, faster in overtime (notesAt, trackFor, musicPace are pure)
@@ -173,7 +175,7 @@ tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-C
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, propscpu, placings and match, airport/gate, engine, buggy, roll, gatecpu and match, retime, curve, grapplemoves)
+**Pure modules** (stage, hazards, fighter, combat, projectile, gadgets, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, propscpu, placings and match, airport/gate, engine, buggy, roll, gatecpu and match, retime, curve, grapplemoves)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.
@@ -190,7 +192,7 @@ rollback netcode possible later. Rendering reads simulation state and never writ
   `JSON.stringify(game)` works and `game.snapshot()` / `game.restore(snap)` (rollback) copy every
   field generically. Simulation state must be plain data: no Map, Set or object references.
 - **Data, not code:** tuning is numbers in `config.js` (`CHARACTERS`, `COMBAT`, `MECHANICS`, `MATCH`,
-  `CPU`, `PROJECTILES`, `ITEM_KINDS`, `MUTATORS`, `HAZARDS`); combat.js holds only the rules. A character's
+  `CPU`, `PROJECTILES`, `GADGETS`, `ITEM_KINDS`, `MUTATORS`, `HAZARDS`); combat.js holds only the rules. A character's
   `CHARACTERS` entry is all that makes it play and look different.
 - Cosmetic fields on `Fighter` (`runPhase`, `landTimer`, `doubleJumpTimer`, `respawnTimer`) are for
   the renderer only; gameplay logic must not read them.
@@ -199,8 +201,8 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 ## Status
 
 Built and merged to main: movement, combat, slapstick bounces and ragdolls, two players, the CPU
-(three levels), five characters (Chud the stuntman, Juice Boy the heavy jug of juice, Pip the small, the Slugger with his
-Juice, the Looksmaxxer with his glass face), two stages (Hover Deck and
+(three levels), six characters (Chud the stuntman, Juice Boy the heavy jug of juice, Pip the small, the Slugger with his
+Juice, the Looksmaxxer with his glass face, Napoleon with his hat and cannon, a stand-in body for now), two stages (Hover Deck and
 the Construction Site with a wrecking ball, seesaw and girder walls), stocks and the match
 loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle,
 overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, a

@@ -540,7 +540,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: clamp(102px, 27vmin, 200px);
+  /* Six across: on a narrow screen they share its width. */
+  width: min(clamp(102px, 27vmin, 200px), calc((100vw - 90px) / 6));
   padding: clamp(4px, 1.4vmin, 10px) clamp(4px, 1.6vmin, 14px) clamp(8px, 1.8vmin, 14px);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -1056,6 +1057,23 @@ kbd {
 }
 
 /* Safari can't lock orientation, so ask instead. Touch devices only: a narrow desktop window plays fine. */
+/* Six cards across a small phone: narrower names and stat bars. */
+@media (max-width: 700px) {
+  .card .name {
+    font-size: 13px;
+  }
+  .stat {
+    letter-spacing: 0;
+  }
+  .stat i {
+    gap: 1px;
+  }
+  .stat i b,
+  .stat i em {
+    width: 6px;
+  }
+}
+
 @media (orientation: portrait) and (pointer: coarse) {
   #rotate {
     display: grid;

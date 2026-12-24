@@ -114,6 +114,7 @@ tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim predicti
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
 tests/grapple.test.js  the 3D look of grabs: every hold/pummel/throw is there, smooth and in step; the curves they and throws use
 tests/looks.test.js   the Looksmaxxer: glass face (launch, hitstun, not lying), Ring Light stun and cooldown, Mog shove/glow-up/face ends it, selfie-stick tip, snapshot, CPU specials
+tests/napoleon.test.js  Napoleon: the hat and the tantrum, the cannon and whose shot it is, the horse, the aimed barrel, the counter, the repeated slap, rollback with gadgets out, his CPU
 tests/slugger.test.js  the Slugger: the Juice (timing, once per stock, buffs, crash, armor, hit out of), KO*, charged Fungo, snapshot fields, CPU Juice, the jab's three hits, the sweet spot, batting shots back, the pogo, quake and roar events
 tests/matchstats.test.js  ?stats playtest recorder: every KO with percent and time, the copyable text
 tests/hazards.test.js  stage keys, the tilted seesaw plank, seesaw tip/slam/catapult, wrecking-ball timer/hit/shield, ballAhead, CPU dodging the ball

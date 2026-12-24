@@ -93,6 +93,33 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     Chase (rise ~180 wu on hearts, 4 hits, helpless). `dspecial` **Mog** (pose `flex`): a burst
     all round (2%, a shove) and on frame 12 (`glowup`) the glow-up; 480-frame `cooldown`. Throws:
     Unfollow, Block (bthrow, his KO throw), Post, Ratio (floor bounce).
+  - **Napoleon** (key `napoleon`): the emperor as a caricature, tiny, quick to anger, with an
+    enormous hat. Weight 86, run 8.4, one air jump, hurtbox 32×62. No `art` and no 3D model yet: a
+    stand-in body (`hat: 'bicorne'`) drawn by js/empire.js, and js/empire3d.js in 3D. Moves: jab
+    Glove Slap (`repeat`: again for each tap, five at most); `side` Sabre Lunge (~80%; a charge also
+    carries him further, `chargeVx`); `up` Raise the Standard; `down` Foot Stamp; `nair` Fit of Rage
+    (4 hits); `fair` Sabre Cut; `bair` Boot Heel (~80%); `uair` Hat Butt; `dair` Waterloo (sits on a
+    cannonball; spikes as the fall starts). Throws: Exile (fthrow, his KO throw, ~117%), Retreat,
+    Loading Drill, Coronation (floor bounce).
+    - **The hat** (character `bicorne: { minSpeed, runMul, launchMul, takenMul, returnFrames }`): a hit
+      launching at `minSpeed` (14) or more knocks it off (`hatoff`). Until he touches it (`haton`) he is
+      in a tantrum (`fighter.tantrum`; `hatOff` counts the frames): run × 1.15, his hits launch × 1.2,
+      he is launched × 1.15. Off the stage it is lost, and a new one floats down (`newhat`)
+      `returnFrames` (600) after it was knocked off. A move's `hatless` names its bareheaded form:
+      the stamp becomes three (`stamps`), the hat butt a narrow `headbutt`.
+    - `nspecial` **Field Cannon** (`deploy`): sets a cannon down; it fires a `cannonball` (14%, KOs
+      ~105%) 90 frames later by itself. Any attack turns it to point the way the attack hits, and the
+      shot is then the attacker's. The 170-frame `cooldown` keeps it to one at a time.
+    - `sspecial` **Cavalry Charge** (`ride`): up to 90 frames on a stick horse, steered, with jumps;
+      6% growing to 14% over 70 frames ridden. Special again gets off; a shield or a wall throws him.
+    - `uspecial` **Human Cannonball** (`aim`): out of a barrel the way he points at the shot: straight up,
+      up and across (62°) or low across (38°). Helpless afterwards.
+    - `dspecial` **The Portrait** (`counter`, frames 5–30): a hit or a shot then does nothing to him, freezes
+      the attacker for `COMBAT.counterFreeze` (14) and starts `riposte`, 10% × up to 2 by the blow it
+      answers. Grabs beat it.
+    - **Gadgets** (js/gadgets.js, `GADGETS` in config.js): the loose hat and the cannon are plain objects
+      in `game.gadgets`, which exists only in a match with someone who has them. They fall, land on
+      floors and platforms, pass through walls, and any attack knocks them along (`gadgethit`).
   - **Glass face** (character `face: { x, y, w, h, launchMul, hitstunAdd }`, relative to the
     feet, x mirrored by facing): `fighter.faceRect()` (null while lying flat). A hit whose spark
     point (the centre of the hitbox's overlap with the hurtbox) is inside it launches × `launchMul`

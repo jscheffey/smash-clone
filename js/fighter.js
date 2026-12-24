@@ -1,4 +1,4 @@
-import { boxRect, moveFrames, normaliseMoves, staleMultiplier } from './combat.js';
+import { angleVector, boxRect, moveFrames, normaliseMoves, staleMultiplier } from './combat.js';
 import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, MECHANICS } from './config.js';
 import { surfaceTop } from './stage.js';
 
@@ -177,6 +177,13 @@ export class Fighter {
     this.juiceFrames = 0;
     this.crashFrames = 0;
     this.juiceLeft = params.juice?.perStock ?? 0;
+    // Napoleon's hat (a character with `bicorne`; gadgets.js moves the hat itself): 0 while it is on
+    // his head, else the frames since it was knocked off, all of which he spends in a tantrum.
+    this.hatOff = 0;
+    // A gadget a move sets down (`deploy`), waiting for gadgets.js to put it on the stage.
+    this.deploying = null;
+    // Damage and launch multiplier of the slap that answers a countered hit.
+    this.counterMul = 1;
     // Mog's glow-up (a character with `glow`, its move with `glowup`): frames left glowing.
     this.glowFrames = 0;
     // Juice Boy's jug (a character with `jug`): how full (0..jug.max), and frames it has been full.
@@ -259,6 +266,8 @@ export class Fighter {
     this.juiceFrames = this.crashFrames = 0;
     this.juiceLeft = this.p.juice?.perStock ?? 0;
     this.glowFrames = 0;
+    this.hatOff = 0;
+    this.deploying = null;
     this.jug = this.jugFull = 0;
     this.lastHitBy = null;
     this.lastHitJuiced = false;
@@ -303,6 +312,7 @@ export class Fighter {
     } else if (this.crashFrames > 0) this.crashFrames--;
     if (this.glowFrames > 0) this.glowFrames--;
     if (this.p.jug) this.updateJug();
+    if (this.hatOff > 0) this.hatOff++;
     // Wriggle free: a shield press in the middle of a combo (rally 2+), once per stock.
     if (this.shieldBuffer > 0 && this.canEscape) this.wriggleFree();
     // Stuck to a wall or ceiling: hold there (the hitstun clock waits), then peel off.
@@ -657,6 +667,12 @@ export class Fighter {
       this.charging = false;
     }
 
+    if (move.repeat && this.tapRepeat(move.repeat)) return;
+    if (move.ride && inWindow(this.stateFrame, move.ride.frames)) {
+      this.updateRide(input, move.ride);
+      return;
+    }
+
     if (this.grounded) {
       this.vx = approach(this.vx, 0, move.slideFriction ?? this.p.groundFriction);
     } else {
@@ -669,7 +685,9 @@ export class Fighter {
     if (move.motion) {
       for (const m of move.motion) {
         if (m.frame !== this.stateFrame) continue;
-        if (m.vx !== undefined) this.vx = (m.add ? this.vx : 0) + m.vx * this.facing;
+        // `chargeVx`: a full charge adds this share to the speed (a lunge that goes further).
+        const far = m.chargeVx && move.charge ? 1 + (m.chargeVx * this.charge) / move.charge.max : 1;
+        if (m.vx !== undefined) this.vx = (m.add ? this.vx : 0) + m.vx * far * this.facing;
         if (m.vy !== undefined) this.vy = (m.add ? this.vy : 0) + m.vy;
         if (this.vy < 0 && this.grounded) {
           this.groundId = null; // lifted off: from here it's an air move
@@ -695,6 +713,11 @@ export class Fighter {
         });
       }
     }
+    if (move.aim?.frame === this.stateFrame) this.launchAimed(input, move.aim);
+    if (move.deploy?.frame === this.stateFrame) {
+      const d = move.deploy;
+      this.deploying = { kind: d.kind, x: this.x + this.facing * d.x, y: this.y + d.y, facing: this.facing, move: this.moveId, stale: this.moveStale };
+    }
     if (move.juice === this.stateFrame) this.startJuice();
     // Cosmetic cues: a bat slammed into the floor, a bellow.
     if (move.quake === this.stateFrame && this.grounded) this.emit('quake');
@@ -707,8 +730,113 @@ export class Fighter {
 
   /** Damage/launch multiplier from charging the current move: 1 + (mul − 1) × charge / max. */
   get chargeMul() {
-    const ch = this.move?.charge;
+    const move = this.move;
+    if (move?.answer) return this.counterMul;
+    const ch = move?.charge ?? move?.ride; // a ride counts the frames ridden as its charge
     return ch ? 1 + ((ch.mul - 1) * Math.min(this.charge, ch.max)) / ch.max : 1;
+  }
+
+  /**
+   * `repeat: { at, from, max }`: an attack press waiting on frame `at` goes back to frame `from`
+   * for another hit, up to `max` hits in all. One use of the move: one stale entry, one rally step.
+   */
+  tapRepeat(r) {
+    if (this.stateFrame !== r.at || this.attackBuffer <= 0 || this.charge >= r.max - 1) return false;
+    this.attackBuffer = 0;
+    this.charge++;
+    this.stateFrame = r.from;
+    this.hitIds.length = 0;
+    this.emit('attack', { move: this.moveId, repeat: this.charge });
+    return true;
+  }
+
+  /**
+   * `ride: { frames, speed, accel, jump, max, mul }`: gallops the way it faces, steered by a held
+   * direction, with real jumps. `charge` counts the frames ridden (chargeMul). It ends after a
+   * hit, on a press of special, or against a wall, which throws the rider off.
+   */
+  updateRide(input, r) {
+    const end = () => {
+      this.stateFrame = r.frames[1];
+      this.specialBuffer = 0;
+    };
+    // Stopped dead without steering back: that was a wall.
+    if (this.charge > 2 && this.vx === 0 && (input.dirX === 0 || input.dirX === this.facing)) {
+      if (this.grounded) this.buck();
+      else end();
+      return;
+    }
+    if (this.hitIds.length || this.specialBuffer > 0) return end();
+    this.charge++;
+    const dir = input.dirX || this.facing;
+    this.vx = approach(this.vx, dir * r.speed, this.vx * dir < 0 ? r.accel * 1.5 : r.accel);
+    if (this.vx * dir > 0) this.facing = dir;
+    if (!this.grounded) this.applyGravity();
+    else if (this.jumpBuffer > 0) {
+      this.jumpBuffer = 0;
+      this.vy = -r.jump;
+      this.groundId = null;
+      this.emit('jump', { ride: true });
+    }
+  }
+
+  /** Thrown off the horse by a wall or a shield: a short tumble backwards. */
+  buck() {
+    const dir = -this.facing;
+    this.applyHit({ vx: dir * 4, vy: -7, hitstun: 34, facing: this.facing });
+    this.emit('bucked');
+  }
+
+  /** `aim: { frame, speed }`: off he goes the way held now: up, up and across, or low across. */
+  launchAimed(input, aim) {
+    const up = dirYOf(input) < 0;
+    if (input.dirX !== 0) this.facing = input.dirX;
+    const [ux, uy] = angleVector(input.dirX === 0 ? 90 : up ? 62 : 38);
+    this.vx = this.facing * aim.speed * ux;
+    this.vy = -aim.speed * uy;
+    this.groundId = null;
+    this.attackAerial = true;
+    this.fastFalling = false;
+    this.emit('cannonball');
+  }
+
+  /** Posing with a hand in the coat (a move's `counter` window): the next blow is answered. */
+  get countering() {
+    return this.state === 'attack' && !this.frozen && inWindow(this.stateFrame, this.move.counter?.frames);
+  }
+
+  /** A blow of `damage` from `from` met the pose: into the answering move, turned to face it. */
+  answerHit(damage, from) {
+    const c = this.move.counter;
+    const button = this.attackButton;
+    this.facing = Math.sign(from.x - this.x) || this.facing;
+    this.startMove(c.into);
+    this.attackButton = button;
+    this.counterMul = Math.max(1, Math.min(c.maxMul, (damage * c.mul) / this.move.damage));
+    this.emit('countered');
+  }
+
+  // ---- The hat --------------------------------------------------------------------------------
+
+  /** Bareheaded and furious: faster, hits harder, and is launched further (character `bicorne`). */
+  get tantrum() {
+    return this.hatOff > 0;
+  }
+
+  /** Launch multiplier on this fighter's own hits from the tantrum. */
+  get tantrumLaunchMul() {
+    return this.hatOff > 0 ? this.p.bicorne.launchMul : 1;
+  }
+
+  /** Launch multiplier on hits it takes during the tantrum. */
+  get tantrumTakenMul() {
+    return this.hatOff > 0 ? this.p.bicorne.takenMul : 1;
+  }
+
+  /** Back on his head (gadgets.js, when he reaches it). */
+  putHatOn() {
+    this.hatOff = 0;
+    this.emit('haton');
   }
 
   /** The current move's armor (or the Juice's, on its strongs) holds against a hit that would launch at `speed`. */
@@ -731,7 +859,7 @@ export class Fighter {
    *  carried on the Demolition Site: the share of his speed it leaves him). */
   get runSpeed() {
     const j = this.p.juice;
-    const speed = this.p.runSpeed * (this.burden ?? 1);
+    const speed = this.p.runSpeed * (this.burden ?? 1) * (this.hatOff > 0 ? this.p.bicorne.runMul : 1);
     if (!j) return speed;
     return speed * (this.juiceFrames > 0 ? j.runMul : this.crashFrames > 0 ? j.crashRunMul : 1);
   }
@@ -1012,6 +1140,8 @@ export class Fighter {
     // A full jug turns the neutral special into the Gusher, and pouring it empties the jug.
     const gush = id === this.moveIdFor('nspecial') && this.jugFullNow && this.moves.nspecialFull;
     if (gush) id = 'nspecialFull';
+    // Bareheaded, a move may have a wilder form (or, for the hat's own butt, a smaller one).
+    if (this.hatOff > 0 && this.moves[id].hatless) id = this.moves[id].hatless;
     if (this.moves[id].juice !== undefined && !this.canJuice) return false; // none left: the press is eaten
     if (this.cooldowns[id] > 0 || (this.grounded && this.cooldowns[`ground:${id}`] > 0)) {
       this.emit('cooldown', { move: id }); // still cooling down: the press is eaten (a dud click)
@@ -1253,6 +1383,12 @@ export class Fighter {
     if (vy < 0) this.groundId = null;
     else if (this.grounded) this.vy = 0;
     this.setState('hitstun');
+    // A big enough launch leaves the hat behind (gadgets.js drops it where he was).
+    const hat = this.p.bicorne;
+    if (hat && this.hatOff === 0 && vx * vx + vy * vy >= hat.minSpeed * hat.minSpeed) {
+      this.hatOff = 1;
+      this.emit('hatoff');
+    }
   }
 
   /** Hit-pause: stay frozen for `frames` steps (the longer one wins if already frozen). */
@@ -1422,7 +1558,8 @@ export class Fighter {
       this.startLanding(p.helplessLandFrames ?? p.landFrames ?? 0);
     } else if (this.state === 'attack' && this.attackAerial) {
       const move = this.move;
-      if (move.onLand && this.moves[move.onLand]) this.startMove(move.onLand);
+      if (move.ride && inWindow(this.stateFrame, move.ride.frames)) this.attackAerial = false; // still in the saddle
+      else if (move.onLand && this.moves[move.onLand]) this.startMove(move.onLand);
       else this.startLanding(move.landingLag ?? p.landFrames ?? 0);
     }
     this.landTimer = this.p.landSquashFrames;

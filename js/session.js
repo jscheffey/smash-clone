@@ -10,7 +10,7 @@
 //
 // Seats are places in the room; a match's fighter slots are the people in seat order, then the
 // CPUs. CPUs are part of the Game, so they need no messages.
-import { CHARACTERS, COMBAT, CPU, CPU_LEVELS, HAZARDS, ITEM_KINDS, ITEM_RATES, MATCH, MECHANICS, MUTATORS, NETPLAY, ONLINE, PROJECTILES, ROSTER, cpuParams } from './config.js';
+import { CHARACTERS, COMBAT, CPU, CPU_LEVELS, GADGETS, HAZARDS, ITEM_KINDS, ITEM_RATES, MATCH, MECHANICS, MUTATORS, NETPLAY, ONLINE, PROJECTILES, ROSTER, cpuParams } from './config.js';
 import { CpuController } from './cpu.js';
 import { Game } from './game.js';
 import { pickMutator } from './mutators.js';
@@ -30,6 +30,7 @@ export const BUILD = checksum({
   MATCH,
   NETPLAY,
   PROJECTILES,
+  GADGETS,
   ITEM_KINDS,
   ITEM_RATES,
   MUTATORS,
