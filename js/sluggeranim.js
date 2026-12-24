@@ -13,8 +13,6 @@ export const SLUGGER_BODY = { hipY: 0.8, thigh: 0.312, shin: 0.313, ankle: 0.182
 /** His shoulder joint (model units from the middle and from the soles) and arm length. */
 const SHOULDER = { x: 0.31, y: 1.29 };
 const ARM = 0.64;
-/** And how high his chest joint stands: the bat's grip is measured from it. */
-const CHEST = 1.03;
 /** The channels the Animator doesn't have (see sluggermoves.js). */
 const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'two', 'ik', 'needle', 'flex'];
 
@@ -31,6 +29,7 @@ export class SluggerAnimator extends Animator {
   constructor() {
     super({ body: SLUGGER_BODY, moves: SLUGGER_MOVES });
     this.turn = { idle: 0.66, busy: 0.42 };
+    this.farLeads = true;
     this.cheer = null; // steps into the winner's dance
   }
 
@@ -112,10 +111,11 @@ export class SluggerAnimator extends Animator {
       // Loose in his fist: his arms flail and the bat goes with the near one.
       T.ik = 0;
       T.two = 0;
-    } else if (extra?.hand && (f.holding || f.move)) {
-      // Holding them: both hands on the bat where the hold is, the bat across them.
-      const unit = L.height / 2;
-      grip((extra.hand[0] * f.facing) / unit - 0.06, -extra.hand[1] / unit - CHEST, 0.14, PI / 2 + 0.1, 0.08);
+    } else if (extra?.grip) {
+      // One fist in their collar (grapple3d.js), the other shaking the bat at them.
+      const { gx, gy, gz, az, el } = this.moves.hold;
+      T.two = 0;
+      grip(gx, gy + Math.sin(at * 0.2) * 0.02, gz, az, el + Math.sin(at * 0.27) * 0.14);
     } else if (f.state === 'shield') {
       grip(0.4, 0.14, 0.2, PI / 2 - 0.5, 0.12); // squared up to bunt
     } else if (f.state === 'airdodge') {
@@ -141,7 +141,7 @@ export class SluggerAnimator extends Animator {
   targets(f, L, t, extra, rag, roll) {
     const out = super.targets(f, L, t, extra, rag, roll);
     const { target: T, springs } = out;
-    const keyed = !!f.move && !extra && !rag && !!this.moves.tracks[f.moveId];
+    const keyed = !!f.move && (!extra || extra.grip) && !rag && !!this.moves.tracks[f.moveId];
     if (!keyed) {
       for (const k of EXTRA) T[k] = 0;
       this.hold(T, f, L, t, rag, extra);

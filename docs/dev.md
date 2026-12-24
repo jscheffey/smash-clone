@@ -100,6 +100,7 @@ tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright 
 tests/response.test.js press-to-response through InputState for every character, coyote time, jump + attack short-hop aerial, run-start burst
 tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim prediction, no aerials that land before they hit
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
+tests/grapple.test.js  the 3D look of grabs: every hold/pummel/throw is there, smooth and in step; the curves they and throws use
 tests/looks.test.js   the Looksmaxxer: glass face (launch, hitstun, not lying), Ring Light stun and cooldown, Mog shove/glow-up/face ends it, selfie-stick tip, snapshot, CPU specials
 tests/slugger.test.js  the Slugger: the Juice (timing, once per stock, buffs, crash, armor, hit out of), KO*, charged Fungo, snapshot fields, CPU Juice, the jab's three hits, the sweet spot, batting shots back, the pogo, quake and roar events
 tests/matchstats.test.js  ?stats playtest recorder: every KO with percent and time, the copyable text

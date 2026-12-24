@@ -123,6 +123,15 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
   gets shake, debris and the ragdoll like a hit; hot sparks stream off a thrown body while it can
   still hit.
   Sounds `grab`, `pummel`, `throw`, `grabescape`.
+- **Grabs in 3D** (both 3D pages; js/grapple3d.js, js/grapplemoves.js, js/ragdoll3.js): whoever is held is a
+  floppy verlet body. The end that is held (`firm`: chest, hips or feet) goes where the throw takes
+  it and the rest trails, through the release and until they land. `GRAPPLES[art][hold | pummel |
+  throw]` says how the body is tipped, nudged and orbited over the throw, and which places on it each
+  hand holds; the thrower's own key poses are `hold`, `pummel` and the four throws in chudmoves.js,
+  juicemoves.js and sluggermoves.js (keys run while holding, over the frame data). Hands are put on
+  the body by two-bone IK after everyone is posed (`drawHands`); someone held on their feet claws at
+  the arms that have them, struggles harder for every mash, and tugs the holder about. The holder's
+  own hit-pause never flashes white (`throwing`). Fighters with no model keep the simple pose.
 - **Poses** (js/figure.js, `poseFigure` → `drawFigure`): every pose is limb angles/lengths on
   one rig, so every character gets all of them: idle breathes and blinks, running swings arms and
   legs and leans in, rising tucks a knee, falling flails, landing squats, helpless wobbles with
@@ -186,7 +195,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
     colours, and `attach` for anything a skinned mesh can't do) and the model file.
     tests/model3d.test.js runs every entry.
 - **Chud** (`assets/chud.glb`, ~980 KB, 27k triangles): a lean lead in a teal varsity jacket.
-  `extras.headScale` in the file sizes his head. Throws, holds, uair and the ledge attack use the generic
+  `extras.headScale` in the file sizes his head. Uair and the ledge attack use the generic
   poses. Standing, running, jogging, the jab, the sweep and the ground pound use animation clips
   (js/chudclips.js, `assets/chud-clips.json`: Quaternius CC0 for run, jog and jab, Mixamo for the rest),
   blended over the procedural pose; an attack's clip is warped so its strike is on the first active frame

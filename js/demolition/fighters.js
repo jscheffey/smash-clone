@@ -1,12 +1,12 @@
 // The two fighters: their skinned models posed as ?render=3d poses them (model3d.js), with a floppy
-// body (ragdoll3.js) taking over while one is limp, a shield bubble, a player-colour ring on the
+// body (grapple3d.js) taking over while one is held, thrown or limp, a shield bubble, a player-colour ring on the
 // floor below and the smear trails off their attacks. Cosmetic only: reads the game.
 import { layoutOf } from '../figure.js';
 import { CHEER_RATE } from '../anim3d.js';
+import { Grapple, throwing } from '../grapple3d.js';
 import { FighterModel } from '../model3d.js';
 import { Ragdoll } from '../ragdoll.js';
 import { ledgeCorner, surfaceBelow } from '../render.js';
-import { Ragdoll3 } from './ragdoll3.js';
 
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -76,7 +76,7 @@ class FighterView {
     this.model = loaded ? new FighterModel(THREE, loaded.spec, loaded.glb, { alt, height: L.height, clips: loaded.clips }) : null;
     if (this.model) {
       this.facing.add(this.model.object);
-      this.limp = new Ragdoll3(THREE, this.model, this.key);
+      this.grapple = new Grapple(THREE, this.model, this.key, this.root, this.facing);
     } else {
       // The model didn't load: a capsule in the player's colour keeps the match playable.
       const stand = new THREE.Mesh(new THREE.CapsuleGeometry(f.p.ecbWidth * 0.5, f.p.ecbHeight - f.p.ecbWidth, 6, 16), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
@@ -102,10 +102,9 @@ class FighterView {
   }
 
   /** One simulation step: the animation, and the floppy body if it has the fighter. */
-  step(f, game, events) {
+  step(f, game, events, of) {
     if (f.out) {
-      if (this.limp) this.limp.active = false;
-      if (this.limp) this.limp.weight = 0;
+      this.grapple?.reset();
       this.flail.active = false;
       return;
     }
@@ -115,23 +114,14 @@ class FighterView {
       if (e.type === 'hit' || e.type === 'throw') flail.hit(f, e.dir, e.strength);
       else if (e.type === 'bounce') flail.bounce(e.strength);
       else if (e.type === 'shieldbreak') flail.hit(f, -f.facing, 10);
-      else if (e.type === 'respawn' || e.type === 'ko') {
-        flail.active = false;
-        if (this.limp) {
-          this.limp.active = false;
-          this.limp.weight = 0;
-        }
-      }
+      else if (e.type === 'respawn' || e.type === 'ko') flail.active = false;
     }
     flail.step(f, (x, y) => surfaceBelow(game.stage, x, y));
     if (!this.model) return;
 
     const L = layoutOf(f);
     const corner = ledgeCorner(f, game.stage);
-    const held = f.holding ? game.fighters.find((v) => v.id === f.holding) : null;
-    let extra = null;
-    if (corner) extra = { hand: [corner.x - f.x + f.facing * 10 * L.scale, corner.y - f.y - 4] };
-    else if (held) extra = { grip: [held.x - f.x, held.y - f.y + layoutOf(held).centreY] };
+    const extra = corner ? { hand: [corner.x - f.x + f.facing * 10 * L.scale, corner.y - f.y - 4] } : this.grapple.context(f, game);
     const rollK = clamp(f.stateFrame / (f.p.rollIntangible?.[1] ?? 1), 0, 1);
     const roll = f.state === 'roll' ? f.dodgeDir * f.facing * (1 - (1 - rollK) * (1 - rollK)) * Math.PI * 2 : 0;
     // The winner dances, whenever they're stood still after the match.
@@ -140,27 +130,7 @@ class FighterView {
     this.cheer = won && still ? (this.cheer === null ? 0 : this.cheer + 1) : null;
     this.model.step(f, L, game.frame, { extra, rag: flail.active ? flail.pose(1) : null, roll, cheer: this.cheer });
 
-    const body = this.limp;
-    const limp = (f.limp ?? 0) > 0 && f.state === 'hitstun';
-    const hipsUp = (this.model.rest.hips.y + 0.952) * this.model.unit;
-    if (limp) {
-      const struck = mine.some((e) => e.type === 'hit' || e.type === 'crashthrough' || e.type === 'throw');
-      const speed = Math.hypot(f.vx, f.vy);
-      const spin = -(Math.sign(f.vx) || f.facing) * Math.min(0.2, 0.05 + speed * 0.008);
-      if (!body.active || body.weight < 0.5) body.start(f.vx, -f.vy, spin);
-      else if (struck) body.kick(f.vx, -f.vy, spin);
-      body.weight = Math.min(1, body.weight + 0.2);
-    } else if (body.active) {
-      body.weight -= 1 / 14;
-      if (body.weight <= 0) {
-        body.weight = 0;
-        body.active = false;
-      }
-    }
-    if (body.active && !(f.hitpause > 0)) {
-      const lift = limp ? (f.grounded ? 12 : hipsUp) : hipsUp;
-      body.step({ x: f.x, y: -f.y + lift }, limp ? !f.grounded : false, game.stage.solids, game.stage.platforms);
-    }
+    this.grapple.step(f, game, mine, (f.limp ?? 0) > 0, of);
   }
 
   /** Draw it `alpha` of the way between the last two steps. `hang`: the hung things' give. */
@@ -179,13 +149,13 @@ class FighterView {
     this.root.position.set(x + jitter + this.lift.x, -y + hop - this.lift.y, 0);
     this.facing.scale.x = f.facing >= 0 ? 1 : -1;
     if (this.model) {
-      const body = this.limp;
       const lying = this.flail.active && f.grounded;
-      this.model.pose(f, this.L, alpha, { lie: lying && !body.active });
-      if (body.active) body.apply(this.root, body.weight);
-      this.model.flash(f.hitpause > 0 && !this.calm);
+      this.model.pose(f, this.L, alpha, { lie: lying && !this.grapple.body.active });
+      this.grapple.drawBody();
+      const struck = f.hitpause > 0 && !this.calm && !throwing(f);
+      this.model.flash(struck);
       // The bloom makes the usual flash too white.
-      if (f.hitpause > 0 && !this.calm) this.model.material.emissiveIntensity = 0.07;
+      if (struck) this.model.material.emissiveIntensity = 0.07;
       if (f.charging) {
         this.model.material.emissive.setHex(0xffb040);
         this.model.material.emissiveIntensity = 0.12 + 0.12 * Math.sin(t * 0.6);
@@ -244,6 +214,11 @@ export class Fighters {
   }
 
   step(game, events) {
-    for (const f of game.fighters) this.of(f, game).step(f, game, events);
+    for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple);
+  }
+
+  /** Once they are all drawn: the hands of anyone holding somebody. */
+  drawHands(game) {
+    for (const f of game.fighters) if (!f.out) this.views.get(f.id)?.grapple?.drawHands(f, game, (id) => this.views.get(id)?.grapple);
   }
 }

@@ -12,6 +12,7 @@
 // Units: model units (a model is 1.9 tall), +x the way the fighter faces, +y up, origin at the feet.
 // Angles are figure.js's: 0 forward, π/2 down, −π/2 up. Sides: N is the limb nearer the camera, F the
 // far one.
+import { hermite, monotoneSlope } from './curve.js';
 import { poseFigure, timingOf } from './figure.js';
 
 const PI = Math.PI;
@@ -71,13 +72,16 @@ export function gait(p, stride) {
 }
 
 /** The channels of a move's key poses at frame `fr`, given its `timing` (figure.js's timingOf), or
- *  null if `set` ({ tracks, guard }, see chudmoves.js) has none for move `id`. */
-export function movePose(set, id, timing, fr) {
+ *  null if `set` ({ tracks, guard }, see chudmoves.js) has none for move `id`. `turn`: the frame the
+ *  move turns him round on, if it does, and whether he has `turned` yet. */
+export function movePose(set, id, timing, fr, { turn, turned = false } = {}) {
   const track = set.tracks[id];
   if (!track) return null;
   const { startup, active, recovery } = timing;
   const when = ([phase, at]) => (phase === 'w' ? at * startup : phase === 'a' ? startup + at * active : startup + active + at * recovery);
   const keys = fill(track, set.guard);
+  // A back throw turns round partway: its keys before that are for the way he faced then.
+  if (turn !== undefined) fr = turned ? Math.max(fr, turn) : Math.min(fr, turn - 0.01);
   if (set.smooth) return curve(keys, keys.map(when), fr);
   let i = 0;
   while (i < keys.length - 1 && when(keys[i + 1]) <= fr) i++;
@@ -92,34 +96,25 @@ export function movePose(set, id, timing, fr) {
   return out;
 }
 
-/**
- * The pose at `fr` on a curve through the keys at `times`: a monotone cubic (Fritsch–Carlson) per
- * channel, so a swing carries through a key at speed, and only stops where it turns back or holds.
- */
+/** The pose at `fr` on a smooth curve (curve.js) through the keys at `times`, channel by channel. */
 function curve(keys, times, fr) {
   let i = 0;
   while (i < keys.length - 2 && times[i + 1] <= fr) i++;
   const j = Math.min(i + 1, keys.length - 1);
   const h = times[j] - times[i];
   const u = h > 0 ? clamp((fr - times[i]) / h, 0, 1) : 1;
-  const slope = (k, c) => {
-    if (k <= 0 || k >= keys.length - 1) return 0;
-    const [before, after] = [times[k] - times[k - 1], times[k + 1] - times[k]];
-    if (before <= 0 || after <= 0) return 0;
-    const a = (keys[k][2][c] - keys[k - 1][2][c]) / before;
-    const b = (keys[k + 1][2][c] - keys[k][2][c]) / after;
-    if (a * b <= 0) return 0;
-    const [wa, wb] = [2 * after + before, after + 2 * before];
-    return (wa + wb) / (wa / a + wb / b);
-  };
-  const u2 = u * u;
-  const u3 = u2 * u;
+  const slope = (k, c) => (k <= 0 || k >= keys.length - 1 ? 0
+    : monotoneSlope(keys[k - 1][2][c], keys[k][2][c], keys[k + 1][2][c], times[k] - times[k - 1], times[k + 1] - times[k]));
   const out = {};
-  for (const c in keys[j][2]) {
-    out[c] = (2 * u3 - 3 * u2 + 1) * keys[i][2][c] + (u3 - 2 * u2 + u) * h * slope(i, c)
-      + (3 * u2 - 2 * u3) * keys[j][2][c] + (u3 - u2) * h * slope(j, c);
-  }
+  for (const c in keys[j][2]) out[c] = hermite(keys[i][2][c], keys[j][2][c], slope(i, c), slope(j, c), h, u);
   return out;
+}
+
+/** A pose as it looks once he has turned to face the other way without moving (channels in place). */
+export function mirrorPose(s) {
+  for (const k of ['armN', 'armF', 'az', 'needle']) if (k in s) s[k] = PI - s[k];
+  for (const k of ['yaw', 'lean', 'twist', 'hipTwist', 'hipX', 'footNx', 'footFx', 'nod', 'rot', 'tip', 'gx']) if (k in s) s[k] = -s[k];
+  return s;
 }
 
 const resolved = new WeakMap();
@@ -160,6 +155,7 @@ export class Animator {
     this.moves = moves;
     this.springs = SPRINGS;
     this.turn = { idle: 0.62, busy: 0.35 }; // how far (radians) it is turned from side-on toward the camera
+    this.farLeads = false; // which foot is in front: a fighter turned to the camera leads with the far one
     this.now = null; // channel → value this step
     this.prev = null; // and the step before, to interpolate between
     this.vel = {};
@@ -215,13 +211,7 @@ export class Animator {
    * was on screen, and then swings round through facing the camera instead of flipping like a card.
    */
   mirror() {
-    for (const s of [this.now, this.prev]) {
-      if (!s) continue;
-      for (const k of ['armN', 'armF']) s[k] = PI - s[k];
-      for (const k of ['yaw', 'lean', 'twist', 'hipTwist', 'hipX', 'footNx', 'footFx', 'nod', 'rot', 'tip']) s[k] = -s[k];
-      for (const k of ['az', 'needle']) if (k in s) s[k] = PI - s[k];
-      if ('gx' in s) s.gx = -s.gx;
-    }
+    for (const s of [this.now, this.prev]) if (s) mirrorPose(s);
     for (const k in this.vel) if (!/y$|sx|sy|bend|grow|two|flex|^(gz|el|ik)$/.test(k)) this.vel[k] = -this.vel[k];
     this.accel = -this.accel;
   }
@@ -288,7 +278,11 @@ export class Animator {
       }
     }
     // A move with key poses of its own takes over the channels they set.
-    const keys = move && !extra && !rag ? movePose(this.moves, f.moveId, timingOf(move), f.stateFrame + 2) : null;
+    const keys = move && (!extra || extra.grip) && !rag
+      ? movePose(this.moves, f.moveId, timingOf(move), f.stateFrame + (extra?.grip ? 3 : 2), { turn: move.turn, turned: f.stateFrame >= move.turn })
+      : null;
+    if (extra?.grip && !move && this.moves.hold) this.holding(T, f, t, extra);
+    if (extra?.held && !rag) this.heldUp(T, f, t, extra.held);
     if (keys) {
       Object.assign(T, keys);
       T.hipTwist = keys.hipTwist || (keys.twist ?? 0) * 0.4;
@@ -299,6 +293,12 @@ export class Animator {
         T.hipX += Math.sin(t * 1.7) * 0.012;
         T.twist += Math.sin(t * 2.3) * 0.04;
       }
+    }
+
+    // Somebody heavy shakes in his arms.
+    if (keys && extra?.grip) {
+      T.sway += Math.sin(t * 2.1) * 0.05 * extra.strain;
+      T.hipY += Math.sin(t * 1.7) * 0.012 * extra.strain;
     }
 
     // Weight: lean into speeding up, sit back into stopping; land hard, squash more.
@@ -335,6 +335,38 @@ export class Animator {
     }
     if (running) for (const k of ['footNx', 'footNy', 'footFx', 'footFy', 'hipY']) springs[k] = this.springs.snap;
     return { target: T, springs };
+  }
+
+  /** Somebody in his hands: braced, and hauled about by their struggling (grapple3d.js says how hard). */
+  holding(T, f, t, { strain = 0, tug = 0 }) {
+    const sway = Math.sin(t * 0.21);
+    Object.assign(T, this.moves.hold);
+    T.armN -= T.lean;
+    T.armF -= T.lean;
+    T.hipTwist = this.moves.hold.hipTwist ?? T.twist * 0.4;
+    T.lean += sway * 0.07 + Math.sin(t * 0.47) * 0.04 + tug * 0.3;
+    T.hipX += sway * 0.04 + tug * 0.1;
+    T.hipY += Math.sin(t * 0.42) * 0.012 - 0.03 * strain;
+    T.twist += Math.sin(t * 0.17) * 0.1;
+  }
+
+  /** Held on his feet: pulled forward onto his toes and fighting it, or knocked back by a pummel. */
+  heldUp(T, f, t, { struggle, jolt }) {
+    const pull = Math.sin(t * 0.33);
+    const step = Math.sin(t * 0.66);
+    Object.assign(T, {
+      rot: 0, sx: 1, sy: 1, yaw: DOWN - (this.farLeads ? this.turn.busy : 0.3),
+      lean: -0.02 - struggle * 0.55 + pull * 0.1 - jolt * 0.6,
+      nod: -0.15 + struggle * 0.25 - jolt * 0.9,
+      twist: pull * (0.12 + 0.3 * struggle),
+      hipTwist: -pull * 0.15,
+      hipX: -0.03 - struggle * 0.22 - jolt * 0.12,
+      hipY: this.body.hips - 0.05 - struggle * 0.13 - jolt * 0.05,
+      footNx: 0.2 + 0.1 * struggle * step, footNy: Math.max(0, step) * 0.1 * struggle, footNp: 0,
+      footFx: -0.24 - 0.12 * struggle, footFy: Math.max(0, -step) * 0.08 * struggle, footFp: -0.35,
+      armN: 0.1, bendN: 0.9, armF: -0.1, bendF: 0.9, outN: 0.4, outF: 0.4, growN: 1, growF: 1, fist: 0.9,
+    });
+    if (this.farLeads) for (const c of ['x', 'y', 'p']) [T[`footN${c}`], T[`footF${c}`]] = [T[`footF${c}`], T[`footN${c}`]];
   }
 
   /** Standing: a loose brawler's stance, bouncing on his knees, fists up; moves widen and lunge. */

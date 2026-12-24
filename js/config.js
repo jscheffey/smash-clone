@@ -50,7 +50,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 5,
+  protocol: 6,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -178,6 +178,8 @@ export const COMBAT = {
   // feet grabHoldLift off the ground (a character may set its own `grabHold: { x, lift }`).
   grabHoldOverlap: 8,
   grabHoldLift: 10,
+  grabPull: 0.66, // just caught: each step leaves this share of the way into the grabber's hands to go
+  grabSlide: 0.5, // a running grab keeps this share of its speed: they skid together
   pummelHitpause: 5, // both freeze this long on a pummel (a move may set its own `hitpause`)
   // A thrown fighter is a live body-projectile for bodyHitFrames (a throw may set its own) while
   // it flies faster than bodyHitMinSpeed: it hits other fighters (never its thrower) once, for
@@ -325,10 +327,11 @@ export const MECHANICS = {
  *   pummel   { damage, pummelAt, frames, hitpause? }: on stateFrame pummelAt the held fighter takes
  *            `damage`; no launch.
  *   throws   { damage, baseKnockback, knockbackGrowth, angle, launchDir, hitstunMul?, release,
- *            frames, swing?, turn?, floorBounce?, bodyHitFrames? }: the held fighter is launched on stateFrame
+ *            frames, swing?, turn?, sweep?, floorBounce?, hitpause?, bodyHitFrames? }: the held fighter is launched on stateFrame
  *            `release` like a hit. `swing: [[frame, xMul, dy], ...]` moves it before that
- *            (x in hold distances, mirrored by facing; dy in wu, never below the grabber's feet).
- *            `turn`: the thrower turns around first (a back throw), and launchDir 'facing' then
+ *            (a smooth path; x in hold distances the way the thrower first faced, dy in wu, never below
+ *            the grabber's feet). `sweep: { frames, speed }`: while it does, the victim hits bystanders.
+ *            `turn`: the frame the thrower turns round on (a back throw), and launchDir 'facing' then
  *            means the new facing. `floorBounce`: slammed into the floor first (a 'bounce' event);
  *            `angle` is the rebound.
  */
@@ -337,6 +340,7 @@ export const CHARACTERS = {
   // Tackle grabs, the forward air is a flying hip thrust). Key `brawler` (URLs, online picks).
   brawler: {
     name: 'Chud',
+    grabHold: { lift: 0 }, // stands them up against him
     art: 'brawler',
     // How it is drawn (js/body.js): proportions in body units × scale. hurtbox, lyingHurtbox and
     // the ECB below match it (deriveBoxes gives the same numbers); a character that leaves them
@@ -701,32 +705,36 @@ export const CHARACTERS = {
         frames: 14,
         pose: 'pummel',
       },
-      // Forward throw: a two-handed shove. Sends the victim away at a medium angle.
+      // Forward throw: hauls the victim onto his shoulders, steps in and
+      // hurls them off. Sends them away at a medium angle.
       fthrow: {
         damage: 8,
         baseKnockback: 7.5,
         knockbackGrowth: 0.052,
         angle: 40,
         launchDir: 'facing',
-        release: 9,
-        frames: 26,
-        swing: [[0, 1, 0], [5, 0.7, -6], [9, 1.4, -14]],
+        release: 22,
+        frames: 39,
+        swing: [[0, 1, 0], [5, 1.05, 0], [11, -0.1, -44], [16, 0, -54], [22, 1.4, -24]],
+        hitpause: 0, // a heave, not a hit: it flows straight through
         pose: 'throw',
       },
-      // Back throw: turns and hurls the victim over its head behind. The KO throw at high percent.
+      // Back throw: a suplex. Arches back, takes the victim over his head and lets go behind him.
+      // The KO throw at high percent.
       bthrow: {
         damage: 11,
         baseKnockback: 6,
         knockbackGrowth: 0.094,
         angle: 42,
         launchDir: 'facing',
-        turn: true,
-        release: 12,
-        frames: 32,
-        swing: [[0, -1, 0], [6, -0.2, -60], [12, 1.3, -24]],
+        turn: 26,
+        release: 26,
+        frames: 46,
+        swing: [[0, 1, 0], [7, 0.85, 0], [14, 0.4, -46], [19, -0.4, -60], [26, -1.35, -24]],
+        hitpause: 0, // a heave, not a hit: it flows straight through
         pose: 'throw',
       },
-      // Up throw: tosses the victim straight up. At low percent it is a juggle into up aerials.
+      // Up throw: drops under the victim and launches them off both hands. At low percent it is a juggle into up aerials.
       uthrow: {
         damage: 6,
         baseKnockback: 7,
@@ -734,12 +742,13 @@ export const CHARACTERS = {
         angle: 88,
         launchDir: 'facing',
         hitstunMul: 1.1,
-        release: 8,
-        frames: 20,
-        swing: [[0, 1, 0], [4, 0.9, 4], [8, 0.4, -50]],
+        release: 18,
+        frames: 30,
+        swing: [[0, 1, 0], [8, 0.8, 0], [13, 0.6, -26], [18, 0.4, -66]],
+        hitpause: 0, // a heave, not a hit: it flows straight through
         pose: 'throw',
       },
-      // Down throw: slams the victim into the floor so it bounces back up in front: a combo starter.
+      // Down throw: a body slam. The victim bounces back up off the floor in front: a combo starter.
       dthrow: {
         damage: 7,
         baseKnockback: 7,
@@ -748,9 +757,9 @@ export const CHARACTERS = {
         floorBounce: true,
         launchDir: 'facing',
         hitstunMul: 1.2,
-        release: 10,
-        frames: 21,
-        swing: [[0, 1, 0], [5, 0.9, -40], [10, 1.1, 10]],
+        release: 22,
+        frames: 33,
+        swing: [[0, 1, 0], [8, 0.8, -34], [14, 0.75, -52], [22, 1.15, 0]],
         pose: 'throw',
       },
       // The ground pound's landing shockwave. Not on the moveset: dspecial's onLand starts it.
@@ -806,6 +815,7 @@ const FULL_MOVESET = Object.fromEntries(
 CHARACTERS.kettle = withBodyBoxes({
   ...BASE_STATS,
   name: 'Juice Boy',
+  grabHold: { lift: 22 }, // a bear hug, their feet off the floor
   art: 'kettle', // key `kettle` (URLs, online picks); bobble.js draws a jug of juice
   // The jug (fighter.jug, 0..max): fills with the damage he deals (× gainDealt) and takes
   // (× gainTaken). Full, his neutral special is the Gusher (nspecialFull), which empties it. Left
@@ -1121,44 +1131,52 @@ CHARACTERS.kettle = withBodyBoxes({
       frames: 20,
       pose: 'pummel',
     },
-    // Forward throw: hoists the victim and heaves it like a sack of coal.
+    // Forward throw: presses the victim overhead and throws them like a javelin.
     fthrow: {
-      damage: 11,
+      damage: 12,
       baseKnockback: 8,
       knockbackGrowth: 0.065,
       angle: 38,
       launchDir: 'facing',
-      release: 13,
-      frames: 36,
-      swing: [[0, 1, 0], [7, 0.6, -24], [13, 1.4, -20]],
+      release: 28,
+      frames: 51,
+      swing: [[0, 1, 0], [7, 0.9, 16], [16, 0.1, -58], [21, -0.2, -62], [28, 1.4, -32]],
+      hitpause: 0,
       pose: 'throw',
     },
-    // Back throw: a full-body spin, flinging the victim out behind. Its KO throw.
+    // Back throw: a giant swing. Has them by the ankles, goes round one and a half times and lets
+    // go behind him. His KO throw.
     bthrow: {
-      damage: 13,
+      damage: 14,
       baseKnockback: 7,
       knockbackGrowth: 0.111,
       angle: 40,
       launchDir: 'facing',
-      turn: true,
-      release: 16,
-      frames: 42,
-      swing: [[0, -1, 0], [8, -0.2, -70], [16, 1.4, -30]],
+      turn: 40,
+      release: 40,
+      frames: 66,
+      swing: [
+        [0, 1, 0], [8, 1.35, 10], [12, 1.4, 6], [16, 0.99, -2], [19.5, 0, -8], [22.5, -0.99, -10], [25, -1.4, -10], [27.5, -0.99, -10],
+        [29.7, 0, -10], [31.7, 0.99, -10], [33.6, 1.4, -10], [35.3, 0.99, -10], [37, 0, -10], [38.5, -0.99, -10], [40, -1.4, -10],
+      ],
+      sweep: { frames: [16, 40], speed: 14 }, // anybody in the way is hit with them
+      hitpause: 0,
       pose: 'throw',
     },
-    // Up throw: pops the victim off like a lid on a boil.
+    // Up throw: squats, then pops the victim off his belly straight up.
     uthrow: {
       damage: 10,
       baseKnockback: 8,
       knockbackGrowth: 0.058,
       angle: 86,
       launchDir: 'facing',
-      release: 12,
-      frames: 32,
-      swing: [[0, 1, 0], [6, 0.8, 6], [12, 0.3, -70]],
+      release: 24,
+      frames: 44,
+      swing: [[0, 1, 0], [10, 0.9, 20], [16, 0.7, -12], [24, 0.35, -66]],
+      hitpause: 0,
       pose: 'throw',
     },
-    // Down throw: sits on the victim (a belly squash), and it pops back up out of the floor.
+    // Down throw: holds the victim overhead and slams them into the floor; they bounce.
     dthrow: {
       damage: 10,
       baseKnockback: 8,
@@ -1167,9 +1185,9 @@ CHARACTERS.kettle = withBodyBoxes({
       floorBounce: true,
       launchDir: 'facing',
       hitstunMul: 1.1,
-      release: 14,
-      frames: 34,
-      swing: [[0, 1, 0], [7, 0.9, -50], [14, 1, 14]],
+      release: 28,
+      frames: 48,
+      swing: [[0, 1, 0], [6, 0.9, 12], [13, 0.3, -52], [18, 0.25, -58], [28, 1.2, 22]],
       pose: 'throw',
     },
   },
@@ -1449,9 +1467,9 @@ CHARACTERS.pip = withBodyBoxes({
       angle: 35,
       launchDir: 'facing',
       hitstunMul: 1.25,
-      release: 6,
-      frames: 18,
-      swing: [[0, 1, 0], [3, 0.7, -4], [6, 1.3, -10]],
+      release: 11,
+      frames: 23,
+      swing: [[0, 1, 0], [6, 0.5, -8], [11, 1.3, -14]],
       pose: 'throw',
     },
     bthrow: {
@@ -1460,11 +1478,11 @@ CHARACTERS.pip = withBodyBoxes({
       knockbackGrowth: 0.046,
       angle: 40,
       launchDir: 'facing',
-      turn: true,
+      turn: 7,
       hitstunMul: 1.15,
-      release: 8,
-      frames: 22,
-      swing: [[0, -1, 0], [4, -0.2, -40], [8, 1.2, -16]],
+      release: 14,
+      frames: 28,
+      swing: [[0, 1, 0], [7, 0.1, -40], [14, -1.2, -16]],
       pose: 'throw',
     },
     uthrow: {
@@ -1474,9 +1492,9 @@ CHARACTERS.pip = withBodyBoxes({
       angle: 90,
       launchDir: 'facing',
       hitstunMul: 1.35,
-      release: 6,
-      frames: 16,
-      swing: [[0, 1, 0], [3, 0.9, 2], [6, 0.4, -36]],
+      release: 10,
+      frames: 20,
+      swing: [[0, 1, 0], [5, 0.9, 2], [10, 0.4, -36]],
       pose: 'throw',
     },
     dthrow: {
@@ -1487,9 +1505,9 @@ CHARACTERS.pip = withBodyBoxes({
       floorBounce: true,
       launchDir: 'facing',
       hitstunMul: 1.4,
-      release: 7,
-      frames: 16,
-      swing: [[0, 1, 0], [3, 0.9, -24], [7, 1.1, 6]],
+      release: 12,
+      frames: 21,
+      swing: [[0, 1, 0], [6, 0.8, -26], [12, 1.1, 6]],
       pose: 'throw',
     },
   },
@@ -1825,32 +1843,32 @@ CHARACTERS.slugger = withBodyBoxes({
       frames: 18,
       pose: 'pummel',
     },
-    // Line Drive: hoists them and drives them forward off the barrel.
+    // Line Drive: shoves them off balance and hits them on the way down.
     fthrow: {
       damage: 9,
       baseKnockback: 8,
       knockbackGrowth: 0.05,
       angle: 35,
       launchDir: 'facing',
-      release: 14,
-      frames: 34,
-      swing: [[0, 1, 0], [8, -0.4, -40], [14, 1.5, -24]],
+      release: 24,
+      frames: 44,
+      swing: [[0, 1, 0], [5, 0.9, 0], [12, 1.4, -18], [18, 1.6, -24], [24, 1.6, -8]],
       pose: 'throw',
     },
-    // Batting Practice: tosses them up behind him and swings. His KO throw.
+    // Batting Practice: tosses them up over his shoulder, turns and swings. His KO throw.
     bthrow: {
       damage: 12,
       baseKnockback: 6.5,
       knockbackGrowth: 0.1,
       angle: 40,
       launchDir: 'facing',
-      turn: true,
-      release: 16,
-      frames: 40,
-      swing: [[0, -1, 0], [8, -0.4, -80], [16, 1.4, -30]],
+      turn: 12,
+      release: 32,
+      frames: 56,
+      swing: [[0, 1, 0], [6, 0.9, 0], [13, 0.1, -62], [20, -1.0, -86], [26, -1.4, -62], [32, -1.55, -8]],
       pose: 'throw',
     },
-    // Pop Fly: throws them straight up.
+    // Pop Fly: a short toss, and the bat comes up under them.
     uthrow: {
       damage: 7,
       baseKnockback: 7.5,
@@ -1858,12 +1876,12 @@ CHARACTERS.slugger = withBodyBoxes({
       angle: 88,
       launchDir: 'facing',
       hitstunMul: 1.1,
-      release: 10,
-      frames: 26,
-      swing: [[0, 1, 0], [5, 0.9, 4], [10, 0.4, -60]],
+      release: 20,
+      frames: 36,
+      swing: [[0, 1, 0], [6, 0.95, 0], [13, 1.25, -34], [20, 1.35, -42]],
       pose: 'throw',
     },
-    // Slide into Home: slides on top of them; they bounce off the floor. A combo starter.
+    // Slide into Home: puts them on the floor and brings the bat down on them. A combo starter.
     dthrow: {
       damage: 7,
       baseKnockback: 7,
@@ -1872,9 +1890,9 @@ CHARACTERS.slugger = withBodyBoxes({
       floorBounce: true,
       launchDir: 'facing',
       hitstunMul: 1.2,
-      release: 12,
-      frames: 28,
-      swing: [[0, 1, 0], [6, 0.9, -40], [12, 1.1, 12]],
+      release: 24,
+      frames: 40,
+      swing: [[0, 1, 0], [6, 0.9, -8], [13, 1.6, 0], [24, 1.7, 0]],
       pose: 'throw',
     },
   },
@@ -2172,9 +2190,9 @@ CHARACTERS.looks = withBodyBoxes({
       angle: 35,
       launchDir: 'facing',
       hitstunMul: 1.2,
-      release: 7,
-      frames: 20,
-      swing: [[0, 1, 0], [3, 0.7, -4], [7, 1.4, -10]],
+      release: 13,
+      frames: 26,
+      swing: [[0, 1, 0], [6, 0.6, -6], [13, 1.4, -14]],
       pose: 'throw',
     },
     // Block: spins and flings them behind. His KO throw.
@@ -2184,10 +2202,10 @@ CHARACTERS.looks = withBodyBoxes({
       knockbackGrowth: 0.075,
       angle: 40,
       launchDir: 'facing',
-      turn: true,
-      release: 10,
-      frames: 26,
-      swing: [[0, -1, 0], [5, -0.2, -44], [10, 1.3, -18]],
+      turn: 9,
+      release: 18,
+      frames: 34,
+      swing: [[0, 1, 0], [9, 0.1, -46], [18, -1.3, -18]],
       pose: 'throw',
     },
     // Post: holds them up like a trophy and tosses them.
@@ -2198,9 +2216,9 @@ CHARACTERS.looks = withBodyBoxes({
       angle: 88,
       launchDir: 'facing',
       hitstunMul: 1.3,
-      release: 8,
-      frames: 20,
-      swing: [[0, 1, 0], [4, 0.9, -10], [8, 0.4, -50]],
+      release: 14,
+      frames: 26,
+      swing: [[0, 1, 0], [7, 0.8, -8], [14, 0.4, -50]],
       pose: 'throw',
     },
     // Ratio: drops them and does a little dance on them; they bounce off the floor.
@@ -2212,9 +2230,9 @@ CHARACTERS.looks = withBodyBoxes({
       floorBounce: true,
       launchDir: 'facing',
       hitstunMul: 1.35,
-      release: 9,
-      frames: 22,
-      swing: [[0, 1, 0], [4, 0.9, -30], [9, 1.1, 10]],
+      release: 15,
+      frames: 28,
+      swing: [[0, 1, 0], [7, 0.8, -32], [15, 1.1, 10]],
       pose: 'throw',
     },
   },
@@ -2361,6 +2379,7 @@ export function scaleCharacter(base, k, changes = {}) {
     moves[id] = out;
   }
   const grown = { ...base, body: { ...base.body, scale: (base.body?.scale ?? 1) * k }, moves };
+  if (base.grabHold) grown.grabHold = { ...base.grabHold, lift: base.grabHold.lift * k };
   for (const key of ['hurtbox', 'lyingHurtbox', 'ecbWidth', 'ecbHeight']) delete grown[key];
   return withBodyBoxes(makeCharacter(grown, changes));
 }

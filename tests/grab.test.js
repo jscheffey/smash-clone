@@ -61,10 +61,16 @@ test('shield + attack on the ground grabs; the grab box catches and holds the vi
   assert.equal(d.state, 'grabbed');
   assert.equal(p.holding, 'dummy');
   assert.equal(d.grabbedBy, 'player');
-  // Held in front, a little off the ground, facing the grabber; derived from the hurtbox widths.
+  // Hauled in over a few frames (no teleport), then held in front, facing the grabber.
+  const gap = d.x - p.x;
+  for (let i = 0, was = gap; i < 14; i++) {
+    game.step([NO_INPUT, NO_INPUT]);
+    assert.ok(Math.abs(d.x - p.x - was) <= Math.abs(gap) * 0.35, 'no jumps on the way in');
+    was = d.x - p.x;
+  }
   const reach = FIGHTER.hurtbox.w / 2 + FIGHTER.hurtbox.w / 2 - COMBAT.grabHoldOverlap;
   assert.equal(d.x, p.x + reach);
-  assert.equal(d.y, p.y - COMBAT.grabHoldLift);
+  assert.equal(d.y, p.y - (FIGHTER.grabHold?.lift ?? COMBAT.grabHoldLift));
   assert.equal(d.facing, -1);
   assert.equal(p.move, null);
   assert.equal(p.hitboxRect(), null);
@@ -295,7 +301,8 @@ test('each direction throws with its own move: damage, launch through the hit pi
     assert.equal(d.state, 'hitstun');
     assert.equal(d.grabbedBy, null);
     assert.equal(p.holding, null);
-    assert.ok(p.hitpause > 0 && d.hitpause > 0);
+    // A heave flows straight on (hitpause 0); a slam into the floor stops for a beat.
+    assert.equal(p.hitpause > 0 && d.hitpause > 0, move.hitpause !== 0, id);
     const speed = launchSpeed(move, d.percent);
     assert.ok(Math.abs(e.strength - speed) < 1e-9, id);
     assert.ok(Math.abs(Math.hypot(d.vx, d.vy) - speed) < 1e-3, id);
@@ -395,6 +402,48 @@ test('a thrown body hits a third fighter (credited to the thrower), never the th
   assert.ok(c.percent > 0 && c.state === 'hitstun' && c.vx > 0, 'c launched the way b flew');
   assert.equal(b.bodyHit, null, 'spent after one hit');
   assert.ok(b.hitpause > 0, 'the body bonks to a stop too');
+});
+
+test('a back throw keeps its front until the turn, and carries the victim over in one smooth path', () => {
+  const { a, b, step } = trio();
+  startGrabHold(a, b, []);
+  step([LEFT]);
+  const turn = a.move.turn;
+  let was = b.x - a.x;
+  let flipped = null;
+  for (let i = 0; i < 80 && a.holding; i++) {
+    step();
+    if (flipped === null && a.facing === -1) flipped = a.stateFrame;
+    assert.ok(Math.abs(b.x - a.x - was) < 16, `no jump (frame ${a.stateFrame})`);
+    was = b.x - a.x;
+  }
+  assert.equal(flipped, turn);
+  assert.ok(b.x < a.x && b.vx < 0, 'thrown out behind');
+});
+
+test("Juice Boy's giant swing clubs whoever is standing near with the victim", () => {
+  const stage = createStage();
+  const a = new Fighter({ id: 'a', character: 'kettle' });
+  const b = new Fighter({ id: 'b' });
+  const c = new Fighter({ id: 'c' });
+  a.placeOnGround(-100, stage.byId.main);
+  b.placeOnGround(-60, stage.byId.main);
+  c.placeOnGround(-20, stage.byId.main);
+  a.facing = 1;
+  const fighters = [a, b, c];
+  startGrabHold(a, b, []);
+  const hits = [];
+  for (let i = 0; i < 90 && (i < 2 || a.holding); i++) {
+    const events = [];
+    fighters.forEach((f, k) => f.step(k === 0 && i === 0 ? LEFT : NO_INPUT, stage));
+    resolveGrabs(fighters, events);
+    resolveHits(fighters, events);
+    hits.push(...events.filter((e) => e.type === 'hit'));
+  }
+  assert.equal(hits.length, 1, 'once');
+  assert.deepEqual([hits[0].id, hits[0].by, hits[0].body], ['c', 'a', 'b']);
+  assert.ok(c.vx > 0, 'knocked away');
+  assert.equal(b.state, 'hitstun', 'and the throw went through');
 });
 
 test('a body-projectile wears off after bodyHitFrames, or once it slows down', () => {
