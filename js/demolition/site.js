@@ -12,6 +12,7 @@
 //   barrels  fuel drums. They explode, and the crane lowers a new one later.
 //   loose    blocks, lumps of what broke and a steel beam: like the drums, they can be picked up and
 //            thrown (props.js).
+//   loo      a portable toilet the crane sets down later on (loo.js).
 //   base     the foundation under it all, unbreakable, with a pit off each side.
 //   ball     the wrecking ball on its crane (ball.js): it smashes what it swings into and loses
 //            speed doing it, and its chain cuts the planks and the hung beams.
@@ -26,6 +27,7 @@ import { LIMP, makeRoom, overlaps, settle, stepLimp, surfaceUnder } from './bodi
 import { BALL, ballSpeed, createBall, dropBall, moveBall, swingAhead } from './ball.js';
 import { callCpu, createControls, stepControls } from './controls.js';
 import { JIB, createJib, jibTouches, moveJib } from './jib.js';
+import { LOO, createLoo, dodgeLoo, looRect, looSolid, passLoo, stepLoo } from './loo.js';
 import { PROPS, batProps, createLoose, createProp, flingProps, leaveLumps, noteBurdens, propInputs, stepHeld, stepLoose, stepThrown } from './props.js';
 import { dodgeThrown, propCpu } from './propscpu.js';
 import { countTurn, hangBack } from './turns.js';
@@ -35,20 +37,21 @@ export const SITE = {
   wall: { inner: 392, outer: 432, courses: 3, course: 77, hp: 60, smashSpeed: 8.5, keep: 0.68 },
   plank: { spans: [[-300, -140], [140, 300]], top: -175, thick: 14, hp: 16, smashSpeed: 8, keep: 0.8 },
   load: { halfW: 84, top: -312, thick: 34, hp: 18, gravity: 0.7, maxFall: 17 },
+  loo: LOO,
   base: { left: -330, right: 330, top: 240, thick: 70 },
   barrel: { w: PROPS.drum.w, h: PROPS.drum.h, hp: 14, fuse: 34, chainFuse: 9, radius: 160, respawn: 1560, lower: 3.5 },
   barrelSpots: [{ x: -334, y: 0 }, { x: 334, y: 0 }, { x: -262, y: 240 }],
   // Hits: what each source does to a piece (hp).
   damage: {
-    attack: { deck: 1.1, wall: 0.55, plank: 1.4, load: 1.2, barrel: 1 }, // × the move's damage
+    attack: { deck: 1.1, wall: 0.55, plank: 1.4, load: 1.2, barrel: 1, loo: 1 }, // × the move's damage
     under: 5, // × again for a hit on the floor from underneath: the way back up from below
     landSpeed: 9, // a landing this fast or faster hurts the floor...
     landPer: 7, // ... by this much per wu/frame over landSpeed - 1
     bounce: 2.6, // per wu/frame of a launched body's bounce
     splat: 14,
     // The ball goes through whatever it touches. A blast only cracks brickwork and concrete.
-    ball: { deck: 100, wall: 65, plank: 90, load: 90, barrel: 90 },
-    boom: { deck: 34, wall: 22, plank: 80, load: 80, barrel: 80 },
+    ball: { deck: 100, wall: 65, plank: 90, load: 90, barrel: 90, loo: 90 },
+    boom: { deck: 34, wall: 22, plank: 80, load: 80, barrel: 80, loo: 80 },
   },
   // The site wears out: fighters do this share of their damage to it at the start, rising to the
   // second figure over `frames` of play, so that the wreckage builds toward the end. With more than
@@ -73,6 +76,7 @@ export const TIMES = {
   wait: BALL.wait,
   ready: [360, 300], // it has to have hung this long before the controls work: at the start, and after a swing
   drums: [0, 0, 0], // when the crane lowers each drum; 0: it is there from the start
+  loo: [900, 900], // the first toilet, and how long after one has gone the next is ready
   fuse: SITE.barrel.fuse,
   respawn: SITE.barrel.respawn,
   settle: 0, // the ball, a new drum and the finale each wait for this much quiet after the last big event (0: they don't)
@@ -92,7 +96,7 @@ const plankRect = (i, c = SITE.plank) => ({ left: c.spans[i][0], right: c.spans[
 const loadRect = (load, c = SITE.load) => ({ left: load.x - c.halfW, right: load.x + c.halfW, top: load.y, bottom: load.y + c.thick });
 const barrelRect = (b, c = SITE.barrel) => ({ left: b.x - c.w / 2, right: b.x + c.w / 2, top: b.y - c.h, bottom: b.y });
 
-export const pieceRects = { deck: deckRect, wall: wallRect, plank: plankRect, load: loadRect, barrel: barrelRect };
+export const pieceRects = { deck: deckRect, wall: wallRect, plank: plankRect, load: loadRect, barrel: barrelRect, loo: looRect };
 
 /** A fresh, unbroken site. */
 export function createSiteState(times = TIMES) {
@@ -112,6 +116,7 @@ export function createSiteState(times = TIMES) {
     ball: createBall(times),
     jib: createJib(),
     controls: createControls(),
+    loo: createLoo(times),
     broken: 0, // pieces destroyed so far
     lastEvent: 0, // clock when the last big event finished (see settled)
   };
@@ -166,6 +171,8 @@ export function syncSite(stage, st) {
   const b = SITE.base;
   solids.push({ id: 'base', kind: 'base', left: b.left, right: b.right, top: b.top, bottom: b.top + b.thick, oneWay: false });
 
+  if (st.loo.state === 'stands') solids.push(looSolid(st.loo));
+
   st.planks.forEach((hp, i) => {
     if (hp <= 0) return;
     platforms.push({ id: `plank${i}`, kind: 'plank', ...plankRect(i), oneWay: true, smash: { speed: SITE.plank.smashSpeed, keep: SITE.plank.keep } });
@@ -198,7 +205,7 @@ export function syncSite(stage, st) {
 function groundFor(stage, self) {
   let ground = null;
   if (self.grounded) ground = stage.byId[self.groundId];
-  if (!ground || ground.kind === 'wall' || ground.kind === 'plank' || ground.kind === 'load') {
+  if (!ground || ground.kind === 'wall' || ground.kind === 'plank' || ground.kind === 'load' || ground.kind === 'loo') {
     const floors = stage.solids.filter((s) => s.kind === 'deck' || s.kind === 'base');
     ground =
       floors.filter((s) => self.x >= s.left && self.x <= s.right && s.top >= self.y - 0.5).sort((a, b) => a.top - b.top)[0] ??
@@ -227,16 +234,18 @@ function adjustCpu(stage, brain, self, target, want) {
     const over = self.state === 'air' && self.y < SITE.deck.top + 10 && Math.abs(self.x) < -SITE.deck.left;
     if (held && over) hangBack(stage.turns, self, target, want, null);
     climbAir(brain, self, target, want);
+    if (site && !brain.climb) passLoo(brain, self, site.loo, want);
     return;
   }
   if (self.state !== 'idle' && self.state !== 'run' && self.state !== 'shield') return;
   if (self.state !== 'shield') brain.climb = null;
   const flee = !!site && fleeCrane(brain, self, site.jib, want);
-  if (!flee && site && (dodgeBall(brain, self, site.ball, want) || dodgeThrown(brain, self, site, want))) return;
+  if (!flee && site && (dodgeBall(brain, self, site.ball, want) || dodgeThrown(brain, self, site, want) || dodgeLoo(brain, self, site.loo, want))) return;
   const here = stage.byId[self.groundId];
-  if (site && !flee && here && !self.carry && callCpu(brain, self, want, here)) return;
-  if (site && !flee && here && propCpu(brain, self, target, want, held, here)) return;
+  if (site && !flee && here && !self.carry && callCpu(brain, self, want, here)) return passLoo(brain, self, site.loo, want);
+  if (site && !flee && here && propCpu(brain, self, target, want, held, here)) return passLoo(brain, self, site.loo, want);
   if (held && !flee && here) hangBack(stage.turns, self, target, want, here);
+  if (site) passLoo(brain, self, site.loo, want);
   if (site && !flee && here?.kind === 'base') climbFromBase(brain, self, target, site, want);
   if (!here || here.kind !== 'deck') return;
   const below = !flee && !held && target && !target.out && target.y > here.top + 120 && target.y < SITE.base.top + 40;
@@ -456,11 +465,12 @@ export function livePieces(st) {
   }
   st.planks.forEach((hp, i) => hp > 0 && out.push({ key: `plank${i}`, kind: 'plank', i, rect: plankRect(i) }));
   if (st.load.state === 'hung') out.push({ key: 'load', kind: 'load', rect: loadRect(st.load) });
+  if (st.loo.state === 'stands') out.push({ key: `loo${st.loo.n}`, kind: 'loo', rect: looRect(st.loo) });
   st.barrels.forEach((b, i) => b.state !== 'gone' && b.state !== 'fused' && out.push({ key: `barrel${i}`, kind: 'barrel', i, rect: barrelRect(b) }));
   return out;
 }
 
-const hpOf = (st, p) => (p.kind === 'deck' ? st.deck[p.i] : p.kind === 'wall' ? st[p.wall][p.j] : p.kind === 'plank' ? st.planks[p.i] : p.kind === 'load' ? st.load.hp : st.barrels[p.i].hp);
+const hpOf = (st, p) => (p.kind === 'deck' ? st.deck[p.i] : p.kind === 'wall' ? st[p.wall][p.j] : p.kind === 'plank' ? st.planks[p.i] : p.kind === 'load' ? st.load.hp : p.kind === 'loo' ? st.loo.hp : st.barrels[p.i].hp);
 export const maxHp = (kind) => SITE[kind].hp;
 
 function setHp(st, p, hp) {
@@ -468,6 +478,7 @@ function setHp(st, p, hp) {
   else if (p.kind === 'wall') st[p.wall][p.j] = hp;
   else if (p.kind === 'plank') st.planks[p.i] = hp;
   else if (p.kind === 'load') st.load.hp = hp;
+  else if (p.kind === 'loo') st.loo.hp = hp;
   else st.barrels[p.i].hp = hp;
 }
 
@@ -479,7 +490,7 @@ function damage(game, st, p, amount, blow, events) {
   const before = hpOf(st, p);
   if (before <= 0 || amount <= 0) return false;
   // (A body going clean through something is not a matter of wear.)
-  if (p.kind !== 'barrel' && blow.by && blow.cause !== 'smash') {
+  if (p.kind !== 'barrel' && p.kind !== 'loo' && blow.by && blow.cause !== 'smash') {
     const { from, to } = SITE.wear;
     const frames = game.stage.times.wear;
     // More fighters swing more often: the site takes each one's share less hard.
@@ -508,6 +519,7 @@ function damage(game, st, p, amount, blow, events) {
     events.push({ type: 'fuse', ...info, x: b.x, y: b.y - SITE.barrel.h / 2 });
     return true;
   }
+  if (p.kind === 'loo') Object.assign(st.loo, { state: 'gone', hp: 0, timer: game.stage.times.loo[1] });
   st.broken++;
   events.push({ type: 'break', ...info });
   // Whatever this course or slab was holding up comes down after it.
@@ -559,6 +571,9 @@ export function stepSite(game, events) {
     surfaceUnder: (x, y, halfW) => surfaceUnder(stage, x, y, halfW),
   };
   stepBarrels(game, st, live, events, kit);
+  stepLoo(game, st, live, events, settled(game, st), {
+    burst: (blow) => damage(game, st, { key: `loo${st.loo.n}`, kind: 'loo', rect: looRect(st.loo) }, st.loo.hp, blow, events),
+  });
   stepLoose(game, st, live, events, kit);
   leaveLumps(st, events.filter((e) => e.type === 'break' || e.type === 'cablesnap'));
   noteBurdens(game, st);
@@ -575,6 +590,7 @@ export function stepSite(game, events) {
 function settled(game, st) {
   if (st.ball.mode === 'haul' || st.ball.mode === 'swing' || st.load.state === 'falling') return false;
   if (st.jib.mode === 'warn' || st.jib.mode === 'fall') return false;
+  if (st.loo.state === 'lowering') return false;
   if (st.barrels.some((b) => b.state === 'fused' || b.state === 'lowering' || b.state === 'thrown')) return false;
   return game.clock - st.lastEvent >= game.stage.times.settle;
 }

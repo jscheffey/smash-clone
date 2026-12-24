@@ -34,7 +34,7 @@ the switch (checked over 40 CPU matches), bar the fix to climbing CPUs noted und
   (`brain.turn`), so it rolls back.
 - **The site** (`site`, over `TIMES` in site.js): nothing of its own happens for 25 s, unless somebody
   hits the crane's controls (from 8 s in; below); no drums on the deck until the crane lowers one at
-  about 32 s and another from 51 s; the ball by itself every 30 s or so; the finale at 56 s; overtime
+  about 32 s and another from 51 s; a portable toilet at 22 s and again 18 s after it has gone; the ball by itself every 30 s or so; the finale at 56 s; overtime
   at 66 s. The ball, a new drum and the finale each wait for 110
   frames of quiet after the last big event (`settled`). A lit drum burns for a second, not half.
 - **Kept wild:** launches, limp bodies, blasts and the crane coming down are the same.
@@ -103,6 +103,7 @@ platforms and ledges from it, and `snapshot.restore` calls it, so it rolls back.
 | 2 scaffold boards | a body through them, attacks, the ball or its chain |
 | the hung load | enough damage cuts it loose: it hits fighters and goes through the deck to the base |
 | 3 fuel drums | any hit: a fuse, then a blast that hurts and breaks; a crane lowers a new one |
+| the portable toilet | a body through it, two or three good hits, anything thrown, a blast, the ball, a fall (below) |
 
 The base under it all never breaks. **Wear:** what fighters do to the floor and walls counts ×0.4 at
 the start, rising to ×1.0 by 45 s (`SITE.wear`), so the floor mostly lasts until the finale. Matches
@@ -164,10 +165,32 @@ in when it came. It is the same number of swings, not more, but now it is somebo
   meant; they hit others three times for every time they hit the caller, and nobody at all in one in
   five. Match length and who wins: no real change.
 
+## The portable toilet (js/demolition/loo.js, pure; numbers in `LOO`)
+
+State in `game.site.loo`. Partway through a match, when it is quiet (`settled`) and with at least 7 s to
+go before the finale, the crane lowers one to the deck: left or right of the middle, wherever fewer
+people are. It is solid, so a wall to hide behind and a step to stand on, until something breaks it. A
+body going `smashSpeed` or more goes through and keeps most of its speed; slower ones bounce off.
+Whoever is under it as it lands is knocked out from under; it falls with the slab it stands on, and
+bursts below. It leaves the bowl (`PROPS.bowl`), to pick up and throw like any lump.
+
+Why: of the walls' six courses fewer than two are left at 20 s and almost none after 30 s, and hardly
+anything broke between then and the finale, so there was nothing left to knock anybody through.
+
+- CPUs: `dodgeLoo` (out from under it, nine times in ten) and `passLoo` (in their way: over it, or two
+  times in five through it).
+- 150 slower matches of four CPUs: 1.4 a match, the first at about 23 s; it stands for 5 s (median) and
+  ends by somebody flying through it more than half of the time. Length 82.5 s (81.4 before); wins
+  Slugger 68, Juice Boy 46, Chud 36 (61, 59, 30: no more than chance moves them).
+- `cabin.js` draws it: a blue plastic box on a hook that rocks and whose door swings when hit, leans once
+  it is worn, and bursts into its panels, blue water and paper. Whoever is close goes blue for some
+  seconds (`FighterView.soak`). The panels fly slower than whoever went through, so as not to hide them.
+- None in practice.
+
 ## Things to pick up and throw (js/demolition/props.js, pure; numbers in `PROPS` and `CARRY`)
 
 The fuel drums, two concrete blocks lying on the deck from the start, lumps of whatever wall or floor
-has broken, and a steel beam once the hung load has come down. **Shield + attack** next to one heaves
+has broken, a steel beam once the hung load has come down, and the toilet's bowl. **Shield + attack** next to one heaves
 it overhead (a rival in front within grab range goes first; beside nothing it is the ordinary grab).
 Attack then throws it, the way that is held: ahead, up, or down in the air. Shield sets it down, or
 lets go of it in the air. A thrown one can be caught the same way.
@@ -217,7 +240,7 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 ## Look (cosmetic, js/demolition/)
 
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `framing.js` what the camera frames (pure) · `crane.js` the ball,
-chain, trolley and the falling jib · `pendant.js` the crane's controls · `world.js` scenery and lights ·
+chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabin.js` the toilet · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice ·
 `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact

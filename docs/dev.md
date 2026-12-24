@@ -67,6 +67,7 @@ tests/sim.test.js      movement, collision, buffers, determinism
 tests/demolition.test.js  the Demolition Site: surfaces, breaking through, collapses, barrels, the load, limp, rollback and netplay
 tests/demolition-pace.test.js  its two paces: retimed moves, CPUs taking turns, one stage event at a time, the original unchanged
 tests/demolition-controls.test.js  its crane controls: what presses them, when they answer, which side, CPUs using them, rollback
+tests/demolition-loo.test.js  its portable toilet: when and where it comes, walking into it, through it and under it, its bowl, CPUs, rollback
 tests/demolition-room.test.js  fighters easing each other apart on both breakable stages, and passing round each other in the picture
 tests/demolition-framing.test.js  what its camera frames: a straggler left out of a crowd, never the person's own fighter or a duel
 tests/demolition-swings.test.js  its attack trails: every attack knows what it hits with, blades and wakes

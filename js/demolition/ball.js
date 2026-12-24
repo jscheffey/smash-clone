@@ -32,7 +32,7 @@ export const BALL = {
   catchDamp: 0.02, // the operator kills the swing
   hitSpeed: 4.5, // wu/frame: slower than this it only shoves
   // The share of its speed it keeps through each thing it hits.
-  keep: { deck: 0.76, wall: 0.93, plank: 0.95, load: 0.74, barrel: 0.97, fighter: 0.96 },
+  keep: { deck: 0.76, wall: 0.93, plank: 0.95, load: 0.74, barrel: 0.97, loo: 0.94, fighter: 0.96 },
   dropGravity: 0.5, // once the crane has let go of it
 };
 

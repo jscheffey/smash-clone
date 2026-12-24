@@ -108,6 +108,10 @@ export class Debris {
     st.deck.forEach((hp, i) => slab(`deck${i}`, hp > 0, pieceRects.deck(i), -120, 70));
     for (const [name, side] of [['wallL', -1], ['wallR', 1]]) st[name].forEach((hp, j) => slab(`${name}${j}`, hp > 0, pieceRects.wall(side, j), -90, 50));
     st.planks.forEach((hp, i) => slab(`plank${i}`, hp > 0, pieceRects.plank(i), -55, 45));
+    const { loo } = st;
+    if (this.loo && (this.loo !== loo.n || loo.state !== 'stands')) this.setStatic(`loo${this.loo}`, false);
+    this.loo = loo.state === 'stands' ? loo.n : 0;
+    if (this.loo) slab(`loo${loo.n}`, true, pieceRects.loo(loo), -30, 25);
     const b = SITE.base;
     slab('base', true, { left: b.left, right: b.right, top: b.top, bottom: b.top + b.thick }, -130, 80);
     const load = st.load;

@@ -34,6 +34,7 @@ export function siteAlarms(st) {
   const out = [];
   if (st.ball) out.push({ id: 'ball', x: st.ball.x, y: st.ball.y, vx: st.ball.vx, vy: st.ball.vy, r: 52 });
   if (st.load?.state === 'falling') out.push({ id: 'load', x: st.load.x, y: st.load.y, vx: 0, vy: st.load.vy, r: 60 });
+  if (st.loo?.state === 'lowering' || st.loo?.state === 'falling') out.push({ id: 'loo', x: st.loo.x, y: st.loo.y - 20, vx: 0, vy: st.loo.vy, r: 40 });
   return [...out, ...propAlarms(st)];
 }
 
