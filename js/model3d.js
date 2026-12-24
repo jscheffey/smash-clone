@@ -10,7 +10,7 @@ import { ChudClips } from './chudclips.js';
 import { timingOf } from './figure.js';
 
 const FEET = -0.952; // model y of the soles
-const MODEL_HEIGHT = 2.0;
+export const MODEL_HEIGHT = 2.0;
 const DOWN = Math.PI / 2;
 const PALM = 0.07; // from the wrist to the middle of the palm
 

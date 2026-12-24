@@ -60,6 +60,7 @@ export class DemolitionView {
     this.ballMat = new THREE.MeshStandardMaterial({ color: 0xd8362a, roughness: 0.3, metalness: 0.1, emissive: 0x340805 });
     this.baseballMat = new THREE.MeshStandardMaterial({ color: 0xf4efe2, roughness: 0.55, emissive: 0x2a2620 });
     this.v = new THREE.Vector3();
+    this.sooty = new THREE.Color(0x1a1716);
     this.quality = 'high';
     this.size = { w: 1, h: 1, dpr: 1 };
     this.inset = 0; // CSS px of the left of the picture the page covers
@@ -212,6 +213,20 @@ export class DemolitionView {
     this.lumps.step(game, this.particles);
     this.debris.syncSite(game.site);
     this.fighters.step(game, []);
+  }
+
+  /** Smoke off whoever is black with soot, and the dust that a hit knocks out of them. */
+  smoulder(game) {
+    const p = this.particles;
+    for (const f of game.fighters) {
+      if (f.out) continue;
+      const { soot, puff, tone } = this.fighters.of(f, game).marks;
+      const y = -f.y + f.p.ecbHeight * (0.35 + Math.random() * 0.6);
+      if (soot > 0.45 && Math.random() < soot * 0.3) {
+        p.emit(p.smoke, { x: f.x + (Math.random() - 0.5) * 22, y, z: 8, vx: (Math.random() - 0.5) * 0.6, vy: 0.9 + Math.random(), from: 6, to: 26, life: 26 + Math.random() * 18, alpha: 0.4 * soot, color: this.sooty, drag: 0.98, gravity: -0.012, rise: 6 });
+      }
+      if (puff) p.puff(f.x, y, tone, puff);
+    }
   }
 
   // ---- Events ---------------------------------------------------------------------------------
@@ -622,6 +637,7 @@ export class DemolitionView {
       this.cast.x += ((f ? f.x : 0) - this.cast.x) * 0.06;
     }
     this.fighters.step(game, events, this.alarms(game.site), this.cast);
+    this.smoulder(game);
     for (const f of game.fighters) if (!f.out) this.swings.step(f, this.fighters.of(f, game), this.particles.shed);
     this.hang.step(game, events);
     this.lumps.step(game, this.particles);
