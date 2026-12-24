@@ -12,6 +12,7 @@ import { timingOf } from './figure.js';
 const FEET = -0.952; // model y of the soles
 const MODEL_HEIGHT = 2.0;
 const DOWN = Math.PI / 2;
+const PALM = 0.07; // from the wrist to the middle of the palm
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -267,6 +268,46 @@ export class FighterModel {
     const down = Math.abs(Math.sin(turned)) * Math.max(lie ? 1 : 0, c.flat) * (centre - 0.3 * this.unit);
     this.spin.position.set(tremble + centre * -Math.sin(turned), centre * (1 - Math.cos(turned)) - down, 0);
     this.extra?.draw(f, c, alpha);
+  }
+
+  /**
+   * After pose(): bend arm `S` so its palm is on `target` (scene), blended in by `k`. Two-bone reach with
+   * the elbow down and out (out and forward for something overhead), and a cartoon stretch for
+   * whatever is just out of reach. Returns how far short the palm is (scene units).
+   */
+  grasp(S, target, k) {
+    const THREE = this.THREE;
+    const { bones, mesh, world: W } = this;
+    const [upper, fore, hand, fingers] = [`upperArm${S}`, `foreArm${S}`, `hand${S}`, `fingers${S}`];
+    mesh.updateWorldMatrix(true, true);
+    const shoulder = mesh.worldToLocal(bones[upper].getWorldPosition(new THREE.Vector3()));
+    const d = mesh.worldToLocal(target.clone()).sub(shoulder);
+    const s = bones[upper].scale.x;
+    const [a0, b0] = [bones[fore].position.length() * s, (bones[hand].position.length() + PALM) * s];
+    const far = d.length();
+    const grow = clamp(far / ((a0 + b0) * 0.97), 0.95, 1.45);
+    const [a, b] = [a0 * grow, b0 * grow];
+    const len = clamp(far, Math.abs(a - b) + 0.03, (a + b) * 0.999);
+    d.normalize();
+    const over = clamp(d.y, 0, 1);
+    const z = S === 'R' ? 1 : -1;
+    const pole = new THREE.Vector3(-0.35 + over * 0.9, -1 + over * 0.7, z * (0.55 + over * 0.6));
+    pole.addScaledVector(d, -pole.dot(d)).normalize();
+    const cos = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
+    const elbow = d.clone().multiplyScalar(a * cos).addScaledVector(pole, a * Math.sqrt(1 - cos * cos));
+    const rest = d.clone().multiplyScalar(len).sub(elbow);
+    const front = pole.clone().negate();
+    const curl = W[hand].clone().invert().multiply(W[fingers]);
+    const bend = W[fore].clone().invert().multiply(W[hand]);
+    W[upper].slerp(this.basis(elbow, front).multiply(this.frames[upper]), k);
+    W[fore].slerp(this.basis(rest, front).multiply(this.frames[fore]), k);
+    W[hand].copy(W[fore]).multiply(bend.slerp(new THREE.Quaternion(), k));
+    W[fingers].copy(W[hand]).multiply(curl);
+    bones[upper].scale.setScalar(s * (1 + (grow - 1) * k));
+    for (const name of [upper, fore, hand, fingers]) {
+      bones[name].quaternion.copy(W[bones[name].parent.name]).invert().multiply(W[name]);
+    }
+    return Math.max(0, far - (a + b)) * this.unit;
   }
 
   flash(on) {

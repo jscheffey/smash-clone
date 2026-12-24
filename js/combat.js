@@ -2,6 +2,7 @@
 // Pure (no DOM, no timers, no randomness). Every number comes from COMBAT, the move objects and
 // PROJECTILES in config.js, so tuning is editing config, not this file.
 import { COMBAT } from './config.js';
+import { pathAt } from './curve.js';
 
 // The hit data a hitbox entry may override; everything else about a hitbox is where and when.
 const HIT_FIELDS = ['damage', 'baseKnockback', 'knockbackGrowth', 'angle', 'launchDir', 'hitstunMul'];
@@ -244,7 +245,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
       h.projectile.hitIds.push(h.victim.id);
       if (!h.projectile.pierce) h.projectile.dead = true;
     } else if (h.body) {
-      h.body.bodyHit = null; // spent: one hit and it's an ordinary launched fighter again
+      if (!h.swung) h.body.bodyHit = null; // spent: one hit and it's an ordinary launched fighter again
     } else {
       h.attacker.hitIds.push(hitKey(h.victim.id, h.data.group));
     }
@@ -429,7 +430,8 @@ function bonusLaunch(hit) {
 }
 
 /** Sideways launch direction (-1 or 1) for a hit. A target dead centre goes the way it faces. */
-function launchDirection({ attacker, projectile, body, victim, data }) {
+function launchDirection({ attacker, projectile, body, swung, victim, data }) {
+  if (swung) return Math.sign(victim.x - body.x) || -body.facing;
   if (body) return Math.sign(body.vx) || Math.sign(victim.x - body.x) || 1;
   if (projectile) {
     if (data.launchDir === 'velocity') return Math.sign(projectile.vx) || projectile.facing;
@@ -488,13 +490,14 @@ const byId = (fighters, id) => fighters.find((f) => f.id === id) ?? null;
  * The thrown-body hits of this frame, added to `hits`. A fighter with `bodyHit` ({ owner, frames,
  * hitIds }) that isn't frozen and still flies at bodyHitMinSpeed or faster hits every other
  * fighter its hurtbox overlaps (never itself or its thrower, each once), like a projectile owned by
- * the thrower: damage and launch grow with its speed. Slower than that, it stops being a body-hit.
+ * the thrower (so does one still held but being whirled round, at the throw's sweep.speed): damage and launch grow with its speed. Slower than that, it stops being a body-hit.
  */
 function bodyHits(fighters, hits, c) {
   for (const body of fighters) {
     const bh = body.bodyHit;
     if (!bh || body.frozen) continue;
-    const speed = Math.sqrt(body.vx * body.vx + body.vy * body.vy);
+    const swung = body.state === 'grabbed'; // whirled round by its holder rather than flying
+    const speed = swung ? bh.speed : Math.sqrt(body.vx * body.vx + body.vy * body.vy);
     if (speed < c.bodyHitMinSpeed) {
       body.bodyHit = null;
       continue;
@@ -507,7 +510,7 @@ function bodyHits(fighters, hits, c) {
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
       bh.hitIds.push(victim.id);
-      hits.push({ body, by: bh.owner, victim, data, mul: 1, hitbox: rect, hurtbox, bodyKey: bh.key, splatted: victim.splat > 0 });
+      hits.push({ body, swung, by: bh.owner, victim, data, mul: 1, hitbox: rect, hurtbox, bodyKey: bh.key, splatted: victim.splat > 0 });
     }
   }
 }
@@ -525,60 +528,67 @@ export function bodyHitData(speed, c = COMBAT) {
   };
 }
 
+/** How far in front of its feet `holder` holds `victim`'s middle (wu). */
+export function grabReach(holder, victim, c = COMBAT) {
+  const gh = holder.p.hurtbox;
+  return holder.p.grabHold?.x ?? gh.x + gh.w / 2 + victim.p.hurtbox.w / 2 - c.grabHoldOverlap;
+}
+
+/** The way `holder` faced when the throw it is in began: a back throw turns it round partway. */
+export function throwFront(holder) {
+  const turn = holder.state === 'attack' ? holder.move?.turn : undefined;
+  return turn !== undefined && holder.stateFrame >= turn ? -holder.facing : holder.facing;
+}
+
 /**
  * Where `holder` holds `victim`, relative to the holder's feet in world units ({ x, y }, x already
  * mirrored by facing): in front of the holder's hurtbox, overlapping it by grabHoldOverlap, lifted
- * grabHoldLift. During a throw it follows the move's `swing` keyframes ([frame, xMul, dy]; x in
- * hold distances). Never below the holder's feet, so a held fighter can't end up inside the floor.
+ * grabHoldLift. During a throw it follows a smooth path through the move's `swing` keyframes
+ * ([frame, xMul, dy]; x in hold distances toward where the holder faced at the start, so a negative
+ * one is behind). Never below the holder's feet, so a held fighter can't end up inside the floor.
  */
 export function grabHoldOffset(holder, victim, c = COMBAT) {
-  const hold = holder.p.grabHold ?? {};
-  const gh = holder.p.hurtbox;
-  const reach = hold.x ?? gh.x + gh.w / 2 + victim.p.hurtbox.w / 2 - c.grabHoldOverlap;
-  const lift = hold.lift ?? c.grabHoldLift;
-  let xMul = 1;
-  let dy = 0;
+  const reach = grabReach(holder, victim, c);
+  const lift = holder.p.grabHold?.lift ?? c.grabHoldLift;
   const swing = holder.state === 'attack' ? holder.move?.swing : null;
-  if (swing?.length) {
-    const fr = holder.stateFrame;
-    let i = 0;
-    while (i < swing.length - 1 && swing[i + 1][0] <= fr) i++;
-    const [f0, x0, y0] = swing[i];
-    const next = swing[i + 1];
-    if (!next || fr <= f0) {
-      [xMul, dy] = [x0, y0];
-    } else {
-      const k = (fr - f0) / (next[0] - f0);
-      xMul = x0 + (next[1] - x0) * k;
-      dy = y0 + (next[2] - y0) * k;
-    }
-  }
-  return { x: holder.facing * reach * xMul, y: Math.min(0, dy - lift) };
+  const [xMul, dy] = swing?.length ? pathAt(swing, holder.stateFrame) : [1, 0];
+  return { x: round6(throwFront(holder) * reach * xMul), y: round6(Math.min(0, dy - lift)) };
 }
 
-/** Put a held fighter where its holder holds it this frame. */
+/**
+ * Put a held fighter where its holder holds it this frame. Just caught, it is still being hauled in
+ * from where it stood (`pullX`, `pullY`: what is left of the way).
+ */
 function placeHeld(holder, victim, c) {
   const off = grabHoldOffset(holder, victim, c);
-  victim.x = holder.x + off.x;
-  victim.y = holder.y + off.y;
+  if (!victim.frozen) {
+    victim.pullX = Math.abs(victim.pullX) < 0.5 ? 0 : round6(victim.pullX * c.grabPull);
+    victim.pullY = Math.abs(victim.pullY) < 0.5 ? 0 : round6(victim.pullY * c.grabPull);
+  }
+  victim.x = holder.x + off.x + victim.pullX;
+  victim.y = holder.y + Math.min(0, off.y + victim.pullY);
   victim.vx = victim.vy = 0;
   victim.groundId = null;
-  victim.facing = -holder.facing;
+  victim.facing = -throwFront(holder);
 }
 
 /**
  * `grabber` catches `victim`: grabber `grabbing`, victim `grabbed` for grabHoldBase + percent ×
- * grabHoldPerPercent frames, held in front. Emits 'grab'.
+ * grabHoldPerPercent frames, hauled in to be held in front. A
+ * grabber that ran into it keeps some of its slide. Emits 'grab'.
  */
 export function startGrabHold(grabber, victim, events = [], c = COMBAT) {
   grabber.holding = victim.id;
-  grabber.vx = 0;
+  grabber.vx = round6(grabber.vx * c.grabSlide);
   grabber.setState('grabbing');
   victim.holding = null; // a grabber grabbed from behind lets go of its own victim (syncGrabs)
   victim.grabbedBy = grabber.id;
   victim.grabTimer = Math.floor(c.grabHoldBase + victim.percent * c.grabHoldPerPercent);
   victim.enterGrabbed();
-  placeHeld(grabber, victim, c);
+  const off = grabHoldOffset(grabber, victim, c);
+  victim.pullX = round6(victim.x - grabber.x - off.x);
+  victim.pullY = round6(victim.y - grabber.y - off.y);
+  victim.facing = -grabber.facing;
   events.push({ type: 'grab', id: victim.id, by: grabber.id, x: (grabber.x + victim.x) / 2, y: victim.y - 44, facing: grabber.facing });
 }
 
@@ -658,8 +668,19 @@ export function resolveGrabs(fighters, events, c = COMBAT) {
       v.freeze(pause);
       events.push({ type: 'pummel', id: v.id, by: g.id, x: (g.x + v.x) / 2, y: v.y - 60, damage: move.damage ?? 0, facing: g.facing });
     }
+    if (throwing && !g.frozen) {
+      if (move.turn === g.stateFrame) g.facing = -g.facing;
+      if (move.sweep) sweepBody(g, v, move.sweep);
+    }
     placeHeld(g, v, c);
     if (throwing && move.release === g.stateFrame && !g.frozen) applyThrow(g, v, move, events, c);
+  }
+}
+
+/** While a throw whirls its victim round (`sweep`), the victim is a club: it hits whoever is near. */
+function sweepBody(g, v, sweep) {
+  if (g.stateFrame === sweep.frames[0]) {
+    v.bodyHit = { owner: g.id, key: `${g.id}:${g.attackSeq}`, frames: sweep.frames[1] - sweep.frames[0], hitIds: [], speed: sweep.speed };
   }
 }
 
@@ -679,7 +700,7 @@ function escapeGrab(g, v, events, c) {
 
 /**
  * Release a throw: the same launch as a hit (damage, launchSpeed with the victim's weight, angle,
- * hitstun, hit-pause for both), and the victim becomes a body-projectile for the move's
+ * hitstun, hit-pause for both, or the move's own `hitpause`), and the victim becomes a body-projectile for the move's
  * bodyHitFrames (or COMBAT's). Emits 'throw' (shaped like a 'hit' event: strength, dir, angle);
  * a `floorBounce` throw also emits a 'bounce' at the holder's feet (its angle is the rebound).
  */
@@ -706,7 +727,7 @@ export function applyThrow(g, v, move, events = [], c = COMBAT) {
     v.rallyFree = 0;
   }
   v.bodyHit = { owner: g.id, key: rallyKey, frames: move.bodyHitFrames ?? c.bodyHitFrames, hitIds: [] };
-  const pause = hitpauseFrames(speed, c);
+  const pause = move.hitpause ?? hitpauseFrames(speed, c);
   g.freeze(pause);
   v.freeze(pause);
   // A floor-bounce throw slams the victim down at the holder's feet; `angle` is the rebound.

@@ -54,7 +54,7 @@ export function onlineSiteGame(spec) {
 
 // Bump when the site's rules change in code, so an old open tab is turned away instead of
 // desyncing. (Changes to the numbers are caught by the hash below.)
-const SITE_PROTOCOL = 4;
+const SITE_PROTOCOL = 5;
 
 /** This page's build stamp: it only plays with the same version of itself, never with the main game. */
 export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, RULES, SITE, BALL, JIB, PACES });

@@ -1,7 +1,8 @@
 // A floppy body for a fighter that has been knocked limp: points at the joints of its 3D model,
 // held together by distance constraints and dropped on the stage's surfaces, then used to turn the
 // model's bones. The simulation still says where the fighter is (the hips follow it in the air);
-// this only decides how the body hangs from there. Cosmetic: nothing in the fight reads it.
+// this only decides how the body hangs from there. Somebody held in a grab is one too, carried by the
+// end that is held (grapple3d.js). Cosmetic: nothing in the fight reads it.
 //
 // Positions are in scene units (wu, +y up), depth (z) included.
 
@@ -61,6 +62,7 @@ export class Ragdoll3 {
     this.depth = {};
     this.weight = 0;
     this.active = false;
+    this.free = false; // swung right round someone: not kept near the fighting plane
     this.v = new THREE.Vector3();
     this.q = new THREE.Quaternion();
   }
@@ -87,6 +89,17 @@ export class Ragdoll3 {
     this.lowest = 0;
   }
 
+  /** The fighter turned to face the other way, and the renderer mirrors it: stay as it was on screen. */
+  mirror() {
+    for (const set of [this.p, this.prev, this.depth]) {
+      for (const name of NAMES) {
+        if (!name.endsWith('R')) continue;
+        const other = `${name.slice(0, -1)}L`;
+        [set[name], set[other]] = [set[other], set[name]];
+      }
+    }
+  }
+
   /** A fresh shove while already limp. */
   kick(vx, vy, spin) {
     const c = this.p.chest;
@@ -102,8 +115,9 @@ export class Ragdoll3 {
   /**
    * One simulation step. `pin`: where the hips belong ({ x, y }, scene), `held` true in the air
    * (they are carried exactly) and false lying down (only nudged along). `solids` from the stage.
+   * `guide` instead of a pin: where joints are carried to, { name: [Vector3, firmness 0–1] }.
    */
-  step(pin, held, solids, platforms) {
+  step(pin, held, solids, platforms, guide = null) {
     const floor = [];
     for (const s of solids) floor.push([s.left, s.right, -s.bottom, -s.top, false]);
     for (const s of platforms) floor.push([s.left, s.right, -s.bottom, -s.top, true]);
@@ -117,9 +131,10 @@ export class Ragdoll3 {
         const z = p.z;
         p.x += (p.x - prev.x) * 0.992;
         p.y += (p.y - prev.y) * 0.992 - GRAVITY * h * h;
-        p.z += (p.z - prev.z) * 0.9 + (this.depth[name] - p.z) * 0.05;
+        p.z += (p.z - prev.z) * 0.9 + (this.free ? 0 : (this.depth[name] - p.z) * 0.05);
         prev.set(x, y, z);
       }
+      for (const name in guide) this.p[name].lerp(guide[name][0], guide[name][1]);
       if (pin) {
         const hips = this.p.hips;
         const k = held ? 1 : 0.035;
@@ -153,7 +168,7 @@ export class Ragdoll3 {
     const p = this.p[name];
     const prev = this.prev[name];
     const r = this.radius[name];
-    p.z = Math.max(-DEPTH, Math.min(DEPTH, p.z));
+    if (!this.free) p.z = Math.max(-DEPTH, Math.min(DEPTH, p.z));
     for (const [left, right, bottom, top, oneWay] of floor) {
       if (p.x + r <= left || p.x - r >= right || p.y - r >= top || p.y + r <= bottom) continue;
       if (oneWay && prev.y - r < top - 4) continue;

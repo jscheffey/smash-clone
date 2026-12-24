@@ -139,6 +139,8 @@ export class Fighter {
     this.holding = null; // id of the fighter this one holds (state `grabbing`, or a pummel/throw)
     this.grabbedBy = null; // id of the fighter holding this one (state `grabbed`)
     this.grabTimer = 0; // while grabbed: frames left until it wriggles free (mashing cuts it)
+    this.pullX = 0; // just grabbed: how much of the way into the holder's hands is left (wu)
+    this.pullY = 0;
     this.prevDirX = 0; // the previous unfrozen step's held direction: new directions mash and throw
     this.prevDirY = 0;
     // A thrown fighter is a live body-projectile for a while: { owner, frames, hitIds } or null.
@@ -311,7 +313,7 @@ export class Fighter {
 
     this.stateFrame++;
     if (this.invincible > 0) this.invincible--;
-    if (this.bodyHit && (--this.bodyHit.frames <= 0 || this.state !== 'hitstun')) this.bodyHit = null;
+    if (this.bodyHit && (--this.bodyHit.frames <= 0 || (this.state !== 'hitstun' && this.state !== 'grabbed'))) this.bodyHit = null;
     // Timed states that are over hand over before the state logic runs, so there is no dead frame.
     if (
       (this.state === 'attack' && this.stateFrame >= moveFrames(this.move)) ||
@@ -835,7 +837,6 @@ export class Fighter {
     if (slot) {
       const id = this.moveIdFor(slot);
       if (id) {
-        if (this.moves[id].turn) this.facing = -this.facing;
         this.startMove(id);
         return;
       }

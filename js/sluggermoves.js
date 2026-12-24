@@ -11,6 +11,8 @@
 //   two        his other hand on the bat too (0–1)
 //   ik         his arms follow the bat (1) or the armN…/bendN channels (0: the syringe)
 // The rest are anim3d.js's (arm angles are on screen: 0 forward, π/2 down, −π/2 up).
+import { mirrorPose } from './anim3d.js';
+
 const PI = Math.PI;
 const TAU = PI * 2;
 const D = PI / 2;
@@ -48,6 +50,15 @@ const whirl = (from, to, turns, startup, active, extra = () => ({})) => Array.fr
 /** The stance, `turns` whole turns on (so a track can end a spin without unwinding it). */
 const after = (pose, turns) => ({ ...pose, yaw: pose.yaw + turns * TAU, az: pose.az - turns * TAU });
 
+/** Somebody by the collar at arm's length, the bat cocked in his other fist. */
+const HOLD = {
+  ...GUARD, ...bat(-0.26, 0.4, 0.34, PI - 0.35, 1.5), two: 0, armF: 0, bendF: 0.5,
+  twist: -0.35, hipTwist: -0.2, lean: 0.02, hipX: 0, hipY: 0.77, footFx: 0.36, footNx: -0.34,
+};
+/** Halfway into slinging somebody over his shoulder. */
+const SLUNG = {
+  ...HOLD, hipY: 0.82, lean: -0.3, nod: -0.3, twist: 0.1, armF: -D - 0.2, bendF: 0.2, ...bat(0.1, 0.1, 0.4, 0.6, -0.2),
+};
 /** Legs and body for the big swing, at contact. */
 const DRIVE = { twist: 0.55, hipTwist: 0.35, lean: 0.24, hipX: 0.12, hipY: 0.76, footFx: 0.42, footFy: 0, footNx: -0.3, footNp: -0.5 };
 
@@ -203,39 +214,69 @@ export const TRACKS = {
     ['r', 0.45, { ...bat(0.32, 0.1, 0.22, 1.2, 0.35), lean: 0.14 }],
     ['r', 1, { ...GUARD }],
   ],
-  // The throws' follow-throughs (while he still holds them, the bat follows the hold instead).
-  // Line Drive: the barrel drives on out after them.
-  fthrow: [
-    ['w', 0, { ...GUARD }],
-    ['w', 1, { ...bat(0.5, 0.14, 0.2, 0.25, 0.1), twist: 0.6, hipTwist: 0.2, lean: 0.35, hipX: 0.1, footFx: 0.42 }],
-    ['a', 1, { ...bat(0.46, -0.04, 0.16, -0.2, -0.3), lean: 0.45 }],
-    ['r', 0.6, { ...bat(0.24, 0.02, 0.3, 0.8, -0.3), lean: 0.22 }],
-    ['r', 1, { ...GUARD }],
+  // Holding somebody, his far fist has their collar (grapple3d.js puts it there) and the bat is in the
+  // other. The pummel: the knob, on the head.
+  pummel: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.6, { ...bat(0.02, 0.5, 0.34, PI, 0.5), lean: -0.16, twist: -0.5 }],
+    ['w', 1, { ...bat(0.6, 0.34, 0.12, PI, 0.55), lean: 0.24, twist: 0.3, hipX: 0.1 }],
+    ['a', 1, {}],
+    ['r', 0.5, { ...bat(0.16, 0.4, 0.34, PI - 0.2, 1.0), lean: 0 }],
+    ['r', 1, { ...HOLD }],
   ],
-  // Batting Practice: they're up, and he swings for them.
-  bthrow: [
-    ['w', 0, { ...GUARD }],
-    ['w', 0.8, { ...bat(-0.12, 0.3, 0.36, PI + 0.3, 0.4), twist: -0.9, lean: -0.05, hipX: -0.1 }],
-    ['w', 0.92, { ...bat(0.14, 0.14, 0.46, 1.8, 0) }],
-    ['a', 1, { ...bat(0.48, 0.1, 0.18, 0, 0.05), ...DRIVE }],
-    ['r', 0.3, { ...bat(0.1, 0.3, -0.08, -2.1, 0.5), twist: 0.85 }],
+  // Line Drive: shoves them off balance, loads up, and hits them.
+  fthrow: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.2, { twist: -0.1, lean: -0.14, hipX: -0.08, hipY: 0.74 }],
+    ['w', 0.48, { ...bat(-0.2, 0.38, 0.34, PI - 0.4, 1.2), twist: 0.1, lean: 0.26, hipX: 0.1, two: 0, footFx: 0.4 }],
+    ['w', 0.72, { ...bat(-0.14, 0.32, 0.38, PI - 0.12, 0.45), two: 1, twist: -1.0, hipTwist: -0.4, lean: -0.05, hipX: -0.12, hipY: 0.76, footFx: 0.24, footFy: 0.16 }],
+    ['w', 0.88, { ...bat(0.14, 0.12, 0.46, 1.8, 0) }],
+    ['w', 1, { ...bat(0.5, 0.14, 0.18, 0.1, 0.08), ...DRIVE }],
+    ['a', 1, { ...bat(0.44, 0.2, -0.06, -0.7, 0.2), lean: 0.33 }],
+    ['r', 0.25, { ...bat(0.1, 0.32, -0.1, -2.1, 0.55), twist: 0.85 }],
+    ['r', 0.6, { ...bat(-0.06, 0.34, 0.12, -2.9, 0.75), twist: 0.5, lean: 0.14, hipY: 0.76, footNp: 0 }],
     ['r', 1, { ...GUARD, az: GUARD.az - TAU }],
   ],
-  // Pop Fly: the bat goes up after them.
+  // Batting Practice: slings them up over his shoulder, turns under them, waits, and swings for the
+  // fence as they come down.
+  bthrow: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.18, { hipY: 0.68, lean: 0.24, hipX: 0.08, twist: 0.2 }],
+    ['w', 0.375, SLUNG],
+    ['w', 0.376, mirrorPose({ ...SLUNG })], // (turned round)
+    ['w', 0.6, { ...bat(-0.12, 0.36, 0.36, PI - 0.4, 1.1), yaw: GUARD.yaw, two: 1, twist: -1.0, hipTwist: -0.5, lean: -0.12, nod: -0.35, hipX: -0.1, hipY: 0.77, footFx: 0.3, footFy: 0, footNx: -0.34 }],
+    ['w', 0.8, { ...bat(-0.16, 0.34, 0.38, PI - 0.12, 0.5), twist: -1.15, hipX: -0.15, footFx: 0.2, footFy: 0.2, nod: -0.15 }],
+    ['w', 0.92, { ...bat(0.14, 0.08, 0.46, 1.8, -0.15) }],
+    ['w', 1, { ...bat(0.5, 0.12, 0.18, 0.1, 0.1), ...DRIVE, nod: 0 }],
+    ['a', 1, { ...bat(0.42, 0.26, -0.06, -0.7, 0.35), lean: 0.2 }],
+    ['r', 0.25, { ...bat(0.06, 0.4, -0.1, -2.1, 0.7), twist: 0.9, lean: -0.1, nod: -0.3 }],
+    ['r', 0.65, { ...bat(-0.06, 0.36, 0.12, -2.9, 0.9), twist: 0.6, lean: -0.06, hipY: 0.79, footNp: 0 }], // admires it
+    ['r', 1, { ...GUARD, az: GUARD.az - TAU }],
+  ],
+  // Pop Fly: a short toss, and the barrel comes up under them.
   uthrow: [
-    ['w', 0, { ...GUARD }],
-    ['w', 1, { ...bat(0.3, 0.5, 0.2, 0, 1.45), twist: 0.1, hipTwist: 0, lean: -0.2, nod: -0.4, hipY: 0.82 }],
-    ['a', 1, { ...bat(0.14, 0.56, 0.2, 0, 1.75) }],
+    ['w', 0, { ...HOLD }],
+    ['w', 0.3, { hipY: 0.68, lean: 0.24, hipX: 0.06 }],
+    ['w', 0.55, { ...bat(-0.1, 0.0, 0.4, PI - 0.4, -0.3), two: 0, hipY: 0.78, lean: -0.05, twist: -0.3 }],
+    ['w', 0.78, { ...bat(0.14, -0.12, 0.42, 1.4, -0.7), two: 1, hipY: 0.68, lean: 0.28, twist: -0.5, hipTwist: -0.2, nod: -0.2 }],
+    ['w', 1, { ...bat(0.48, 0.14, 0.2, 0.05, 0.3), hipY: 0.84, hipX: 0.08, lean: -0.06, twist: 0.3, hipTwist: 0.15, nod: -0.35 }],
+    ['a', 1, { ...bat(0.26, 0.5, 0.2, 0, 1.4), lean: -0.2, footNp: -0.6 }],
+    ['r', 0.35, { ...bat(-0.1, 0.46, 0.28, 0, 2.4), twist: 0.5, nod: -0.4 }],
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
   ],
-  // Slide into Home: the bat slammed down after them.
+  // Slide into Home: puts them down on their back, and hammers them.
   dthrow: [
-    ['w', 0, { ...GUARD }],
-    ['w', 1, { ...bat(0.46, -0.16, 0.22, 0, -0.7), twist: 0.25, hipTwist: 0.1, lean: 0.5, hipY: 0.66, hipX: 0.06 }],
-    ['a', 1, {}],
+    ['w', 0, { ...HOLD }],
+    ['w', 0.25, { hipX: -0.08, lean: -0.1, hipY: 0.74 }],
+    ['w', 0.52, { ...bat(-0.24, 0.42, 0.34, PI - 0.4, 1.4), hipY: 0.6, lean: 0.62, hipX: 0.14, twist: 0.2, footFx: 0.46 }],
+    ['w', 0.78, { ...bat(-0.04, 0.58, 0.2, 0, 2.5), two: 1, twist: 0, hipTwist: 0, hipY: 0.95, hipX: 0, lean: -0.26, nod: 0.1, footFx: 0.34, footFy: 0.14, footNp: -0.5 }],
+    ['w', 0.9, { ...bat(0.24, 0.5, 0.2, 0, 1.4), hipY: 0.9 }],
+    ['w', 1, { ...bat(0.5, -0.14, 0.22, 0, -0.44), twist: 0.25, hipTwist: 0.1, hipY: 0.62, lean: 0.55, hipX: 0.06, nod: 0.15, footFx: 0.44, footFy: 0, footNx: -0.4 }],
+    ['a', 1, { el: -0.5 }],
+    ['r', 0.4, {}],
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
   ],
 };
 
 /** For anim3d.js's movePose; `smooth` carries the motion through a key instead of stopping on it. */
-export const SLUGGER_MOVES = { tracks: TRACKS, guard: GUARD, smooth: true };
+export const SLUGGER_MOVES = { tracks: TRACKS, guard: GUARD, hold: HOLD, smooth: true };

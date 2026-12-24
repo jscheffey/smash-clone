@@ -4,6 +4,8 @@
 // so the strike always lands on the frame the hitbox does. Pure data.
 //
 // Channels are the Animator's. Arm angles here are on screen (0 forward, π/2 down, −π/2 up, π back).
+import { mirrorPose } from './anim3d.js';
+
 const PI = Math.PI;
 const F = 0;
 const D = PI / 2;
@@ -14,6 +16,11 @@ const GUARD = {
   armN: 0.25, bendN: 2.25, armF: 0.02, bendF: 2.05, growN: 1, growF: 1, outN: 0.2, outF: 0.2,
   fist: 1.1, yaw: D - 0.35, lean: 0.08, twist: -0.1, hipTwist: 0, sway: 0, nod: 0, hipX: 0, hipY: 0.86,
   footNx: 0.22, footNy: 0, footNp: 0, footFx: -0.26, footFy: 0, footFp: 0,
+};
+/** Somebody by the collar: braced against their weight, leaning back a little. */
+const HOLD = {
+  ...GUARD, armN: 0.1, bendN: 0.9, armF: -0.05, bendF: 0.9, outN: 0.35, outF: 0.35, fist: 1.2,
+  lean: 0.06, twist: 0, nod: 0.05, hipX: -0.02, hipY: 0.79, footNx: 0.32, footFx: -0.34, footFp: -0.2,
 };
 const AIR = { ...GUARD, hipY: 0.906, footNx: 0.18, footNy: 0.18, footFx: -0.2, footFy: 0.1, footNp: -0.2, footFp: -0.4 };
 
@@ -79,6 +86,61 @@ export const TRACKS = {
     ['r', 0.4, { armN: 0.5, armF: 0.7, lean: 0.25 }],
     ['r', 1, { ...GUARD }],
   ],
+  // Holding somebody (HOLD) his hands go to them by themselves (grapple3d.js): these set the body, and
+  // the arms only for after he lets go. He hauls them in and drives his forehead into them.
+  pummel: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.5, { lean: -0.4, nod: -0.4, hipX: -0.12, hipY: 0.82 }],
+    ['w', 1, { lean: 0.58, nod: 0.6, hipX: 0.26, hipY: 0.84, footFp: -0.6 }],
+    ['a', 1, {}],
+    ['r', 0.5, { lean: 0.05, nod: 0 }],
+    ['r', 1, { ...HOLD }],
+  ],
+  // The shoulder throw: ducks in under them, stands up with them across his shoulders, steps and hurls.
+  fthrow: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.25, { hipY: 0.64, hipX: 0.12, lean: 0.42, footNx: 0.42, footFx: -0.26, nod: -0.2 }],
+    ['w', 0.55, { hipY: 0.8, hipX: -0.06, lean: -0.12, twist: -0.35, armN: U + 0.1, armF: U - 0.3, nod: 0.2, footFx: -0.34 }],
+    ['w', 0.77, { hipY: 0.77, hipX: -0.16, lean: -0.3, twist: -0.5, armN: U - 0.4, armF: U - 0.7, footNx: 0.2, footNy: 0.14, footFx: -0.32 }],
+    ['w', 1, { hipY: 0.8, hipX: 0.24, lean: 0.4, twist: 0.35, hipTwist: 0.2, armN: F - 0.35, bendN: 0.15, armF: F - 0.55, bendF: 0.15, growN: 1.2, growF: 1.2, footNx: 0.52, footNy: 0, footFx: -0.36, footFp: -0.8, nod: -0.15, fist: 0.2 }],
+    ['a', 1, { lean: 0.62, armN: F + 0.05, armF: F - 0.1 }],
+    ['r', 0.3, { lean: 0.66, armN: D - 0.7, armF: D - 1.0, bendN: 0.4, bendF: 0.4, growN: 1, growF: 1, hipY: 0.76 }],
+    ['r', 1, { ...GUARD }],
+  ],
+  // The suplex: sinks, locks his hands behind them, and bridges right over backward.
+  bthrow: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.27, { hipY: 0.6, hipX: 0.16, lean: 0.4, footNx: 0.36, footFx: -0.2, nod: 0.1, twist: 0 }],
+    ['w', 0.54, { hipY: 0.9, hipX: 0.12, lean: -0.5, nod: -0.35, armN: U + 0.4, armF: U + 0.2, footNp: -0.5, footFp: -0.5, footNx: 0.24 }],
+    ['w', 0.73, { hipY: 0.88, hipX: 0.16, lean: -0.95, nod: -0.5, armN: U - 0.4, armF: U - 0.5, footNp: -0.8, footFp: -0.7 }],
+    ['w', 1, { hipY: 0.72, hipX: 0.2, lean: -1.5, nod: -0.4, armN: B + 0.35, bendN: 0.2, armF: B + 0.2, bendF: 0.2, growN: 1.2, growF: 1.2, fist: 0.2, footNx: 0.28, footNp: -0.6, footFx: -0.12 }],
+    // (Turned round.) Comes up out of it facing them.
+    ['a', 0, mirrorPose({ ...HOLD, hipY: 0.72, hipX: 0.2, lean: -1.5, nod: -0.4, armN: B + 0.35, bendN: 0.2, armF: B + 0.2, bendF: 0.2, growN: 1.2, growF: 1.2, fist: 0.2, footNx: 0.28, footFx: -0.12, footNp: -0.6 })],
+    ['a', 1, { lean: 1.4 }],
+    ['r', 0.35, { ...GUARD, hipY: 0.66, lean: 0.8, armN: D - 0.5, armF: D - 0.9, bendN: 0.5, bendF: 0.5, footNx: 0.4 }],
+    ['r', 1, { ...GUARD }],
+  ],
+  // Down under them, and up off his toes with both arms.
+  uthrow: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.44, { hipY: 0.54, hipX: 0.1, lean: 0.4, footNx: 0.34, footFx: -0.3, nod: -0.3, twist: 0 }],
+    ['w', 0.72, { hipY: 0.76, lean: 0.05, armN: F - 0.6, armF: F - 0.7 }],
+    ['w', 1, { hipY: 0.98, hipX: 0.06, lean: -0.22, nod: -0.5, armN: U + 0.15, bendN: 0.05, armF: U - 0.05, bendF: 0.05, growN: 1.25, growF: 1.25, fist: 0, footNp: -0.9, footFp: -0.9, footNy: 0.08, footFy: 0.08 }],
+    ['a', 1, { hipY: 1.0, lean: -0.3 }],
+    ['r', 0.4, { hipY: 0.84, lean: -0.1, footNy: 0, footFy: 0, footNp: 0, footFp: 0, armN: U + 0.5, armF: U + 0.3, growN: 1, growF: 1 }],
+    ['r', 1, { ...GUARD }],
+  ],
+  // The body slam: scoops them up across his chest, and goes down with them.
+  dthrow: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.18, { hipY: 0.64, lean: 0.4, hipX: 0.1 }],
+    ['w', 0.4, { hipY: 0.86, lean: -0.18, hipX: -0.04, footNx: 0.28, footFx: -0.28 }],
+    ['w', 0.64, { hipY: 0.94, lean: -0.38, hipX: -0.06, nod: -0.1, footNp: -0.4, footFp: -0.5, armN: F - 0.7, armF: F - 0.9 }],
+    ['w', 1, { hipY: 0.5, hipX: 0.12, lean: 1.0, nod: 0.1, armN: D - 0.45, bendN: 0.1, armF: D - 0.6, bendF: 0.1, growN: 1.15, growF: 1.15, fist: 0.2, footNx: 0.46, footNp: 0, footFx: -0.42, footFp: -0.7 }],
+    ['a', 1, {}],
+    ['r', 0.45, { hipY: 0.66, lean: 0.6, growN: 1, growF: 1 }],
+    ['r', 1, { ...GUARD }],
+  ],
   // The tackle keeps the running legs: only the upper body is set.
   sspecial: [
     ['w', 0, { lean: 0.1 }],
@@ -140,4 +202,4 @@ TRACKS.dspecialLand = [
 ];
 
 /** For anim3d.js's movePose. `guard` is where a channel starts if a track doesn't set it first. */
-export const CHUD_MOVES = { tracks: TRACKS, guard: GUARD };
+export const CHUD_MOVES = { tracks: TRACKS, guard: GUARD, hold: HOLD };

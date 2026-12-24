@@ -35,6 +35,7 @@ export class JuiceAnimator extends Animator {
     super({ body: JUICE_BODY, moves: JUICE_MOVES });
     this.springs = HEAVY_SPRINGS;
     this.turn = { idle: 0.85, busy: 0.75 }; // his face is on the front of the jug: keep it in view
+    this.farLeads = true;
   }
 
   stand(T, f, t, kind, pose) {

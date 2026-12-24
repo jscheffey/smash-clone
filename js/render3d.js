@@ -13,6 +13,7 @@ import { loadModels } from './models3d.js';
 import { Fx3D, HeatCard } from './fx3d.js';
 import { Hud3D, ghostAlpha, setGhost } from './hud3d.js';
 import { HAZARDS } from './config.js';
+import { Grapple, throwing } from './grapple3d.js';
 import { Ragdoll } from './ragdoll.js';
 import { PUNCH, REPLAY, Renderer, clampShot, heightOf, ledgeCorner, nameOf, percentColor, surfaceBelow } from './render.js';
 import { Scene3D, THEMES } from './scene3d.js';
@@ -461,6 +462,7 @@ function buildFighterRig(THREE, fighter, models = {}) {
   const loaded = models[key]; // models3d.js
   const model = loaded ? new FighterModel(THREE, loaded.spec, loaded.glb, { alt, height: L.height, clips: loaded.clips }) : null;
   if (model) facing.add(model.object);
+  const grapple = model && new Grapple(THREE, model, key, root, facing);
 
   let limbStyle;
   if (model) {
@@ -685,6 +687,7 @@ function buildFighterRig(THREE, fighter, models = {}) {
 
   return {
     model,
+    grapple,
     tall,
     root,
     facing,
@@ -867,6 +870,7 @@ export class Renderer3D {
     this.scenery = null; // sky, backdrop and lights (scene3d.js)
     this.fx = null; // smear trails and dust (fx3d.js)
     this.fighters = new Map();
+    this.grappleOf = (id) => this.fighters.get(id)?.grapple;
     this.ragdolls = new Map(); // fighter id → Ragdoll, for fighters with a skinned model
     this.models = {}; // key → { spec, glb, clips } (models3d.js)
     this.projectiles = new Map();
@@ -1141,19 +1145,21 @@ export class Renderer3D {
       else if (e.type === 'respawn') r.active = false;
     }
     const floorAt = (x, y) => surfaceBelow(game.stage, x, y);
-    for (const f of game.fighters) this.ragdolls.get(f.id)?.step(f, floorAt);
+    for (const f of game.fighters) {
+      this.ragdolls.get(f.id)?.step(f, floorAt);
+      const grapple = this.fighters.get(f.id)?.grapple;
+      if (f.out) grapple?.reset();
+      else grapple?.step(f, game, events.filter((e) => e.id === f.id), false, this.grappleOf);
+    }
   }
 
   /** Pose a skinned model: ledge and grab hands, the roll's cartwheel, the ragdoll when launched. */
   poseModel(rig, f, game, x, y, t, alpha) {
     const L = layoutOf(f);
     const corner = ledgeCorner(f, game.stage);
-    const held = f.holding ? game.fighters.find((v) => v.id === f.holding) : null;
-    let extra = null;
-    if (corner) extra = { hand: [corner.x - x + f.facing * 10 * L.scale, corner.y - y - 4] };
-    else if (held) {
-      extra = { grip: [lerp(held.prevX, held.x, alpha) - x, lerp(held.prevY, held.y, alpha) - y + layoutOf(held).centreY] };
-    }
+    const extra = corner
+      ? { hand: [corner.x - x + f.facing * 10 * L.scale, corner.y - y - 4] }
+      : rig.grapple.context(f, game);
     const ragdoll = this.ragdolls.get(f.id);
     const lying = !!ragdoll?.active;
     // Step the animation with the simulation, however often the screen refreshes.
@@ -1165,8 +1171,10 @@ export class Renderer3D {
       rig.model.step(f, L, game.frame, { extra, rag: lying ? ragdoll.pose(1) : null, roll });
     }
     if (steps) rig.animFrame = game.frame;
-    rig.model.pose(f, L, alpha, { lie: lying && f.grounded });
-    rig.model.flash(f.hitpause > 0);
+    const floppy = rig.grapple.body.active; // held or thrown: the floppy body takes over
+    rig.model.pose(f, L, alpha, { lie: lying && f.grounded && !floppy });
+    rig.grapple.drawBody();
+    rig.model.flash(f.hitpause > 0 && !throwing(f));
   }
 
   /** Particles and shockwave rings advance one step. */
@@ -1421,7 +1429,7 @@ export class Renderer3D {
       }
 
       // Hit flash on hitpause.
-      const flashing = f.hitpause > 0;
+      const flashing = f.hitpause > 0 && !throwing(f);
       for (const m of rig.mats) {
         m.emissive.setHex(flashing ? 0xffffff : 0x000000);
         m.emissiveIntensity = flashing ? 0.58 : 0;
@@ -1466,6 +1474,8 @@ export class Renderer3D {
         }
       }
     }
+    // Hands on bodies, once everyone is where they are drawn.
+    for (const f of game.fighters) if (!f.out) this.fighters.get(f.id)?.grapple?.drawHands(f, game, this.grappleOf);
     for (let i = hitWireIdx; i < this.hitWirePool.length; i++) this.hitWirePool[i].visible = false;
     for (const [id, rig] of this.fighters) {
       if (!liveIds.has(id)) {

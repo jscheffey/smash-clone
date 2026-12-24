@@ -190,6 +190,20 @@ export class DemolitionView {
         }
         break;
       }
+      case 'throw': {
+        // The thrower's feet dig in; the Slugger's are hit with the bat, so they spark like a hit.
+        const by = game.fighters.find((f) => f.id === e.by);
+        const k = clamp(e.strength / 14, 0.4, 1.4);
+        if (by) p.dust(by.x, -by.y, Math.round(6 + 6 * k), 3 + 2 * k, 18, { alpha: 0.45 });
+        const a = ((e.angle ?? 45) * Math.PI) / 180;
+        if (by?.p.art === 'slugger') p.impact(x, y, e.strength, Math.atan2(Math.sin(a), Math.cos(a) * (e.dir || 1)));
+        this.shake(0.1 * k);
+        break;
+      }
+      case 'pummel':
+        p.flash(x, y, 30, c.white, 4);
+        this.shake(0.05);
+        break;
       case 'quake': {
         // The Slugger's bat into the floor: dust running out both ways, and what lies loose jumps.
         const at = x + (e.facing ?? 1) * 46;
@@ -588,6 +602,7 @@ export class DemolitionView {
       if (f.out || this.finisher) this.fx.dropTrails(f.id);
       else this.fx.trail(f, view, t);
     }
+    this.fighters.drawHands(game);
     this.drawProjectiles(game, alpha);
     this.crane.draw(game, alpha, t);
     this.debris.draw();

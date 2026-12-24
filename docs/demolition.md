@@ -137,7 +137,7 @@ Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with
 
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `crane.js` the ball,
 chain, trolley and the falling jib · `world.js` scenery and lights · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
-(js/vendor/rapier.mjs) · `ragdoll3.js` verlet floppy body driving the skinned model ·
+(js/vendor/rapier.mjs) · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held, thrown or limp) ·
 `fighters.js` the two models (model3d.js, as ?render=3d) · `particles.js` · `post.js` bloom,
 distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.

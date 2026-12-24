@@ -6,6 +6,8 @@
 // Pure data.
 //
 // Arm angles here are on screen (0 forward, π/2 down, −π/2 up, π back).
+import { mirrorPose } from './anim3d.js';
+
 const PI = Math.PI;
 const F = 0;
 const D = PI / 2;
@@ -17,6 +19,20 @@ export const GUARD = {
   armN: D - 0.15, bendN: 0.8, armF: D - 0.55, bendF: 0.95, growN: 1, growF: 1, outN: 0.55, outF: 0.45,
   fist: 1.1, yaw: D - 0.82, lean: 0.07, twist: -0.08, hipTwist: 0, sway: 0, nod: 0, hipX: 0, hipY: 0.84,
   footNx: -0.22, footNy: 0, footNp: 0, footFx: 0.24, footFy: 0, footFp: 0, sx: 1, sy: 1, rot: 0, tip: 0, flat: 0,
+};
+/** Somebody hugged up against the jug, their feet off the floor (juiceanim.js, grapple3d.js). */
+const HOLD = {
+  ...GUARD, armN: 0.35, bendN: 0.9, armF: 0.2, bendF: 0.9, outN: 0.5, outF: 0.5, fist: 0.8,
+  lean: -0.16, twist: 0, nod: 0.05, hipX: 0.04, hipY: 0.82, footNx: -0.26, footFx: 0.3,
+};
+/** Going round with somebody by the ankles: leaning back against their weight, stepping round. */
+const whirl = (at, turn, i) => ['w', at, {
+  yaw: D - 0.1 - turn, lean: 0, sway: 0, hipY: 0.74, hipX: 0, twist: 0,
+  footNx: i % 2 ? -0.24 : 0.24, footFx: i % 2 ? 0.24 : -0.24, footNy: i % 2 ? 0.1 : 0, footFy: i % 2 ? 0 : 0.1,
+}];
+const RELEASED = {
+  ...GUARD, yaw: D - 0.1 - 3 * PI, lean: -0.3, hipY: 0.76, hipX: -0.12, footNx: 0.24, footFx: -0.24,
+  armN: B + 0.1, bendN: 0.1, armF: B - 0.1, bendF: 0.1, growN: 1.3, growF: 1.3, fist: 0.1,
 };
 /** Loose in the air. */
 const AIR = { ...GUARD, hipY: 0.906, footNx: -0.2, footNy: 0.2, footFx: 0.2, footFy: 0.13, footNp: -0.2, footFp: -0.4 };
@@ -174,6 +190,64 @@ export const TRACKS = {
     ['r', 0.4, { armN: F + 0.9, armF: F + 0.6, lean: 0.25, growN: 1, growF: 1 }],
     ['r', 1, { ...GUARD }],
   ],
+  // His hands go to whoever he holds by themselves (grapple3d.js); these set the body, and the arms
+  // only for after he lets go. The pummel: a squeeze and a bonk off the belly.
+  pummel: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.6, { lean: 0.16, hipX: -0.16, hipY: 0.78, sx: 1.05, sy: 0.96 }],
+    ['w', 1, { lean: -0.36, hipX: 0.24, hipY: 0.84, sx: 0.95, sy: 1.05 }],
+    ['a', 1, {}],
+    ['r', 0.4, { hipX: 0, sx: 1.03, sy: 0.98 }],
+    ['r', 1, { ...HOLD, sx: 1, sy: 1 }],
+  ],
+  // The press: gets under them, straightens up with them over the cap, rocks back and throws.
+  fthrow: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.25, { hipY: 0.64, lean: 0.3, sx: 1.08, sy: 0.93, footNx: -0.34, footFx: 0.36 }],
+    ['w', 0.57, { hipY: 0.9, lean: -0.08, sx: 0.97, sy: 1.04, armN: U - 0.2, armF: U + 0.2 }],
+    ['w', 0.75, { hipY: 0.8, hipX: -0.18, lean: -0.26, tip: -0.1, armN: U - 0.5, armF: U - 0.2, footFx: 0.3, footFy: 0.14 }],
+    ['w', 1, { hipY: 0.8, hipX: 0.24, lean: 0.36, tip: 0.1, armN: F - 0.4, bendN: 0.1, armF: F - 0.55, bendF: 0.1, growN: 1.3, growF: 1.3, fist: 0.1, footFx: 0.54, footFy: 0, footNx: -0.34, footNp: -0.7 }],
+    ['a', 1, { lean: 0.5, tip: 0.16 }],
+    ['r', 0.35, { armN: D - 0.6, armF: D - 0.9, bendN: 0.4, bendF: 0.4, growN: 1, growF: 1, lean: 0.4, tip: 0.04, hipY: 0.74 }],
+    ['r', 1, { ...GUARD }],
+  ],
+  // The giant swing.
+  bthrow: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.12, { hipY: 0.66, lean: 0.5, hipX: 0.06 }],
+    ['w', 0.28, { hipY: 0.74, lean: -0.1, hipX: -0.08, yaw: D - 0.1 }],
+    ...[[0.4, 0.25], [0.4875, 0.5], [0.5625, 0.75], [0.625, 1], [0.6875, 1.25], [0.7425, 1.5], [0.7925, 1.75], [0.84, 2],
+      [0.8825, 2.25], [0.925, 2.5], [0.9625, 2.75]].map(([at, halves], i) => whirl(at, halves * PI, i)),
+    ['w', 1, RELEASED],
+    // (Turned round, and dizzy for a moment.)
+    ['a', 0, mirrorPose({ ...RELEASED })],
+    ['a', 1, { lean: 0.36 }],
+    ['r', 0.3, { yaw: 2 * PI + D - 0.55, armN: F + 0.5, armF: F + 0.2, growN: 1, growF: 1, lean: 0.24, sway: 0.2, hipX: 0.1 }],
+    ['r', 0.5, { sway: -0.22, hipX: -0.1, lean: 0.05, armN: D - 0.5, armF: D - 0.8, bendN: 0.6, bendF: 0.6 }],
+    ['r', 0.75, { sway: 0.12, hipX: 0.05 }],
+    ['r', 1, { ...GUARD, yaw: GUARD.yaw + 2 * PI }],
+  ],
+  // The pop: sits right down with them, then up off the belly.
+  uthrow: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.42, { hipY: 0.56, lean: 0.12, sx: 1.16, sy: 0.85, footNx: -0.36, footFx: 0.38, nod: 0.1 }],
+    ['w', 0.67, { hipY: 0.84, lean: -0.12, sx: 0.96, sy: 1.06 }],
+    ['w', 1, { hipY: 1.0, hipX: 0.12, lean: -0.3, tip: -0.08, sx: 0.88, sy: 1.18, armN: U - 0.1, bendN: 0.1, armF: U + 0.25, bendF: 0.1, growN: 1.25, growF: 1.25, fist: 0, footNp: -0.8, footFp: -0.8, footNy: 0.08, footFy: 0.08 }],
+    ['a', 1, {}],
+    ['r', 0.35, { hipY: 0.76, sx: 1.1, sy: 0.92, footNy: 0, footFy: 0, footNp: 0, footFp: 0, lean: 0, tip: 0, armN: U + 0.7, armF: U + 0.9, growN: 1, growF: 1 }],
+    ['r', 1, { ...GUARD }],
+  ],
+  // The slam: overhead, a beat, and down with all his weight behind it.
+  dthrow: [
+    ['w', 0, { ...HOLD }],
+    ['w', 0.21, { hipY: 0.64, lean: 0.3, sx: 1.08, sy: 0.93 }],
+    ['w', 0.46, { hipY: 0.9, lean: -0.1, sx: 0.97, sy: 1.04, armN: U - 0.1, armF: U + 0.2 }],
+    ['w', 0.64, { hipY: 0.98, lean: -0.3, hipX: -0.08, footNp: -0.6, footFp: -0.6, footNy: 0.05, footFy: 0.05, sx: 0.93, sy: 1.09 }],
+    ['w', 1, { hipY: 0.52, hipX: 0.14, lean: 0.72, tip: 0.24, armN: D - 0.55, bendN: 0.1, armF: D - 0.7, bendF: 0.1, growN: 1.3, growF: 1.3, fist: 0.2, footNx: -0.4, footFx: 0.48, footNy: 0, footFy: 0, footNp: -0.4, footFp: 0, sx: 1.12, sy: 0.88 }],
+    ['a', 1, {}],
+    ['r', 0.4, { hipY: 0.62, lean: 0.5, tip: 0.1, sx: 1.02, sy: 0.98, growN: 1, growF: 1 }],
+    ['r', 1, { ...GUARD }],
+  ],
 };
 /** For anim3d.js's movePose. */
-export const JUICE_MOVES = { tracks: TRACKS, guard: GUARD };
+export const JUICE_MOVES = { tracks: TRACKS, guard: GUARD, hold: HOLD };
