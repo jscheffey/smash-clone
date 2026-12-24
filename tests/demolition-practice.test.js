@@ -32,7 +32,7 @@ for (const character of SITE_ROSTER) {
       const run = (n, input = NO_INPUT) => {
         for (let i = 0; i < n; i++) {
           game.step(i ? { ...input, attackPressed: false, specialPressed: false, shieldPressed: false, upPressed: false, downPressed: false, jumpPressed: false } : input);
-          tried.see(me);
+          tried.see(me, game.events);
         }
       };
       run(5);
@@ -47,6 +47,10 @@ for (const character of SITE_ROSTER) {
         for (let i = 0; i < 60 && me.state !== 'grabbing'; i++) run(1);
         assert.equal(me.state, 'grabbing', `${row.name}: no hold`);
         run(6);
+      } else if (row.id === 'ballcall') {
+        me.placeOnGround(0, game.stage.byId.deck0);
+        dummy.placeOnGround(-300, game.stage.byId.deck0);
+        while (!game.site.controls.ready) run(1);
       } else if (row.id === 'lift' || row.id === 'hurl') {
         const block = game.site.loose[1];
         me.placeOnGround(block.x - 40, game.stage.byId.deck0);

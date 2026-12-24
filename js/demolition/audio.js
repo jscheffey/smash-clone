@@ -42,6 +42,14 @@ const SITE_SOUNDS = {
     s.noise({ filter: 'lowpass', f0: 1400, f1: 90, dur: 0.3, gain: 0.4 * k });
     rattle(s, 7, 0.5, 0.14 * k, 3200, 0.06);
   },
+  // The crane's controls: a fat button going home and the winch's motor taking up the load; or just the box ringing.
+  ballcall: (s) => {
+    s.noise({ filter: 'bandpass', f0: 2600, f1: 1200, q: 2, dur: 0.05, gain: 0.4 });
+    s.tone({ type: 'square', f0: 190, f1: 120, dur: 0.07, gain: 0.16 });
+    for (const [f, delay] of [[660, 0.05], [880, 0.17]]) s.tone({ type: 'triangle', f0: f, dur: 0.16, gain: 0.16, delay });
+    s.tone({ type: 'sawtooth', f0: 48, f1: 112, dur: 1.2, gain: 0.08, delay: 0.12 });
+  },
+  bonk: (s) => CLANG(s, 0.35),
   // The air it pushes, and the chain creaking under the load.
   ballwhoosh: (s, e) => {
     const k = clamp(Math.abs(e.vx ?? 8) / 11, 0.3, 1);

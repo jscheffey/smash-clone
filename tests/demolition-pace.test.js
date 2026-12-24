@@ -7,6 +7,7 @@ import { normaliseMove } from '../js/combat.js';
 import { CHARACTERS } from '../js/config.js';
 import { SITE_ROSTER, onlineSiteGame, siteGame } from '../js/demolition/match.js';
 import { PACES, pacedCharacter } from '../js/demolition/pace.js';
+import { heaver } from '../js/demolition/props.js';
 import { SITE, createSiteStage } from '../js/demolition/site.js';
 import { Game } from '../js/game.js';
 import { retimeMove, writtenFrame } from '../js/retime.js';
@@ -53,7 +54,7 @@ test('at the slower pace big attacks can be seen coming and jabs stay quick', ()
 });
 
 test('the original pace is the game as it was', () => {
-  const lineup = four();
+  const lineup = four().map((e) => ({ ...e, character: heaver(CHARACTERS[e.character]) }));
   const plain = new Game({ stocks: 2, countdownFrames: 0, stage: createSiteStage(), lineup, cpuSeed: 9 });
   const paced = siteGame({ stocks: 2, countdownFrames: 0, squeezeStart: null, invincibleFrames: 0, lineup, seed: 9, pace: 'original' });
   for (let i = 0; i < 1500; i++) {
@@ -91,7 +92,9 @@ test('the site does one thing at a time, after a quiet start', () => {
       game.step([]);
       for (const e of game.events) {
         if (['ballwarn', 'barreldrop', 'cranewarn'].includes(e.type)) {
-          assert.ok(game.clock >= times.firstWait, `${e.type} at ${game.clock}`);
+          // (Somebody at the controls may have the ball sooner than it would come by itself.)
+          const called = game.events.some((o) => o.type === 'ballcall');
+          assert.ok(game.clock >= (called ? times.ready[0] : e.type === 'ballwarn' ? times.firstWait : 1140), `${e.type} at ${game.clock}`);
           assert.ok(game.clock - last >= times.settle, `${e.type} ${game.clock - last} frames after the last thing`);
           assert.ok(!['haul', 'swing'].includes(game.site.ball.mode) || e.type === 'ballwarn', `${e.type} during a swing`);
         }

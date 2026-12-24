@@ -2,8 +2,9 @@
 // the rest of the simulation (site.js): a pendulum under gravity, held to the chain's length, so it
 // builds speed slowly, carries on through what it hits and loses energy doing it.
 //
-// The crane works in a cycle. The ball hangs hoisted under its trolley at one side; the winch hauls
-// it out and down ('haul', the warning); the drag line lets go and it swings in across that half of
+// The crane works in a cycle. The ball hangs hoisted under its trolley at one side until somebody hits
+// the controls (controls.js) or nobody has for a while; then the winch hauls it out and down ('haul', the
+// warning); the drag line lets go and it swings in across that half of
 // the site ('swing'); after a few passes the operator catches it, hoists it and runs the trolley to
 // the other side ('hoist'). Each release pays out more chain, so it cuts lower as the match goes on.
 //
@@ -43,6 +44,7 @@ export function createBall(times = BALL) {
   return {
     mode: 'hang',
     t: 0, // frames in this mode
+    haul: BALL.haul, // frames this haul takes: fewer when it was called for (controls.js)
     wait: times.firstWait,
     side: 1, // which side the trolley is on: 1 right, -1 left
     releases: 0,
@@ -87,6 +89,14 @@ export function hauled(b, k, n = b.releases) {
   return { x: b.px + b.side * len * round6(Math.sin(r)), y: BALL.pivotY + len * round6(Math.cos(r)), len };
 }
 
+/** The winch starts: `frames` from now the ball is let go. */
+export function callBall(b, frames, events) {
+  b.mode = 'haul';
+  b.t = 0;
+  b.haul = frames;
+  events.push({ type: 'ballwarn', x: b.x, y: b.y, side: b.side, frames });
+}
+
 /** The crane is going: the ball comes off its chain, with whatever motion it had. */
 export function dropBall(b) {
   if (b.mode === 'drop' || b.mode === 'gone') return;
@@ -112,15 +122,11 @@ export function moveBall(b, events, hold = false, times = BALL) {
   }
   if (b.mode === 'hang') {
     fall(b, BALL.catchDamp);
-    if (--b.wait <= 0 && !hold) {
-      b.mode = 'haul';
-      b.t = 0;
-      events.push({ type: 'ballwarn', x: b.x, y: b.y, side: b.side, frames: BALL.haul });
-    }
+    if (--b.wait <= 0 && !hold) callBall(b, BALL.haul, events);
     return;
   }
   if (b.mode === 'haul') {
-    const to = hauled(b, b.t / BALL.haul);
+    const to = hauled(b, b.t / b.haul);
     // Ease off whatever sway it had, so that the winch doesn't snatch it.
     const k = Math.min(1, b.t / 24);
     const x = b.x + (to.x - b.x) * k;
@@ -130,7 +136,7 @@ export function moveBall(b, events, hold = false, times = BALL) {
     b.x = x;
     b.y = y;
     b.len = to.len;
-    if (b.t >= BALL.haul) {
+    if (b.t >= b.haul) {
       b.mode = 'swing';
       b.t = 0;
       b.vx = b.vy = 0;
