@@ -1,0 +1,468 @@
+// The trails attacks leave on the Demolition Site: a streaked, torn arc off whatever does the
+// hitting (a fist, a knee, the bat, a whole body), in the fighter's own colours, thin on a tap and
+// broad on a haymaker, and a glint at the end of a big wind-up. Cosmetic only: reads the game.
+//
+// The limb is posed several times within each simulation step, so a fist that crosses a third of the
+// screen in one step still leaves its true curve, at any refresh rate. Everything shares one mesh.
+import { layoutOf } from '../figure.js';
+import { swingWindow } from '../fx3d.js';
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const smooth = (lo, hi, v) => {
+  const k = clamp((v - lo) / (hi - lo), 0, 1);
+  return k * k * (3 - 2 * k);
+};
+
+/** What can hit: the joint it swings from and the end that lands. */
+export const TIPS = {
+  handR: ['foreArmR', 'fingersR'],
+  handL: ['foreArmL', 'fingersL'],
+  footR: ['shinR', 'footR'],
+  footL: ['shinL', 'footL'],
+  kneeR: ['thighR', 'shinR'],
+  kneeL: ['thighL', 'shinL'],
+  head: ['chest', 'head'],
+  body: ['hips', 'chest'],
+  bat: ['handR', 'bat'],
+};
+
+/** What each attack hits with. A `body` leaves its streak through the world, not off a limb. */
+export const HITS_WITH = {
+  brawler: {
+    jab: ['handR'],
+    side: ['handR'],
+    up: ['handR'],
+    down: ['footR'],
+    nair: ['footR', 'footL'],
+    fair: ['kneeR'],
+    bair: ['footL'],
+    uair: ['footR', 'footL'],
+    dair: ['footR', 'footL'],
+    sspecial: ['body'],
+    shoulderDash: ['body'],
+    uspecial: ['handR', 'body'],
+    dspecial: ['body'],
+    ledgeAttack: ['footR'],
+  },
+  kettle: {
+    jab: ['handR'],
+    side: ['handR'],
+    up: ['head'],
+    down: ['footR', 'footL'],
+    nair: ['handR', 'handL'],
+    fair: ['footR'],
+    bair: ['footR'],
+    uair: ['handL', 'handR'],
+    dair: ['footR', 'footL'],
+    sspecial: ['body'],
+    dspecial: ['body'],
+    ledgeAttack: ['footR'],
+  },
+  slugger: {
+    jab: ['bat'],
+    side: ['bat'],
+    up: ['bat'],
+    down: ['bat'],
+    nair: ['bat'],
+    fair: ['bat'],
+    bair: ['bat'],
+    uair: ['bat'],
+    dair: ['bat'],
+    nspecial: ['bat'],
+    sspecial: ['bat'],
+    uspecial: ['bat'],
+    ledgeAttack: ['footR'],
+    fthrow: ['bat'],
+    bthrow: ['bat'],
+    uthrow: ['bat'],
+    dthrow: ['bat'],
+  },
+};
+
+/** Trail colours: the hot edge, the body, and the thin end; `wet` ones hold together like liquid. */
+const LOOKS = {
+  brawler: { edge: 0xb4ffec, body: 0x14c9ac, tail: 0x0a5f86, wet: 0 },
+  brawlerAlt: { edge: 0xffd9a0, body: 0xff6a14, tail: 0xa82a12, wet: 0 },
+  kettle: { edge: 0xffe27a, body: 0xff8a08, tail: 0xd94800, wet: 1 },
+  kettleAlt: { edge: 0xffb0e4, body: 0xe0329a, tail: 0x7a1fb0, wet: 1 },
+  slugger: { edge: 0xffcf4a, body: 0x7a3df0, tail: 0x41189c, wet: 0 },
+  sluggerAlt: { edge: 0xd2f0ff, body: 0x2f8fff, tail: 0x123f9c, wet: 0 },
+  juiced: { edge: 0xffb060, body: 0xff2a1c, tail: 0x8c0a14, wet: 0 }, // the Slugger on the Juice
+};
+
+const SUB = 4; // times the limb is posed within one step
+const BEFORE = 5; // steps of the wind-up's end that count as the swing...
+const AFTER = 5; // ...and of the follow-through
+const SLOW = [5, 2.5]; // moving this far a step (wu) or less leaves nothing (a tap, a haymaker)...
+const FAST = [16, 10]; // ...and from here up, everything
+const SECTIONS = 480; // cross-sections in the mesh, for everyone at once
+const ACROSS = [0, 0.18, 0.55, 1]; // vertices over each one, from the leading edge in
+const GLINT = 14; // steps before a big hit lands that it glints
+const GLINT_LIFE = 10;
+const BEHIND = 14; // wu: trails hang behind the fighters, never over them
+
+const vertex = `
+  attribute vec4 iTrail; // along (wu), across (0 leading edge .. 1 inner), life left, strength
+  attribute vec3 iEdge, iBody, iTail;
+  attribute vec2 iKind; // liquid?, and 0 a wake to 1 a blade
+  varying vec4 vTrail;
+  varying vec3 vEdge, vBody, vTail;
+  varying vec2 vKind;
+  void main() {
+    vTrail = iTrail;
+    vEdge = iEdge;
+    vBody = iBody;
+    vTail = iTail;
+    vKind = iKind;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`;
+
+const fragment = `
+  varying vec4 vTrail;
+  varying vec3 vEdge, vBody, vTail;
+  varying vec2 vKind;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  void main() {
+    float along = vTrail.x, left = vTrail.z, strength = vTrail.w, wetness = vKind.x;
+    // A blade is hot along its leading edge; a wake is hot down the middle.
+    float across = vTrail.y;
+    float v = mix(abs(across - 0.5) * 2.0, across, vKind.y);
+    // Air tears into long thin streaks; juice into a few fat, wobbling ones.
+    float air = noise(vec2(along * 0.012, across * 13.0)) * 0.6 + noise(vec2(along * 0.035, across * 31.0)) * 0.4;
+    float wet = noise(vec2(along * 0.035, across * 4.0)) * 0.75 + noise(vec2(along * 0.09, across * 9.0)) * 0.25;
+    float n = mix(air, wet, wetness);
+    // It is torn away from the tail and from the inside, the leading edge last.
+    float gone = (1.0 - left) * 1.1 + v * mix(0.62, 0.42, wetness) - 0.1;
+    float body = smoothstep(gone - mix(0.22, 0.05, wetness), gone + mix(0.3, 0.07, wetness), n + 0.1);
+    float lead = mix(0.0, 0.09, vKind.y);
+    float edge = (1.0 - smoothstep(0.02, mix(0.13, 0.17, wetness), abs(v - lead))) * smoothstep(0.15, 0.8, left);
+    float rim = mix(1.0, smoothstep(0.0, 0.07, across), vKind.y) * (1.0 - smoothstep(0.75, 1.0, v));
+    float a = max(body * mix(0.78, 0.94, wetness), edge * 0.95) * rim * strength;
+    if (a < 0.01) discard;
+    vec3 c = mix(vTail, vBody, smoothstep(0.05, 0.6, left));
+    c = mix(c, vEdge, clamp(edge + smoothstep(0.62, 0.95, n) * 0.5 * left, 0.0, 1.0));
+    // Light sits along a ridge of liquid.
+    c += wetness * vEdge * 0.4 * smoothstep(0.62, 0.72, wet) * (1.0 - smoothstep(0.72, 0.86, wet));
+    gl_FragColor = vec4(c, a);
+  }`;
+
+/** Which ends of `f` to follow in the move it is doing: names from TIPS. */
+export function tipsFor(f) {
+  const table = HITS_WITH[f.p.art ?? 'brawler'] ?? HITS_WITH.brawler;
+  return table[f.moveId] ?? [];
+}
+
+/**
+ * The cross-section of a trail where the tip goes by at (vx, vy), its limb (`reach` long) running
+ * back toward the pivot by (bx, by) on screen: the two sides, as offsets from the tip, and how much
+ * of a `blade` it is. Swung across its own length a limb cuts a blade from the tip inward (1);
+ * thrust along it (a straight punch) or swung toward the camera it leaves a wake about the tip (0),
+ * thinner, and the same either way up, so it can turn over there unseen.
+ */
+export function section(vx, vy, bx, by, reach, width) {
+  const v = Math.hypot(vx, vy) || 1;
+  let nx = -vy / v;
+  let ny = vx / v;
+  const square = (nx * bx + ny * by) / (reach || 1); // how squarely it swings, -1..1
+  if (square < 0) [nx, ny] = [-nx, -ny];
+  const blade = smooth(0.2, 0.7, Math.abs(square));
+  const w = width * (0.72 + 0.28 * blade);
+  const out = w * (0.5 - 0.4 * blade);
+  return { blade, ox: -nx * out, oy: -ny * out, ix: nx * (w - out), iy: ny * (w - out) };
+}
+
+/** A four-pointed glint. */
+function glintTexture(THREE) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.translate(64, 64);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 30);
+  g.addColorStop(0, 'rgba(255,255,255,0.9)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(-64, -64, 128, 128);
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const r = i % 2 ? 4 : i % 4 ? 38 : 62;
+    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  ctx.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export class Swings {
+  constructor(THREE, scene) {
+    this.THREE = THREE;
+    this.scene = scene;
+    this.v = new THREE.Vector3();
+    this.fighters = new Map(); // id → { clock, move, trails: [{ samples, … }], glint }
+    this.looks = Object.fromEntries(
+      Object.entries(LOOKS).map(([k, l]) => [k, {
+        edge: new THREE.Color(l.edge).multiplyScalar(1.5), // hot enough to bloom a little
+        body: new THREE.Color(l.body).multiplyScalar(1.15),
+        tail: new THREE.Color(l.tail),
+        wet: l.wet,
+      }]),
+    );
+
+    const rows = ACROSS.length;
+    const geo = (this.geo = new THREE.BufferGeometry());
+    const attr = (name, n) => {
+      const a = new THREE.BufferAttribute(new Float32Array(SECTIONS * rows * n), n);
+      a.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute(name, a);
+      return a;
+    };
+    this.at = {
+      position: attr('position', 3),
+      trail: attr('iTrail', 4),
+      edge: attr('iEdge', 3),
+      body: attr('iBody', 3),
+      tail: attr('iTail', 3),
+      kind: attr('iKind', 2),
+    };
+    const index = new THREE.BufferAttribute(new Uint16Array(SECTIONS * (rows - 1) * 6), 1);
+    index.setUsage(THREE.DynamicDrawUsage);
+    geo.setIndex(index);
+    this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 5.7; // over the smoke, under the sparks
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+    this.glintMap = glintTexture(THREE);
+  }
+
+  reset() {
+    for (const id of [...this.fighters.keys()]) this.drop(id);
+  }
+
+  /** Forget one fighter's trails. */
+  drop(id) {
+    const s = this.fighters.get(id);
+    if (s?.glint) this.scene.remove(s.glint.sprite);
+    this.fighters.delete(id);
+  }
+
+  lookOf(f, rig) {
+    const art = f.p.art ?? 'brawler';
+    if (f.juiceFrames > 0) return this.looks.juiced;
+    return this.looks[rig.alt ? `${art}Alt` : art] ?? this.looks.brawler;
+  }
+
+  /** Where tip `name` is on the posed model: the end (into `out`) and its limb back to the pivot. */
+  tip(rig, name) {
+    const { bones, extra } = rig.model;
+    const [from, to] = TIPS[name];
+    const end = to === 'bat' ? extra?.tip : bones[to];
+    if (!end) return null;
+    const p = end.getWorldPosition(this.v);
+    const at = { x: p.x, y: p.y, z: p.z };
+    const q = bones[from].getWorldPosition(this.v);
+    if (name === 'bat') {
+      // The mesh's tip mark is a little inside the end.
+      at.x += (at.x - q.x) * 0.06;
+      at.y += (at.y - q.y) * 0.06;
+    }
+    return { ...at, bx: q.x - at.x, by: q.y - at.y };
+  }
+
+  /** Once per simulation step for each fighter, after its animation has stepped. */
+  step(f, rig, sparks) {
+    let s = this.fighters.get(f.id);
+    if (!s) this.fighters.set(f.id, (s = { clock: 0, move: null, trails: [], glint: null }));
+    if (s.glint && ++s.glint.age > GLINT_LIFE) {
+      this.scene.remove(s.glint.sprite);
+      s.glint = null;
+    }
+    if (f.hitpause > 0 || f.frozen) return; // held still with the fighters through a hit's freeze
+    s.clock++;
+    s.trails = s.trails.filter((t) => (t.samples = t.samples.filter((p) => s.clock - p.t <= t.life)).length > 1 || t.live);
+
+    const swing = f.out || !rig.model ? null : swingWindow(f);
+    const fr = f.stateFrame;
+    const on = swing && fr >= swing.from - BEFORE && fr <= swing.to + AFTER;
+    const same = on && s.move && s.move.id === f.moveId && fr >= s.move.frame;
+    if (same) s.move.frame = fr;
+    else if (on || s.move) {
+      for (const t of s.trails) t.live = false;
+      s.move = on ? { id: f.moveId, frame: fr, trails: tipsFor(f).map((name) => this.open(f, rig, name, swing.heavy)) } : null;
+      if (on) s.trails.push(...s.move.trails);
+    }
+    // The end of a big wind-up: where it is coming from, just before it comes.
+    if (swing && !s.glint && swing.heavy >= 0.45 && fr === swing.from - GLINT && f.moveId !== 'dspecialLand') this.glint(f, rig, s);
+    if (!on || !s.move.trails.length) return;
+
+    const L = layoutOf(f);
+    const px = f.prevX ?? f.x;
+    const py = f.prevY ?? f.y;
+    rig.facing.scale.x = f.facing >= 0 ? 1 : -1;
+    for (let i = 1; i <= SUB; i++) {
+      const a = i / SUB;
+      const x = px + (f.x - px) * a;
+      const y = -(py + (f.y - py) * a);
+      rig.root.position.set(x, y, 0);
+      rig.model.pose(f, L, a);
+      for (const t of s.move.trails) {
+        const p = this.tip(rig, t.name);
+        if (!p) continue;
+        const own = t.world ? 0 : 1; // a limb's speed is its own, not the runner's
+        t.reach = Math.max(t.reach, Math.hypot(p.bx, p.by));
+        const last = t.samples[t.samples.length - 1];
+        const now = { t: s.clock - 1 + a, ...p, rx: p.x - own * x, ry: p.y - own * y, speed: 0, along: 0 };
+        if (last) {
+          now.speed = Math.hypot(now.rx - last.rx, now.ry - last.ry) * SUB;
+          now.along = last.along + now.speed / SUB;
+        }
+        t.samples.push(now);
+      }
+    }
+    for (const t of s.move.trails) this.shed(t, sparks);
+  }
+
+  open(f, rig, name, heavy) {
+    const scale = rig.scale;
+    const base = name === 'bat' ? 34 : name === 'body' ? 46 : name === 'head' ? 54 : 21;
+    return {
+      name,
+      heavy,
+      look: this.lookOf(f, rig),
+      width: base * scale * (0.72 + 0.62 * heavy),
+      life: (name === 'body' ? 9 : 6) + 7 * heavy, // steps
+      slow: SLOW[0] + (SLOW[1] - SLOW[0]) * heavy,
+      fast: FAST[0] + (FAST[1] - FAST[0]) * heavy,
+      seed: Math.random() * 900,
+      samples: [],
+      live: true,
+      reach: 1, // the limb's length on screen, at its longest
+      world: name === 'body',
+    };
+  }
+
+  /** Bits thrown off the end of a big swing: drops of juice, or sparks of its colour. */
+  shed(t, emit) {
+    const p = t.samples[t.samples.length - 1];
+    const q = t.samples[t.samples.length - 2];
+    if (!p || !q || t.heavy < 0.3 || p.speed < FAST[0]) return;
+    const n = Math.round(1 + 3 * t.heavy);
+    for (let i = 0; i < n; i++) {
+      const k = Math.random();
+      emit({ x: q.x + (p.x - q.x) * k, y: q.y + (p.y - q.y) * k, z: p.z, vx: (p.x - q.x) * SUB, vy: (p.y - q.y) * SUB, look: t.look, heavy: t.heavy });
+    }
+  }
+
+  glint(f, rig, s) {
+    const { THREE } = this;
+    const name = tipsFor(f)[0];
+    if (!name) return;
+    const look = this.lookOf(f, rig);
+    const material = new THREE.SpriteMaterial({
+      map: this.glintMap, color: look.edge, transparent: true, depthWrite: false, depthTest: false, fog: false,
+      // Light on top of the picture; its alpha marks the wet floor (post.js), so leave that alone.
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    });
+    const sprite = new THREE.Sprite(material);
+    sprite.renderOrder = 7;
+    sprite.visible = false;
+    this.scene.add(sprite);
+    s.glint = { sprite, name, age: 0, size: 50 * rig.scale };
+  }
+
+  /** For each fighter once it is posed for this picture: the glint rides on the tip. */
+  follow(f, rig, alpha) {
+    const s = this.fighters.get(f.id);
+    if (!s) return;
+    const paused = f.hitpause > 0 || f.frozen;
+    s.now = s.clock - (paused ? 0 : 1 - alpha);
+    s.x = rig.root.position.x;
+    s.y = rig.root.position.y;
+    const g = s.glint;
+    if (!g) return;
+    const p = f.move && rig.model ? this.tip(rig, g.name) : null;
+    g.sprite.visible = !!p;
+    if (!p) return;
+    const k = clamp((g.age + alpha) / GLINT_LIFE, 0, 1);
+    g.sprite.position.set(p.x, p.y, p.z + 14);
+    g.sprite.material.rotation = 0.25 + k * 1.1;
+    g.sprite.material.opacity = Math.sin(Math.min(1, k * 1.15) * Math.PI) ** 0.7;
+    g.sprite.scale.setScalar(g.size * (0.35 + 0.65 * Math.sin(k * Math.PI)));
+  }
+
+  /** Lay every trail into the one mesh. */
+  draw() {
+    const { position, trail, edge, body, tail, kind } = this.at;
+    const index = this.geo.index;
+    const rows = ACROSS.length;
+    let n = 0; // cross-sections
+    let m = 0; // indices
+    for (const s of this.fighters.values()) {
+      for (const t of s.trails) {
+        let prev = false;
+        let start = 0; // how far along this stroke began
+        const list = t.samples;
+        for (let i = 0; i < list.length && n < SECTIONS; i++) {
+          let p = list[i];
+          if (p.t > s.now) {
+            // The part of a step the picture has got to.
+            const o = list[i - 1];
+            if (!o || o.t >= s.now) break;
+            const k = (s.now - o.t) / (p.t - o.t);
+            p = { ...p, t: s.now, rx: o.rx + (p.rx - o.rx) * k, ry: o.ry + (p.ry - o.ry) * k, along: o.along + (p.along - o.along) * k };
+          }
+          const a = list[Math.max(0, i - 1)];
+          const b = list[Math.min(list.length - 1, i + 1)];
+          const left = clamp(1 - (s.now - p.t) / t.life, 0, 1);
+          const fast = Math.max(a.speed, p.speed, b.speed);
+          const [ax, ay, cx, cy] = [p.rx - a.rx, p.ry - a.ry, b.rx - p.rx, b.ry - p.ry];
+          const la = Math.hypot(ax, ay);
+          const lc = Math.hypot(cx, cy);
+          // Doubling back, from a wind-up into the swing, is not one stroke: leave a gap at the turn.
+          const straight = la && lc ? smooth(0.1, 0.75, (ax * cx + ay * cy) / (la * lc)) : 1;
+          const strength = smooth(t.slow, t.fast, fast) * smooth(0, 0.18, left) * straight;
+          if (strength <= 0.01) {
+            prev = false;
+            continue;
+          }
+          // Pointed where it starts, and thinning as it goes.
+          if (!prev) start = p.along;
+          const w = t.width * (0.12 + 0.88 * smooth(-4, 34, p.along - start)) * (0.25 + 0.75 * smooth(0, 0.75, left)) * (0.55 + 0.45 * smooth(t.slow, 30, fast));
+          const c = section(b.rx - a.rx, b.ry - a.ry, p.bx, p.by, t.reach, w);
+          // A limb's trail goes with the fighter; a body's is left hanging where it went.
+          const x = t.world ? p.rx : p.rx + s.x;
+          const y = t.world ? p.ry : p.ry + s.y;
+          const z = Math.min(p.z, 0) - BEHIND;
+          for (let j = 0; j < rows; j++) {
+            const v = ACROSS[j];
+            const at = n * rows + j;
+            position.setXYZ(at, x + c.ox + (c.ix - c.ox) * v, y + c.oy + (c.iy - c.oy) * v, z);
+            trail.setXYZW(at, p.along + t.seed, v, left, strength * (0.75 + 0.25 * t.heavy));
+            edge.setXYZ(at, t.look.edge.r, t.look.edge.g, t.look.edge.b);
+            body.setXYZ(at, t.look.body.r, t.look.body.g, t.look.body.b);
+            tail.setXYZ(at, t.look.tail.r, t.look.tail.g, t.look.tail.b);
+            kind.setXY(at, t.look.wet, c.blade);
+            if (prev && j < rows - 1) {
+              for (const o of [at - rows, at - rows + 1, at, at - rows + 1, at + 1, at]) index.setX(m++, o);
+            }
+          }
+          prev = true;
+          n++;
+          if (p.t >= s.now) break;
+        }
+      }
+    }
+    this.mesh.visible = m > 0;
+    if (!m) return;
+    this.geo.setDrawRange(0, m);
+    index.needsUpdate = true;
+    for (const a of Object.values(this.at)) a.needsUpdate = true;
+  }
+}

@@ -2,7 +2,6 @@
 // and the effects together, moves the camera, and reacts to the simulation's events. It only reads
 // the game; `step` once per simulation step, `draw` once per screen frame.
 import { CAMERA3D, cameraPose, mixShot, stepShot, view3d } from '../camera3d.js';
-import { Fx3D } from '../fx3d.js';
 import { clampShot, koForecast } from '../render.js';
 import { layoutOf } from '../figure.js';
 import { JIB, jibPoint } from './jib.js';
@@ -17,6 +16,7 @@ import { Pieces } from './pieces.js';
 import { Hang } from './sway.js';
 import { Post } from './post.js';
 import { SITE } from './site.js';
+import { Swings } from './swings.js';
 import { createMaterials } from './textures.js';
 import { buildWorld } from './world.js';
 
@@ -48,7 +48,7 @@ export class DemolitionView {
     this.debris = new Debris(THREE, RAPIER, this.mats, this.scene);
     this.fighters = new Fighters(THREE, models, this.scene);
     this.particles = new Particles(THREE, this.scene, this.mats);
-    this.fx = new Fx3D(THREE, this.scene);
+    this.swings = new Swings(THREE, this.scene);
     this.post = new Post(THREE, renderer);
     this.crane = new Crane(THREE, this.mats, this.scene, world.jib);
     this.projectiles = new Map();
@@ -145,7 +145,7 @@ export class DemolitionView {
     this.resetCamera();
     this.debris.reset();
     this.particles.reset();
-    this.fx.reset();
+    this.swings.reset();
     this.fighters.reset();
     this.crane.reset();
     for (const m of this.projectiles.values()) this.scene.remove(m);
@@ -185,7 +185,8 @@ export class DemolitionView {
         const a = ((e.angle ?? 45) * Math.PI) / 180;
         const dir = Math.atan2(Math.sin(a), Math.cos(a) * (e.dir || 1));
         // Off the sweet spot of the bat: a bigger burst.
-        p.impact(x, y, e.sweet ? e.strength + 7 : e.strength, dir);
+        const by = game.fighters.find((f) => f.id === e.by);
+        p.impact(x, y, e.sweet ? e.strength + 7 : e.strength, dir, by && this.swings.lookOf(by, this.fighters.of(by, game)));
         this.shake(clamp((e.strength - 5) / 40, 0.04, 0.5));
         if (e.strength >= 13) {
           this.aberration = Math.max(this.aberration, 0.008);
@@ -462,6 +463,7 @@ export class DemolitionView {
     // Gone pieces stop holding rubble up before the rubble is made.
     this.debris.syncSite(game.site);
     this.fighters.step(game, events);
+    for (const f of game.fighters) if (!f.out) this.swings.step(f, this.fighters.of(f, game), this.particles.shed);
     this.hang.step(game, events);
     for (const e of events) this.handle(e, game);
 
@@ -594,10 +596,10 @@ export class DemolitionView {
       // A hit's freeze lasts three times as long in the slow finish, too long to be flashing white.
       view.calm = !!this.finisher && this.finisher.age > 3;
       view.draw(f, game, alpha, t, this.hang);
-      // Smears too: held for the whole of a slowed freeze, they read as shards of glass.
-      if (f.out || this.finisher) this.fx.dropTrails(f.id);
-      else this.fx.trail(f, view, t);
+      if (f.out) this.swings.drop(f.id);
+      else this.swings.follow(f, view, alpha);
     }
+    this.swings.draw();
     this.fighters.drawHands(game);
     this.drawProjectiles(game, alpha);
     this.crane.draw(game, alpha, t);

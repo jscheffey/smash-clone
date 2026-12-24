@@ -274,13 +274,49 @@ export class Particles {
     this.lamp.intensity = power;
   }
 
-  /** Where a fighter is struck: a flash and a spray of sparks, with a ragged burst on a big one. */
-  impact(x, y, strength, dir) {
+  /** One bit off the end of a big swing (swings.js): a drop of juice that falls, or a spark. */
+  shed = ({ x, y, z, vx, vy, look, heavy }) => {
+    const wet = look.wet > 0;
+    const k = rand(0.12, 0.42);
+    this.emit(this.spark, {
+      x, y, z: z + rand(-8, 8),
+      vx: vx * k + rand(-2, 2),
+      vy: vy * k + rand(-2, 2) + (wet ? 1.5 : 0),
+      from: wet ? rand(5, 9) * (0.8 + heavy * 0.5) : rand(2.4, 4.4),
+      to: wet ? 4 : 1,
+      life: wet ? rand(16, 30) : rand(9, 20),
+      color: wet ? look.body : look.edge,
+      cool: look.tail,
+      drag: 0.94,
+      gravity: wet ? 0.5 : 0.12,
+      stretch: wet ? 0.5 : 1.8,
+      rise: 1,
+      fade: wet ? 0.4 : 0.9,
+    });
+  };
+
+  /**
+   * Where a fighter is struck: a flash and a spray of sparks, with a ragged burst on a big one and
+   * spears of light through it the way the blow goes. `look`: the colours of whoever threw it.
+   */
+  impact(x, y, strength, dir, look = null) {
     const k = Math.min(1.6, strength / 16);
-    this.flash(x, y, 30 + 40 * k, this.colours.white, 5);
-    this.sparks(x, y, Math.round(8 + 22 * k), 7 + 9 * k, { dir, spread: 1.1 });
+    this.flash(x, y, 26 + 26 * k, this.colours.white, 5);
+    this.sparks(x, y, Math.round(6 + 12 * k), 7 + 9 * k, { dir, spread: 1.1 });
+    this.sparks(x, y, Math.round(4 + 14 * k), 6 + 9 * k, { dir, spread: 0.8, size: 4.2, color: look?.body ?? this.colours.spark });
     this.sparks(x, y, Math.round(4 + 8 * k), 4 + 4 * k);
-    if (k > 0.45) this.star(x, y, 34 + 50 * k, 6 + Math.round(2 * k));
+    if (k > 0.45) {
+      this.star(x, y, 26 + 32 * k, 6 + Math.round(2 * k));
+      for (let i = 0; i < 5; i++) {
+        const a = dir + rand(-0.2, 0.2) + (i % 3 ? 0 : Math.PI);
+        const s = rand(9, 20) * (0.6 + 0.5 * k) * (i % 3 ? 1 : 0.6);
+        this.emit(this.light, {
+          x: x + Math.cos(a) * 12, y: y + Math.sin(a) * 12, z: 32, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+          from: rand(5, 9) * (0.8 + 0.5 * k), to: 2, life: rand(7, 12), color: i % 2 ? this.colours.white : look?.edge ?? this.colours.spark,
+          stretch: 5.5, drag: 0.82, alpha: 0.6, rise: 0.5, fade: 0.9,
+        });
+      }
+    }
     else this.ring(x, y, 10, 30 + 40 * k, 9, 0xfff0d0, 0.24);
     if (k > 0.75) this.lampAt(x, y, 220 * k);
   }

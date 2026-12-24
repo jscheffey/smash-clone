@@ -64,7 +64,9 @@ class FighterView {
     this.THREE = THREE;
     this.id = f.id;
     this.cheer = null; // steps into the win dance
+    this.struck = 0; // steps of being struck, during its freeze
     this.key = f.p.art ?? 'brawler';
+    this.alt = alt; // in the other colours
     const L = layoutOf(f);
     this.L = L;
     this.scale = L.scale;
@@ -108,6 +110,8 @@ class FighterView {
       this.flail.active = false;
       return;
     }
+    // White for a blink, and only whoever took the blow: the one who landed it keeps his colours.
+    this.struck = f.hitpause > 0 && f.state === 'hitstun' ? this.struck + 1 : 0;
     const mine = events.filter((e) => e.id === f.id);
     const flail = this.flail;
     for (const e of mine) {
@@ -152,7 +156,7 @@ class FighterView {
       const lying = this.flail.active && f.grounded;
       this.model.pose(f, this.L, alpha, { lie: lying && !this.grapple.body.active });
       this.grapple.drawBody();
-      const struck = f.hitpause > 0 && !this.calm && !throwing(f);
+      const struck = this.struck > 0 && this.struck <= 3 && !this.calm && !throwing(f);
       this.model.flash(struck);
       // The bloom makes the usual flash too white.
       if (struck) this.model.material.emissiveIntensity = 0.07;
