@@ -1,162 +1,48 @@
-// Everything on the Demolition Site that never breaks: the dusk sky, the city, the excavation, the
-// half-built tower behind, the cranes, the floodlights, the frame that holds the deck up, and the
-// lights. Cosmetic only.
+// Everything on the Demolition Site that never breaks: the excavation, the half-built tower behind,
+// the cranes, the floodlights, the frame that holds the deck up, and the light on it all, which goes
+// from sunset to floodlit night as the match goes on (daylight.js). The sky and city are city.js's.
+// Cosmetic only.
 import { box, boxBatch, mergeStatic, mesh, tiledBox } from './geo.js';
 import { JIB } from './jib.js';
-import { FACADE, seeded } from './textures.js';
+import { backdropUniforms, city, sky, sunDirection } from './city.js';
+import { daylight, evening, lampPower } from './daylight.js';
+import { seeded } from './textures.js';
 
 /** The key light's direction (from the scene toward it). */
 export const SUN = [-0.45, 0.68, 0.58];
 
-const SKY = { top: 0x1d2350, mid: 0x74507e, horizon: 0xf29a5a, sun: 0xffd9a0 };
-
-function sky(THREE) {
-  const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: {
-      top: { value: new THREE.Color(SKY.top) },
-      mid: { value: new THREE.Color(SKY.mid) },
-      horizon: { value: new THREE.Color(SKY.horizon) },
-      sun: { value: new THREE.Color(SKY.sun) },
-      sunDir: { value: new THREE.Vector3(-0.5, 0.07, -0.86).normalize() },
-    },
-    vertexShader: `
-      varying vec3 vDir;
-      void main() {
-        vDir = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `
-      uniform vec3 top, mid, horizon, sun, sunDir;
-      varying vec3 vDir;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-      }
-      float clouds(vec2 p) {
-        return noise(p) * 0.55 + noise(p * 2.3) * 0.3 + noise(p * 5.1) * 0.15;
-      }
-      void main() {
-        vec3 d = normalize(vDir);
-        float h = clamp(d.y, -0.2, 1.0);
-        vec3 c = mix(horizon, mid, smoothstep(0.0, 0.16, h));
-        c = mix(c, top, smoothstep(0.12, 0.5, h));
-        float near = max(dot(d, sunDir), 0.0);
-        c += sun * (pow(near, 600.0) * 5.0 + pow(near, 40.0) * 0.55 + pow(near, 6.0) * 0.18);
-        // Long evening clouds, lit from below.
-        float band = smoothstep(0.02, 0.1, h) * (1.0 - smoothstep(0.22, 0.42, h));
-        float n = smoothstep(0.52, 0.78, clouds(vec2(d.x / (d.y + 0.14) * 1.3, d.z / (d.y + 0.14) * 4.0)));
-        c = mix(c, mix(mid * 0.8, sun, pow(near, 3.0) * 0.8 + 0.12), n * band * 0.75);
-        gl_FragColor = vec4(c, 1.0);
-      }`,
-  });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), material);
-  dome.frustumCulled = false;
-  dome.renderOrder = -10;
-  return dome;
-}
-
-/** Reflections for the metalwork: a tiny sky with a couple of lamps in it. */
-function environment(THREE, renderer) {
+/** Reflections for the metalwork: a tiny copy of the sky with a couple of lamps in it. */
+function environment(THREE, renderer, light, night) {
   const scene = new THREE.Scene();
-  const dome = sky(THREE);
+  const uniforms = backdropUniforms(THREE);
+  paintBackdrop(uniforms, light);
+  const dome = sky(THREE, uniforms);
   dome.scale.setScalar(0.01);
   scene.add(dome);
-  const lamp = (x, y, z, color, k) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) }));
+  const lamp = (x, y, z, color, k, r = 4) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) }));
     m.position.set(x, y, z);
     scene.add(m);
   };
-  lamp(-30, 45, 40, 0xffd2a0, 6);
-  lamp(50, 25, 10, 0x9ab4ff, 3);
+  if (night) {
+    lamp(-45, 40, 25, 0xeef4ff, 14, 5);
+    lamp(45, 40, 25, 0xeef4ff, 14, 5);
+  } else {
+    lamp(-30, 45, 40, 0xffd2a0, 6);
+    lamp(50, 25, 10, 0x9ab4ff, 3);
+  }
   const pmrem = new THREE.PMREMGenerator(renderer);
   const target = pmrem.fromScene(scene, 0.04);
   pmrem.dispose();
   return target.texture;
 }
 
-/**
- * A block of the skyline with whole windows across and up each side: one pitch for every tower, the
- * roof and underside painted as plain wall. `shift` starts it on a different floor of the texture.
- */
-function facade(THREE, w, h, d, shift) {
-  const geo = new THREE.BoxGeometry(w, h, d);
-  const uv = geo.attributes.uv;
-  const floors = Math.max(1, Math.round(h / WINDOW)) / FACADE.rows;
-  // BoxGeometry's faces, four vertices each: +x, -x, +y, -y, +z, -z.
-  [d, d, 0, 0, w, w].forEach((side, face) => {
-    const across = Math.max(2, Math.round(side / WINDOW)) / FACADE.cols;
-    for (let i = face * 4; i < face * 4 + 4; i++) {
-      if (side) uv.setXY(i, uv.getX(i) * across, uv.getY(i) * floors + shift);
-      else uv.setXY(i, 0.001, 0.001);
-    }
-  });
-  return geo;
-}
-const WINDOW = 24; // wu from one window, or floor, to the next
-
-/** The city behind: stepped towers in three kinds, with water tanks, plant and masts on the roofs. */
-function city(THREE, mats, group) {
-  const R = seeded(77);
-  const faces = [
-    ['#4a4468', '#ffd58a', 'office'],
-    ['#3d4266', '#cfe6ff', 'office'],
-    ['#63506c', '#ffc46b', 'homes'],
-    ['#4c3c5c', '#ffe9c0', 'homes'],
-    ['#41507a', '#bfe2ff', 'glass'],
-  ].map(([wall, lit, style], i) => {
-    const maps = mats.windows(60 + i, wall, lit, style);
-    return new THREE.MeshStandardMaterial({ ...maps, emissive: 0xffffff, emissiveIntensity: 0.72, roughness: style === 'glass' ? 0.55 : 1 });
-  });
-  const roof = new THREE.MeshStandardMaterial({ color: 0x2a2440, roughness: 1 });
-  const beacon = new THREE.MeshStandardMaterial({ color: 0x300808, emissive: 0xff3a2a, emissiveIntensity: 3 });
-  const add = (geo, material, x, y, z) => {
-    const m = new THREE.Mesh(geo, material);
-    m.position.set(x, y, z);
-    group.add(m);
-  };
-  const block = (w, h, d, x, y, z) => add(new THREE.BoxGeometry(w, h, d), roof, x, y + h / 2, z);
-  for (let n = 0; n < 90; n++) {
-    const far = R();
-    let w = 130 + R() * 260;
-    let h = 320 + R() * R() * 1100 + far * 300;
-    const x = (R() - 0.5) * 8200;
-    const z = -2500 - far * 2300;
-    const material = faces[Math.floor(R() * faces.length)];
-    const shift = Math.floor(R() * FACADE.rows) / FACADE.rows;
-    let top = -620;
-    // One, two or three tiers, each with a parapet round its roof.
-    const tiers = h > 620 && R() < 0.55 ? (R() < 0.3 ? 3 : 2) : 1;
-    for (let tier = 0; tier < tiers; tier++) {
-      const th = tier === 0 ? h * (tiers === 1 ? 1 : 0.72) : h * (tiers === 2 ? 0.28 : 0.15);
-      add(facade(THREE, w, th, w * 0.7, shift), material, x, top + th / 2, z);
-      top += th;
-      add(new THREE.BoxGeometry(w + 10, 12, w * 0.7 + 10), roof, x, top + 6, z);
-      if (tier < tiers - 1) w *= 0.66;
-    }
-    top += 12;
-    const kind = R();
-    if (kind < 0.22 && far < 0.65) {
-      // A water tank on legs.
-      const at = x + (R() - 0.5) * w * 0.4;
-      for (const [lx, lz] of [[-20, -20], [20, -20], [-20, 20], [20, 20]]) block(5, 34, 5, at + lx, top, z + lz);
-      add(new THREE.CylinderGeometry(30, 30, 50, 10), roof, at, top + 59, z);
-      add(new THREE.ConeGeometry(34, 22, 10), roof, at, top + 95, z);
-    } else if (kind < 0.55) {
-      // Lift housings and air plant.
-      block(w * 0.34, 34 + R() * 30, w * 0.3, x - w * 0.18, top, z);
-      block(w * 0.2, 18 + R() * 20, w * 0.2, x + w * 0.24, top, z);
-    } else if (kind < 0.8) {
-      const mast = 70 + R() * 170;
-      block(6, mast, 6, x, top, z);
-      block(26, 4, 4, x, top + mast * 0.6, z);
-      if (mast > 140) add(new THREE.BoxGeometry(12, 12, 12), beacon, x, top + mast + 6, z);
-    }
-  }
+/** Set the backdrop shaders to `light` (daylight()). */
+function paintBackdrop(u, light) {
+  for (const name of ['top', 'mid', 'horizon', 'glow', 'hazeWarm', 'hazeCool', 'cityLight']) u[name].value.setRGB(...light[name]);
+  u.sunDir.value.set(...sunDirection(light.sunY));
+  for (const name of ['disc', 'stars', 'haze', 'citySun', 'lit']) u[name].value = light[name];
+  u.windowsPower.value = light.windows;
 }
 
 /** The hole the site sits in: floor, faces, sheet piling, and the street level behind. */
@@ -173,7 +59,9 @@ function excavation(THREE, mats, group) {
   dirtBox(900, 640, 1400, 1750, -660, -100, 0x9a847e);
   // Corrugated sheet piling holding the back face up.
   const sheet = mats.steelGrey.clone();
-  sheet.color.set(0x6e5c66);
+  sheet.color.set(0x5a4c56);
+  sheet.metalness = 0; // no shadows fall back here, so it must not catch the lights behind it
+  sheet.roughness = 1;
   const pile = boxBatch(THREE, sheet, { receive: true });
   for (let i = -52; i <= 52; i++) pile.add(i * 34, -650, -668 + (i % 2 ? 0 : 14), 33, 640, 6);
   group.add(pile.build());
@@ -245,6 +133,7 @@ function yard(THREE, mats, group) {
 function frame(THREE, mats, group, lamps) {
   const beam = mats.steelRed.clone();
   beam.color.set(0x57495a);
+  beam.metalness = 0.2;
   const slab = mats.concreteDark.clone();
   slab.color.set(0x66627a);
   const steel = boxBatch(THREE, beam, { receive: true });
@@ -355,21 +244,67 @@ function cranes(THREE, mats, group, lamps) {
   lamps.push([1150, 1215, -1300], [-1500, 1015, -1750], [-860, 830, -20]);
 }
 
-/** Floodlight masts either side: the lamps glow, and the bloom does the rest. */
-function floodlights(THREE, mats, group) {
-  const on = new THREE.MeshStandardMaterial({ color: 0x222018, emissive: 0xfff0cc, emissiveIntensity: 2.6 });
-  for (const side of [-1, 1]) {
+/**
+ * Floodlight masts either side, and the beams they throw across the site. Returns the two banks:
+ * { lamp (its material), beam (its material) }.
+ */
+function floodlights(THREE, mats, group, scene) {
+  return [-1, 1].map((side) => {
+    const lamp = new THREE.MeshStandardMaterial({ color: 0x55534c, emissive: 0xf0f4ff, emissiveIntensity: 0, roughness: 0.35 });
     const x = side * 700;
     group.add(box(THREE, 16, 1390, 16, mats.steelGrey, x, -295, -340, { cast: false }));
     const head = new THREE.Group();
     head.add(box(THREE, 130, 74, 16, mats.black, 0, 0, 0, { cast: false }));
     for (let i = 0; i < 3; i++) {
-      for (let j = 0; j < 2; j++) head.add(box(THREE, 32, 24, 6, on, -40 + i * 40, -16 + j * 32, 11, { cast: false }));
+      for (let j = 0; j < 2; j++) head.add(box(THREE, 32, 24, 6, lamp, -40 + i * 40, -16 + j * 32, 11, { cast: false }));
     }
     head.position.set(x, 430, -332);
     head.rotation.set(0.25, -side * 0.45, 0);
     group.add(head);
-  }
+    // The beam: a long cone, brightest at the lamps, soft at its edges.
+    const from = new THREE.Vector3(x, 430, -320);
+    const to = new THREE.Vector3(-side * 60, -60, 40);
+    const len = from.distanceTo(to);
+    const geo = new THREE.CylinderGeometry(70, 330, len, 40, 1, true);
+    geo.translate(0, -len / 2, 0);
+    const beam = new THREE.ShaderMaterial({
+      uniforms: { power: { value: 0 }, len: { value: len } },
+      transparent: true,
+      depthWrite: false,
+      // Added to the picture's colour only: its alpha says where the floor is wet (post.js).
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+      vertexShader: `
+        uniform float len;
+        varying float vAlong;
+        varying vec3 vN, vV;
+        void main() {
+          vAlong = -position.y / len;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vN = normalMatrix * normal;
+          vV = -mv.xyz;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform float power;
+        varying float vAlong;
+        varying vec3 vN, vV;
+        void main() {
+          float edge = pow(abs(dot(normalize(vN), normalize(vV))), 2.4);
+          float fade = pow(1.0 - vAlong, 1.7) * smoothstep(0.0, 0.03, vAlong);
+          gl_FragColor = vec4(vec3(0.72, 0.82, 1.0) * power * edge * fade * 0.34, 1.0);
+        }`,
+    });
+    const cone = new THREE.Mesh(geo, beam);
+    cone.position.copy(from);
+    cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), to.clone().sub(from).normalize());
+    cone.renderOrder = 4;
+    scene.add(cone);
+    return { lamp, beam, cone };
+  });
 }
 
 /** The steelwork behind the deck and the piers under the base: they stay when the slabs go. */
@@ -390,7 +325,7 @@ function supports(THREE, mats, group) {
   for (const x of [-250, -90, 90, 250]) group.add(box(THREE, 46, 660, 90, mats.concreteDark, x, -640, -30, { cast: false }));
 }
 
-/** The work lamps the lower level is lit by, on stands at the back of the base. */
+/** The work lamps the lower level is lit by, on stands at the back of the base. Returns their glass. */
 function workLamps(THREE, mats, group) {
   const on = new THREE.MeshStandardMaterial({ color: 0x302410, emissive: 0xffb04a, emissiveIntensity: 2.6 });
   for (const x of [-190, 190]) {
@@ -401,22 +336,28 @@ function workLamps(THREE, mats, group) {
     light.position.set(x, -140, -60);
     group.add(light);
   }
+  return on;
 }
 
+const FLOOD = [0.86, 0.92, 1]; // the colour of the floodlights (linear)
+
 /**
- * Build the whole backdrop into `scene`. Returns { sun, update(frame) } (the sun so the shadow
- * quality can be turned down).
+ * Build the whole backdrop into `scene`. Returns { group, sun (the light that casts shadows), jib,
+ * update(clock, finale, time, dip), sunDir, shafts }.
  */
 export function buildWorld(THREE, renderer, scene, mats) {
   const group = new THREE.Group();
-  scene.add(sky(THREE));
+  const uniforms = backdropUniforms(THREE);
+  scene.add(sky(THREE, uniforms));
   scene.add(group);
-  scene.fog = new THREE.Fog(new THREE.Color(0x9a6274), 1700, 7200);
-  scene.environment = environment(THREE, renderer);
-  scene.environmentIntensity = 0.45;
+  scene.fog = new THREE.Fog(new THREE.Color(0x9a6274), 1500, 6000);
+  const dusk = environment(THREE, renderer, daylight(0.12), false);
+  const night = environment(THREE, renderer, daylight(1), true);
+  scene.environment = dusk;
 
-  scene.add(new THREE.HemisphereLight(0xaebcff, 0x8a5a44, 1.15));
-  const sun = new THREE.DirectionalLight(0xffd0a0, 3.0);
+  const ambient = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
+  scene.add(ambient);
+  const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.position.set(SUN[0] * 1600, SUN[1] * 1600, SUN[2] * 1600);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -424,25 +365,26 @@ export function buildWorld(THREE, renderer, scene, mats) {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 1.4;
   scene.add(sun);
-  const rim = new THREE.DirectionalLight(0x86a4ff, 1.7);
+  // From behind: the sunset on one side of everyone, the sky (later a floodlight) on the other.
+  const back = new THREE.DirectionalLight(0xffffff, 2);
+  back.position.set(-0.55, 0.3, -0.8);
+  scene.add(back);
+  const rim = new THREE.DirectionalLight(0xffffff, 1.7);
   rim.position.set(0.7, 0.45, -0.75);
   scene.add(rim);
 
   const lamps = [];
-  city(THREE, mats, group);
+  city(THREE, mats, group, uniforms);
   excavation(THREE, mats, group);
   yard(THREE, mats, group);
   frame(THREE, mats, group, lamps);
   cranes(THREE, mats, group, lamps);
-  floodlights(THREE, mats, group);
+  const banks = floodlights(THREE, mats, group, scene);
   supports(THREE, mats, group);
-  workLamps(THREE, mats, group);
+  const work = workLamps(THREE, mats, group);
 
-  const bulb = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(5.5, 10, 8),
-    new THREE.MeshStandardMaterial({ color: 0x201408, emissive: 0xffbe66, emissiveIntensity: 4 }),
-    lamps.length,
-  );
+  const bulbs = new THREE.MeshStandardMaterial({ color: 0x201408, emissive: 0xffbe66, emissiveIntensity: 4 });
+  const bulb = new THREE.InstancedMesh(new THREE.SphereGeometry(5.5, 10, 8), bulbs, lamps.length);
   const o = new THREE.Object3D();
   lamps.forEach(([x, y, z], i) => {
     o.position.set(x, y, z);
@@ -453,5 +395,45 @@ export function buildWorld(THREE, renderer, scene, mats) {
   mergeStatic(THREE, group);
   const jib = fightingJib(THREE, mats, scene);
 
-  return { group, sun, jib };
+  const world = { group, sun, jib, sunDir: uniforms.sunDir.value, shafts: 0, night: 0, lamps: 0 };
+  /**
+   * The light `clock` frames into a match whose finale comes at `finale`. `time` runs the traffic
+   * and clouds; `dip` (0..1) browns the floodlights out.
+   */
+  world.update = (clock, finale, time, dip = 0) => {
+    const k = evening(clock, finale);
+    const light = daylight(k);
+    const power = banks.map((_, i) => lampPower(clock, finale, i) * (1 - dip));
+    paintBackdrop(uniforms, light);
+    uniforms.time.value = time;
+    ambient.color.setRGB(...light.sky);
+    ambient.groundColor.setRGB(...light.ground);
+    ambient.intensity = light.ambient;
+    // The left bank stands where the key light comes from, so its light takes over the shadows.
+    const flood = power[0] * 2.5;
+    const total = light.keyPower + flood;
+    sun.color.setRGB(...light.key.map((v, i) => (v * light.keyPower + FLOOD[i] * flood) / total));
+    sun.intensity = total;
+    back.color.setRGB(...light.back);
+    back.intensity = light.backPower;
+    const across = power[1] * 2.2;
+    rim.color.setRGB(...light.rim.map((v, i) => (v * light.rimPower + FLOOD[i] * across) / (light.rimPower + across)));
+    rim.intensity = light.rimPower + across;
+    scene.fog.color.setRGB(...light.hazeCool.map((v, i) => v * 0.7 + light.hazeWarm[i] * 0.3));
+    banks.forEach((bank, i) => {
+      bank.lamp.emissiveIntensity = power[i] * 3.4;
+      bank.beam.uniforms.power.value = power[i];
+      bank.cone.visible = power[i] > 0;
+    });
+    const lit = power[0] > 0.5;
+    scene.environment = lit ? night : dusk;
+    scene.environmentIntensity = lit ? 0.42 : light.env;
+    bulbs.emissiveIntensity = 2.5 + 2.5 * k;
+    work.emissiveIntensity = 0.9 + 1.5 * k; // bright by day they would only pull the eye
+    world.shafts = light.shafts;
+    world.night = k;
+    world.lamps = (power[0] + power[1]) / 2;
+  };
+  world.update(0, 3600, 0);
+  return world;
 }

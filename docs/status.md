@@ -210,6 +210,11 @@ dev`, not across homes.
 - Needs a real test: three or four homes, how 100-150 ms feels with four, Safari on a phone.
 - Not built: host migration (the host leaving ends the room), TURN, spectating.
 
+**Demolition Site, light and scenery (2026-12-24):** after John kept the slower pace and asked for
+better graphics. Evening falls during the match (sunset to floodlit night), the sky and city are
+rebuilt, the concrete is wet and reflects the fight, and things cast contact shadows. Cosmetic only:
+the simulation is unchanged. Unchecked: frame rate on real hardware, Safari, the lamps' sound by ear.
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.

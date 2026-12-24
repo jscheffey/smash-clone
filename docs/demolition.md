@@ -136,10 +136,11 @@ Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with
 ## Look (cosmetic, js/demolition/)
 
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `crane.js` the ball,
-chain, trolley and the falling jib · `world.js` scenery and lights · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
+chain, trolley and the falling jib · `world.js` scenery and lights ·
+`city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held, thrown or limp) ·
-`fighters.js` the two models (model3d.js, as ?render=3d) · `particles.js` · `post.js` bloom,
-distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
+`fighters.js` the two models (model3d.js, as ?render=3d) · `particles.js` · `post.js` contact
+shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.
 
 **The finish:** as a blow lands on somebody's last life, `findFinisher` (view.js) flies a copy of
@@ -153,11 +154,32 @@ colour back the way they left (`plume`, particles.js).
 **The ending:** once the winner is stood still they dance, arms up and hopping (`cheerPose`,
 anim3d.js; `FighterView.cheer`), the camera closes on them, and the results sit low under them.
 
-**The skyline:** 90 towers behind the site (`city`, world.js) in one to three stepped tiers with
-parapets, and water tanks, plant or a mast with a red light on the roofs. Facades come in three kinds
-(office floors lit in runs, homes a window here and there, glass curtain walls), with whole windows
-at one pitch (`WINDOW`, world.js; `FACADE`, textures.js). The city casts no shadows and costs seven
-draw calls.
+**The evening** (`daylight.js`): a match starts at sunset and ends at night. Everything follows from
+`game.clock` and the pace's finale time (`stage.times.jib`), so online players see the same sky and a
+rollback needs nothing saved. `evening()` gives how far on it is (0 to 1; dark by 90% of the way to
+the finale), `daylight()` blends four `MOMENTS` (sunset, sun going under, blue hour, night) into the
+colours and strengths of the sky, haze, lights, city windows and shafts, and `lampPower()` runs the
+two floodlight banks, which strike one after the other at `lampsAt()` (about 32 s in at the slower
+pace), stutter and warm up. `world.update` applies it each frame. The one light that casts shadows
+stays where it is and only changes colour, so shadows never swim. The crane's crash browns the
+floodlights out for a moment (`view.dip`). The switch has a sound (`SiteAudio.lamps`).
+
+**The sky and city** (`city.js`) have shaders of their own, outside the scene's lights: three rows of
+towers, landmarks (a needle, joined twins, a domed drum, a suspension bridge), haze lit warm toward the
+sunset, sides that catch the sun, and glass that gives the sky back. `windows()` (textures.js) paints
+every window lit; the shader gives each its own time to come on (`lit`). Traffic, bridge lamps and
+beacons are one `Points`, moved in its shader.
+
+**Wet concrete** (`wet()`, textures.js): the deck and the base have damp patches and puddles, placed by
+where they are in the world, and dark runs down their faces. How much of a mirror a point is goes in
+the picture's alpha channel (1 none, 0 all), and `post.js` follows the mirrored line of sight through
+the picture to fill it in. So **anything see-through that adds light must leave alpha alone**
+(`blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor`, as in particles.js and the floodlight beams),
+or puddles behind it go dull.
+
+**Depth passes** (`Post.look`): contact shadows (`occlusion`), reflections (`mirror`) at half size, and
+light shafts (`sunlit`, `smear`) at a quarter. `QUALITY` in view.js: all of it on high, fewer samples on
+medium (the start on phones), none on low.
 
 **Hung things** (`sway.js`, numbers in `HANG`): the planks and the bundle of beams sag under whoever
 stands on them (more at that end), bounce under a hard landing, and swing when struck or caught by a
@@ -181,7 +203,9 @@ further out follow less (`CARRY` in ragdoll3.js), so limbs trail.
 
 **Cost:** still scenery is merged by material (`mergeStatic`, geo.js) and only rubble slots in use
 are drawn: with four fighters about 250–395 draw calls and 160–290k triangles a frame with shadows,
-falling as the site comes down. Fill rate (post chain, three point lights, shadows) is unmeasured on real hardware.
+falling as the site comes down. The evening, city and depth passes added about six draw calls and no
+measurable time in software rendering. Fill rate (post chain, three point lights, shadows) is
+unmeasured on real hardware.
 
 ## Not checked or not built
 

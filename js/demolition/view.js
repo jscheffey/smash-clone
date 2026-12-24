@@ -8,6 +8,7 @@ import { layoutOf } from '../figure.js';
 import { BALL } from './ball.js';
 import { JIB, jibPoint } from './jib.js';
 import { Crane } from './crane.js';
+import { EVENING, lampsAt } from './daylight.js';
 import { Debris } from './debris.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
 import { box, mesh } from './geo.js';
@@ -28,9 +29,9 @@ const FRAMING = { ...CAMERA3D, padX: 120, padTop: 70, padBottom: 70 };
 const CROWD = { ...FRAMING, padX: 90, padTop: 55, padBottom: 115 };
 
 export const QUALITY = {
-  high: { samples: 4, levels: 5, dof: 0.9, pixels: 2.8e6, ratio: 1.75, shadow: 2048 },
-  medium: { samples: 2, levels: 4, dof: 0.9, pixels: 1.6e6, ratio: 1.25, shadow: 2048 },
-  low: { samples: 0, levels: 3, dof: 0, pixels: 0.8e6, ratio: 1, shadow: 1024 },
+  high: { samples: 4, levels: 5, dof: 0.8, detail: 2, pixels: 2.8e6, ratio: 1.75, shadow: 2048 },
+  medium: { samples: 2, levels: 4, dof: 0.8, detail: 1, pixels: 1.6e6, ratio: 1.25, shadow: 2048 },
+  low: { samples: 0, levels: 3, dof: 0, detail: 0, pixels: 0.8e6, ratio: 1, shadow: 1024 },
 };
 
 export class DemolitionView {
@@ -45,6 +46,7 @@ export class DemolitionView {
     this.camera = new THREE.PerspectiveCamera(CAMERA3D.fov, 16 / 9, 20, 14000);
     this.mats = createMaterials(THREE);
     const world = buildWorld(THREE, renderer, this.scene, this.mats);
+    this.world = world;
     this.sun = world.sun;
     this.pieces = new Pieces(THREE, this.mats, this.scene);
     this.hang = new Hang();
@@ -99,6 +101,9 @@ export class DemolitionView {
     this.aberration = 0;
     this.darken = 0;
     this.clock = 0;
+    this.dip = 0; // the floodlights browning out (0..1)
+    this.banks = 0; // how many banks of them are on
+    this.struck = false; // one came on this step (main.js plays the sound)
     this.puffs = [];
     this.finisher = null; // { id, age }: the blow that is about to win the match
     this.sting = false; // it has just landed (main.js plays the sound)
@@ -313,7 +318,8 @@ export class DemolitionView {
           this.zoom(x, y, 0.08, 36);
         }
         if (e.what === 'fighter') {
-          p.flash(x, y, 130, c.white, 5);
+          p.flash(x, y, 84, c.fire, 5);
+          p.star(x, y, 74, 8);
           this.wave(x, y, 0.016);
           this.zoom(x, y, 0.09, 30);
         }
@@ -357,6 +363,7 @@ export class DemolitionView {
           }
         }
         this.debris.explode(x, y + 30, 220, 9);
+        this.dip = 1;
         this.crane.crash(e.angle, e.strength, this.debris);
         break;
       }
@@ -468,11 +475,15 @@ export class DemolitionView {
     this.land(this.debris.thuds);
     this.particles.step();
 
+    const lamps = lampsAt(game.stage.times.jib);
+    this.struck = this.banks < 2 && game.clock >= lamps + this.banks * EVENING.apart;
+    if (this.struck) this.banks++;
     this.findFinisher(game, events);
     this.stepCamera(game);
     this.trauma = Math.max(0, this.trauma - 0.022);
     this.flashAmount *= 0.8;
     this.aberration *= 0.9;
+    if (this.dip) this.dip = Math.random() < 0.25 ? 0 : Math.max(0, this.dip - 0.03);
     for (const w of this.waves) w.age++;
     this.waves = this.waves.filter((w) => w.age < w.life);
     const overtime = game.squeeze && game.clock >= game.squeeze.start;
@@ -607,6 +618,7 @@ export class DemolitionView {
     this.crane.draw(game, alpha, t);
     this.debris.draw();
     this.particles.draw();
+    this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.jib, this.clock + alpha, this.dip);
     this.placeCamera(game, alpha, this.clock + alpha);
 
     const u = this.post.composite.uniforms;
@@ -624,6 +636,6 @@ export class DemolitionView {
       const k = (w.age + alpha) / w.life;
       u.waves.value[i].set((this.v.x + 1) / 2, (this.v.y + 1) / 2, k * 0.55, w.strength * (1 - k));
     }
-    this.post.render(this.scene, this.camera);
+    this.post.render(this.scene, this.camera, { sunDir: this.world.sunDir, shafts: this.world.shafts });
   }
 }
