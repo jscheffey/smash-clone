@@ -204,22 +204,31 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   each jet is one skin along its path with pulses travelling out to a rounded head, the Gusher and the
   jet wind two thin ribbons round it, a popped cap throws a fountain of gobs, and drops are stretched
   the way they fly. It doesn't flash white with him on a hit.
-- **Slugger** (`assets/slugger.glb`, ~910 KB, 24k triangles): John's sculpt of a friendly Dominican
+- **Slugger** (`assets/slugger.glb`, ~1.2 MB, 36k triangles): John's sculpt of a friendly Dominican
   ballplayer, painted by shape rules in purple and gold (the 2D art and the select screen still show
   the older red bobblehead). The bat, syringe, fungo ball and most of the dreads aren't in the sculpt:
-  js/sluggerprops.js (`SluggerProps`) builds them and hangs them on the bones.
+  js/sluggerprops.js (`SluggerProps`) builds them and hangs them on the bones. His hands are not the
+  sculpt's either (those were blunt mitts): they are modelled closed round a bat handle, in batting
+  gloves, and are part of the file. Its colour borders are cut into the mesh, which stays closed
+  (tests/model3d.test.js), so nothing tears when a joint bends.
   - **Both hands on the bat.** His poses say where the *bat* is (grip `gx gy gz` from his chest,
     direction `az`/`el`, `two`, `ik`; see the top of js/sluggermoves.js) and `SluggerProps.finish`
     (models3d.js `finish`, after the pose and the clips) brings both arms to it by two-bone reach,
-    keeping it out of his chest and head. It is out of his hands only on the ledge, rolling, and
+    keeping it out of his chest and head. Each fist is square to the handle, thumb toward the barrel,
+    right above left, and turns round it to follow the forearm (`reach`); where the handle goes through
+    each fist is in the file (`extras.hands`). An arm that crosses his chest keeps its elbow in front. It is out of his hands only on the ledge, rolling, and
     while he juices (`carry`, js/sluggeranim.js). Launched or grabbed, `ik` is 0 and it flails with
     his near arm. Change a swing in js/sluggermoves.js (`smooth: true` carries the motion through
     its keys); tests/model3d.test.js checks that the bat still passes through each hitbox.
   - **Motion capture** (js/sluggerclips.js, `SluggerClips`; `assets/slugger-clips.json`, Mixamo, see
     CREDITS.md): the batting stance, the two-handed run, the body of the Home Run Swing, the roar,
     and the winner's leap. The file holds every joint per frame plus where the bat was (measured
-    from their hands), so the hands stay on it. The key poses and the procedural animator cover
-    everything else.
+    from their hands), so the hands stay on it. The stance keeps the captured breathing and waggle
+    but stands like a big-league hitter: feet wide, weight back, shoulders closed, hands stacked by the
+    back shoulder at chin height, the bat up and tipped forward over his cap (`GUARD` in
+    js/sluggermoves.js is the same pose, where every move starts and ends). In the Home Run Swing the
+    clip has the bat through the coil and hands it to the key poses before contact (`CLIP_MOVES`,
+    `bat`). The key poses and the procedural animator cover everything else. His left foot leads.
   - **Rage** (js/sluggerrage.js, `SluggerRage`), while juiced: his chest, arms and legs swell (a
     morph made from the mesh and its normals), his sleeves split and his skin turns red, a red
     halo pulses round him (a back-faced shell pushed behind him in depth, so it only shows at his
@@ -227,7 +236,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
     mark and steam off his head. He heaves over a wide stance with the bat wrung low in front. The
     halo flickers in the last 1.5 s, and the 3D HUD drops its Juice ring for him. Crashed, he greys
     and slumps with the barrel on the floor.
-  - The second slot is a blue uniform.
+  - The second slot is a blue uniform, gloves to match.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
 - **Camera** (js/camera3d.js, `CAMERA3D`, pure): the 2D camera's framing (`frameFighters`) and easing,
   but closer (`minWidth` 560 wu against 760, tighter padding) so the models read at a decent size. It

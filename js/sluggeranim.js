@@ -1,8 +1,8 @@
-// How the Slugger's 3D model moves (anim3d.js's Animator; ?render=3d only): a ballplayer's easy
-// stance with the bat on his shoulder, and where the bat points in every state that has no key poses
+// How the Slugger's 3D model moves (anim3d.js's Animator; ?render=3d only): a hitter's stance
+// with the bat up by his back shoulder, and where the bat points in every state that has no key poses
 // of its own (those are in sluggermoves.js). Pure (no DOM, clock or randomness) and cosmetic.
 import { Animator, CHEER_RATE } from './anim3d.js';
-import { SLUGGER_MOVES } from './sluggermoves.js';
+import { GUARD, SLUGGER_MOVES } from './sluggermoves.js';
 
 const PI = Math.PI;
 const DOWN = PI / 2;
@@ -41,26 +41,31 @@ export class SluggerAnimator extends Animator {
 
   /** A batter's stance, the bat cocked over his shoulder (the idle clip takes over when loaded). */
   stand(T, f, t, kind, pose) {
-    if (kind !== 'idle' && kind !== 'run') return super.stand(T, f, t, kind, pose);
+    if (kind !== 'idle' && kind !== 'run') {
+      super.stand(T, f, t, kind, pose);
+      [T.footNx, T.footFx] = [T.footFx, T.footNx]; // he bats right-handed: his far foot leads
+      return;
+    }
     const at = t + f.slot * 23;
     const breath = Math.sin(at * 0.085);
     const shift = Math.sin(at * 0.033); // his weight going from foot to foot
-    T.footNx = 0.26;
-    T.footFx = -0.3;
+    T.footNx = GUARD.footNx;
+    T.footFx = GUARD.footFx;
     T.footFp = 0;
-    T.hipY = Math.min(T.hipY, this.body.hips - 0.06) + breath * 0.016;
-    T.hipX = shift * 0.06 - 0.03;
-    T.sway = shift * 0.05;
-    T.hipTwist = shift * -0.05;
-    T.lean = 0.1 + breath * 0.025;
-    T.twist = -0.22 + shift * 0.1;
+    T.hipY = Math.min(T.hipY, GUARD.hipY) + breath * 0.012;
+    T.hipX = GUARD.hipX + shift * 0.03;
+    T.sway = shift * 0.03;
+    T.hipTwist = GUARD.hipTwist + shift * -0.05;
+    T.lean = GUARD.lean + breath * 0.02;
+    T.twist = GUARD.twist + shift * 0.08;
     T.nod += breath * -0.025;
     T.sx *= 1 + breath * 0.008;
     // Raging: hunched over a wide stance, head down and glaring, heaving.
     if (f.juiceFrames > 0) {
       const heave = Math.sin(at * 0.25);
-      T.footNx = 0.38;
-      T.footFx = -0.38;
+      T.footNx = -0.38;
+      T.footFx = 0.38;
+      T.hipTwist = 0;
       T.hipY = this.body.hips - 0.12 + heave * 0.022;
       T.hipX = Math.sin(at * 0.05) * 0.05;
       T.lean = 0.3 + heave * 0.07;
@@ -70,6 +75,7 @@ export class SluggerAnimator extends Animator {
       T.sy = 1 - heave * 0.02;
     } else if (f.crashFrames > 0) {
       // Crashed after the Juice: slumped, heaving.
+      T.twist = -0.2;
       T.lean = 0.42 + breath * 0.06;
       T.nod += 0.34;
       T.hipY -= 0.08;
@@ -97,8 +103,8 @@ export class SluggerAnimator extends Animator {
     const grip = (gx, gy, gz, az, el) => Object.assign(T, { gx, gy, gz, az, el });
     T.ik = 1;
     T.two = 1;
-    // Cocked behind his ear, waggling.
-    grip(-0.08, 0.16 + bob * 0.012, 0.36, PI - 0.5 + Math.sin(at * 0.11) * 0.16, 0.9 + bob * 0.07);
+    // Up by his back shoulder, waggling.
+    grip(GUARD.gx, GUARD.gy + bob * 0.012, GUARD.gz, GUARD.az + Math.sin(at * 0.11) * 0.12, GUARD.el + bob * 0.05);
     if (this.cheer !== null) {
       // The winner, without the captured moves: the bat pumped up over his head in both fists.
       grip(0.02, 0.68 + Math.sin(this.cheer * CHEER_RATE) * 0.05, 0.26, 0, 1.5);
@@ -121,7 +127,7 @@ export class SluggerAnimator extends Animator {
       grip(0.18, -0.04, 0.36, PI - 0.7, 0.35);
     } else if (!f.grounded) {
       if (f.vy > 3) grip(-0.02, 0.5, 0.26, 0, 2.2 + Math.sin(t * 0.3) * 0.12); // up over his head
-      else grip(-0.08, 0.24, 0.36, PI - 0.45, 0.6);
+      else grip(-0.3, 0.4, 0.26, GUARD.az, GUARD.el - 0.1);
     } else if (Math.abs(f.vx) > 0.5) {
       grip(0.06, 0.1 + Math.sin(t * 0.37) * 0.03, 0.36, PI - 0.3, 0.55); // over his shoulder
     } else if (f.juiceFrames > 0) {

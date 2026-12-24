@@ -18,14 +18,14 @@ const D = PI / 2;
 /** His stance, and where a channel starts if a track doesn't set it first. */
 export const GUARD = {
   armN: 1.15, bendN: 2.1, armF: D - 0.25, bendF: 0.6, growN: 1, growF: 1, outN: 0.2, outF: 0.22, fist: 1.1,
-  yaw: D - 0.66, lean: 0.04, twist: -0.1, hipTwist: 0, sway: 0, nod: 0, hipX: 0, hipY: 0.79,
-  footNx: 0.2, footNy: 0, footNp: 0, footFx: -0.24, footFy: 0, footFp: 0,
-  gx: -0.08, gy: 0.16, gz: 0.36, az: PI - 0.5, el: 0.9, two: 1, ik: 1, needle: 0, flex: 0,
+  yaw: D - 0.66, lean: 0.02, twist: -1.2, hipTwist: -0.7, sway: 0, nod: 0, hipX: -0.05, hipY: 0.765,
+  footFx: 0.34, footFy: 0, footFp: 0, footNx: -0.38, footNy: 0, footNp: 0,
+  gx: -0.36, gy: 0.44, gz: 0.24, az: PI - 0.45, el: 2.1, two: 1, ik: 1, needle: 0, flex: 0,
 };
 /** Loose in the air, the bat cocked behind him. */
 const AIR = {
-  ...GUARD, armF: D - 0.6, bendF: 1.0, gx: -0.08, gy: 0.24, az: PI - 0.45, el: 0.6, hipY: 0.832,
-  footNx: 0.18, footNy: 0.18, footFx: -0.2, footFy: 0.1, footNp: -0.2, footFp: -0.4,
+  ...GUARD, armF: D - 0.6, bendF: 1.0, gx: -0.3, gy: 0.4, gz: 0.26, hipY: 0.832, twist: -1,
+  footFx: 0.18, footFy: 0.18, footNx: -0.2, footNy: 0.1, footFp: -0.2, footNp: -0.4,
 };
 const air = (keys, last = AIR) => [['w', 0, { ...AIR }], ...keys, ['r', 1, { ...last }]];
 /** The bat: where the grip is, and where the barrel points. */
@@ -49,14 +49,14 @@ const whirl = (from, to, turns, startup, active, extra = () => ({})) => Array.fr
 const after = (pose, turns) => ({ ...pose, yaw: pose.yaw + turns * TAU, az: pose.az - turns * TAU });
 
 /** Legs and body for the big swing, at contact. */
-const DRIVE = { twist: 0.55, hipTwist: 0.35, lean: 0.24, hipX: 0.12, hipY: 0.76, footNx: 0.42, footNy: 0, footFx: -0.3, footFp: -0.5 };
+const DRIVE = { twist: 0.55, hipTwist: 0.35, lean: 0.24, hipX: 0.12, hipY: 0.76, footFx: 0.42, footFy: 0, footNx: -0.3, footNp: -0.5 };
 
 export const TRACKS = {
   // Triple Play: knob jab, backhand tap, pop-up swing.
   jab: [
     ['w', 0, { ...GUARD }],
-    ['w', 0.55, { ...bat(-0.06, 0.14, 0.34, PI, 0.15), twist: -0.45, hipX: -0.07, hipY: 0.77 }],
-    ['w', 1, { ...bat(0.58, 0.14, 0.16, PI + 0.1, 0.06), twist: 0.45, lean: 0.3, hipX: 0.16, footNx: 0.42, footFp: -0.3 }],
+    ['w', 0.55, { ...bat(-0.06, 0.14, 0.34, PI, 0.15), twist: -0.6, hipX: -0.07, hipY: 0.77 }],
+    ['w', 1, { ...bat(0.58, 0.14, 0.16, PI + 0.1, 0.06), twist: 0.45, hipTwist: 0.1, lean: 0.3, hipX: 0.16, footFx: 0.42, footNp: -0.3 }],
     ['a', 0.12, {}], // the knob lands
     ['a', 0.25, { ...bat(0.2, 0.18, 0.4, 1.75, 0.3), twist: -0.15, lean: 0.14, hipX: 0.08 }],
     ['a', 0.36, { ...bat(0.46, 0.08, 0.2, 0.12, 0.1), twist: 0.5, lean: 0.24, hipX: 0.14 }], // backhand
@@ -70,8 +70,8 @@ export const TRACKS = {
   // The Home Run Swing: steps and coils (his clip's body), then the barrel comes all the way round.
   side: [
     ['w', 0, { ...GUARD }],
-    ['w', 0.45, { ...bat(-0.06, 0.3, 0.36, PI - 0.45, 0.75), twist: -0.7, hipX: -0.1, hipY: 0.76, lean: -0.06, footNx: 0.14, footNy: 0.14, footFx: -0.32, nod: 0.05 }],
-    ['w', 0.76, { ...bat(-0.14, 0.32, 0.38, PI - 0.12, 0.42), twist: -1.0, hipX: -0.14, footNy: 0.2 }],
+    ['w', 0.45, { ...bat(-0.06, 0.3, 0.36, PI - 0.45, 0.75), twist: -0.7, hipX: -0.1, hipY: 0.76, lean: -0.06, footFx: 0.14, footFy: 0.14, footNx: -0.32, nod: 0.05 }],
+    ['w', 0.76, { ...bat(-0.14, 0.32, 0.38, PI - 0.12, 0.42), twist: -1.0, hipX: -0.14, footFy: 0.2 }],
     ['w', 0.9, { ...bat(0.14, 0.1, 0.46, 1.8, -0.12) }],
     ['w', 1, { ...bat(0.5, 0.08, 0.18, 0.1, 0), ...DRIVE, nod: 0 }],
     ['a', 1, { ...bat(0.44, 0.14, -0.06, -0.7, 0.12), lean: 0.33 }],
@@ -82,9 +82,9 @@ export const TRACKS = {
   // Moonshot: drops the barrel and sweeps it up and over his head.
   up: [
     ['w', 0, { ...GUARD }],
-    ['w', 0.55, { ...bat(0.24, -0.02, 0.34, 0.6, -0.55), hipY: 0.72, lean: 0.3, twist: -0.5, hipX: -0.04, footNx: 0.32, footFx: -0.3, nod: 0.1 }],
-    ['w', 1, { ...bat(0.48, 0.1, 0.2, 0.05, 0.15), hipY: 0.82, hipX: 0.05, lean: 0.02, twist: 0.2, nod: -0.15 }],
-    ['a', 0.4, { ...bat(0.3, 0.44, 0.2, 0, 1.25), lean: -0.1, footFp: -0.6 }],
+    ['w', 0.55, { ...bat(0.24, -0.02, 0.34, 0.6, -0.55), hipY: 0.72, lean: 0.3, twist: -0.5, hipTwist: -0.2, hipX: -0.04, footFx: 0.32, footNx: -0.3, nod: 0.1 }],
+    ['w', 1, { ...bat(0.48, 0.1, 0.2, 0.05, 0.15), hipY: 0.82, hipX: 0.05, lean: 0.02, twist: 0.2, hipTwist: 0.1, nod: -0.15 }],
+    ['a', 0.4, { ...bat(0.3, 0.44, 0.2, 0, 1.25), lean: -0.1, footNp: -0.6 }],
     ['a', 1, { ...bat(0.04, 0.56, 0.2, 0, 1.85), lean: -0.24, nod: -0.3 }],
     ['r', 0.35, { ...bat(-0.14, 0.44, 0.28, 0, 2.5), twist: 0.5 }],
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
@@ -92,10 +92,10 @@ export const TRACKS = {
   // Earthshaker: a hop with the bat back over his head, and hammers it into the floor.
   down: [
     ['w', 0, { ...GUARD }],
-    ['w', 0.3, { hipY: 0.68, lean: 0.24 }],
-    ['w', 0.62, { ...bat(-0.04, 0.58, 0.2, 0, 2.5), hipY: 1.02, lean: -0.26, nod: -0.25, footNx: 0.3, footNy: 0.34, footFx: -0.22, footFy: 0.28, footNp: -0.3, footFp: -0.6 }],
+    ['w', 0.3, { hipY: 0.68, lean: 0.24, twist: -0.6, hipTwist: -0.2 }],
+    ['w', 0.62, { ...bat(-0.04, 0.58, 0.2, 0, 2.5), twist: 0, hipTwist: 0, hipY: 1.02, lean: -0.26, nod: -0.25, footFx: 0.3, footFy: 0.34, footNx: -0.22, footNy: 0.28, footFp: -0.3, footNp: -0.6 }],
     ['w', 0.84, { ...bat(0.24, 0.5, 0.2, 0, 1.4), hipY: 0.94 }],
-    ['w', 1, { ...bat(0.48, -0.14, 0.22, 0, -0.48), hipY: 0.62, lean: 0.55, hipX: 0.04, nod: 0.15, footNx: 0.44, footNy: 0, footFx: -0.4, footFy: 0, footNp: 0, footFp: -0.1 }],
+    ['w', 1, { ...bat(0.48, -0.14, 0.22, 0, -0.48), twist: 0.25, hipTwist: 0.1, hipY: 0.62, lean: 0.55, hipX: 0.04, nod: 0.15, footFx: 0.44, footFy: 0, footNx: -0.4, footNy: 0, footFp: 0, footNp: -0.1 }],
     ['a', 1, { el: -0.52 }],
     ['r', 0.45, {}],
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
@@ -103,38 +103,38 @@ export const TRACKS = {
   // Batting Circle: two full turns with the bat out.
   nair: air([
     ['w', 0, { rot: 0 }], // a level spin, not the 2D art's cartwheel
-    ['w', 0.55, { rot: 0, ...spin(-1.1, 0.34, 0.2), twist: -0.3 }],
-    ['w', 1, { ...spin(0), twist: 0, footNx: 0.4, footNy: 0.3, footFx: -0.4, footFy: 0.2 }],
+    ['w', 0.55, { rot: 0, ...spin(-1.1, 0.34, 0.2), twist: -0.3, hipTwist: 0 }],
+    ['w', 1, { ...spin(0), twist: 0, footFx: 0.4, footFy: 0.3, footNx: -0.4, footNy: 0.2 }],
     ...whirl(5, 19, 2, 5, 15),
     ['r', 0.45, { ...spin(2 * TAU + 0.5, 0.36, 0.3) }],
   ], after({ ...AIR }, 2)),
   // Chop Swing: up behind his head and down through them.
   fair: air([
-    ['w', 0.65, { ...bat(-0.06, 0.55, 0.2, 0, 2.4), lean: -0.15, hipX: -0.08, footNx: 0.25, footNy: 0.45, footFy: 0.35, nod: -0.1 }],
+    ['w', 0.65, { ...bat(-0.06, 0.55, 0.2, 0, 2.4), twist: 0, hipTwist: 0, lean: -0.15, hipX: -0.08, footFx: 0.25, footFy: 0.45, footNy: 0.35, nod: -0.1 }],
     ['w', 1, { ...bat(0.34, 0.4, 0.2, 0, 0.95), lean: 0.2, hipX: 0.05 }],
-    ['a', 0.4, { ...bat(0.5, 0.02, 0.2, 0, -0.25), lean: 0.48, hipX: 0.15, nod: 0.1 }],
+    ['a', 0.4, { ...bat(0.5, 0.02, 0.2, 0, -0.25), twist: 0.25, lean: 0.48, hipX: 0.15, nod: 0.1 }],
     ['a', 1, { ...bat(0.42, -0.14, 0.22, 0, -0.75) }],
     ['r', 0.45, { ...bat(0.34, -0.12, 0.26, 0.2, -0.9), lean: 0.3 }],
   ]),
   // Backhand: swung out behind him.
   bair: air([
-    ['w', 0.7, { ...bat(0.3, 0.2, 0.3, 0.35, 0.35), twist: 0.5, lean: 0.1 }],
+    ['w', 0.7, { ...bat(0.3, 0.2, 0.3, 0.35, 0.35), twist: 0.5, hipTwist: 0, lean: 0.1 }],
     ['w', 0.86, { ...bat(0, 0.14, 0.46, 1.7, 0.1) }],
-    ['w', 1, { ...bat(-0.42, 0.06, 0.22, PI, 0), twist: -0.8, lean: 0.15, hipX: -0.1, footNx: 0.3, footNy: 0.3, footFx: -0.35, footFy: 0.25 }],
+    ['w', 1, { ...bat(-0.42, 0.06, 0.22, PI, 0), twist: -0.8, lean: 0.15, hipX: -0.1, footFx: 0.3, footFy: 0.3, footNx: -0.35, footNy: 0.25 }],
     ['a', 1, { ...bat(-0.4, 0.08, 0.06, PI + 0.4, -0.1) }],
     ['r', 0.45, { ...bat(-0.3, 0.14, 0.04, PI + 0.6, 0.2), twist: -0.6 }],
   ]),
   // Can of Corn: straight up over his cap.
   uair: air([
-    ['w', 0.55, { ...bat(0.3, 0.2, 0.34, 0, 0.2), lean: 0.2, footNy: 0.4, footFy: 0.3 }],
+    ['w', 0.55, { ...bat(0.3, 0.2, 0.34, 0, 0.2), twist: 0, hipTwist: 0, lean: 0.2, footFy: 0.4, footNy: 0.3 }],
     ['w', 1, { ...bat(0.06, 0.66, 0.24, 0, 1.4), lean: -0.1, nod: -0.3 }],
     ['a', 1, { ...bat(-0.06, 0.64, 0.24, 0, 2.0), lean: -0.18 }],
     ['r', 0.5, { ...bat(-0.14, 0.42, 0.3, 0, 2.6), nod: 0 }],
   ], { ...AIR, az: 0, el: PI - AIR.el }),
   // Stake Driver: raised in both hands, then driven straight down under his feet.
   dair: air([
-    ['w', 0.65, { ...bat(0.14, 0.56, 0.22, 0, 1.4), footNx: 0.3, footNy: 0.55, footFx: -0.3, footFy: 0.5, lean: -0.1 }],
-    ['w', 1, { ...bat(0.2, -0.2, 0.32, 0, -1.54), footNx: 0.4, footNy: 0.42, footFx: -0.4, footFy: 0.36, footNp: 0, footFp: -0.2, lean: 0.25, hipY: 0.87, nod: 0.3 }],
+    ['w', 0.65, { ...bat(0.14, 0.56, 0.22, 0, 1.4), twist: 0, hipTwist: 0, footFx: 0.3, footFy: 0.55, footNx: -0.3, footNy: 0.5, lean: -0.1 }],
+    ['w', 1, { ...bat(0.2, -0.2, 0.32, 0, -1.54), footFx: 0.4, footFy: 0.42, footNx: -0.4, footNy: 0.36, footFp: 0, footNp: -0.2, lean: 0.25, hipY: 0.87, nod: 0.3 }],
     ['a', 1, {}],
     ['r', 0.4, { ...bat(0.24, -0.04, 0.34, 0, -1.2), lean: 0.15, nod: 0.1 }],
   ], { ...AIR, az: 0, el: PI - AIR.el }),
@@ -142,9 +142,9 @@ export const TRACKS = {
   nspecial: [
     ['w', 0, { ...GUARD }],
     ['w', 0.4, { ...bat(-0.14, 0.14, 0.38, PI - 0.4, 0.8), two: 0, armF: 0.55, bendF: 0.8, hipY: 0.77, hipX: -0.06, nod: 0.1 }],
-    ['w', 0.7, { ...bat(-0.14, 0.32, 0.34, PI + 0.2, 0.4), armF: -0.75, bendF: 0.2, twist: -0.6, lean: -0.08, hipX: -0.14, footNx: 0.14, footFx: -0.36, nod: -0.2 }],
+    ['w', 0.7, { ...bat(-0.14, 0.32, 0.34, PI + 0.2, 0.4), armF: -0.75, bendF: 0.2, twist: -0.8, lean: -0.08, hipX: -0.14, footFx: 0.14, footNx: -0.36, nod: -0.2 }],
     ['w', 0.86, { ...bat(0.1, 0.2, 0.46, 1.9, 0), two: 1, armF: 0.3 }],
-    ['w', 1, { ...bat(0.46, 0.18, 0.18, 0.1, 0.06), ...DRIVE, lean: 0.22, hipX: 0.2, hipY: 0.74, footNx: 0.42, nod: 0 }],
+    ['w', 1, { ...bat(0.46, 0.18, 0.18, 0.1, 0.06), ...DRIVE, lean: 0.22, hipX: 0.2, hipY: 0.74, footFx: 0.42, nod: 0 }],
     ['a', 1, { ...bat(0.42, 0.22, -0.06, -0.7, 0.2) }],
     ['r', 0.3, { ...bat(0.06, 0.34, -0.08, -2.2, 0.6), twist: 0.85 }],
     ['r', 1, { ...GUARD, az: GUARD.az - TAU }],
@@ -152,35 +152,35 @@ export const TRACKS = {
   // Dizzy Bat: a hammer-throw spin across the stage, then he wobbles about seeing stars.
   sspecial: [
     ['w', 0, { ...GUARD, rot: 0 }],
-    ['w', 0.6, { rot: 0, ...spin(-1.3, 0.34, 0.35), hipY: 0.72, lean: 0.25, hipX: -0.06, nod: 0.15 }],
-    ['w', 1, { ...spin(0), hipY: 0.74, lean: -0.12, hipX: 0.04, nod: -0.1, footNx: 0.3, footFx: -0.3 }],
-    ...whirl(10, 34, 3, 10, 25, (i) => ({ footNx: i % 2 ? 0.34 : 0.1, footFx: i % 2 ? -0.1 : -0.34, footNy: i % 2 ? 0 : 0.14, footFy: i % 2 ? 0.14 : 0 })),
-    ['r', 0.12, { ...spin(3 * TAU + 0.55, 0.36, -0.5), lean: 0.2, hipY: 0.72, sway: 0.28, hipX: 0.22, nod: 0.35, footNx: 0.42, footNy: 0, footFx: -0.1, footFy: 0 }],
-    ['r', 0.34, { ...spin(3 * TAU - 0.35, 0.34, -0.75), lean: -0.18, sway: -0.3, hipX: -0.2, nod: -0.25, footNx: 0.08, footFx: -0.44 }],
-    ['r', 0.58, { ...spin(3 * TAU + 0.4, 0.34, -0.7), lean: 0.24, sway: 0.24, hipX: 0.16, nod: 0.3, footNx: 0.4, footFx: -0.12 }],
+    ['w', 0.6, { rot: 0, ...spin(-1.3, 0.34, 0.35), twist: 0, hipTwist: 0, hipY: 0.72, lean: 0.25, hipX: -0.06, nod: 0.15 }],
+    ['w', 1, { ...spin(0), hipY: 0.74, lean: -0.12, hipX: 0.04, nod: -0.1, footFx: 0.3, footNx: -0.3 }],
+    ...whirl(10, 34, 3, 10, 25, (i) => ({ footFx: i % 2 ? 0.34 : 0.1, footNx: i % 2 ? -0.1 : -0.34, footFy: i % 2 ? 0 : 0.14, footNy: i % 2 ? 0.14 : 0 })),
+    ['r', 0.12, { ...spin(3 * TAU + 0.55, 0.36, -0.5), lean: 0.2, hipY: 0.72, sway: 0.28, hipX: 0.22, nod: 0.35, footFx: 0.42, footFy: 0, footNx: -0.1, footNy: 0 }],
+    ['r', 0.34, { ...spin(3 * TAU - 0.35, 0.34, -0.75), lean: -0.18, sway: -0.3, hipX: -0.2, nod: -0.25, footFx: 0.08, footNx: -0.44 }],
+    ['r', 0.58, { ...spin(3 * TAU + 0.4, 0.34, -0.7), lean: 0.24, sway: 0.24, hipX: 0.16, nod: 0.3, footFx: 0.4, footNx: -0.12 }],
     ['r', 0.8, { ...spin(3 * TAU - 0.1, 0.36, -0.3), lean: -0.06, sway: -0.12, hipX: -0.06, nod: -0.1 }],
     ['r', 1, after({ ...GUARD }, 3)],
   ],
   // Pole Vault: plants the barrel, goes up and over it, and hammers it down from the top.
   uspecial: [
     ['w', 0, { ...GUARD }],
-    ['w', 0.6, { ...bat(0.36, 0.04, 0.24, 0, -1.1), lean: 0.35, hipY: 0.64, twist: 0, footNx: 0.2, footFx: -0.3 }],
-    ['w', 1, { ...bat(0.3, -0.18, 0.24, 0, -1.45), lean: 0.5, hipY: 0.86, footNx: -0.25, footNy: 0.25, footFx: -0.45, footFy: 0.25, footNp: -0.8, footFp: -0.9 }],
-    ['a', 0.3, { ...bat(0.34, 0.14, 0.24, 0, -0.3), lean: 0.2, footNx: 0.35, footNy: 0.55, footFx: 0.1, footFy: 0.45, footNp: 0.2, footFp: 0 }],
+    ['w', 0.6, { ...bat(0.36, 0.04, 0.24, 0, -1.1), lean: 0.35, hipY: 0.64, twist: 0, hipTwist: 0, footFx: 0.2, footNx: -0.3 }],
+    ['w', 1, { ...bat(0.3, -0.18, 0.24, 0, -1.45), lean: 0.5, hipY: 0.86, footFx: -0.25, footFy: 0.25, footNx: -0.45, footNy: 0.25, footFp: -0.8, footNp: -0.9 }],
+    ['a', 0.3, { ...bat(0.34, 0.14, 0.24, 0, -0.3), lean: 0.2, footFx: 0.35, footFy: 0.55, footNx: 0.1, footNy: 0.45, footFp: 0.2, footNp: 0 }],
     ['a', 0.6, { ...bat(0.14, 0.52, 0.2, 0, 1.3), lean: -0.1 }],
-    ['a', 0.82, { ...bat(-0.08, 0.54, 0.2, 0, 2.4), lean: -0.24, footNx: 0.45, footNy: 0.5 }],
-    ['a', 1, { ...bat(0.48, 0.06, 0.2, 0, -0.5), lean: 0.4, footNx: 0.3, footNy: 0.3, footFx: -0.3, footFy: 0.2 }],
+    ['a', 0.82, { ...bat(-0.08, 0.54, 0.2, 0, 2.4), lean: -0.24, footFx: 0.45, footFy: 0.5 }],
+    ['a', 1, { ...bat(0.48, 0.06, 0.2, 0, -0.5), lean: 0.4, footFx: 0.3, footFy: 0.3, footNx: -0.3, footNy: 0.2 }],
     ['r', 0.3, { ...bat(0.42, -0.14, 0.22, 0, -1.0), lean: 0.3 }],
     ['r', 1, { ...AIR, az: 0, el: PI - AIR.el }],
   ],
   // The Juice: fetches the syringe round behind and jabs it in; then the roar (his clip).
   dspecial: [
     ['w', 0, { ...GUARD, ik: 0, two: 0 }],
-    ['w', 0.22, { armN: D + 0.2, bendN: 0.8, needle: -0.5, yaw: D - 0.15, lean: 0.05, armF: D - 0.5 }],
-    ['w', 0.5, { armN: PI - 0.15, bendN: 0.4, growN: 1.2, needle: 0.15, twist: -0.55, lean: -0.08, nod: 0.25, footNx: 0.28, armF: D - 0.9 }],
+    ['w', 0.22, { armN: D + 0.2, bendN: 0.8, needle: -0.5, yaw: D - 0.15, twist: -0.1, hipTwist: 0, lean: 0.05, armF: D - 0.5 }],
+    ['w', 0.5, { armN: PI - 0.15, bendN: 0.4, growN: 1.2, needle: 0.15, twist: -0.55, lean: -0.08, nod: 0.25, footFx: 0.28, armF: D - 0.9 }],
     ['w', 0.66, { armN: PI - 0.55, bendN: 0.25, needle: 0.45, twist: -0.3, hipX: 0.06, lean: 0.14, nod: 0 }],
     ['w', 0.82, { lean: 0.42, hipY: 0.66, nod: 0.3, twist: -0.1 }], // it hits
-    ['w', 1, { ik: 1, two: 1, ...bat(0.36, -0.14, 0.36, 0.5, -0.2), hipY: 0.74, hipX: 0, lean: -0.22, nod: -0.55, yaw: 0.5, footNx: 0.4, footFx: -0.4 }], // head back, wringing it
+    ['w', 1, { ik: 1, two: 1, ...bat(0.36, -0.14, 0.36, 0.5, -0.2), hipY: 0.74, hipX: 0, lean: -0.22, nod: -0.55, yaw: 0.5, footFx: 0.4, footNx: -0.4 }], // head back, wringing it
     ['a', 1, { ...bat(0.38, -0.18, 0.36, 0.35, -0.3), nod: -0.65 }],
     ['r', 0.6, {}],
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
@@ -189,7 +189,7 @@ export const TRACKS = {
   ledgeAttack: [
     ['w', 0, { ...GUARD }],
     ['w', 0.6, { ...bat(0, 0.14, 0.42, PI - 0.3, 0.1), hipY: 0.6, lean: 0.3, twist: -0.6 }],
-    ['w', 1, { ...bat(0.46, -0.1, 0.18, 0.1, -0.1), lean: 0.55, hipY: 0.62, hipX: 0.06, twist: 0.4, footNx: 0.44, footFx: -0.34 }],
+    ['w', 1, { ...bat(0.46, -0.1, 0.18, 0.1, -0.1), lean: 0.55, hipY: 0.62, hipX: 0.06, twist: 0.4, hipTwist: 0.1, footFx: 0.44, footNx: -0.34 }],
     ['a', 1, { ...bat(0.4, -0.08, -0.08, -0.7, -0.05) }],
     ['r', 0.5, { ...bat(0.1, 0.16, -0.06, -2.1, 0.4), lean: 0.3 }],
     ['r', 1, { ...GUARD, az: GUARD.az - TAU }],
@@ -198,7 +198,7 @@ export const TRACKS = {
   grab: [
     ['w', 0, { ...GUARD }],
     ['w', 0.6, { ...bat(-0.04, 0.1, 0.34, 1.7, 0.3), twist: -0.4, hipX: -0.06 }],
-    ['w', 1, { ...bat(0.54, 0.16, 0.16, 0.8, 0.3), twist: 0.35, lean: 0.3, hipX: 0.1, hipY: 0.79, footNx: 0.42, footFp: -0.3 }],
+    ['w', 1, { ...bat(0.54, 0.16, 0.16, 0.8, 0.3), twist: 0.35, hipTwist: 0.1, lean: 0.3, hipX: 0.1, hipY: 0.79, footFx: 0.42, footNp: -0.3 }],
     ['a', 1, {}],
     ['r', 0.45, { ...bat(0.32, 0.1, 0.22, 1.2, 0.35), lean: 0.14 }],
     ['r', 1, { ...GUARD }],
@@ -207,7 +207,7 @@ export const TRACKS = {
   // Line Drive: the barrel drives on out after them.
   fthrow: [
     ['w', 0, { ...GUARD }],
-    ['w', 1, { ...bat(0.5, 0.14, 0.2, 0.25, 0.1), twist: 0.6, lean: 0.35, hipX: 0.1, footNx: 0.42 }],
+    ['w', 1, { ...bat(0.5, 0.14, 0.2, 0.25, 0.1), twist: 0.6, hipTwist: 0.2, lean: 0.35, hipX: 0.1, footFx: 0.42 }],
     ['a', 1, { ...bat(0.46, -0.04, 0.16, -0.2, -0.3), lean: 0.45 }],
     ['r', 0.6, { ...bat(0.24, 0.02, 0.3, 0.8, -0.3), lean: 0.22 }],
     ['r', 1, { ...GUARD }],
@@ -224,14 +224,14 @@ export const TRACKS = {
   // Pop Fly: the bat goes up after them.
   uthrow: [
     ['w', 0, { ...GUARD }],
-    ['w', 1, { ...bat(0.3, 0.5, 0.2, 0, 1.45), lean: -0.2, nod: -0.4, hipY: 0.82 }],
+    ['w', 1, { ...bat(0.3, 0.5, 0.2, 0, 1.45), twist: 0.1, hipTwist: 0, lean: -0.2, nod: -0.4, hipY: 0.82 }],
     ['a', 1, { ...bat(0.14, 0.56, 0.2, 0, 1.75) }],
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
   ],
   // Slide into Home: the bat slammed down after them.
   dthrow: [
     ['w', 0, { ...GUARD }],
-    ['w', 1, { ...bat(0.46, -0.16, 0.22, 0, -0.7), lean: 0.5, hipY: 0.66, hipX: 0.06 }],
+    ['w', 1, { ...bat(0.46, -0.16, 0.22, 0, -0.7), twist: 0.25, hipTwist: 0.1, lean: 0.5, hipY: 0.66, hipX: 0.06 }],
     ['a', 1, {}],
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
   ],
