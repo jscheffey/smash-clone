@@ -1,0 +1,297 @@
+// The Airport's renderer: ../demolition/view.js's, with this stage's scenery, its three shows (the
+// engine, the buggy, the take-off) and what happens on screen when they do. It only reads the game.
+import { DemolitionView } from '../demolition/view.js';
+import { PROPS } from '../demolition/props.js';
+import { ENGINE } from './engine.js';
+import { GateFraming } from './framing.js';
+import { GATE } from './gate.js';
+import { buildJet } from './jet.js';
+import { Luggage } from './luggage.js';
+import { Pier } from './pier.js';
+import { ROLL } from './roll.js';
+import { Rubble } from './rubble.js';
+import { buildWorld } from './world.js';
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const MOUTH = { x: GATE.engine.right, y: -GATE.engine.top / 2 };
+const NOTHING = { x: 0, y: 0, lean: 0 };
+
+export class GateView extends DemolitionView {
+  buildStage(RAPIER) {
+    const { THREE, mats, scene } = this;
+    this.framing = new GateFraming();
+    this.world = buildWorld(THREE, this.renderer, scene, mats);
+    this.jet = buildJet(THREE, mats);
+    scene.add(this.jet.group);
+    this.pier = new Pier(THREE, mats, scene);
+    // The base view asks its pieces to keep up with the state; ours need to know where the airport is.
+    this.pieces = { sync: (st, frame, alpha = 1) => this.pier.sync(st, frame, alpha, this.drawn(st, alpha)) };
+    this.lumps = new Luggage(THREE, mats, scene);
+    this.hang = { reset() {}, step() {}, of: () => NOTHING, under: () => NOTHING }; // nothing here sways
+    this.debris = new Rubble(THREE, RAPIER, mats, scene);
+    this.mouthLight = new THREE.PointLight(0xffa040, 0, 420, 1);
+    this.mouthLight.position.set(MOUTH.x + 40, MOUTH.y, 60);
+    scene.add(this.mouthLight);
+    this.white = new THREE.Color(0xeaf4ff).multiplyScalar(1.3);
+    this.haze = new THREE.Color(0xc8d0dc);
+    this.spin = 0;
+    this.rate = 0;
+  }
+
+  /** Where the airport is, `alpha` through the last step: { gone, up, v }. */
+  drawn(st, alpha) {
+    const { gone, up, v, climb } = st.roll;
+    return { gone: gone - v * (1 - alpha), up: up - climb * (1 - alpha), v };
+  }
+
+  resetStage() {
+    this.spin = this.rate = 0;
+    this.lean = 0;
+    this.jet.gear.scale.y = 1;
+  }
+
+  stepLights() {
+    this.struck = false;
+  }
+
+  // ---- One simulation step ----------------------------------------------------------------------
+
+  stepStage(game) {
+    const { engine, roll } = game.site;
+    // Going through the engine nobody has a body to flop: they start afresh where they come out.
+    for (const f of game.fighters) {
+      if (!f.swallowed) continue;
+      const view = this.fighters.of(f, game);
+      view.grapple?.reset();
+      this.waitBehind(view, f);
+    }
+    // How fast the fan is going round.
+    const full = { off: 0.03, warn: 0.06 + (0.5 * engine.t) / ENGINE.warn, pull: 0.62, down: 0.62 * Math.max(0, 1 - engine.t / ENGINE.down) }[engine.mode];
+    const rolling = roll.mode === 'gate' ? 0 : roll.mode === 'warn' ? (0.3 * roll.t) / ROLL.warn : 0.3 + 0.3 * clamp(roll.v / 20, 0, 1);
+    this.rate += (Math.max(full, rolling) - this.rate) * 0.12;
+    this.spin += this.rate;
+    if (engine.mode === 'pull') this.inflow(engine);
+    if (engine.mode === 'warn' && engine.t % 5 === 0) this.particles.dust(MOUTH.x + rand(60, 220), 4, 1, 0.8, 7, { alpha: 0.25, up: 0.2 });
+    if (engine.choked > 0) this.smoulder(engine.choked);
+    if (roll.v > 0) this.slipstream(game, roll);
+    this.lean += ((roll.mode === 'air' ? 0.075 * clamp(roll.up / 500, 0, 1) * clamp(1.4 - roll.up / 5000, 0.45, 1) : 0) - this.lean) * 0.03;
+  }
+
+  /** A floppy body starts from where the fighter was last put: have that be where they come out. */
+  waitBehind(view, f) {
+    view.root.position.set(GATE.engine.left - f.p.ecbWidth / 2 - 4, 18, 0);
+    view.root.updateMatrixWorld(true);
+  }
+
+  /** The air going into the engine: streaks off the roof, bending in to the mouth, and out behind. */
+  inflow(engine) {
+    const p = this.particles;
+    const on = Math.min(1, engine.t / 30);
+    for (let i = 0; i < 6; i++) {
+      if (Math.random() > on) continue;
+      const far = rand(90, ENGINE.reach);
+      const y = rand(-2, 170);
+      const life = rand(14, 24);
+      const aim = rand(24, 88);
+      p.emit(p.spark, {
+        x: MOUTH.x + far, y, z: rand(-60, 60), vx: (-far / life) * 0.55, vy: ((aim - y) / life) * 0.9,
+        from: 3.4, to: 1.8, life, color: this.white, alpha: 0.7 * on, drag: 1.05, stretch: 4.2, rise: 5, fade: 0.5, spin: 0,
+      });
+    }
+    p.emit(p.smoke, { x: MOUTH.x + rand(40, 260), y: rand(2, 46), z: rand(-40, 40), vx: rand(-10, -5), vy: rand(0, 1.8), from: 9, to: 32, life: 20, alpha: 0.34, color: this.haze, drag: 1.03 });
+    // The jet blast behind, back across the bridge.
+    p.emit(p.smoke, { x: GATE.engine.left - 14, y: MOUTH.y + rand(-22, 22), z: rand(-20, 20), vx: rand(-17, -11), vy: rand(-1.8, 0.6), from: 22, to: rand(60, 100), life: rand(16, 28), alpha: 0.2, color: this.haze, drag: 0.96, rise: 3 });
+    this.shake(0.018);
+  }
+
+  /** A choked engine smokes for a while. */
+  smoulder(left) {
+    const p = this.particles;
+    const c = p.colours;
+    if (left % 3 === 0) p.emit(p.smoke, { x: MOUTH.x - 6, y: MOUTH.y + rand(-10, 40), z: rand(0, 50), vx: rand(0.4, 2), vy: rand(1.6, 3.4), from: 18, to: rand(60, 100), life: rand(50, 90), color: c.soot, alpha: 0.5 * Math.min(1, left / 60), drag: 0.98, rise: 5 });
+    if (left % 4 === 0 && left > 60) p.emit(p.light, { x: MOUTH.x - 10, y: MOUTH.y + rand(-30, 20), z: rand(0, 40), vx: rand(0, 2), vy: rand(0.6, 2.4), from: rand(16, 34), to: 6, life: rand(10, 20), color: c.fire, cool: c.red, alpha: 0.7 });
+  }
+
+  /** Once it moves: loose air goes by with the airport, and the wheels and wings leave their marks. */
+  slipstream(game, roll) {
+    const p = this.particles;
+    const { v } = roll;
+    for (const sheet of [p.smoke, p.fire, p.spark]) for (const o of sheet.list) o.x -= v * 0.72;
+    const fast = clamp((v - 6) / 18, 0, 1);
+    if (roll.up < 60) {
+      if (fast > 0 && Math.random() < 0.5 * fast) p.emit(p.smoke, { x: rand(200, 250), y: -GATE.apron.top + 6, z: rand(20, 90), vx: 0, vy: rand(0.2, 1.6), from: 12, to: rand(40, 80), life: 34, alpha: 0.32, color: this.haze, drag: 1 });
+      this.shake(0.03 * fast);
+    }
+    // Thin streaks of wind over the roof.
+    if (Math.random() < 0.55 * fast) p.emit(p.spark, { x: rand(420, 760), y: rand(4, 300), z: rand(-120, 70), vx: -8, vy: rand(-0.2, 0.2), from: 1.7, to: 1.2, life: rand(26, 44), color: this.white, alpha: 0.2, drag: 1, stretch: 7, rise: 8, fade: 0.6, spin: 0 });
+    if (roll.mode === 'air' && roll.up > 700 && roll.up < 3400 && game.frame % 9 === 0) {
+      // Through the clouds: wisps go by close at hand.
+      p.emit(p.smoke, { x: 820, y: rand(-360, 340), z: rand(-240, -110), vx: -6, from: 130, to: 240, life: 60, alpha: 0.26, color: this.white, drag: 1, rise: 14 });
+    }
+  }
+
+  // ---- Drawing ------------------------------------------------------------------------------------
+
+  drawStage(game, alpha) {
+    const st = game.site;
+    const { engine, roll } = st;
+    const t = game.frame + alpha;
+    const at = this.drawn(st, alpha);
+    this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.roll, this.clock + alpha, at);
+
+    const { jet } = this;
+    const spin = this.spin + this.rate * alpha;
+    jet.fans[0].rotation.x = spin;
+    jet.fans[1].rotation.x = jet.fans[2].rotation.x = roll.mode === 'gate' ? spin * 0.1 : spin * 1.1;
+    for (const w of jet.wheels) w.rotation.z = -(at.gone / 17) % (Math.PI * 2);
+    // Up come the wheels.
+    const up = clamp((at.up - 120) / 420, 0, 1);
+    jet.gear.visible = up < 1;
+    jet.gear.scale.y = 1 - 0.55 * up;
+    jet.gear.position.y = up * 60;
+    // The beacon goes round while an engine runs; the mouth glows with what is coming.
+    const live = roll.mode !== 'gate' || engine.mode === 'warn' || engine.mode === 'pull';
+    jet.beacon.emissiveIntensity = live ? (Math.sin(t * 0.2) > 0.55 ? 9 : 0.5) : 0.5;
+    const warn = engine.mode === 'warn' ? (0.35 + 0.65 * (engine.t / ENGINE.warn)) * (0.6 + 0.4 * Math.sin(t * 0.35)) : engine.mode === 'pull' ? 0.9 + 0.1 * Math.sin(t) : engine.choked > 60 ? 0.8 * Math.random() : 0;
+    jet.throat.emissive.setRGB(1, engine.mode === 'pull' ? 0.16 : 0.42, 0.04);
+    jet.throat.emissiveIntensity = warn * 2.6;
+    const { lip } = jet.pod;
+    lip.material.emissive.copy(jet.throat.emissive);
+    lip.material.emissiveIntensity = warn * 2.4;
+    this.mouthLight.color.setRGB(1, engine.mode === 'pull' ? 0.3 : 0.6, 0.18);
+    this.mouthLight.intensity = warn * 420;
+    // Somebody going through it: the casing bulges along with them.
+    const inside = game.fighters.find((f) => f.swallowed > 0);
+    const gulp = inside ? 1 + 0.2 * Math.sin((1 - (inside.swallowed - alpha) / ENGINE.inside) * Math.PI) + 0.03 * Math.sin(t * 2.2) : 1;
+    jet.pod.group.scale.set(1, gulp, gulp);
+    jet.pod.group.position.x = 5 + (inside ? Math.sin(t * 2.7) * 1.6 : engine.mode === 'pull' ? Math.sin(t * 2.3) * 0.7 : 0);
+    for (const f of game.fighters) {
+      if (!f.swallowed) continue;
+      const view = this.fighters.of(f, game);
+      view.root.visible = view.ring.visible = false;
+      this.waitBehind(view, f);
+      this.swings.drop(f.id);
+    }
+    jet.skin.emissiveIntensity = 1.15 - 0.8 * this.world.k;
+    if (roll.mode === 'roll' && roll.v > 8) jet.group.position.y = Math.sin(t * 1.9) * 0.5 * clamp((roll.v - 8) / 14, 0, 1);
+    else jet.group.position.y = 0;
+  }
+
+  /** Nose up: the whole picture tips back a little. */
+  leanCamera() {
+    if (this.lean) this.camera.rotateZ(-this.lean);
+  }
+
+  // ---- Events ---------------------------------------------------------------------------------------
+
+  handle(e, game) {
+    super.handle(e, game);
+    const p = this.particles;
+    const c = p.colours;
+    const x = e.x ?? 0;
+    const y = -(e.y ?? 0);
+    switch (e.type) {
+      case 'enginepull':
+        this.shake(0.25);
+        this.wave(x + 60, y, 0.014);
+        break;
+      case 'swallow':
+        p.flash(x, y, 90, c.white, 6);
+        p.ring(x + 6, y, 90, 24, 14, 0xffffff, 0.5);
+        this.shake(0.4);
+        this.zoom(x, y, 0.1, 44);
+        break;
+      case 'spitout':
+        p.flash(x, y, 110, c.fire, 6);
+        p.sparks(x, y, 26, 15, { dir: Math.PI - 0.2, spread: 0.5 });
+        for (let i = 0; i < 12; i++) p.emit(p.smoke, { x, y: y + rand(-20, 20), z: rand(-20, 30), vx: rand(-20, -6), vy: rand(-2, 4), from: 24, to: rand(60, 110), life: rand(24, 44), alpha: 0.5, color: c.soot, drag: 0.92 });
+        this.debris.unpack(x, y, -14, 2, 5);
+        this.wave(x, y, 0.026);
+        this.shake(0.7);
+        this.zoom(x - 60, y, 0.1, 40);
+        break;
+      case 'choke':
+        p.explosion(x + 8, y);
+        this.debris.explode(x + 10, y, 170, 13);
+        if (e.kind === 'vending') this.debris.crumbs(x + 20, y, 20, 9, 7, 14, 'metal', [5, 11]);
+        else this.debris.unpack(x + 20, y, 11, 6, 14);
+        this.shake(0.8);
+        this.wave(x, y, 0.03);
+        this.zoom(x, y, 0.1, 46);
+        this.flashAmount = 0.05;
+        break;
+      case 'buggygo':
+        p.dust(x - 50, y, 12, 4, 18, { alpha: 0.5 });
+        this.shake(0.15);
+        break;
+      case 'buggycrash':
+        p.sparks(x, y, 34, 13, { dir: Math.PI, spread: 1.1 });
+        p.star(x, y, 90, 9);
+        p.dust(x, y - 20, 12, 5, 22, { alpha: 0.5 });
+        this.debris.crumbs(x, y, 10, -7, 5, 10, 'metal', [6, 14]);
+        this.shake(0.75);
+        this.wave(x, y, 0.024);
+        this.zoom(x, y, 0.1, 44);
+        break;
+      case 'buggyland':
+        p.dust(x, y, 18, 6, 24, { alpha: 0.5, up: 0.3 });
+        p.sparks(x, y + 14, 20, 9);
+        this.debris.explode(x, y, 150, 7);
+        this.shake(0.5);
+        break;
+      case 'rolloff':
+        p.dust(-40, -10, 12, 4, 26, { alpha: 0.4 });
+        this.shake(0.45);
+        break;
+      case 'scrape':
+        p.sparks(x, y + 6, 18, 12, { dir: Math.PI - 0.35, spread: 0.4 });
+        p.dust(x, y, 6, 3, 16, { alpha: 0.5 });
+        this.shake(0.2);
+        break;
+      default:
+    }
+  }
+
+  broke(e) {
+    const p = this.particles;
+    const c = p.colours;
+    const r = e.rect;
+    const x = (r.left + r.right) / 2;
+    const y = -(r.top + r.bottom) / 2;
+    if (e.kind === 'glass') {
+      this.debris.breakPane(e, x, r.top, r.bottom);
+      p.sparks(x, y, 22, 9, { color: this.white, dir: Math.atan2(-(e.vy ?? 0), e.vx || 1), spread: 1, size: 2.4, life: 30 });
+      p.crumble(x, y, 30, 70, this.haze, 3);
+      this.shake(e.cause === 'collapse' ? 0.12 : 0.36);
+      if (e.cause === 'smash') this.zoom(x, y, 0.12, 40);
+    } else if (e.kind === 'deck') {
+      this.debris.breakBridge(e, r);
+      p.crumble(x, y, 90, 40, c.concrete, 8);
+      p.sparks(x - 36, y, 10, 8);
+      p.sparks(x + 36, y, 10, 8);
+      this.shake(0.4);
+    } else {
+      this.debris.breakBoard(e, r);
+      p.sparks(x, y - 40, 34, 10, { life: 34 });
+      p.flash(x, y - 40, 110, c.blue, 6);
+      this.shake(0.25);
+    }
+  }
+
+  /** A case bursts open, or the vending machine pays out at last. */
+  crumbled(e) {
+    const y = -e.y;
+    const { w, h } = PROPS[e.kind];
+    if (e.kind === 'vending') {
+      for (let i = 0; i < 6; i++) this.debris.spawn({ pool: 'metal', color: new this.THREE.Color(i % 2 ? 0x9c2a1c : 0x23262e), size: [rand(16, 34), rand(20, 40), 5], at: [e.x + rand(-14, 14), y + rand(-24, 24), rand(-14, 18)], vel: [e.vx * 0.3 + rand(-5, 5), rand(1, 7), rand(-2, 6)], spin: [rand(-8, 8), rand(-8, 8), rand(-8, 8)] });
+      this.debris.unpack(e.x, y, e.vx * 0.5, 4, 12);
+      this.particles.sparks(e.x, y, 24, 10);
+    } else {
+      this.debris.unpack(e.x, y, e.vx * 0.6, 3, 11);
+      this.debris.crumbs(e.x, y, 0, e.vx * 0.4, 4, 4, 'metal', [8, 15]);
+    }
+    this.particles.crumble(e.x, y, w, h, this.haze, 3);
+    this.shake(0.16);
+  }
+}

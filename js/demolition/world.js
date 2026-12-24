@@ -12,7 +12,7 @@ import { seeded } from './textures.js';
 export const SUN = [-0.45, 0.68, 0.58];
 
 /** Reflections for the metalwork: a tiny copy of the sky with a couple of lamps in it. */
-function environment(THREE, renderer, light, night) {
+export function environment(THREE, renderer, light, night) {
   const scene = new THREE.Scene();
   const uniforms = backdropUniforms(THREE);
   paintBackdrop(uniforms, light);
@@ -38,7 +38,7 @@ function environment(THREE, renderer, light, night) {
 }
 
 /** Set the backdrop shaders to `light` (daylight()). */
-function paintBackdrop(u, light) {
+export function paintBackdrop(u, light) {
   for (const name of ['top', 'mid', 'horizon', 'glow', 'hazeWarm', 'hazeCool', 'cityLight']) u[name].value.setRGB(...light[name]);
   u.sunDir.value.set(...sunDirection(light.sunY));
   for (const name of ['disc', 'stars', 'haze', 'citySun', 'lit']) u[name].value = light[name];

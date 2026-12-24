@@ -71,6 +71,7 @@ tests/demolition-swings.test.js  its attack trails: every attack knows what it h
 tests/demolition-daylight.test.js  its evening: one way from sunset to night by the match clock, the floodlights striking
 tests/demolition-props.test.js  its drums, blocks and lumps: lifting, throwing, catching, dropping, CPUs using them, rollback and netplay
 tests/demolition-practice.test.js  its practice mode: every listed move comes out by the keys shown, the site mends, the dummy resets
+tests/airport.test.js  the Airport: glass, the engine, the buggy, the take-off, its light and framing, rollback and online
 tests/demolition-reeling.test.js  how a body takes a hit there, on the real models: gives where struck, stays with the fighter, gets up once
 tests/demolition-sway.test.js  how its hung planks and beams give under weight and blows (drawing only)
 tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash, armored moves), Kettle/Pip recovery, determinism

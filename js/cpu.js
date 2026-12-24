@@ -149,7 +149,7 @@ export class CpuController {
   /** Pick which buttons to hold this step. Returns { dirX, dirY, jump, holdJump, down, attack }. */
   decide(self, target, stage) {
     const p = this.p;
-    const main = stage.groundFor?.(self) ?? mainGround(stage);
+    const main = stage.groundFor?.(self, this) ?? mainGround(stage);
     const want = { dirX: 0, dirY: 0, jump: false, holdJump: false, down: false, attack: false, special: false };
     if (this.cooldown > 0) this.cooldown--;
     if (this.hesitate > 0) this.hesitate--;
@@ -898,7 +898,7 @@ export class CpuController {
     }
     // A jump would meet it: get out from under its path instead (toward the stage centre if near an edge).
     const away = Math.sign(self.x - hz.ball.x) || 1;
-    want.dirX = keepOnGround(self.x, away, stage.groundFor?.(self) ?? mainGround(stage), 40) || -away;
+    want.dirX = keepOnGround(self.x, away, stage.groundFor?.(self, this) ?? mainGround(stage), 40) || -away;
     return want;
   }
 
