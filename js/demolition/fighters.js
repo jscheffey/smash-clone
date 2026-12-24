@@ -6,6 +6,7 @@ import { CHEER_RATE } from '../anim3d.js';
 import { throwing } from '../grapple3d.js';
 import { FighterModel } from '../model3d.js';
 import { ledgeCorner } from '../render.js';
+import { Alive } from './alive.js';
 import { teachHeaving } from './heaves.js';
 import { Reeling, composed } from './reeling.js';
 import { addEdge, edgeLight, hiddenPart } from './standout.js';
@@ -83,6 +84,7 @@ class FighterView {
       this.facing.add(this.model.object);
       this.grapple = new Reeling(THREE, this.model, this.key, this.root, this.facing);
       teachHeaving(this.model.anim);
+      this.alive = new Alive(THREE, this.model, this.key);
       addEdge(this.model.object, edge);
       this.hidden = hiddenPart(THREE, this.model.mesh, color);
       this.load = { key: null, k: 0 }; // the prop its hands are on (lumps.js), and how firmly
@@ -110,9 +112,10 @@ class FighterView {
   }
 
   /** One simulation step: the animation, and the floppy body if it has the fighter. */
-  step(f, game, events, of) {
+  step(f, game, events, of, alarms) {
     if (f.out) {
       this.grapple?.reset();
+      this.alive?.reset();
       return;
     }
     // White for a blink, and only whoever took the blow: the one who landed it keeps his colours.
@@ -137,6 +140,8 @@ class FighterView {
     this.model.step(composed(f), L, game.frame, { extra, roll, cheer: this.cheer });
 
     this.grapple.step(f, game, mine, (f.limp ?? 0) > 0, of);
+    const busy = this.grapple.reels || f.state === 'hitstun' || !!(extra && !extra.carry);
+    this.alive.step(f, game, events, alarms, { busy, cheer: this.cheer });
   }
 
   /** Draw it `alpha` of the way between the last two steps. `hang`: the hung things' give. */
@@ -224,8 +229,9 @@ export class Fighters {
     this.edge.value.setRGB(...edgeLight(night));
   }
 
-  step(game, events) {
-    for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple);
+  /** `alarms`: what is on the move that they should watch out for (alive.js). */
+  step(game, events, alarms = []) {
+    for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple, alarms);
   }
 
   /** Once they are all drawn: the hands of anyone holding somebody, or something (`lumps`). */

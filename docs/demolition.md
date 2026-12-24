@@ -186,7 +186,7 @@ Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with
 `main.js`, `online.js` and `view.js` are not tied to this stage. `<body data-venue="…">` picks a venue
 (`venue.js` is this one): how a match is built, its build stamp, view, sounds, and the few words that
 differ. A view of another stage extends `DemolitionView` and has its own `buildStage`, `resetStage`,
-`stepStage`, `stepLights`, `drawStage` and, if it wants, `leanCamera`, `handle` and `broke`; `Framing`
+`stepStage`, `stepLights`, `drawStage`, `alarms` (what fighters should watch out for) and, if it wants, `leanCamera`, `handle` and `broke`; `Framing`
 subclasses say what the floors and the shows are (`floorOf`, `shows`).
 
 ## Look (cosmetic, js/demolition/)
@@ -194,7 +194,7 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `framing.js` what the camera frames (pure) · `crane.js` the ball,
 chain, trolley and the falling jib · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
-(js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) ·
+(js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice ·
 `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.
@@ -305,6 +305,25 @@ struck, not just the limp (four hits in five launch slower than that and used a 
 
 Over four CPU matches: about 60 hits each, 13 steps from stirring to upright (26 at most), and the
 hips never further than 45 wu from the fighter the simulation has.
+
+**Noticing things** (`alive.js`, numbers in `ALIVE`; drawing only): the last say in every fighter's pose
+(`FighterModel.mood`), over whatever the animation and clips have them doing.
+
+- *Eyes:* the head follows whatever matters most (`eyeing`): something coming their way, whoever is
+  swinging at them or has been sent flying, else the nearest fighter, with a glance at another now
+  and then. The shoulders help for something behind. Juice Boy has no neck, so all of him turns.
+- *Ducking* (`cower`): under the ball, a falling load or anything thrown that will pass close (`fearOf`: how
+  near, how soon), and from a blast: down, arms over the head, feet where they were. Only the
+  picture ducks: the hurtbox stays, so a ball low enough to hit still hits.
+- *The floor:* thuds (`thudOf`) rock everyone standing near. At an open end of the floor they teeter
+  (`teetering`), arms going round, one leg up behind.
+- *Damage:* from 40% they begin to slump and breathe harder (`weariness`), all the way by 120%; left alone
+  they double over, hands on knees, the Slugger leaning on his bat.
+- *Falling:* legs pedal, arms windmill the longer it lasts, and they brace just before the floor.
+
+It stands aside at once for an attack, a hold, a ledge or the floppy body. A stage says what is worth
+watching in its view's `alarms(st)` (the Airport adds its buggy). In three CPU matches: 9 to 17 ducks,
+9 or 10 long falls and 3 to 6 teeters each.
 
 **Cost:** still scenery is merged by material (`mergeStatic`, geo.js) and only rubble slots in use
 are drawn: with four fighters about 250–395 draw calls and 160–290k triangles a frame with shadows,

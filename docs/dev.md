@@ -73,6 +73,7 @@ tests/demolition-props.test.js  its drums, blocks and lumps: lifting, throwing, 
 tests/demolition-practice.test.js  its practice mode: every listed move comes out by the keys shown, the site mends, the dummy resets
 tests/airport.test.js  the Airport: glass, the engine, the buggy, the take-off, its light and framing, rollback and online
 tests/demolition-reeling.test.js  how a body takes a hit there, on the real models: gives where struck, stays with the fighter, gets up once
+tests/demolition-alive.test.js  what fighters notice there, on the real models: looking, ducking, teetering, slumping, no jumps, no change to the match
 tests/demolition-sway.test.js  how its hung planks and beams give under weight and blows (drawing only)
 tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash, armored moves), Kettle/Pip recovery, determinism
 tests/chud-juiceboy.test.js  Chud's Tackle and hip thrust, Juice Boy's jug (fill, Gusher, overflow, CPU pours before overflowing)

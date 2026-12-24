@@ -108,6 +108,7 @@ export class FighterModel {
     this.anim = spec.animator();
     this.body = this.anim.body;
     this.clips = clips && (spec.clipPlayer ? spec.clipPlayer(clips) : new ChudClips(clips));
+    this.mood = null; // (world, hips, c, f, alpha): a last say in the pose (demolition/alive.js)
     this.extra = spec.attach?.(THREE, this, { alt, json, accessor }) ?? null; // what the skinned mesh can't do
   }
 
@@ -251,6 +252,7 @@ export class FighterModel {
         this.bones[name].scale.setScalar(s + (1 - s) * clip.weight); // no stretched limbs in a clip
       }
     }
+    this.mood?.(W, hips, c, f, alpha);
     this.bones.hips.position.copy(hips);
 
     this.spec.finish?.(this, W, c, f, alpha, L);
