@@ -143,7 +143,7 @@ function startMatch(key) {
   mode = key;
   game = newGame(key);
   overFor = 0;
-  view.reset(game);
+  view.reset(game, game.fighters.slice(0, MODES[key].players).map((f) => f.id));
   hud.reset(game, labelsFor(key, game.fighters.length));
   $('hint').innerHTML = key === '2p'
     ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu'
@@ -193,7 +193,7 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
     mode = 'online';
     game = session.game;
     overFor = 0;
-    view.reset(game);
+    view.reset(game, game.fighters.filter((_, i) => session.spec.players[i].seat === session.seat).map((f) => f.id));
     hud.reset(game, onlineLabels(session));
     document.body.classList.remove('finisher');
     $('hint').innerHTML = '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>Esc</kbd> leave';

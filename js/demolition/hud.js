@@ -111,7 +111,8 @@ export class Hud {
       const feet = toScreen(x, y);
       const head = toScreen(x, y - f.p.ecbHeight - 14);
       const on = !f.out && feet.y > 0 && head.y < h && head.x > 0 && head.x < w;
-      p.tag.style.display = on ? '' : 'none';
+      p.tag.style.display = f.out ? 'none' : '';
+      p.tag.classList.toggle('away', !on);
       if (on) p.tag.style.transform = `translate(${head.x}px, ${Math.max(head.y, foot)}px) translate(-50%, -100%)`;
       p.arrow.style.display = !on && !f.out ? '' : 'none';
       if (!on && !f.out) {
@@ -119,6 +120,10 @@ export class Hud {
         const ax = clamp(mid.x, 26, w - 26);
         const ay = clamp(mid.y, 70, h - 110);
         p.arrow.style.transform = `translate(${ax}px, ${ay}px) translate(-50%, -50%) rotate(${Math.atan2(mid.y - ay, mid.x - ax)}rad)`;
+        // Their name goes with the arrow, on the side toward the middle.
+        const across = Math.sign(ax - mid.x) * (Math.abs(mid.x - ax) > Math.abs(mid.y - ay) ? 1 : 0);
+        const down = across ? 0 : Math.sign(ay - mid.y);
+        p.tag.style.transform = `translate(${ax + across * 20}px, ${ay + down * 24}px) translate(${across > 0 ? 0 : across < 0 ? -100 : -50}%, -50%)`;
       }
     });
   }

@@ -124,6 +124,7 @@ js/demolition/match.js how its matches are set up, offline and online; the onlin
 js/demolition/pace.js its two paces, slower and original: every number that differs (pure)
 js/demolition/turns.js CPUs that wait their turn, at the slower pace (pure)
 js/demolition/daylight.js its evening, sunset to floodlit night by the match clock (pure, cosmetic)
+js/demolition/framing.js what its camera frames: close on the fight, stragglers left to an arrow (pure, cosmetic)
 js/demolition/city.js  its sky and city, by their own shaders
 js/demolition/online.js its online room screen and connections (session.js + online.js glue)
 js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, fighters, particles, post, hud, audio, textures, geo, sway)

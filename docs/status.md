@@ -215,6 +215,11 @@ better graphics. Evening falls during the match (sunset to floodlit night), the 
 rebuilt, the concrete is wet and reflects the fight, and things cast contact shadows. Cosmetic only:
 the simulation is unchanged. Unchecked: frame rate on real hardware, Safari, the lamps' sound by ear.
 
+**Demolition Site, a closer camera (2026-12-24):** late in a match of four the camera was pulled far
+back about a third of the time, mostly by one fighter sent flying or coming back, and everyone was
+tiny. It now stays with the fight and leaves a straggler to an arrow with their name; a person's own
+fighter is always in the picture. Playtest: does it ever lose somebody you were watching?
+
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.
