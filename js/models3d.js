@@ -54,7 +54,7 @@ export const MODELS_3D = {
     finish: (model, world, c, f, alpha) => model.extra.finish(world, c, f, alpha), // both hands to the bat
     stance: 1.2,
     tuck: 0.3, // his arms stay clear of that chest
-    alt: { jersey: 0x1f6fc4, cuff: 0x1f6fc4, cap: 0x175aa0, shoe: 0x175aa0, belt: 0x0d2446 },
+    alt: { jersey: 0x1f6fc4, cuff: 0x1f6fc4, cap: 0x175aa0, shoe: 0x175aa0, belt: 0x0d2446, panel: 0x1f6fc4, cuffpad: 0x1f6fc4 },
   },
 };
 

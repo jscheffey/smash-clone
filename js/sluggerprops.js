@@ -7,22 +7,30 @@ import { SluggerRage } from './sluggerrage.js';
 
 const HAIR = 0x2a1a12;
 const GOLD = 0xf4b41c;
-/** The bat: its profile [radius, distance from the grip], knob to cap. */
-const BAT = [[0.001, -0.15], [0.05, -0.14], [0.05, -0.11], [0.029, -0.09], [0.029, 0.22], [0.033, 0.36], [0.05, 0.6],
-  [0.076, 0.86], [0.094, 1.1], [0.095, 1.27], [0.078, 1.325], [0.001, 1.34]];
-const TAPE = [[0.001, -0.152], [0.053, -0.142], [0.053, -0.108], [0.033, -0.092], [0.033, 0.21], [0.001, 0.215]];
+/**
+ * The bat: its profile [radius, distance from the middle of his grip], from the knob, up a thin
+ * handle, out through a long taper to the barrel and its rounded end.
+ */
+const BAT = [[0.001, -0.218], [0.03, -0.216], [0.043, -0.208], [0.0465, -0.196], [0.043, -0.184], [0.031, -0.172], [0.0262, -0.155],
+  [0.0245, -0.12], [0.0245, 0.2], [0.0262, 0.3], [0.03, 0.4], [0.0365, 0.5], [0.0455, 0.6], [0.0545, 0.7], [0.0615, 0.8], [0.0655, 0.9],
+  [0.067, 1], [0.067, 1.12], [0.065, 1.165], [0.058, 1.2], [0.043, 1.224], [0.022, 1.235], [0.001, 1.238]];
+/** The tape on the handle, and the ring painted where the taper starts. */
+const TAPE = [[0.0245, -0.16], [0.0278, -0.156], [0.0278, 0.214], [0.0245, 0.218]];
+const RING = [[0.034, 0.468], [0.0362, 0.47], [0.0385, 0.506], [0.036, 0.508]];
 /** Where his dreads are tied: behind and under the cap (model space, as the sculpt stands). */
 const TIE = [0, 0.652, -0.232];
 /** Juiced, his arms swell by this much. */
 const PUMP = 1.12;
-/** His two hands on the handle: how far up the bat from the grip. */
-const TOP = 0.05;
-const BOTTOM = -0.075;
+/** His two hands on the handle, one against the other: how far up the bat from the grip. */
+const TOP = 0.076;
+const BOTTOM = -0.076;
 /** The most an arm stretches to get a hand to the bat. */
 const STRETCH = 1.14;
+/** And the nearest his shoulder a hand comes, as a share of the arm: closer, the elbow would fold flat. */
+const FOLD = 0.46;
 /** His chest as an egg round [x, y, z] from its joint, and his head as a ball: the bat stays out. */
 const CHEST = { at: [0, 0.2, 0.02], r: [0.4, 0.34, 0.3] };
-const HEAD = { at: [0, 0.2, 0.08], r: 0.3 };
+const HEAD = { at: [0, 0.2, 0.05], r: 0.25 };
 /** A clip's grip is measured in arm lengths from between his shoulders (his arm, model units). */
 const REACH = 0.62;
 /** Where the fungo ball is batted, from his feet (model units): the projectile's spawn (config.js). */
@@ -53,7 +61,7 @@ export class SluggerProps {
 
     // ---- the bat, in his hand and (hidden) on his back ------------------------------------------
     const lathe = (profile) => {
-      const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 14);
+      const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 24);
       g.rotateZ(-Math.PI / 2); // along +x
       return g;
     };
@@ -61,15 +69,18 @@ export class SluggerProps {
     const tape = std(alt ? 0x123a6b : 0x2a1846, { roughness: 0.8 });
     const batGeo = lathe(BAT);
     const tapeGeo = lathe(TAPE);
+    const ringGeo = lathe(RING);
+    const gold = std(GOLD, { roughness: 0.4 });
     const bat = () => {
       const g = new THREE.Group();
       mesh(batGeo, wood, g);
       mesh(tapeGeo, tape, g);
+      mesh(ringGeo, gold, g);
       return g;
     };
     this.bat = bat();
     this.tip = new THREE.Object3D(); // for the smear trail (fx3d.js)
-    this.tip.position.set(1.22, 0, 0);
+    this.tip.position.set(1.18, 0, 0);
     this.bat.add(this.tip);
     bones.handR.add(this.bat);
     // Slung across his back, the barrel over his far shoulder.
@@ -78,8 +89,15 @@ export class SluggerProps {
     this.slung.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0.5, 0.86, -0.08).normalize());
     this.slung.visible = false;
     bones.chest.add(this.slung);
-    this.palm = bones.fingersR.position.clone().multiplyScalar(0.8); // where his fist holds things
-    this.bat.position.copy(this.palm);
+    // His hands (assets/slugger.glb): where the handle goes through each fist from its wrist joint,
+    // and the turn from the way it was modelled to lying along [out from the wrist, up the bat].
+    this.hands = {};
+    for (const [S, h] of Object.entries(json.extras.hands)) {
+      const along = new THREE.Vector3(...h.along);
+      const barrel = new THREE.Vector3(...h.barrel);
+      this.hands[S] = { grip: new THREE.Vector3(...h.grip), barrel, along, square: model.basis(along, barrel).invert() };
+    }
+    this.palm = this.hands.R.grip;
 
     // ---- the syringe ------------------------------------------------------------------------------
     this.syringe = new THREE.Group();
@@ -195,8 +213,7 @@ export class SluggerProps {
       geo.setIndex(index);
       geo.computeVertexNormals();
       mesh(geo, hair, parent);
-      const end = mesh(new THREE.SphereGeometry(r1 * 1.08, 8, 6), hair, parent);
-      end.position.copy(curve.getPointAt(1));
+      for (const [u, r] of [[0, r0 * 0.99], [1, r1 * 1.08]]) mesh(new THREE.SphereGeometry(r, 8, 6), hair, parent).position.copy(curve.getPointAt(u));
     };
     const at = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -284,7 +301,8 @@ export class SluggerProps {
   finish(world, c, f, alpha) {
     const { THREE, model } = this;
     const { bones } = model;
-    if (f.juiceFrames > 0) for (const S of ['R', 'L']) bones[`upperArm${S}`].scale.multiplyScalar(PUMP);
+    this.size = f.juiceFrames > 0 ? PUMP : 1;
+    for (const S of ['R', 'L']) bones[`upperArm${S}`].scale.multiplyScalar(this.size);
     if (c.flex > 0.01) this.flexArms(world, Math.min(1, c.flex));
 
     const chest = this.chestAt(world);
@@ -294,7 +312,13 @@ export class SluggerProps {
     // What the keys (or his stance) want.
     const grip = chest.clone().add(v(c.gx, c.gy, c.gz));
     const dir = v(Math.cos(c.el) * Math.cos(c.az), Math.sin(c.el), Math.cos(c.el) * Math.sin(c.az));
-    const pole = { R: v(-0.8, -1, -0.25).applyQuaternion(world.chest), L: v(0.8, -1, -0.25).applyQuaternion(world.chest) };
+    // Elbows down and out, or in front of him for the arm that reaches across his chest.
+    const inChest = grip.clone().sub(chest).applyQuaternion(world.chest.clone().invert());
+    const pole = {};
+    for (const [S, side] of [['R', -1], ['L', 1]]) {
+      const across = clamp((0.12 - side * inChest.x) / 0.36, 0, 1);
+      pole[S] = v(side * 0.8, -1, -0.25).lerp(v(side * 0.1, -0.75, 1), across).applyQuaternion(world.chest);
+    }
     let ik = clamp(c.ik, 0, 1);
     let two = clamp(c.two, 0, 1);
     // Where the motion capture has it.
@@ -310,52 +334,55 @@ export class SluggerProps {
       ik += (1 - ik) * w;
       two += (1 - two) * w;
     }
-    const held = carry(f) === 'hand';
-    if (!held) ik = 0;
+    if (carry(f) !== 'hand') ik = 0;
 
     if (ik > 0.01) {
       this.clear(world, chest, grip, dir);
-      // Bring the grip back within reach of the hand (or hands) that must hold it.
+      // Bring the grip within reach of the hand (or hands) that must hold it, and off his shoulders.
       for (let i = 0; i < 3; i++) {
         for (const [S, along, need] of [['R', TOP, 1], ['L', BOTTOM, two]]) {
           const from = shoulder(S);
-          const target = grip.clone().addScaledVector(dir, along);
-          const over = from.distanceTo(target) - this.armLength(S) * STRETCH;
-          if (over > 0) grip.addScaledVector(from.sub(target).normalize(), over * need);
+          const target = grip.clone().addScaledVector(dir, along * this.size);
+          const far = from.distanceTo(target);
+          const over = Math.max(0, far - this.armLength(S) * STRETCH) + Math.min(0, far - this.armLength(S) * FOLD);
+          grip.addScaledVector(from.sub(target).normalize(), over * need);
         }
       }
-      this.reach('R', world, shoulder('R'), grip.clone().addScaledVector(dir, TOP), pole.R, ik);
+      this.reach('R', world, shoulder('R'), grip.clone().addScaledVector(dir, TOP * this.size), dir, pole.R, ik);
       // The other hand goes where the first one actually got the bat.
       if (two * ik > 0.01) {
-        this.reach('L', world, shoulder('L'), this.palmAt('R', world, shoulder('R')).addScaledVector(dir, BOTTOM - TOP), pole.L, two * ik);
+        this.batAlong(world, dir);
+        this.reach('L', world, shoulder('L'), this.palmAt('R', world, shoulder('R')).addScaledVector(dir, (BOTTOM - TOP) * this.size), dir, pole.L, two * ik);
       }
     }
-    // Loose in his fist, the bat carries on out from his forearm.
-    if (ik < 1) {
-      const loose = this.palmAt('R', world, shoulder('R')).sub(shoulder('R').add(this.offset('foreArmR', world.upperArmR, bones.upperArmR.scale.x))).normalize();
-      loose.addScaledVector(v(0, 0, 1), 0.2).normalize();
-      dir.lerp(loose, 1 - ik).normalize();
-    }
+    // However his arm got there, the bat runs through his fist.
+    this.batAlong(world, dir);
     const up = Math.abs(dir.y) > 0.9 ? v(1, 0, 0) : v(0, 1, 0);
     this.batQ.copy(model.basis(dir, up));
     this.leftHand.copy(this.palmAt('L', world, shoulder('L')));
+    // A stretched arm doesn't stretch the hand, nor the bat in it.
+    for (const S of ['R', 'L']) bones[`hand${S}`].scale.setScalar(this.size / bones[`upperArm${S}`].scale.x);
   }
 
-  /** Shoulder to the middle of the fist. */
+  /** Set `dir` to the way the bat points out of his right fist. */
+  batAlong(world, dir) {
+    dir.copy(this.hands.R.barrel).applyQuaternion(world.handR);
+  }
+
+  /** Shoulder to the middle of the fist, his arm straight and his wrist not. */
   armLength(S) {
     const { bones } = this.model;
-    return (bones[`foreArm${S}`].position.length() + bones[`hand${S}`].position.length() + this.palm.length())
-      * bones[`upperArm${S}`].scale.x;
+    return (bones[`foreArm${S}`].position.length() + bones[`hand${S}`].position.length()) * bones[`upperArm${S}`].scale.x
+      + this.hands[S].grip.length() * 0.8 * this.size;
   }
 
   /** Where side `S`'s fist is, its shoulder at `shoulder`. */
   palmAt(S, world, shoulder) {
-    const { bones } = this.model;
-    const s = bones[`upperArm${S}`].scale.x;
+    const s = this.model.bones[`upperArm${S}`].scale.x;
     return shoulder.clone()
       .add(this.offset(`foreArm${S}`, world[`upperArm${S}`], s))
       .add(this.offset(`hand${S}`, world[`foreArm${S}`], s))
-      .add(bones[`fingers${S}`].position.clone().multiplyScalar(0.8 * s).applyQuaternion(world[`hand${S}`]));
+      .add(this.hands[S].grip.clone().multiplyScalar(this.size).applyQuaternion(world[`hand${S}`]));
   }
 
   /** Keep the grip out of his chest and the barrel out of his head. */
@@ -375,27 +402,43 @@ export class SluggerProps {
     }
   }
 
-  /** Two-bone reach: side `S`'s fist to `target`, its elbow toward `pole`, blended in by `k`. */
-  reach(S, world, shoulder, target, pole, k) {
-    const { bones } = this.model;
+  /**
+   * Two-bone reach: side `S`'s fist closed on a handle at `target` that runs along `dir`, its elbow
+   * toward `pole`, blended in by `k`. The fist is square to the handle and turns round it to
+   * follow the forearm; what is left is the bend of his wrist.
+   */
+  reach(S, world, shoulder, target, dir, pole, k) {
+    const { bones, basis } = this.model;
+    const hand = this.hands[S];
     const s = bones[`upperArm${S}`].scale.x;
-    const d = target.clone().sub(shoulder);
-    const full = this.armLength(S);
-    const grow = clamp(d.length() / (full * 0.995), 1, STRETCH); // a cartoon stretch for the far hand
-    const a = bones[`foreArm${S}`].position.length() * s * grow;
-    const b = full * grow - a;
-    const len = clamp(d.length(), Math.abs(a - b) + 0.02, (a + b) * 0.999);
-    d.normalize();
-    const bend = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
-    const cos = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
-    const elbow = d.clone().multiplyScalar(a * cos).addScaledVector(bend, a * Math.sqrt(1 - cos * cos));
-    const fore = d.multiplyScalar(len).sub(elbow);
+    const [a0, b0] = [bones[`foreArm${S}`].position.length() * s, bones[`hand${S}`].position.length() * s];
+    const held = new this.THREE.Quaternion();
+    const along = target.clone().sub(shoulder).normalize();
+    const elbow = along.clone();
+    const fore = along.clone();
+    const bend = pole.clone();
+    let grow = 1;
+    for (let i = 0; i < 6; i++) {
+      // Out from the wrist: the forearm's way, square to the handle (and steady when they line up).
+      const square = fore.clone().addScaledVector(dir, -fore.dot(dir));
+      along.addScaledVector(dir, -along.dot(dir)).multiplyScalar(0.12).add(square).normalize();
+      held.copy(basis.call(this.model, along, dir)).multiply(hand.square);
+      const wrist = target.clone().sub(hand.grip.clone().multiplyScalar(this.size).applyQuaternion(held));
+      const d = wrist.sub(shoulder);
+      grow = clamp(d.length() / ((a0 + b0) * 0.995), 1, STRETCH); // a cartoon stretch for the far hand
+      const [a, b] = [a0 * grow, b0 * grow];
+      const len = clamp(d.length(), Math.abs(a - b) + 0.02, (a + b) * 0.999);
+      d.normalize();
+      bend.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+      const cos = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
+      elbow.copy(d).multiplyScalar(a * cos).addScaledVector(bend, a * Math.sqrt(1 - cos * cos));
+      fore.copy(d).multiplyScalar(len).sub(elbow).normalize();
+    }
     const front = bend.negate();
     const curl = world[`hand${S}`].clone().invert().multiply(world[`fingers${S}`]);
     world[`upperArm${S}`].slerp(this.limb(`upperArm${S}`, elbow, front), k);
-    const lower = this.limb(`foreArm${S}`, fore, front);
-    world[`foreArm${S}`].slerp(lower, k);
-    world[`hand${S}`].slerp(lower, k);
+    world[`foreArm${S}`].slerp(this.limb(`foreArm${S}`, fore, front), k);
+    world[`hand${S}`].slerp(held, k);
     world[`fingers${S}`].copy(world[`hand${S}`]).multiply(curl);
     bones[`upperArm${S}`].scale.multiplyScalar(1 + (grow - 1) * k);
   }
@@ -437,6 +480,8 @@ export class SluggerProps {
     this.syringe.visible = juicing;
     const inverse = W.handR.clone().invert();
     this.bat.quaternion.copy(inverse).multiply(this.batQ);
+    // `grip` is the middle of his two hands: his right one is up the bat from there.
+    this.bat.position.set(-TOP, 0, 0).applyQuaternion(this.bat.quaternion).add(this.palm);
     if (juicing) {
       // Tipped away from the camera, into his backside; he holds it up near the needle.
       const dir = new THREE.Vector3(Math.cos(c.needle), -Math.sin(c.needle), -0.22).normalize();

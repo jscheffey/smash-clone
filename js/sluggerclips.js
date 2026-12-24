@@ -11,11 +11,12 @@ export const SLUGGER_CLIPS_URL = new URL('../assets/slugger-clips.json', import.
 
 /**
  * Per move that uses a clip: [move frame, clip frame] pairs (straight lines between them), up to the
- * last one, after which the key poses in sluggermoves.js take over. `bat`: the clip says where the
- * bat is too (otherwise sluggermoves.js does, so the barrel goes where the hitbox is).
+ * last one, after which the key poses in sluggermoves.js take over. `bat`: the move frames over which
+ * the bat leaves the clip for those keys, so that it coils with his body but the barrel still goes
+ * where the hitbox is (without it, the keys have the bat all along).
  */
 export const CLIP_MOVES = {
-  side: { clip: 'swing', keys: [[0, 0], [10, 42], [16, 68], [19, 72], [24, 76]] },
+  side: { clip: 'swing', keys: [[0, 0], [10, 42], [16, 68], [19, 72], [24, 76]], bat: [11, 15] },
   dspecial: { clip: 'powerup', keys: [[17, 13], [21, 43], [32, 49], [40, 62]] }, // head back, chest out: the roar
 };
 /** Simulation steps per run cycle (two strides) at full speed. */
@@ -29,7 +30,7 @@ export function clipTime(keys, fr) {
   while (i < keys.length - 2 && keys[i + 1][0] <= fr) i++;
   const [a, from] = keys[i];
   const [b, to] = keys[i + 1];
-  return from + ((to - from) * Math.min(1, Math.max(0, fr - a))) / Math.max(1, b - a);
+  return from + (to - from) * Math.min(1, Math.max(0, (fr - a) / Math.max(1, b - a)));
 }
 
 const lerp3 = (arr, a, b, u) => [0, 1, 2].map((k) => arr[a * 3 + k] * (1 - u) + arr[b * 3 + k] * u);
@@ -42,27 +43,29 @@ export class SluggerClips extends ChudClips {
       // The winner's show: a spinning leap and slam, then a roar, over and over.
       const at = cheer % (clips.slam.frames + 2 * clips.powerup.frames);
       return at < clips.slam.frames
-        ? { name: 'slam', time: at, bat: true }
-        : { name: 'powerup', time: Math.floor((at - clips.slam.frames) / 2), bat: true };
+        ? { name: 'slam', time: at, bat: 1 }
+        : { name: 'powerup', time: Math.floor((at - clips.slam.frames) / 2), bat: 1 };
     }
     if (extra || rag || roll) return null;
     if (f.move) {
       const m = CLIP_MOVES[f.moveId];
       // One frame ahead, as the blend and the drawing interpolation trail the simulation.
-      const time = m && clipTime(m.keys, f.stateFrame + 1);
-      return time === null || time === undefined ? null : { name: m.clip, time, fade: FADE.move, bat: !!m.bat };
+      const fr = f.stateFrame + 1;
+      const time = m && clipTime(m.keys, fr);
+      const bat = m?.bat ? Math.min(1, Math.max(0, (m.bat[1] - fr) / (m.bat[1] - m.bat[0]))) : 0;
+      return time === null || time === undefined ? null : { name: m.clip, time, fade: FADE.move, bat };
     }
     if (f.state !== 'idle' && f.state !== 'run') return null;
     const speed = Math.abs(f.vx) / f.p.runSpeed;
     // Raging on the Juice he heaves, and crashed after it he slumps (sluggeranim.js), rather than
     // standing at the plate.
-    if (speed <= 0.08) return f.crashFrames > 0 || f.juiceFrames > 0 ? null : { name: 'idle', time: this.guardTime, bat: true };
-    return { name: 'run', time: this.phase * clips.run.frames, bat: true };
+    if (speed <= 0.08) return f.crashFrames > 0 || f.juiceFrames > 0 ? null : { name: 'idle', time: this.guardTime, bat: 1 };
+    return { name: 'run', time: this.phase * clips.run.frames, bat: 1 };
   }
 
   /** One simulation step (same context as Animator.step). */
   step(f, ctx) {
-    for (const l of this.layers) [l.prevTime, l.prevW] = [l.time, l.w];
+    for (const l of this.layers) [l.prevTime, l.prevW, l.prevBat] = [l.time, l.w, l.bat];
     if (f.hitpause > 0 || f.frozen) return; // hold the impact, as the simulation does
     const speed = Math.min(1, Math.abs(f.vx) / f.p.runSpeed);
     this.phase = (this.phase + (0.45 + 0.55 * speed) / RUN_STEPS) % 1;
@@ -72,7 +75,7 @@ export class SluggerClips extends ChudClips {
     const fade = want?.fade ?? FADE.other;
     let layer = want && this.layers.find((l) => l.name === want.name);
     if (want && !layer) {
-      layer = { name: want.name, time: want.time, prevTime: want.time, w: 0, prevW: 0 };
+      layer = { name: want.name, time: want.time, prevTime: want.time, w: 0, prevW: 0, prevBat: want.bat };
       this.layers.push(layer);
     }
     for (const l of this.layers) {
@@ -94,7 +97,7 @@ export class SluggerClips extends ChudClips {
   batAt(alpha = 1) {
     const out = { weight: 0, grip: [0, 0, 0], dir: [0, 0, 0], poleR: [0, 0, 0], poleL: [0, 0, 0] };
     for (const l of this.layers) {
-      const w = l.bat ? l.prevW + (l.w - l.prevW) * alpha : 0;
+      const w = (l.prevW + (l.w - l.prevW) * alpha) * (l.prevBat + (l.bat - l.prevBat) * alpha);
       if (w <= 0) continue;
       const clip = this.data.clips[l.name];
       const n = clip.frames;

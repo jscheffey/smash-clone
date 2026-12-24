@@ -230,4 +230,9 @@ apart from the new effects.
   Looksmaxxer (before: 54 / 58 / 23 / 47%). Playtest whether he is now too strong.
 - Unchecked: phone frame rate (the rage adds a second skinned draw while juiced), Safari, sound by
   ear, and how the new moves feel in the hand.
+- John on a close-up of his idle, against a photo of Manny Ramirez at the plate: "His hands and the
+  bat are all wrong." So (same day): real gripping hands in batting gloves, a bat with a thin handle,
+  a knob and a slimmer barrel, a proper batting stance, moves that start from it with the left foot
+  leading, a closed mesh with clean colour edges, and a timing bug fixed that froze his captured
+  swing and roar between keys. Cosmetic only: no move's numbers changed.
 

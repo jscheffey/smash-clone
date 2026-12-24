@@ -10,8 +10,8 @@
   and a skeleton, and made a little wider.
 - **Slugger's 3D model** (`assets/slugger.glb`, used by `?render=3d`): sculpt made with
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-  Modified for this game: reduced to 24k triangles, coloured, given eyes, a skeleton and a slightly
-  bigger head. His bat, syringe and extra dreads are built by the game.
+  Modified for this game: reduced to 36k triangles, coloured, given eyes, new gloved hands, a skeleton
+  and a slightly bigger head. His bat, syringe and extra dreads are built by the game.
 - **Chud's run, jog and jab motion** (`assets/chud-clips.json`): from Quaternius's
   [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), CC0,
   retargeted onto Chud's skeleton.
@@ -20,7 +20,8 @@
   opponent. Mixamo's original files are not included.
 - **Slugger's stance, run, swing, roar and leap** (`assets/slugger-clips.json`, used by
   `?render=3d`): animations from Adobe's [Mixamo](https://www.mixamo.com), cut, retargeted onto the
-  Slugger's skeleton and turned for the side view, with his bat's path worked out from their hands.
+  Slugger's skeleton and turned for the side view, with his bat's path worked out from their hands,
+  and the stance re-posed.
   Mixamo's original files are not included.
 - **Barlow Condensed** (`assets/fonts/`, the interface's typeface): © 2017 The Barlow Project
   Authors, [SIL Open Font License 1.1](assets/fonts/OFL.txt). Latin subset, unmodified.

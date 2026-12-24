@@ -41,7 +41,7 @@ for (const [key, spec] of Object.entries(MODELS_3D)) {
   test(`${spec.name}: the file is small enough to ship and fully skinned`, () => {
     const { json, accessor } = load(key);
     const prim = json.meshes[0].primitives[0];
-    assert.ok(json.accessors[prim.indices].count / 3 < 30000, 'triangles');
+    assert.ok(json.accessors[prim.indices].count / 3 < 40000, 'triangles');
     assert.ok(read(path(spec)).length < 1.5e6, 'bytes');
     const joints = json.skins[0].joints.length;
     const { array: w } = accessor(prim.attributes.WEIGHTS_0);
@@ -396,12 +396,79 @@ test('the Slugger stands, runs and waits with both hands on the bat', () => {
       for (let t = 0; t < 40; t++) m.step(f, L, t, {});
       m.pose(f, L, 1);
       m.object.updateMatrixWorld(true);
-      const grip = m.extra.bat.getWorldPosition(new THREE.Vector3());
+      const { bat, hands } = m.extra;
+      const name = `${clips ? 'clip' : 'keys'} ${state}`;
+      const where = {};
       for (const side of ['R', 'L']) {
-        const d = at(m, `fingers${side}`).distanceTo(grip) / m.unit;
-        assert.ok(d < 0.3, `${clips ? 'clip' : 'keys'} ${state}: hand ${side} is ${d.toFixed(2)} from the grip`);
+        // The middle of the fist, in the bat's own space: it runs along +x.
+        const p = bat.worldToLocal(m.bones[`hand${side}`].localToWorld(hands[side].grip.clone()));
+        assert.ok(Math.sqrt(p.y * p.y + p.z * p.z) < 0.03, `${name}: the handle misses fist ${side} by ${Math.sqrt(p.y * p.y + p.z * p.z).toFixed(3)}`);
+        // And it goes through it thumb first, not across it.
+        const [q, b] = [m.bones[`hand${side}`], bat].map((o) => o.getWorldQuaternion(new THREE.Quaternion()));
+        const along = hands[side].barrel.clone().applyQuaternion(q).dot(new THREE.Vector3(1, 0, 0).applyQuaternion(b));
+        assert.ok(along > 0.98, `${name}: fist ${side} is turned ${along.toFixed(2)} on the handle`);
+        where[side] = p.x;
       }
+      assert.ok(where.R - where.L > 0.13 && where.R - where.L < 0.19, `${name}: his right fist sits on his left (${(where.R - where.L).toFixed(2)} apart)`);
     }
+  }
+});
+
+test('the Slugger waits like a batter: hands by his back shoulder, bat up, feet wide', () => {
+  const data = JSON.parse(readFileSync(new URL('../assets/slugger-clips.json', import.meta.url)));
+  const f = new Game({ characters: ['slugger', 'brawler'] }).fighters[0];
+  const L = layoutOf(f);
+  const m = new FighterModel(THREE, MODELS_3D.slugger, load('slugger'), { height: L.height, clips: data });
+  for (let t = 0; t < 130; t++) {
+    m.step(f, L, t, {});
+    if (t < 30 || t % 10) continue; // all the way round the loop
+    m.pose(f, L, 1);
+    m.object.updateMatrixWorld(true);
+    const p = (n) => at(m, n).divideScalar(m.unit);
+    for (const side of ['R', 'L']) {
+      const hand = p(`hand${side}`);
+      assert.ok(hand.x < p('head').x - 0.15, `step ${t}: hand ${side} is behind his chin`);
+      assert.ok(hand.y > p('upperArmL').y - 0.08, `step ${t}: and up at his shoulder`);
+      assert.ok(hand.z > p('chest').z, `step ${t}: on the camera's side`);
+    }
+    const tip = m.extra.tip.getWorldPosition(new THREE.Vector3()).divideScalar(m.unit);
+    assert.ok(tip.y > p('head').y + 0.6 && tip.x > p('handR').x, `step ${t}: the bat stands up and tips forward`);
+    assert.ok(p('footL').x - p('footR').x > 0.65, `step ${t}: feet apart`);
+    assert.ok(Math.abs(p('footL').y - p('footR').y) < 0.02, `step ${t}: and planted`);
+  }
+});
+
+test("the Slugger's mesh is closed: no seam opens where two colours meet", () => {
+  const { json, accessor } = load('slugger');
+  const prim = json.meshes[0].primitives[0];
+  const get = (n) => accessor(prim.attributes[n]).array;
+  const [pos, joints, weights, region] = ['POSITION', 'JOINTS_0', 'WEIGHTS_0', '_REGION'].map(get);
+  const index = accessor(prim.indices).array;
+  const names = json.extras.regions;
+  // The eyes are laid on top, and the forearms end open inside the cuffs of his gloves.
+  const laidOn = (i) => ['eye', 'iris', 'pupil'].includes(names[region[i * 4]]);
+  const place = (i) => [0, 1, 2].map((k) => pos[i * 3 + k].toFixed(6)).join();
+  const skin = new Map();
+  for (let i = 0; i < pos.length / 3; i++) {
+    if (laidOn(i)) continue;
+    const s = [...joints.subarray(i * 4, i * 4 + 4), ...weights.subarray(i * 4, i * 4 + 4)].join();
+    assert.equal(skin.get(place(i)) ?? s, s, `vertex ${i} (${names[region[i * 4]]}) moves differently from its twin`);
+    skin.set(place(i), s);
+  }
+  const edges = new Map();
+  for (let t = 0; t < index.length; t += 3) {
+    if (laidOn(index[t])) continue;
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [index[t + k], index[t + ((k + 1) % 3)]];
+      const key = [place(a), place(b)].sort().join('|');
+      edges.set(key, [...(edges.get(key) ?? []), a]);
+    }
+  }
+  const open = [...edges.values()].filter((e) => e.length === 1).map(([i]) => i);
+  for (const i of open) {
+    const r = names[region[i * 4]];
+    const inCuff = r === 'skin' && Math.abs(pos[i * 3]) > 0.45 && pos[i * 3 + 1] < 0;
+    assert.ok(inCuff || r === 'brow', `an open edge in the ${r} at ${place(i)}`);
   }
 });
 
@@ -422,6 +489,8 @@ test('Slugger clips: the file covers his skeleton, and each is picked for its st
   }
   assert.equal(clipTime(CLIP_MOVES.side.keys, 16), 68, 'the swing meets the ball as the hitbox does');
   assert.equal(clipTime(CLIP_MOVES.side.keys, 30), null, 'then the key poses take over');
+  assert.equal(clipTime([[0, 0], [10, 40], [20, 60]], 5), 20, 'steadily in between, not a jump at each key');
+  assert.equal(clipTime([[0, 0], [10, 40], [20, 60]], 15), 50);
 
   const clips = new SluggerClips(data);
   const f = { state: 'idle', move: null, moveId: null, vx: 0, p: { runSpeed: 7 }, hitpause: 0, juiceFrames: 0, crashFrames: 0, stateFrame: 0 };
