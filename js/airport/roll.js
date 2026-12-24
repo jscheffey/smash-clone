@@ -10,12 +10,12 @@ import { GATE, bridgeRect, settled } from './gate.js';
 export const ROLL = {
   warn: 160, // the chime, the beacon and the engines, before it moves
   // Speed (wu/frame) by frames since it moved off: pulls away gently, along the taxiway, then full power.
-  speed: [[0, 0], [150, 1.6], [330, 6], [420, 6], [860, 26]],
-  lift: 860, // when the wheels leave the ground
+  speed: [[0, 0], [130, 1.6], [280, 6], [340, 6], [720, 26]],
+  lift: 720, // when the wheels leave the ground
   climb: 0.022, // wu/frame² after that
   climbMost: 7,
   clear: 1700, // the pier is out of the picture by here
-  quiet: 520, // nothing else happens until this long after it moved off
+  quiet: 780, // nothing else happens until this long after it moved off
   drag: 0.03, // the wind along the roof, × the speed: on the feet,
   dragAir: 0.05, // and off them
   scrapeSpeed: 6.5, // touching the ground at more than this sends you tumbling
@@ -55,6 +55,7 @@ export function stepRoll(game, st, events, kit) {
   }
   r.v = speedAt(r.t);
   r.gone += r.v;
+  if (r.mode === 'roll' && r.t === ROLL.speed[3][0]) events.push({ type: 'takeoff', x: GATE.jet.left, y: 0 }); // full power
   if (r.mode === 'roll' && r.t >= ROLL.lift) {
     r.mode = 'air';
     events.push({ type: 'liftoff', x: GATE.jet.left, y: 0 });

@@ -26,6 +26,7 @@ export const ALIVE = {
   reach: 130, // ...unless somebody is this near (wu)
   drop: [8, 30], // steps of falling before the arms start going, and are going flat out
   brace: 11, // steps before landing that they get their legs under them
+  gale: [0.2, 2.4], // wu/frame of wind they begin to lean into, and all they can lean
   glance: [270, 38], // every so many steps, for so many, they look at somebody else
 };
 
@@ -156,8 +157,8 @@ export class Alive {
     this.t = 0;
   }
 
-  /** One simulation step. `busy`: the floppy body, a hold or the ledge has them. */
-  step(f, game, events, alarms, { busy = false, cheer = null } = {}) {
+  /** One simulation step. `busy`: the floppy body, a hold or the ledge has them. `wind`: wu/frame it pushes them, + to the right. */
+  step(f, game, events, alarms, { busy = false, cheer = null, wind = 0 } = {}) {
     const { now, vel } = this;
     this.prev = { ...now };
     if (this.facing && f.facing !== this.facing) {
@@ -203,6 +204,13 @@ export class Alive {
       want.cower = fear * (idle ? 1 : 0.55);
       want.lean = -this.from * 0.3 * want.cower + 0.12 * want.cower;
       want.dip = 0.32 * want.cower;
+    }
+
+    // A gale: they lean into it, low, and waver in the gusts.
+    if (wind && onFoot) {
+      const k = smooth(ALIVE.gale[0], ALIVE.gale[1], Math.abs(wind)) * (idle ? 1 : 0.7);
+      want.lean -= Math.sign(wind) * f.facing * k * (0.5 + 0.09 * Math.sin(this.t * 0.31 + f.slot * 1.7) + 0.05 * Math.sin(this.t * 0.73));
+      want.dip = Math.max(want.dip, 0.13 * k);
     }
 
     // The floor shakes.

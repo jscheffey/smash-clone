@@ -27,24 +27,31 @@ airport has `fixed: true` and carries whoever stands on it (`rideAlong`, roll.js
 
 Fighters ease each other apart here too (`makeRoom`, ../demolition/bodies.js). One big thing happens at a time (`settled`). At the slower pace, in frames of play:
 
-- **Engine**, from 1020, again 900 after each run: 130 warning (its lip glows amber), 200 pulling
-  (red). It pulls along the roof in front of its mouth, from 1.2 wu/frame at 330 wu to 7.4 at the
-  mouth; a shield braces (× 0.45); over the top of it there is no pull. Whoever goes in comes out of
-  the back 38 frames later with 14% and a launch through the lounge. **A suitcase, bag or the vending
-  machine chokes it**: a bang that hits whoever is in front, and it stops.
-- **Buggy**, once, from 1800: 100 warning (it pulls out into the lane, lamp flashing), then through
-  anyone in the way, the glass and the bridge, into the jet's tail and down.
-- **Take-off**, from 2820: 160 warning, the bridge tears off, a taxi, then full power; the wheels
-  leave the ground 860 frames after it moves. Feet on the ground at more than 6.5 wu/frame are swept
-  from under you (4%, a tumble back along the runway). Overtime then closes in on the jet.
+- **Engine**, from 780, again 780 after each run, so twice before the jet leaves: 130 warning (its lip
+  glows amber), 200 pulling (red). It pulls along the roof in front of its mouth, from 1.2 wu/frame at
+  330 wu to 7.4 at the mouth; a shield braces (× 0.45); over the top of it there is no pull. Whoever
+  goes in comes out of the back 38 frames later with 16% and a launch through the lounge that finishes
+  the badly hurt. **A suitcase, bag or the vending machine chokes it**: a bang that hits whoever is in
+  front, and it stops. It has to be thrown, or stand close by: one left on the roof mostly holds its ground.
+- **Its blast** (`blastAt`), while it pulls: everything behind it is blown to the left, 5 wu/frame at
+  the tail to 1.7 at the far end of the lounge (× 0.45 behind a shield, × 1.25 off the floor). The
+  lounge's end wall shelters whoever is behind it for 80 frames, cracking, then bursts and it blows
+  through. Before this, most of the fighting was on the pier and the engine reached nobody there.
+- **Buggy**, once, from 1560: 100 warning (it pulls out into the lane, lamp flashing), then through
+  anyone in the way, the glass and the bridge, into the jet's tail and down. 18%.
+- **Take-off**, from 2580: 160 warning, the bridge tears off, a taxi, then full power; the wheels
+  leave the ground 720 frames after it moves. Feet on the ground at more than 6.5 wu/frame are swept
+  from under you (4%, a tumble back along the runway). The engine stays off
+  until it is in the air. Overtime then closes in on the jet.
 
 Glass takes 16 damage a pane (three high at each end of the lounge); a launched body goes straight
 through. The bridge's two lengths have 80 hp each. The belt brings another suitcase now and then, up to
 seven loose things.
 
-CPU matches, 20 seeds, normal level, slower pace: four fighters median 81 s (75 to 100), about 0.8
-hits a second, every match reaches the take-off, and 108 of 140 knockouts come after the jet starts to
-leave; duels median 76 s. Original pace: about 58 s.
+CPU matches at the slower pace, 120 seeds, normal level: four fighters median 77 s (nine in ten under
+84), first knockout at 22 s, 43% of knockouts before the jet starts to leave; duels median 65 s, first
+at 30 s, 49%. Before the blast, the second run and a suitcase that stays put, those were 32 s and 29%,
+43 s and 37%. Original pace: about 56 s.
 
 ## How it looks (cosmetic, js/airport/)
 

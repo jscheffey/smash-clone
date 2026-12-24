@@ -2,6 +2,7 @@
 // stage's floors and shows. Pure and cosmetic.
 import { FRAMING, Framing } from '../demolition/framing.js';
 import { GATE } from './gate.js';
+import { ROLL } from './roll.js';
 
 export class GateFraming extends Framing {
   /** 0 the deck (lounge, bridge, the jet's back), 1 the ground, null: in the air, or somewhere of their own. */
@@ -20,7 +21,7 @@ export class GateFraming extends Framing {
     if (engine.mode === 'warn' || engine.mode === 'pull') out.push({ x: GATE.engine.right - 40, y: 0, pull: k });
     if (roll.mode === 'warn' || (roll.mode === 'roll' && roll.t < 260)) out.push({ x: GATE.engine.left, y: 0, pull: k }, { x: GATE.jet.nose, y: 40, pull: k });
     // And the moment it leaves the ground.
-    if (roll.mode !== 'gate' && roll.t > 820 && roll.t < 1000) out.push({ x: 60, y: -200, pull: 0.8 }, { x: GATE.jet.nose, y: 200, pull: 0.8 });
+    if (roll.mode !== 'gate' && roll.t > ROLL.lift - 40 && roll.t < ROLL.lift + 140) out.push({ x: 60, y: -200, pull: 0.8 }, { x: GATE.jet.nose, y: 200, pull: 0.8 });
     return out;
   }
 }

@@ -120,7 +120,7 @@ class FighterView {
   }
 
   /** One simulation step: the animation, and the floppy body if it has the fighter. */
-  step(f, game, events, of, alarms, aside = 0, shown = null) {
+  step(f, game, events, of, alarms, aside = 0, shown = null, wind = 0) {
     this.wasAside = this.aside;
     this.aside += ((shown === null ? aside : SHOW.forward) - this.aside) * (f.out ? 1 : PASSING.ease);
     this.root.position.z = 0; // the floppy body and the hands work on the plane; draw() moves the lot
@@ -154,7 +154,7 @@ class FighterView {
 
     this.grapple.step(f, game, mine, (f.limp ?? 0) > 0, of);
     const busy = this.grapple.reels || f.state === 'hitstun' || !!(extra && !extra.carry);
-    this.alive.step(f, game, events, alarms, { busy, cheer: this.cheer });
+    this.alive.step(f, game, events, alarms, { busy, cheer: this.cheer, wind });
   }
 
   /** Caught in the toilet's burst: `k` blue all over, for some seconds. */
@@ -254,7 +254,7 @@ export class Fighters {
    *  { id, age }: who is picked and for how many steps. */
   step(game, events, alarms = [], picked = null) {
     const aside = asides(game.fighters);
-    for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple, alarms, aside[f.id], picked?.id === f.id ? picked.age : null);
+    for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple, alarms, aside[f.id], picked?.id === f.id ? picked.age : null, this.windOn?.(f, game) ?? 0);
   }
 
   /** Once they are all drawn: the hands of anyone holding somebody, or something (`lumps`). */

@@ -5,10 +5,10 @@
 import { dodgeThrown, propCpu } from '../demolition/propscpu.js';
 import { countTurn, hangBack } from '../demolition/turns.js';
 import { BUGGY } from './buggy.js';
-import { pullAt } from './engine.js';
+import { ENGINE, blastAt, pullAt } from './engine.js';
 import { GATE } from './gate.js';
 
-const HEEDS = { engine: 0.7, buggy: 0.65, roll: 0.92 };
+const HEEDS = { engine: 0.7, blast: 0.7, buggy: 0.65, roll: 0.92 };
 
 /** The floor the CPU treats as "the stage" (cpu.js). */
 export function groundFor(stage, self, brain) {
@@ -62,6 +62,7 @@ export function adjustCpu(stage, brain, self, target, want) {
   if (leaving && self.x < GATE.engine.left && here.kind !== 'pod' && heeds(brain, 'roll', 0)) return board(brain, stage, self, here, want);
   if (leaving && here.kind === 'base') return climb(brain, stage, self, target, site, want);
   if (fleeEngine(brain, self, site, want) || fleeBuggy(brain, self, site.buggy, want) || dodgeThrown(brain, self, site, want)) return;
+  if (standBlast(brain, self, here, target, site, want)) return;
   const lane = floorOf(here, self);
   if (propCpu(brain, self, target, want, held, lane)) return hopPod(self, want);
   if (held) hangBack(stage.turns, self, target, want, lane);
@@ -143,6 +144,17 @@ function fleeEngine(brain, self, site, want) {
     want.dirX = -1;
     want.jump = want.holdJump = self.grounded || (self.vy > 0 && self.airJumpsLeft > 0);
   }
+  return true;
+}
+
+/** In the blast with a drop behind: dig in, or get away from it. Anywhere else they fight on. */
+function standBlast(brain, self, here, target, site, want) {
+  const push = blastAt(site, self.x, self.y);
+  if (!push || self.x - here.left > 90 || !heeds(brain, 'blast', site.engine.runs)) return false;
+  const near = target && !target.out && Math.abs(target.x - self.x) < 70 && Math.abs(target.y - self.y) < 60;
+  if (near) return false;
+  only(want, 1);
+  if (push * ENGINE.brace < 1 && self.x - here.left < 30) want.shield = true;
   return true;
 }
 

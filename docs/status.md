@@ -231,6 +231,12 @@ jet's tail that swallows people and spits them through the lounge, a runaway bug
 the jet takes off with everyone on it. Awaits his playtest: is the engine fair, does the take-off come
 at the right time, and is it different enough from the Demolition Site.
 
+**The Airport, round two (2026-12-24):** the first half was a warm-up: the engine only reached people on the
+roof, where few were, and the suitcase standing there kept choking it. Its blast now blows over the bridge
+and, once the glass bursts, through the lounge; it runs twice before the jet leaves; it and the buggy hit
+harder; the taxi is shorter. First knockout at 22 s rather than 32 (four CPUs). Playtest: is being blown
+about funny or a nuisance, and is the engine now too strong?
+
 **Demolition Site, attack trails (2026-12-24):** each fighter's attacks leave their own trail (teal
 slashes, thick juice, purple and gold bat arcs; red on the Juice), a glint warns of a big hit, and hit
 bursts are smaller, point the way of the blow and carry its owner's colours. Cosmetic only. Unchecked:
