@@ -27,15 +27,15 @@ export const SITE_ROSTER = ['brawler', 'kettle', 'slugger'];
 
 /**
  * A new match on a fresh site. `lineup` as Game takes it; `pace` is a key of PACES (pace.js);
- * `extra` overrides the rules.
+ * `times` overrides the site's timetable (practice.js) and `extra` the rules.
  */
-export function siteGame({ lineup, seed, pace: name = 'original', ...extra }) {
+export function siteGame({ lineup, seed, pace: name = 'original', times = null, ...extra }) {
   const pace = paceOf(name);
   const game = new Game({
     ...RULES,
     ...pace.rules,
     ...extra,
-    stage: createSiteStage(pace),
+    stage: createSiteStage(times ? { ...pace, site: { ...pace.site, ...times } } : pace),
     lineup: lineup.map((e) => ({ ...e, character: heaver(pacedCharacter(e.character, pace)) })),
     cpuSeed: seed,
   });

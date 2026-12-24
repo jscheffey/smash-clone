@@ -17,6 +17,8 @@ import { Hud } from './hud.js';
 import { SITE_ROSTER, siteGame } from './match.js';
 import { Lobby } from './online.js';
 import { PACES } from './pace.js';
+import { PracticePanel } from './panel.js';
+import { Practice, Tried, practiceGame } from './practice.js';
 import { DemolitionView, QUALITY } from './view.js';
 
 const params = new URLSearchParams(location.search);
@@ -30,6 +32,7 @@ const MODES = {
   slugger: { first: 'slugger', players: 1, labels: ['You'] },
   '2p': { first: 'brawler', players: 2, labels: ['P1', 'P2'] },
   watch: { first: 'brawler', players: 0, labels: [] },
+  practice: { players: 1, labels: ['You', 'Dummy'] }, // (practice.js; `learner` is who)
 };
 let count = params.get('fighters') === '2' ? 2 : 4;
 const labelsFor = (key, n) => Array.from({ length: n }, (_, i) => MODES[key].labels[i] ?? 'CPU');
@@ -57,10 +60,14 @@ let matches = Number(params.get('seed')) || 1;
 let overFor = 0;
 let slowParity = 0;
 let slowThird = 0;
+let learner = SITE_ROSTER.includes(params.get('who')) ? params.get('who') : 'brawler';
+let practice = null; // { tidy, tried } while practising
+let halfParity = 0;
 
 function newGame(key, extra = {}) {
   const spec = MODES[key];
   matches++;
+  if (key === 'practice') return practiceGame({ character: learner, pace, seed: matches });
   const from = SITE_ROSTER.indexOf(spec.first);
   return siteGame({
     pace,
@@ -78,7 +85,7 @@ function newGame(key, extra = {}) {
 function describeModes() {
   const four = count === 4;
   const solo = four ? 'against three CPUs' : 'against the CPU';
-  const said = { chud: solo, kettle: solo, slugger: solo, '2p': four ? 'one keyboard, two CPUs join' : 'one keyboard', watch: four ? 'four CPUs' : 'CPU against CPU' };
+  const said = { practice: 'learn every move', chud: solo, kettle: solo, slugger: solo, '2p': 'one keyboard', watch: four ? 'four CPUs' : 'CPU against CPU' };
   for (const b of document.querySelectorAll('[data-start]')) if (said[b.dataset.start]) b.querySelector('small').textContent = said[b.dataset.start];
   for (const b of document.querySelectorAll('[data-count]')) b.classList.toggle('on', Number(b.dataset.count) === count);
 }
@@ -115,6 +122,10 @@ function show(name) {
   $('hud').hidden = name === 'menu' || name === 'online' || name === 'loading';
   $('touch').hidden = !(touch && name === 'match');
   $('hint').hidden = name !== 'match' || touch;
+  const learning = name === 'match' && mode === 'practice';
+  $('practice').hidden = !learning;
+  document.body.classList.toggle('practising', learning);
+  view.inset = learning && !touch ? $('practice').offsetWidth : 0;
   view.attract = name === 'menu' || name === 'online';
   setBindings();
   for (const input of inputs) {
@@ -145,11 +156,28 @@ function startMatch(key) {
   overFor = 0;
   view.reset(game, game.fighters.slice(0, MODES[key].players).map((f) => f.id));
   hud.reset(game, labelsFor(key, game.fighters.length));
-  $('hint').innerHTML = key === '2p'
+  practice = key === 'practice' ? { tidy: new Practice(game, panel.damage), tried: new Tried(learner) } : null;
+  if (practice) {
+    panel.show(learner);
+    panel.update(practice.tried);
+  }
+  $('hint').innerHTML = practice
+    ? '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump, twice for a second one · <kbd>R</kbd> start again · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu'
+    : key === '2p'
     ? '<b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>W</kbd> jump <kbd>F</kbd> attack <kbd>E</kbd> special <kbd>G</kbd> shield · <b>P2</b> arrows <kbd>/</kbd> attack <kbd>;</kbd> special <kbd>,</kbd> shield · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu'
     : '<kbd>←</kbd><kbd>→</kbd> run <kbd>↑</kbd>/<kbd>Space</kbd> jump <kbd>J</kbd> attack <kbd>L</kbd> special <kbd>K</kbd> shield (+ attack grabs a rival, or lifts a drum or a block: attack throws it) · <kbd>↓</kbd>+<kbd>L</kbd> in the air pounds the floor · <kbd>R</kbd> restart · <kbd>P</kbd> other pace · <kbd>Esc</kbd> menu';
   show('match');
 }
+
+const panel = new PracticePanel($('practice'), SITE_ROSTER.map((key) => [key, CHARACTERS[key].name]), touch, {
+  who(key) {
+    learner = key;
+    startMatch('practice');
+  },
+  damage(d) {
+    practice.tidy.damage = d;
+  },
+});
 
 /** What each slot of an online match is called here. */
 const onlineLabels = (session) => session.spec.players.map((p, i) => (p.seat === null ? 'CPU' : p.seat === session.seat ? 'You' : `P${i + 1}`));
@@ -225,7 +253,7 @@ function present(events) {
   if (view.sting) siteAudio.sting();
   siteAudio.thud(view.thud, game.frame);
   // The key reminder gets out of the way once the fight is going.
-  if (screen === 'match' && game.frame >= 60 * 12) $('hint').hidden = true;
+  if (screen === 'match' && mode !== 'practice' && game.frame >= 60 * 12) $('hint').hidden = true;
   music.update(screen === 'menu' || screen === 'online' ? 'menu' : game.phase === 'over' ? null : 'construction', game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);
 }
 
@@ -253,11 +281,17 @@ function step() {
   if (view.finishing && (slowThird = (slowThird + 1) % 3)) return;
   if (game.phase === 'over' && overFor < MATCH.slowMoFrames && (slowParity ^= 1)) return;
 
+  if (practice && mode === 'practice' && panel.half && (halfParity ^= 1)) return;
+
   let frames = [NO_INPUT, NO_INPUT];
   if (screen === 'match') frames = [inputs[0].sample(), inputs[1].sample()];
   if (game.players === 0) game.step([]);
   else if (game.players === 2) game.step(frames);
   else game.step(frames[0]);
+  if (practice && mode === 'practice') {
+    practice.tidy.tend();
+    if (practice.tried.see(game.fighters[0])) panel.update(practice.tried);
+  }
   present(game.events);
 
   if (mode === null && (game.site.broken > 16 || game.frame > 60 * 50)) backdrop();
@@ -389,7 +423,8 @@ function render(alpha, now) {
   readMeter(now);
   const paced = mode !== 'online'; // online never slows down: everyone keeps the same pace
   const slowed = paced && game.phase === 'over' && overFor < MATCH.slowMoFrames;
-  view.draw(game, paced && view.finishing ? (alpha + slowThird) / 3 : slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
+  const half = mode === 'practice' && panel.half;
+  view.draw(game, half ? (alpha + (halfParity ? 1 : 0)) / 2 : paced && view.finishing ? (alpha + slowThird) / 3 : slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
   if (screen !== 'menu' && screen !== 'online') hud.draw(game, view.toScreen, alpha);
 }
 
