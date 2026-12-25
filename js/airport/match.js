@@ -2,7 +2,7 @@
 // characters are the Demolition Site's; the stage and its timetable are this one's.
 import { MATCH } from '../config.js';
 import { Game } from '../game.js';
-import { ELBOW } from '../demolition/bodies.js';
+import { BOWL, ELBOW } from '../demolition/bodies.js';
 import { PACES, pacedCharacter, pacedCpu, paceOf } from '../demolition/pace.js';
 import { CARRY, PROPS, heaver } from '../demolition/props.js';
 import { FETCH } from '../demolition/propscpu.js';
@@ -59,6 +59,6 @@ export function onlineAirportGame(spec) {
 }
 
 // Bump when the airport's rules change in code; changes to the numbers are caught by the hash.
-const PROTOCOL = 7;
+const PROTOCOL = 8;
 
-export const AIRPORT_BUILD = checksum({ page: 'airport', protocol: PROTOCOL, game: BUILD, ROSTER, RULES, ELBOW, GATE, TIMES, ENGINE, BUGGY, ROLL, SLIDE, PROPS, CARRY, FETCH, PACES });
+export const AIRPORT_BUILD = checksum({ page: 'airport', protocol: PROTOCOL, game: BUILD, ROSTER, RULES, ELBOW, BOWL, GATE, TIMES, ENGINE, BUGGY, ROLL, SLIDE, PROPS, CARRY, FETCH, PACES });

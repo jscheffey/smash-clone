@@ -2,6 +2,8 @@
 // bodies: finding the floor under them, putting them right after a floor has gone, keeping them out of
 // each other, and knocking them limp. Pure, like the stages.
 
+import { PROPS } from './props.js';
+
 // A big hit knocks a fighter limp: no control for base + per × (speed − minSpeed) frames, and at
 // least `lie` frames of that on the floor once it has landed.
 export const LIMP = {
@@ -11,6 +13,17 @@ export const LIMP = {
   safe: 10, // frames nothing touches whoever comes round in the air,
   caught: 2.5, // and how fast they are falling then, at most
   rouse: { least: 0.25, more: 0.7, wait: 14 }, // CPUs: how likely to (by `escapeChance`), and how late at most
+};
+// Bowling: whoever a big hit sends flying knocks down whoever is in the way (combat.js bodyHits, as a
+// thrown fighter does, only softer), and shoves what is lying about. Nobody they knock down bowls on.
+export const BOWL = {
+  minSpeed: 16.5, // a launch this fast
+  frames: 40, // for this long,
+  still: 9, // while it still flies this fast
+  keep: 0.85, // of its sideways speed after it has gone through somebody
+  damage: 4, // to whoever it hits, however fast it is,
+  base: 5.5, per: 0.28, growth: 0.02, angle: 58, // launched at base + per × its speed: knocked over, not out
+  shove: { x: 0.5, up: 5.5 }, // a block or a suitcase in the way: this share of its speed, and up
 };
 const HEAVY = ['wreckingball', 'crane', 'buggy', 'engine'];
 
@@ -68,6 +81,28 @@ export function settle(stage, f) {
   if (f.splat > 0) {
     const touch = { left: f.x - hw - 3, right: f.x + hw + 3, top: f.y - f.p.ecbHeight - 3, bottom: f.y - 1 };
     if (!stage.solids.some((s) => overlaps(touch, s))) f.splat = 1; // the wall it stuck to is gone
+  }
+}
+
+/** After a step's hits: whoever is sent flying is a bowling ball, until they slow down or hit somebody. */
+export function bowl(game, events, seen) {
+  for (let n = 0; n < seen; n++) {
+    const e = events[n];
+    if (e.type !== 'hit' || e.body || !(e.strength >= BOWL.minSpeed)) continue;
+    const f = game.fighters.find((o) => o.id === e.id);
+    if (!f || f.out || f.state !== 'hitstun') continue;
+    const { damage, base, per, growth, angle, still, keep } = BOWL;
+    f.bodyHit = { owner: e.by ?? null, key: `bowl:${f.id}:${game.frame}`, frames: BOWL.frames, hitIds: [], soft: { damage, base, per, growth, angle, still, keep } };
+  }
+  for (const f of game.fighters) {
+    if (!f.bodyHit?.soft || f.out || f.frozen) continue;
+    const body = f.hurtboxRect();
+    for (const q of game.site.loose) {
+      const c = PROPS[q.kind];
+      if (q.state !== 'idle' || !overlaps(body, { left: q.x - c.w / 2, right: q.x + c.w / 2, top: q.y - c.h, bottom: q.y })) continue;
+      Object.assign(q, { state: 'falling', vx: f.vx * BOWL.shove.x, vy: -BOWL.shove.up });
+      events.push({ type: 'propshove', id: f.id, kind: q.kind, x: q.x, y: q.y - c.h / 2, strength: Math.abs(f.vx) });
+    }
   }
 }
 

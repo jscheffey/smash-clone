@@ -380,3 +380,7 @@ spins; and they hang from both hands and climb knee first. Only the picture: tim
 regrab loops ([grabs.md](grabs.md)); an online match goes on while someone's tab is in the background; the host can
 start without whoever wandered off, or remove them; guests are told when the match is waiting; and all five fighters
 can be picked in the breakable stages' rooms. `ONLINE.protocol` 9. See [online.md](online.md).
+
+**Bowling (2026-12-25):** on the breakable stages a launched fighter knocks over whoever is in the way (about 8 times
+a match of four on the Demolition Site, 3 or 4 at the Airport; match length unchanged). `SITE_PROTOCOL` 15, the
+Airport's 8. Needs a person: whether it reads as funny or as being hit by nothing.

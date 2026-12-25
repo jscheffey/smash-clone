@@ -287,7 +287,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
     }
   }
 
-  for (const h of hits) if (h.body) h.body.vx *= c.bodyHitRecoil; // the thrown body bonks off
+  for (const h of hits) if (h.body) h.body.vx *= h.keep ?? c.bodyHitRecoil; // the thrown body bonks off
 
   const strongest = new Map(); // victim → the hit that launches it
   for (const hit of hits) {
@@ -535,11 +535,11 @@ function bodyHits(fighters, hits, c) {
     if (!bh || body.frozen) continue;
     const swung = body.state === 'grabbed'; // whirled round by its holder rather than flying
     const speed = swung ? bh.speed : Math.sqrt(body.vx * body.vx + body.vy * body.vy);
-    if (speed < c.bodyHitMinSpeed) {
+    if (speed < (bh.soft?.still ?? c.bodyHitMinSpeed)) {
       body.bodyHit = null;
       continue;
     }
-    const data = bodyHitData(speed, c);
+    const data = bodyHitData(speed, c, bh.soft);
     const rect = body.hurtboxRect();
     for (const victim of fighters) {
       if (victim === body || victim.id === bh.owner || !hittable(victim) || bh.hitIds.includes(victim.id)) continue;
@@ -547,13 +547,17 @@ function bodyHits(fighters, hits, c) {
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
       bh.hitIds.push(victim.id);
-      hits.push({ body, swung, by: bh.owner, victim, data, mul: 1, hitbox: rect, hurtbox, bodyKey: bh.key, splatted: victim.splat > 0 });
+      hits.push({ body, swung, by: bh.owner, victim, data, keep: bh.soft?.keep, mul: 1, hitbox: rect, hurtbox, bodyKey: bh.key, splatted: victim.splat > 0 });
     }
   }
 }
 
-/** Hit data of a thrown body flying at `speed` (wu/frame). */
-export function bodyHitData(speed, c = COMBAT) {
+/**
+ * Hit data of a thrown body flying at `speed` (wu/frame). `soft` is a gentler blow with numbers of its
+ * own ({ damage, base, per, growth, angle }): a launched fighter on the breakable stages (BOWL, demolition/bodies.js).
+ */
+export function bodyHitData(speed, c = COMBAT, soft = null) {
+  if (soft) return { damage: soft.damage, baseKnockback: soft.base + speed * soft.per, knockbackGrowth: soft.growth, angle: soft.angle, launchDir: 'velocity', hitstunMul: 1, group: 0 };
   return {
     damage: Math.round(speed * c.bodyHitDamagePerSpeed),
     baseKnockback: c.bodyHitBaseKnockback + speed * c.bodyHitKnockbackPerSpeed,

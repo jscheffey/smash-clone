@@ -257,6 +257,14 @@ stage.
   worst tenth of these spells 1.9 → 1.7 s, the worst hundredth 3.8 → 3.2 s; pressing every time, 3.5 s at
   most. Hits and match length are the same.
 
+**Bowling** (`BOWL`, `bowl` in bodies.js; both breakable stages): whoever is launched at `minSpeed` or more
+knocks over whoever is in the way while still flying at `still` or more, and shoves loose props
+(`propshove`). It is a thrown fighter's body hit ([grabs.md](grabs.md)) with softer numbers of its own
+(`bodyHit.soft`): 4%, a launch that knocks down and only finishes the badly hurt, credited to whoever
+sent the first one flying. The flyer hardly slows (`keep`), can take several, and those don't bowl on.
+40 CPU matches of four before and after: here 0.1 → 8.1 body hits a match, median length 82 → 82 s,
+time limp 11.8 → 12.3%; at the Airport 0.1 → 3.5, 78 → 81 s, 8.5 → 8.8%.
+
 The limp rule, and putting fighters right after a floor has gone, are in `bodies.js` (pure, `LIMP`),
 which any breakable stage can use.
 
