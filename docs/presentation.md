@@ -197,6 +197,16 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
     recoveries are loose, squash wobbles, hit-pause holds). On top: a guard-stance idle, a run cycle
     (`gait`), shoulders and hips twisting into punches, lean on speeding up and stopping, a dip on
     landing, lagging hands, and a swing through the camera side on turning.
+  - In the air between moves js/airborne.js (`Airborne`, pure; key poses in `AIR`) has the say, by how far
+    along the jump he is (`along`: 0 leaving the floor, 0.5 the top, 1 falling as fast as he falls), so nobody
+    holds one pose from the floor to the top: a push off behind one fist, knees gathered, legs down for the floor.
+    Off a run it is a leap from whichever foot was ahead. The second jump is a tucked somersault, a drop with ▼
+    goes heel first, and walking off an edge skips the push. `AIR_STYLE` is what a fighter does his own way:
+    Napoleon goes round upright on one leg, a hand on his hat; the Professor runs on nothing; Juice Boy treads
+    water; the Slugger's bat trails, then goes up over his head (`SWING`, js/sluggeranim.js). The far arm is always the
+    one in front: turned to the camera, the other way round crosses both over the face.
+  - Landing, knees and arms take the weight and he gets up out of it; captured stances (Chud, the Slugger)
+    wait for that (`ChudClips.settle`).
   - Attacks are hand-set key poses per move id (`movePose`: phases 'w'/'a'/'r' of the move's own
     startup/active/recovery, so the strike lands with the hitbox). Change a move's feel in its `TRACKS`
     (js/chudmoves.js, js/juicemoves.js). Moves without a track use the generic poses.

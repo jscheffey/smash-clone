@@ -2,6 +2,7 @@
 // with the bat up by his back shoulder, and where the bat points in every state that has no key poses
 // of its own (those are in sluggermoves.js). Pure (no DOM, clock or randomness) and cosmetic.
 import { Animator, CHEER_RATE } from './anim3d.js';
+import { through } from './curve.js';
 import { GUARD, SLUGGER_MOVES } from './sluggermoves.js';
 
 const PI = Math.PI;
@@ -16,6 +17,19 @@ const ARM = 0.64;
 /** The channels the Animator doesn't have (see sluggermoves.js). */
 const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'two', 'ik', 'needle', 'flex'];
 
+/** Where his fists and the bat are along a jump (airborne.js), and as he goes over. */
+const SWING = {
+  times: [0, 0.25, 0.5, 0.78, 1],
+  keys: [
+    { gx: 0.12, gy: -0.12, gz: 0.34, az: PI - 0.5, el: -0.55 },
+    { gx: -0.1, gy: 0.16, gz: 0.32, az: PI - 0.7, el: 0.3 },
+    { gx: -0.28, gy: 0.38, gz: 0.27, az: GUARD.az, el: GUARD.el - 0.15 },
+    { gx: -0.2, gy: 0.56, gz: 0.24, az: GUARD.az * 0.6, el: GUARD.el + 0.3 },
+    { gx: -0.14, gy: 0.68, gz: 0.22, az: 0, el: 2.1 },
+  ],
+  tuck: { gx: 0.22, gy: -0.02, gz: 0.32, az: PI - 0.5, el: 0.9 },
+};
+
 /** Where the bat is: in his hands, or slung on his back while they're busy. */
 export function carry(f) {
   const { state, move } = f;
@@ -28,7 +42,7 @@ export function carry(f) {
 
 export class SluggerAnimator extends Animator {
   constructor() {
-    super({ body: SLUGGER_BODY, moves: SLUGGER_MOVES });
+    super({ body: SLUGGER_BODY, moves: SLUGGER_MOVES, air: { lead: 'F' } });
     this.turn = { idle: 0.66, busy: 0.42 };
     this.farLeads = true;
     this.cheer = null; // steps into the winner's dance
@@ -127,8 +141,12 @@ export class SluggerAnimator extends Animator {
     } else if (f.state === 'landing' || f.state === 'jumpsquat') {
       grip(0.18, -0.04, 0.36, PI - 0.7, 0.35);
     } else if (!f.grounded) {
-      if (f.vy > 3) grip(-0.02, 0.5, 0.26, 0, 2.2 + Math.sin(t * 0.3) * 0.12); // up over his head
-      else grip(-0.3, 0.4, 0.26, GUARD.az, GUARD.el - 0.1);
+      // Dragged up after him, over his back shoulder at the top, and up over his head on the way down;
+      // hugged in as he goes over.
+      const { along, tucked } = this.flight ?? { along: 1, tucked: 0 };
+      const bat = through(SWING.keys, SWING.times, along);
+      for (const k in bat) T[k] = bat[k] + (SWING.tuck[k] - bat[k]) * tucked;
+      T.el += Math.sin(t * 0.3) * 0.08 * (1 - tucked);
     } else if (Math.abs(f.vx) > 0.5) {
       grip(0.06, 0.1 + Math.sin(t * 0.37) * 0.03, 0.36, PI - 0.3, 0.55); // over his shoulder
     } else if (f.juiceFrames > 0) {

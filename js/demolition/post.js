@@ -28,7 +28,7 @@ const down = `
       float soft = clamp(bright - threshold + 0.4, 0.0, 0.8);
       soft = soft * soft / 1.6;
       c *= max(soft, bright - threshold) / max(bright, 1e-4);
-      c = min(c, vec3(12.0));
+      c = min(c, vec3(5.0)); // (the sun in a puddle, or a flash, lights up its surroundings, not half the picture)
     }
     gl_FragColor = vec4(c, 1.0);
   }`;
@@ -199,6 +199,7 @@ const composite = `
   uniform float near, far, focus, dof, exposure, bloomStrength, aberration, time, flash, darken;
   uniform vec4 waves[3]; // centre (uv), radius, strength
   uniform float aspect, shading, mirrors, shafts;
+  uniform vec2 sunAt;
   varying vec2 vUv;
   vec3 aces(vec3 x) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -232,9 +233,14 @@ const composite = `
       float blur = smoothstep(focus + 220.0, focus + 1500.0, dist) * dof;
       c = mix(c, texture2D(soft, uv).rgb, blur);
     }
-    // The glare stays mostly behind the fight, so nobody is lost in it.
-    if (shafts > 0.0) c += texture2D(rays, uv).rgb * shafts * mix(0.4, 1.0, smoothstep(focus + 100.0, focus + 500.0, dist));
-    c += texture2D(bloom, uv).rgb * bloomStrength;
+    // The glare stays behind the fight, so nobody is lost in it: whoever is in front of the sun has little of it on them.
+    float front = 1.0 - smoothstep(focus + 100.0, focus + 500.0, dist);
+    float glare = 0.0;
+    if (shafts > 0.0) {
+      c += texture2D(rays, uv).rgb * shafts * mix(1.0, 0.12, front);
+      glare = front * min(1.0, shafts * 8.0) * (1.0 - smoothstep(0.08, 0.42, length((uv - sunAt) * vec2(aspect, 1.0))));
+    }
+    c += texture2D(bloom, uv).rgb * bloomStrength * (1.0 - 0.75 * glare);
     c *= exposure;
     c = aces(c);
     // Grade: a little more colour and contrast, cool shadows and warm lights.
@@ -274,7 +280,7 @@ export class Post {
       flash: { value: 0 }, darken: { value: 0 }, aspect: { value: 16 / 9 },
       waves: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
       shade: { value: null }, glass: { value: null }, rays: { value: null },
-      shading: { value: 0 }, mirrors: { value: 0 }, shafts: { value: 0 },
+      shading: { value: 0 }, mirrors: { value: 0 }, shafts: { value: 0 }, sunAt: { value: new THREE.Vector2() },
     });
     // What the passes that work from depth share.
     this.eye = { depth: { value: null }, lens: { value: new THREE.Vector2() }, near: { value: 10 }, far: { value: 20000 } };
@@ -406,6 +412,7 @@ export class Post {
     }
     u.rays.value = deep.rays.texture;
     u.shafts.value = strength * 0.22;
+    u.sunAt.value.set(x, y);
   }
 
   render(scene, camera, { sunDir = [0, 0, -1], shafts = 0 } = {}) {

@@ -30,7 +30,7 @@ export const HEAVY_SPRINGS = {
 
 export class JuiceAnimator extends Animator {
   constructor() {
-    super({ body: JUICE_BODY, moves: JUICE_MOVES });
+    super({ body: JUICE_BODY, moves: JUICE_MOVES, air: { raise: -0.9, tread: 0.24, rate: 0.27, beat: 0.2 } }); // treading water
     this.springs = HEAVY_SPRINGS;
     this.turn = { idle: 0.85, busy: 0.75 }; // his face is on the front of the jug: keep it in view
     this.farLeads = true;
@@ -59,7 +59,7 @@ export class JuiceAnimator extends Animator {
     } else if (kind === 'landing') {
       T.hipY -= 0.11;
       T.lean = 0.2;
-      T.armN = DOWN - 0.5;
+      T.armN = DOWN + 0.75; // behind him, not down across his face
       T.armF = DOWN - 0.9;
       T.bendN = T.bendF = 0.5;
       T.outN = T.outF = 0.95;

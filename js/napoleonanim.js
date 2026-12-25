@@ -21,7 +21,7 @@ const FACE_TWIST = 0.35;
 
 export class NapoleonAnimator extends Animator {
   constructor() {
-    super({ body: NAPOLEON_BODY, moves: NAPOLEON_MOVES });
+    super({ body: NAPOLEON_BODY, moves: NAPOLEON_MOVES, air: { raise: -0.9, tread: 0.05, rate: 0.16, beat: 0.03, twirl: true } });
     this.turn = { idle: 0.95, busy: 0.72 };
     this.farLeads = true;
     this.cheering = false;
@@ -110,9 +110,7 @@ export class NapoleonAnimator extends Animator {
       for (const k of EXTRA) T[k] = GUARD[k];
       if (!ease) T.ik = T.tuck = T.hip = 0;
       if (!f.grounded && !rag && f.state !== 'ledge' && f.state !== 'ledgeclimb') {
-        // The near arm not across his face, the far one out in front, where his body doesn't hide it.
-        T.armN = Math.max(T.armN, DOWN + 0.25);
-        T.armF = clamp(T.armF, DOWN - 1.3, DOWN - 0.8);
+        this.aloft(T, f, extra);
       } else if (f.state === 'run' && f.grounded && !rag && !extra && !(f.hatOff > 0)) {
         // Running, that hand is up holding his hat on.
         T.armF = -DOWN + 0.25;
@@ -133,6 +131,22 @@ export class NapoleonAnimator extends Animator {
       springs[k] ??= this.springs.quick;
     }
     return out;
+  }
+
+  /** In the air the near arm stays off his face, and the far hand goes up to his hat as he drops or spins. */
+  aloft(T, f, extra) {
+    if (f.state !== 'air' || extra) {
+      T.armN = Math.max(T.armN, DOWN + 0.25);
+      T.armF = clamp(T.armF, DOWN - 1.3, DOWN - 0.8);
+      return;
+    }
+    const { along, tucked } = this.flight;
+    T.nod = Math.max(T.nod, 0) + 0.12; // or it is the inside of his hat that shows
+    T.armN = DOWN + 0.35 + (T.armN - DOWN - 0.35) * 0.35;
+    const hold = f.hatOff > 0 ? 0 : Math.max(tucked, clamp((along - 0.45) / 0.3, 0, 1));
+    T.armF += (-DOWN + 0.25 - T.armF) * hold;
+    T.bendF += (0.5 - T.bendF) * hold;
+    T.outF += (0.35 - T.outF) * hold;
   }
 
   /** Astride the stick horse: little legs going, bobbing with it. */

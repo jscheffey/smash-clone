@@ -12,7 +12,8 @@
 // Units: model units (a model is 1.9 tall), +x the way the fighter faces, +y up, origin at the feet.
 // Angles are figure.js's: 0 forward, π/2 down, −π/2 up. Sides: N is the limb nearer the camera, F the
 // far one.
-import { hermite, monotoneSlope } from './curve.js';
+import { Airborne } from './airborne.js';
+import { hermite, through } from './curve.js';
 import { poseFigure, timingOf } from './figure.js';
 
 const PI = Math.PI;
@@ -103,22 +104,7 @@ export function movePose(set, id, timing, fr, { turn, turned = false } = {}) {
   const keys = fill(track, set.guard);
   // A back throw turns round partway: its keys before that are for the way he faced then.
   if (turn !== undefined) fr = turned ? Math.max(fr, turn) : Math.min(fr, turn - 0.01);
-  return curve(keys, keys.map(when), fr);
-}
-
-/** The pose at `fr` on a smooth curve (curve.js) through the keys at `times`, channel by channel: the
- *  motion carries on through a key instead of stopping on each one. */
-function curve(keys, times, fr) {
-  let i = 0;
-  while (i < keys.length - 2 && times[i + 1] <= fr) i++;
-  const j = Math.min(i + 1, keys.length - 1);
-  const h = times[j] - times[i];
-  const u = h > 0 ? clamp((fr - times[i]) / h, 0, 1) : 1;
-  const slope = (k, c) => (k <= 0 || k >= keys.length - 1 ? 0
-    : monotoneSlope(keys[k - 1][2][c], keys[k][2][c], keys[k + 1][2][c], times[k] - times[k - 1], times[k + 1] - times[k]));
-  const out = {};
-  for (const c in keys[j][2]) out[c] = hermite(keys[i][2][c], keys[j][2][c], slope(i, c), slope(j, c), h, u);
-  return out;
+  return through(keys.map((k) => k[2]), keys.map(when), fr);
 }
 
 /** A pose as it looks once he has turned to face the other way without moving (channels in place). */
@@ -160,13 +146,15 @@ export function cheerPose(T, n, body) {
 export const CHEER_RATE = 0.21; // radians a step: a hop every half second
 
 export class Animator {
-  /** `body` is the model's legs (CHUD_BODY's shape), `moves` its key poses ({ tracks, guard }). */
-  constructor({ body = CHUD_BODY, moves = { tracks: {}, guard: {} } } = {}) {
+  /** `body` is the model's legs (CHUD_BODY's shape), `moves` its key poses ({ tracks, guard }), `air` his
+   *  way of jumping (airborne.js's AIR_STYLE). */
+  constructor({ body = CHUD_BODY, moves = { tracks: {}, guard: {} }, air = {} } = {}) {
     this.body = body;
     this.moves = moves;
     this.springs = SPRINGS;
     this.turn = { idle: 0.62, busy: 0.35 }; // how far (radians) it is turned from side-on toward the camera
     this.farLeads = false; // which foot is in front: a fighter turned to the camera leads with the far one
+    this.air = new Airborne(air); // how he looks in a jump (airborne.js)
     this.now = null; // channel → value this step
     this.prev = null; // and the step before, to interpolate between
     this.vel = {};
@@ -270,8 +258,12 @@ export class Animator {
       T[`foot${S}p`] = DOWN - (a + bend * 0.5) - (f.grounded ? 0 : 0.35); // toes trail
     };
 
+    const flying = !f.grounded && !rag && kind === 'air' && !extra;
+    if (!flying) this.air.land();
     if (rag) {
       this.ragdoll(T, L, rag, t, hang, pose, fold);
+    } else if (flying) {
+      this.fly(T, f);
     } else if (planted) {
       const kicks = kind === 'kick' || kind === 'sweep';
       if (running) this.run(T, f, speed, fwd, kind === 'dash');
@@ -318,7 +310,7 @@ export class Animator {
     // Weight: lean into speeding up, sit back into stopping; land hard, squash more.
     if (planted) T.lean += clamp(this.accel * 0.16, -0.35, 0.25);
     if (f.grounded && this.lastVy > 3 && this.now) {
-      this.vel.hipY -= Math.min(0.11, this.lastVy * 0.011);
+      this.vel.hipY -= Math.min(0.16, this.lastVy * 0.013);
       this.vel.nod -= 0.09;
       this.vel.sy -= Math.min(0.1, this.lastVy * 0.008);
     }
@@ -329,9 +321,10 @@ export class Animator {
     T.nod += -T.lean * 0.55;
 
     // Which spring each joint gets: strikes snap, recoveries and idling are loose.
-    const arm = striking || kind === 'shield' || extra || kind === 'grabbed' ? 'snap' : rag ? 'quick' : running ? 'quick' : 'loose';
-    const body = striking || extra ? 'quick' : 'loose';
-    const foot = running || striking || rag || extra || !f.grounded ? (striking ? 'snap' : 'quick') : 'loose';
+    const curled = flying && this.flight.tucked > 0.5; // into a somersault: at once
+    const arm = striking || kind === 'shield' || extra || kind === 'grabbed' ? 'snap' : curled ? 'snap' : rag || running || flying || kind === 'jumpsquat' || kind === 'landing' ? 'quick' : 'loose';
+    const body = striking || extra || flying || kind === 'jumpsquat' ? 'quick' : 'loose';
+    const foot = running || striking || rag || extra || !f.grounded ? (striking || curled ? 'snap' : 'quick') : 'loose';
     const springs = {};
     for (const k in T) {
       if (keys && k in keys && !/^(sx|sy)$/.test(k)) {
@@ -343,12 +336,34 @@ export class Animator {
           : /^foot/.test(k) ? foot
             : /^(sx|sy)$/.test(k) ? 'jelly'
               : /^(nod|wrist|scarf)/.test(k) ? 'lazy'
-                : k === 'yaw' ? (striking ? 'quick' : 'loose')
+                : k === 'yaw' ? (striking || flying ? 'quick' : 'loose')
                   : body;
       springs[k] = this.springs[name];
     }
     if (running) for (const k of ['footNx', 'footNy', 'footFx', 'footFy', 'hipY']) springs[k] = this.springs.snap;
     return { target: T, springs };
+  }
+
+  /** In the air between moves: airborne.js's pose, put on his own legs. */
+  fly(T, f) {
+    const fast = Math.abs(this.lastVx) > 0.4 * f.p.runSpeed;
+    const air = this.air.step(f, fast ? (Math.cos(this.phase * TAU) > 0 ? 'N' : 'F') : null);
+    for (const S of ['N', 'F']) {
+      const [a, bend] = air.legs[S];
+      const [x, y] = legPoint(this.body, a, bend);
+      T[`foot${S}x`] = x;
+      T[`foot${S}y`] = T.hipY - 0.04 + y - this.body.ankle;
+      T[`foot${S}p`] = DOWN - (a + bend * 0.5) + air.toe;
+      for (const c of ['arm', 'bend', 'out']) T[c + S] = air[c + S];
+      T[`grow${S}`] = 1;
+    }
+    T.twist = air.twist;
+    T.hipTwist = air.hips;
+    T.lean = air.lean;
+    T.nod = air.nod;
+    T.rot = this.air.style.twirl ? 0 : air.turn;
+    if (this.air.style.twirl) T.yaw += air.turn;
+    this.flight = air;
   }
 
   /** Somebody in his hands: braced, and hauled about by their struggling (grapple3d.js says how hard). */
@@ -411,11 +426,21 @@ export class Animator {
       T.nod += bounce * -0.03;
       T.sx = T.sy = 1; // breathing is in the body, not a scale
     } else if (kind === 'jumpsquat') {
-      T.hipY -= 0.1;
-      T.lean = 0.35;
+      // Down into his legs, arms swung back.
+      T.hipY -= 0.14;
+      T.lean = 0.42;
+      T.armN = DOWN + 0.85;
+      T.armF = DOWN + 1.1;
+      T.bendN = T.bendF = 0.5;
     } else if (kind === 'landing') {
-      T.hipY -= 0.06;
-      T.lean = 0.2;
+      // The weight comes down through his arms too: each drops on the side it is on, not across his face.
+      T.hipY -= 0.1;
+      T.lean = 0.26;
+      for (const S of ['N', 'F']) {
+        T[`arm${S}`] = this.now && Math.cos(this.now[`arm${S}`]) < 0 ? DOWN + 0.7 : DOWN - 0.6;
+        T[`bend${S}`] = 0.5;
+        T[`out${S}`] = 0.6;
+      }
     } else if (kind === 'shield') {
       T.hipY -= 0.05;
       T.lean = 0.14;

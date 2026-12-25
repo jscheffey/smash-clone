@@ -20,7 +20,7 @@ const FACE_TWIST = 0.3;
 
 export class ProfessorAnimator extends Animator {
   constructor() {
-    super({ body: PROFESSOR_BODY, moves: PROFESSOR_MOVES });
+    super({ body: PROFESSOR_BODY, moves: PROFESSOR_MOVES, air: { raise: -0.9, tread: 0.42, rate: 0.36, beat: 0.22 } }); // running on nothing
     this.turn = { idle: 0.95, busy: 0.75 };
     this.farLeads = true;
     this.cheering = false;
@@ -110,8 +110,10 @@ export class ProfessorAnimator extends Animator {
       }
       if (!f.grounded && !rag && f.state !== 'ledge' && f.state !== 'ledgeclimb') {
         // Both arms clear of his body, the far one out in front where it can be seen.
-        T.armN = Math.max(T.armN, DOWN + 0.35);
-        T.armF = clamp(T.armF, DOWN - 1.35, DOWN - 0.8);
+        if (f.state !== 'air' || extra) {
+          T.armN = Math.max(T.armN, DOWN + 0.35);
+          T.armF = clamp(T.armF, DOWN - 1.35, DOWN - 0.8);
+        }
       } else if (f.state === 'run' && f.grounded && !rag && !extra) {
         // Late for something: leaning into it, the far arm pumping well in front.
         T.lean += 0.08;

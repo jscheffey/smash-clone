@@ -42,3 +42,20 @@ export function pathAt(keys, t) {
   for (let c = 1; c < keys[i].length; c++) out.push(hermite(keys[i][c], keys[i + 1][c], slope(i, c), slope(i + 1, c), h, u));
   return out;
 }
+
+/**
+ * The values of `keys` (one object of channels each) reached at `times`, at `t`: from rest at the first
+ * to rest at the last, the motion carrying on through the ones between instead of stopping on each.
+ */
+export function through(keys, times, t) {
+  let i = 0;
+  while (i < keys.length - 2 && times[i + 1] <= t) i++;
+  const j = Math.min(i + 1, keys.length - 1);
+  const h = times[j] - times[i];
+  const u = h > 0 ? Math.max(0, Math.min(1, (t - times[i]) / h)) : 1;
+  const slope = (k, c) => (k <= 0 || k >= keys.length - 1 ? 0
+    : monotoneSlope(keys[k - 1][c], keys[k][c], keys[k + 1][c], times[k] - times[k - 1], times[k + 1] - times[k]));
+  const out = {};
+  for (const c in keys[j]) out[c] = hermite(keys[i][c], keys[j][c], slope(i, c), slope(j, c), h, u);
+  return out;
+}
