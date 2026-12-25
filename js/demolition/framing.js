@@ -1,7 +1,7 @@
 // What the Demolition Site's camera frames (pure and cosmetic: it reads the game, the simulation
 // never reads it). It would sooner stay close to the fight than show everybody at all times: with
 // three or four in, whoever is adrift of the fight (sent flying, coming back from a knockout, out
-// past the edge, alone on another floor) stops pulling the shot wide and gets an arrow at the edge
+// past the edge, alone on another floor) stops pulling the shot wide and gets a badge at the edge
 // of the screen until they are back. Never anyone standing on the floor where the fight is, and
 // never the person at the keyboard: their own fighter is always in the picture.
 import { CAMERA3D } from '../camera3d.js';

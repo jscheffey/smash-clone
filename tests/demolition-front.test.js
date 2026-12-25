@@ -6,6 +6,7 @@ import { NO_INPUT } from '../js/input.js';
 import { ROSTER, airportCast } from '../js/airport/match.js';
 import { SITE_ROSTER, siteCast, siteGame } from '../js/demolition/match.js';
 import { Placings } from '../js/demolition/placings.js';
+import { shown } from '../js/demolition/portraits.js';
 
 for (const [name, cast, roster] of [['the Demolition Site', siteCast, SITE_ROSTER], ['the Airport', airportCast, ROSTER]]) {
   test(`${name}: everybody stands there to be picked, for as long as it takes`, () => {
@@ -66,4 +67,14 @@ test('knocked out by nobody: nobody is credited, and damage counts for whoever h
     { id: 'b', place: 2, kos: 0, dealt: 0, broke: 0 },
     { id: 'c', place: 3, kos: 0, dealt: 0, broke: 0 },
   ]);
+});
+
+test("a face's picture: black stays black, brighter is brighter, and nothing leaves 0..255", () => {
+  assert.equal(shown(0), 0);
+  let last = -1;
+  for (const v of [0, 0.02, 0.1, 0.3, 0.6, 1, 2]) {
+    assert.ok(Number.isInteger(shown(v)) && shown(v) > last, `${v}: ${shown(v)} after ${last}`);
+    last = shown(v);
+  }
+  assert.equal(shown(1000), 255);
 });

@@ -20,6 +20,7 @@ import { Pendant } from './pendant.js';
 import { Particles } from './particles.js';
 import { Pieces } from './pieces.js';
 import { Hang } from './sway.js';
+import { Portraits } from './portraits.js';
 import { Post } from './post.js';
 import { SITE } from './site.js';
 import { STEPS, pixelRatio } from './steady.js';
@@ -66,6 +67,7 @@ export class DemolitionView {
     this.particles = new Particles(THREE, this.scene, this.mats);
     this.swings = new Swings(THREE, this.scene);
     this.post = new Post(THREE, renderer);
+    this.portraits = new Portraits(THREE, renderer, this.scene);
     this.gear = new Gear(THREE, this.scene); // shots, and what fighters leave on the stage
     this.v = new THREE.Vector3();
     this.sooty = new THREE.Color(0x1a1716);
@@ -160,6 +162,16 @@ export class DemolitionView {
       materials: [this.mats],
       bodies: [...this.fighters.views.values()].map((v) => v.facing),
     });
+  }
+
+  /** A picture of `f`'s face, as a data: URL ('' if their model never loaded). */
+  portrait(f, game) {
+    const v = this.fighters.of(f, game);
+    if (v.model && !this.portraits.has(v)) {
+      v.model.pose(f, v.L, 1);
+      v.root.position.set(f.x, -f.y, 0);
+    }
+    return this.portraits.of(v);
   }
 
   resetCamera() {

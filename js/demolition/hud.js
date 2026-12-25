@@ -1,5 +1,6 @@
-// The showpiece's heads-up display, in the page's DOM over the canvas: clock, one card per fighter,
-// the 3-2-1, small name tags and arrows to whoever is off the screen. Nothing pops up on a hit.
+// The showpiece's heads-up display, in the page's DOM over the canvas: clock, one card per fighter
+// with their face on it, the 3-2-1, a small marker over each head and, for whoever is off the screen
+// or behind the cards, a badge with their face at its edge. Nothing pops up on a hit.
 import { PROPS, heldBy } from './props.js';
 
 export const COLOURS = ['#ff4d6d', '#3da5ff', '#ffc93c', '#4be07a'];
@@ -33,33 +34,62 @@ export class Hud {
     this.players = [];
   }
 
-  /** `labels`: what to call each slot ('You', 'CPU', 'P2'). */
-  reset(game, labels) {
+  /**
+   * `labels`: what to call each slot ('You', 'CPU', 'P2'). `faceOf(f)`: a picture of the fighter
+   * (portraits.js), '' if there is none.
+   */
+  reset(game, labels, faceOf = () => '') {
     this.cards.textContent = '';
-    this.cards.classList.toggle('crowd', game.fighters.length > 2); // slimmer cards, clear of the deck
+    this.crowd = game.fighters.length > 2;
+    this.cards.classList.toggle('crowd', this.crowd); // slimmer cards, clear of the deck
     this.tags.textContent = '';
     this.shownCount = '';
+    this.measured = '';
     this.players = game.fighters.map((f, i) => {
+      const face = faceOf(f);
+      const picture = (parent) => {
+        const e = el(parent, 'face');
+        if (face) e.style.setProperty('--who', `url(${face})`);
+      };
       const card = el(this.cards, 'card');
-      card.style.setProperty('--slot', COLOURS[f.slot % 4]);
+      picture(card);
       const head = el(card, 'who');
       el(head, 'name', f.p.name);
-      el(head, 'label', labels[i] ?? '');
+      el(head, 'label');
       const percent = el(card, 'percent');
       const stocks = el(card, 'stocks');
-      const tag = el(this.tags, 'tag', labels[i] ?? '');
-      tag.style.setProperty('--slot', COLOURS[f.slot % 4]);
-      return { card, head, percent, stocks, tag, shown: -1, lives: -1, arrow: el(this.tags, 'arrow') };
+      const tag = el(this.tags, 'tag');
+      const badge = el(this.tags, 'away');
+      const point = el(badge, 'point');
+      picture(badge);
+      for (const e of [card, tag, badge]) e.style.setProperty('--slot', COLOURS[f.slot % 4]);
+      return { card, head, percent, stocks, tag, badge, point, shown: -1, lives: -1 };
     });
-    for (const [i, f] of game.fighters.entries()) this.players[i].arrow.style.setProperty('--slot', COLOURS[f.slot % 4]);
+    labels.forEach((label, i) => this.setLabel(i, label));
   }
 
   /** Call slot `i` something else (online, when a CPU takes someone's fighter over). */
   setLabel(i, label) {
     const p = this.players[i];
     if (!p) return;
-    p.head.querySelector('.label').textContent = label;
-    p.tag.textContent = label;
+    // (Four markers that all say CPU tell nobody anything: those go without a word.)
+    const said = label === 'CPU' ? '' : label;
+    p.head.querySelector('.label').textContent = said;
+    p.tag.textContent = said;
+  }
+
+  /** Where the cards are (CSS px), looked up again only when the page changes size. */
+  measure(w, h) {
+    const size = `${w}x${h}`;
+    if (this.measured === size) return;
+    this.measured = size;
+    const { offsetTop: top, offsetHeight: height } = this.cards;
+    this.above = top < h / 2; // along the top, as on phones
+    this.foot = this.above ? top + height : 0;
+    // Someone standing behind these can't be seen (in a duel the cards are in the corners, out of the way).
+    const [first, last] = [this.players[0]?.card, this.players.at(-1)?.card];
+    this.row = this.crowd && first ? { top, foot: top + height, left: first.offsetLeft, right: last.offsetLeft + last.offsetWidth } : null;
+    this.floor = this.above ? h - 110 : h - (this.crowd ? height + 40 : 110);
   }
 
   /** `toScreen(x, y)`: CSS px of a point of the fighting plane (sim coordinates). */
@@ -81,10 +111,6 @@ export class Hud {
       if (count) this.count.classList.add('pop');
     }
 
-    const w = this.root.clientWidth;
-    const h = this.root.clientHeight;
-    // With the cards along the top (phones), a tag stops under them.
-    const foot = this.cards.offsetTop < h / 2 ? this.cards.offsetTop + this.cards.offsetHeight + 18 : 0;
     game.fighters.forEach((f, i) => {
       const p = this.players[i];
       if (!p) return;
@@ -95,9 +121,9 @@ export class Hud {
         p.percent.innerHTML = `${percent}<span>%</span>`;
         p.percent.style.color = percentColour(percent);
         if (up) {
-          p.percent.classList.remove('jolt');
-          void p.percent.offsetWidth;
-          p.percent.classList.add('jolt');
+          p.card.classList.remove('jolt');
+          void p.card.offsetWidth;
+          p.card.classList.add('jolt');
         }
       }
       if (f.stocks !== p.lives) {
@@ -106,27 +132,36 @@ export class Hud {
         for (let n = 0; n < (f.stocks ?? 0); n++) el(p.stocks, 'pip');
       }
       p.card.classList.toggle('out', !!f.out);
+    });
 
+    const w = this.root.clientWidth;
+    const h = this.root.clientHeight;
+    this.measure(w, h); // (now that there is something on the cards)
+    // With the cards along the top (phones), a marker stops under them.
+    const foot = this.above ? this.foot + 34 : 0;
+    game.fighters.forEach((f, i) => {
+      const p = this.players[i];
+      if (!p) return;
       const x = f.prevX + (f.x - f.prevX) * alpha;
       const y = f.prevY + (f.y - f.prevY) * alpha;
       const feet = toScreen(x, y);
       // (Above whatever is over their head.)
       const load = heldBy(game.site, f);
       const head = toScreen(x, Math.min(y - f.p.ecbHeight, load ? load.y - PROPS[load.kind].h : Infinity) - 14);
-      const on = !f.out && feet.y > 0 && head.y < h && head.x > 0 && head.x < w;
-      p.tag.style.display = f.out ? 'none' : '';
-      p.tag.classList.toggle('away', !on);
+      const mid = toScreen(x, y - f.p.ecbHeight / 2);
+      const { row } = this;
+      const covered = row && (this.above ? mid.y < row.foot : mid.y > row.top) && mid.x > row.left && mid.x < row.right;
+      const on = !f.out && !covered && feet.y > 0 && head.y < h && head.x > 0 && head.x < w;
+      p.tag.style.display = on ? '' : 'none';
       if (on) p.tag.style.transform = `translate(${head.x}px, ${Math.max(head.y, foot)}px) translate(-50%, -100%)`;
-      p.arrow.style.display = !on && !f.out ? '' : 'none';
+      p.badge.style.display = !on && !f.out ? '' : 'none';
       if (!on && !f.out) {
-        const mid = toScreen(x, y - f.p.ecbHeight / 2);
-        const ax = clamp(mid.x, 26, w - 26);
-        const ay = clamp(mid.y, 70, h - 110);
-        p.arrow.style.transform = `translate(${ax}px, ${ay}px) translate(-50%, -50%) rotate(${Math.atan2(mid.y - ay, mid.x - ax)}rad)`;
-        // Their name goes with the arrow, on the side toward the middle.
-        const across = Math.sign(ax - mid.x) * (Math.abs(mid.x - ax) > Math.abs(mid.y - ay) ? 1 : 0);
-        const down = across ? 0 : Math.sign(ay - mid.y);
-        p.tag.style.transform = `translate(${ax + across * 20}px, ${ay + down * 24}px) translate(${across > 0 ? 0 : across < 0 ? -100 : -50}%, -50%)`;
+        const r = this.above ? 24 : 36;
+        const bx = clamp(mid.x, r, w - r);
+        // (Clear of the clock, in the middle at the top.)
+        const by = clamp(mid.y, Math.max(this.foot + r, Math.abs(bx - w / 2) < 130 ? 62 + r : r), this.floor);
+        p.badge.style.transform = `translate(${bx}px, ${by}px) translate(-50%, -50%)`;
+        p.point.style.transform = `rotate(${Math.atan2(mid.y - by, mid.x - bx)}rad)`;
       }
     });
   }

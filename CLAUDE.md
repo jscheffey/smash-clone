@@ -143,7 +143,8 @@ js/demolition/steady.js how good a picture this machine can keep up with (pure, 
 js/demolition/warm.js  draws everything once on the loading screen, so that nothing is built mid-fight
 js/demolition/passing.js two who cross go round each other in the picture (pure, cosmetic)
 js/demolition/daylight.js its evening, sunset to floodlit night by the match clock (pure, cosmetic)
-js/demolition/framing.js what its camera frames: close on the fight, stragglers left to an arrow (pure, cosmetic)
+js/demolition/framing.js what its camera frames: close on the fight, stragglers left to a badge (pure, cosmetic)
+js/demolition/portraits.js the fighters' faces for the score cards, badges and results, taken from their models
 js/demolition/city.js  its sky and city, by their own shaders
 js/demolition/online.js its online room screen and connections (session.js + online.js glue)
 js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, fighters, standout, swings, particles, post, hud, audio, textures, geo, sway)

@@ -80,6 +80,7 @@ let learner = venue.roster.includes(params.get('who')) ? params.get('who') : 'br
 let placings = null;
 let practice = null; // { tidy, tried } while practising
 let halfParity = 0;
+let hintFor = 0; // frames the keys stay up at the start of this match
 
 function newGame(key, extra = {}) {
   const spec = MODES[key];
@@ -201,19 +202,22 @@ function attract() {
   castButtons[venue.roster.indexOf(learner)].focus({ preventScroll: true });
 }
 
+/** A picture of a fighter in this match, for the cards and the results. */
+const faceOf = (f) => view.portrait(f, game);
+
 function startMatch(key) {
   mode = key;
   game = newGame(key);
   placings = new Placings(game);
   overFor = 0;
   view.reset(game, game.fighters.slice(0, MODES[key].players).map((f) => f.id));
-  hud.reset(game, labelsFor(key, game.fighters.length));
+  hud.reset(game, labelsFor(key, game.fighters.length), faceOf);
   practice = key === 'practice' ? { tidy: new Practice(game, panel.damage), tried: new Tried(learner) } : null;
   if (practice) {
     panel.show(learner);
     panel.update(practice.tried);
   }
-  $('hint').innerHTML = keyHelp(practice ? 'practice' : key);
+  remind(practice ? 'practice' : key);
   show('match');
 }
 
@@ -222,6 +226,7 @@ function keyHelp(kind) {
   const group = (rows, who = '', cls = '') => `<div class="${cls}">${who && `<b>${who}</b>`}${rows.map(([keys, what]) => `<span>${keys.split(' ').map((k) => (k === '+' ? '+' : `<kbd>${k}</kbd>`)).join('')} ${what}</span>`).join('')}</div>`;
   const lift = `grab, or lift ${venue.things}`;
   const page = [['Esc', kind === 'online' ? 'leave' : 'menu'], ...(kind === 'online' ? [] : [['R', 'restart'], ['P', 'other pace']])];
+  if (kind === 'watch') return group(page, '', 'page');
   if (kind === 'practice') return group([['← →', 'run'], ['↑', 'jump, twice for a second one'], ...page]);
   const tip = venue.tip ? `<div class="tip">${venue.tip}</div>` : '';
   if (kind === '2p') {
@@ -229,6 +234,32 @@ function keyHelp(kind) {
       + group([['← →', 'run'], ['↑', 'jump'], ['/', 'attack'], [';', 'special'], [',', 'shield'], [', + /', 'grab or lift']], 'P2') + tip;
   }
   return group([['← →', 'run'], ['↑', 'jump'], ['J', 'attack'], ['L', 'special'], ['K', 'shield'], ['K + J', lift]]) + tip + group(page, '', 'page');
+}
+
+/** Kept in this browser from one visit to the next (null if it isn't there, or storage is off). */
+function remembered(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function remember(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // (none of it is needed, only nice to have)
+  }
+}
+
+/** Put the keys up for the start of a match: for less time once they have been seen a few times. */
+function remind(kind) {
+  $('hint').innerHTML = keyHelp(kind);
+  $('hint').classList.remove('gone');
+  const seen = Number(remembered('smash3d.helped')) || 0;
+  hintFor = 60 * (seen < 4 ? 12 : 6);
+  if (kind !== 'watch' && kind !== 'practice') remember('smash3d.helped', Math.min(seen + 1, 99));
 }
 
 const panel = new PracticePanel($('practice'), venue.roster.map((key) => [key, CHARACTERS[key].name]), touch, {
@@ -255,7 +286,8 @@ function results() {
     const n = game.fighters.findIndex((f) => f.id === row.id);
     const li = document.createElement('li');
     li.style.setProperty('--slot', COLOURS[game.fighters[n].slot % 4]);
-    li.innerHTML = `<i>${row.place}</i><b>${game.fighters[n].p.name}</b><em></em><small>${row.kos} ${row.kos === 1 ? 'knockout' : 'knockouts'} · ${row.dealt} damage${row.broke ? ` · broke ${row.broke}` : ''}</small>`;
+    li.innerHTML = `<span class="face"></span><i>${row.place}</i><b>${game.fighters[n].p.name}</b><em></em><small>${row.kos} ${row.kos === 1 ? 'knockout' : 'knockouts'} · ${row.dealt} damage${row.broke ? ` · broke ${row.broke}` : ''}</small>`;
+    li.querySelector('.face').style.setProperty('--who', `url(${faceOf(game.fighters[n])})`);
     li.querySelector('em').textContent = labels[n];
     return li;
   }));
@@ -293,9 +325,9 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
     placings = new Placings(game);
     overFor = 0;
     view.reset(game, game.fighters.filter((_, i) => session.spec.players[i].seat === session.seat).map((f) => f.id));
-    hud.reset(game, onlineLabels(session));
+    hud.reset(game, onlineLabels(session), faceOf);
     document.body.classList.remove('finisher');
-    $('hint').innerHTML = keyHelp('online');
+    remind('online');
     document.activeElement?.blur?.(); // Space and Enter are the fighter's now, not a button's
     show('match');
   },
@@ -324,7 +356,7 @@ function present(events) {
   if (view.sting) siteAudio.sting();
   siteAudio.thud(view.thud, game.frame);
   // The key reminder gets out of the way once the fight is going.
-  if (screen === 'match' && mode !== 'practice' && game.frame >= 60 * 12) $('hint').hidden = true;
+  if (screen === 'match' && mode !== 'practice' && game.frame >= hintFor) $('hint').classList.add('gone');
   music.update(screen === 'menu' || screen === 'online' ? 'menu' : game.phase === 'over' ? null : venue.music, game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);
 }
 
@@ -459,26 +491,15 @@ window.addEventListener('keydown', (e) => {
 
 const PICTURE_KEY = 'smash3d.picture'; // the step that suited this machine last time
 const asked = stepNamed(params.get('quality'));
-const remembered = () => {
-  try {
-    const level = Number(localStorage.getItem(PICTURE_KEY) ?? NaN);
-    return STEPS[level] ? level : null;
-  } catch {
-    return null; // storage can be off
-  }
-};
-const steady = new Steady(asked ?? remembered() ?? (touch ? stepNamed('medium') : 0));
+const lastTime = Number(remembered(PICTURE_KEY) ?? NaN);
+const steady = new Steady(asked ?? (STEPS[lastTime] ? lastTime : null) ?? (touch ? stepNamed('medium') : 0));
 let lastAt = null;
 
 /** Turn the picture to `level` (null: leave it), and remember it for next time. */
 function turnTo(level) {
   if (level === null) return;
   view.setQuality(level);
-  try {
-    localStorage.setItem(PICTURE_KEY, String(level));
-  } catch {
-    // (it only has to find it again)
-  }
+  remember(PICTURE_KEY, level);
 }
 
 /** Keep the frame rate steady by how good the picture is (unless ?quality says what to use). */

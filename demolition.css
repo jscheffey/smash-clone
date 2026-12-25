@@ -70,77 +70,94 @@ body.demolition { background: #14111f; font-family: var(--font); }
   padding: 0 calc(18px + var(--safe-right)) 0 calc(18px + var(--safe-left));
 }
 
+/* A face, over its player's colour. */
+.demolition .face { background: var(--who, none) center / cover no-repeat, radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--slot) 75%, #fff), color-mix(in srgb, var(--slot) 78%, #14111f)); }
+
 #hud .card {
-  min-width: clamp(130px, 20vmin, 200px);
-  padding: 8px 16px 9px;
-  background: linear-gradient(180deg, rgba(20, 17, 34, 0.5), rgba(12, 10, 20, 0.78));
+  --face: clamp(54px, 11vmin, 92px);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  align-items: center;
+  column-gap: 16px;
+  min-width: clamp(210px, 34vmin, 320px);
+  padding: 7px 16px 7px calc(var(--face) + 22px);
+  background: linear-gradient(180deg, rgba(34, 28, 54, 0.93), rgba(17, 13, 28, 0.96));
   border-bottom: 4px solid var(--slot);
   border-radius: 10px;
 }
+#hud .card .face { position: absolute; left: 8px; bottom: 0; width: var(--face); height: calc(var(--face) + 4px); border-radius: 9px 9px 0 0; }
 
-#hud .card.out { opacity: 0.35; }
-#hud .who { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-#hud .name { font-size: clamp(12px, 2.2vmin, 16px); font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; }
+#hud .card.out { opacity: 0.45; filter: grayscale(1); }
+#hud .who { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+#hud .name { font-size: clamp(12px, 2.2vmin, 16px); font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; white-space: nowrap; }
 #hud .label { font-size: clamp(10px, 1.8vmin, 13px); color: var(--slot); font-weight: 700; }
 #hud .percent { display: inline-block; font-size: clamp(30px, 7vmin, 54px); font-weight: 900; line-height: 1.05; }
 #hud .percent span { font-size: 0.45em; margin-left: 2px; opacity: 0.7; }
-#hud .percent.jolt { animation: d-jolt 0.25s ease-out; }
+#hud .jolt .percent { animation: d-jolt 0.25s ease-out; }
+#hud .jolt .face { animation: d-wince 0.3s ease-out; }
 @keyframes d-jolt { 25% { transform: translate(-4px, 2px) scale(1.16); } 60% { transform: translate(3px, -1px); } }
+@keyframes d-wince { 20% { transform: translate(-3px, 1px) rotate(-5deg); filter: brightness(1.3); } 55% { transform: translate(3px, 0) rotate(3deg); } }
 #hud .stocks { display: flex; gap: 5px; }
 #hud .pip { width: 11px; height: 11px; border-radius: 50%; background: var(--slot); }
 
 /* Three or four fighters: a slim row along the bottom edge. */
-#hud .cards.crowd { justify-content: center; bottom: calc(6px + var(--safe-bottom)); gap: clamp(8px, 2.2vw, 30px); }
-#hud .crowd .card { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; column-gap: 8px; min-width: clamp(112px, 24vmin, 180px); padding: 2px 10px 3px; border-bottom-width: 3px; }
-#hud .crowd .who { grid-column: 1 / -1; }
+#hud .cards.crowd { justify-content: center; bottom: calc(8px + var(--safe-bottom)); gap: clamp(8px, 1.6vw, 24px); }
+#hud .crowd .card { --face: clamp(38px, 8.4vmin, 74px); column-gap: 10px; min-width: clamp(148px, 29vmin, 250px); padding: 3px 12px 3px calc(var(--face) + 14px); border-bottom-width: 3px; }
+#hud .crowd .card .face { left: 6px; }
 #hud .crowd .percent { font-size: clamp(22px, 5vmin, 40px); }
-#hud .crowd .pip { width: 8px; height: 8px; }
+#hud .crowd .pip { width: 9px; height: 9px; }
 
+/* A small marker over each head, with a word only for people. */
 #hud .tag {
   position: absolute;
   top: 0;
   left: 0;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--slot);
+  color: #fff;
   text-shadow: 0 1px 3px #000, 0 0 2px #000;
   white-space: nowrap;
 }
-
 #hud .tag::after {
   content: '';
   display: block;
-  width: 0;
-  height: 0;
+  width: 15px;
+  height: 10px;
   margin: 2px auto 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 6px solid var(--slot);
+  background: var(--slot);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
+#hud .tag { filter: drop-shadow(0 0 1.5px rgba(8, 6, 16, 0.95)); }
 
-#hud .tag.away { font-size: 13px; }
-#hud .tag.away::after { display: none; }
-
-#hud .arrow {
+/* Whoever is off the screen: their face at its edge, pointing their way. */
+#hud .away { position: absolute; top: 0; left: 0; width: 52px; height: 52px; filter: drop-shadow(0 2px 5px rgba(8, 6, 16, 0.7)); }
+#hud .away .face { position: absolute; inset: 0; border: 3px solid var(--slot); border-radius: 50%; }
+#hud .away .point { position: absolute; inset: 0; }
+#hud .away .point::after {
+  content: '';
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 0;
-  height: 0;
-  border-top: 13px solid transparent;
-  border-bottom: 13px solid transparent;
-  border-left: 22px solid var(--slot);
-  filter: drop-shadow(0 0 4px #000);
+  top: 50%;
+  right: -11px;
+  width: 14px;
+  height: 24px;
+  margin-top: -12px;
+  background: var(--slot);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 body.touch #hud .cards { top: calc(44px + var(--safe-top)); bottom: auto; padding: 0 calc(64px + var(--safe-right)) 0 calc(64px + var(--safe-left)); }
-body.touch #hud .card { padding: 4px 10px; min-width: 108px; }
+body.touch #hud .card { --face: 44px; padding: 3px 10px 3px 58px; min-width: 150px; }
+body.touch #hud .away { width: 36px; height: 36px; }
+body.touch #hud .away .face { border-width: 2px; }
 body.touch #hud .percent { font-size: 26px; }
 /* On a phone they share the top row with the clock, two each side of it, clear of the fight. */
 body.touch #hud .cards.crowd { top: calc(5px + var(--safe-top)); bottom: auto; gap: 6px; padding: 0 8px; }
-body.touch #hud .crowd .card { min-width: 92px; padding: 1px 7px 2px; column-gap: 4px; }
+body.touch #hud .crowd .card { --face: 32px; min-width: 104px; padding: 1px 7px 2px 38px; column-gap: 4px; }
+body.touch #hud .crowd .card .face { left: 3px; }
 body.touch #hud .crowd .card:nth-child(2) { margin-right: 72px; }
 body.touch #hud .crowd .name { font-size: 10px; letter-spacing: 0.04em; }
 body.touch #hud .crowd .label { display: none; }
@@ -168,12 +185,19 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 /* The results sit low, under the winner's dance. */
 #results h2 { font-style: italic; text-transform: uppercase; line-height: 0.9; }
 #places { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
-#places li { display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; column-gap: 8px; min-width: 13.5em; padding: 5px 14px 7px; background: rgba(20, 17, 34, 0.82); border-bottom: 3px solid var(--slot); border-radius: 8px; font-size: clamp(11px, 1.9vmin, 15px); }
+#places li { position: relative; display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; column-gap: 8px; min-width: 17em; padding: 5px 14px 7px 4.9em; background: rgba(20, 17, 34, 0.86); border-bottom: 3px solid var(--slot); border-radius: 8px; font-size: clamp(11px, 1.9vmin, 15px); }
+#places .face { position: absolute; left: 6px; bottom: 0; width: 4.1em; height: calc(100% + 0.7em); border-radius: 8px 8px 0 0; }
 #places i { font-size: 1.5em; font-weight: 800; color: var(--slot); }
 #places b { font-size: 1.2em; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
 #places em { font-style: normal; font-weight: 700; color: var(--slot); text-align: right; }
 #places small { grid-column: 1 / -1; font-size: 1em; color: #d8cfe2; }
 #places li:first-child { background: rgba(70, 46, 40, 0.92); }
+@media (max-height: 480px) {
+  /* A phone: two and two, rather than three and one. */
+  #places { display: grid; grid-template-columns: repeat(2, auto); gap: 9px 8px; }
+  #places li { min-width: 0; padding: 2px 10px 3px 4.2em; }
+  #places .face { width: 3.4em; height: calc(100% + 0.4em); }
+}
 #results.d-results { align-items: center; justify-content: flex-end; background: linear-gradient(to top, rgba(14, 10, 24, 0.9) 18%, rgba(14, 10, 24, 0) 58%); }
 
 .d-screen h1 {
@@ -292,7 +316,7 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 .d-note, .d-credit { font-size: clamp(10px, 1.7vmin, 13px); color: #b9aec6; max-width: 46ch; }
 .d-note a { color: #ffd08a; }
 
-/* The keys, for the first seconds: over the bottom edge in a duel; with three or four, whose cards are there, under the clock. */
+/* The keys, for the first seconds: along the bottom, under the deck, and with three or four fighters above the cards there. */
 body.demolition #hint {
   position: fixed;
   z-index: 2;
@@ -308,11 +332,13 @@ body.demolition #hint {
   padding: 8px 16px;
   font-size: 15px;
   color: #fff;
-  background: rgba(14, 10, 24, 0.66);
+  background: rgba(14, 10, 24, 0.72);
   border-radius: 12px;
   pointer-events: none;
+  transition: opacity 0.6s;
 }
-body.demolition:has(#hud .cards.crowd) #hint { top: calc(56px + var(--safe-top)); bottom: auto; max-width: calc(100vw - 80px); }
+body.demolition #hint.gone { opacity: 0; }
+body.demolition:has(#hud .cards.crowd) #hint { bottom: calc(clamp(38px, 8.4vmin, 74px) + 26px + var(--safe-bottom)); max-width: calc(100vw - 80px); }
 #hint div { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; }
 #hint span { white-space: nowrap; }
 #hint kbd { display: inline-block; min-width: 1.5em; margin-right: 3px; padding: 1px 6px; font: inherit; font-weight: 800; text-align: center; background: rgba(255, 255, 255, 0.16); border: 0; border-radius: 5px; }
@@ -388,32 +414,32 @@ body.touch .d-net { top: auto; bottom: calc(2px + var(--safe-bottom)); left: 50%
   position: fixed;
   z-index: 3;
   left: calc(12px + var(--safe-left));
-  top: calc(12px + var(--safe-top));
-  bottom: calc(12px + var(--safe-bottom));
+  top: calc(8px + var(--safe-top));
+  bottom: calc(8px + var(--safe-bottom));
   width: 268px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 7px 14px;
   box-sizing: border-box;
   overflow: hidden auto;
   scrollbar-width: none;
   color: #efe8f4;
   font-size: clamp(11.5px, 1.9vh, 15px);
-  line-height: 1.3;
+  line-height: 1.21;
   background: linear-gradient(180deg, rgba(20, 17, 34, 0.72), rgba(12, 10, 20, 0.84));
   border-radius: 12px;
 }
 #practice[hidden] { display: none; }
 #practice p { margin: 0; }
 .p-bar { display: grid; gap: 5px; }
-.p-choice { display: flex; align-items: center; gap: 4px; }
-.p-choice span { width: 48px; color: #b9aec6; }
+.p-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-left: 52px; } /* (a second line starts under the first choice) */
+.p-choice span { width: 48px; margin-left: -52px; color: #b9aec6; }
 .p-choice button { font: inherit; font-size: 0.92em; padding: 2px 7px; color: #fff; white-space: nowrap; cursor: pointer; background: rgba(48, 40, 72, 0.9); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 6px; touch-action: manipulation; }
 .p-choice button:hover { border-color: var(--accent); }
 .p-choice button.on { background: var(--accent); border-color: var(--accent); color: #1c1422; font-weight: 800; }
 .p-next { display: none; }
-.p-list { display: grid; gap: clamp(3px, 0.9vh, 9px); }
+.p-list { display: grid; gap: clamp(2px, 0.5vh, 9px); }
 .p-list h3 { margin: 0 0 1px; font-size: 0.92em; letter-spacing: 0.04em; color: var(--accent); }
 .p-list h3 small { margin-left: 6px; font-size: 0.92em; font-weight: 400; letter-spacing: 0; color: #b9aec6; }
 .p-row { display: flex; align-items: baseline; gap: 8px; padding: 0 4px; border-radius: 5px; }
@@ -430,13 +456,13 @@ body.touch .d-net { top: auto; bottom: calc(2px + var(--safe-bottom)); left: 50%
 
 body.practising #hud .clock { display: none; }
 body.practising:not(.touch) #hud .cards { left: 280px; }
-body.demolition.practising:not(.touch) #hint { left: 480px; }
+body.demolition.practising:not(.touch) #hint { left: calc(140px + 50vw); max-width: calc(100vw - 340px - 2 * clamp(210px, 34vmin, 320px)); }
 
 /* A phone has room for the choices along the top and the next move to try between the thumbs. */
 body.touch #practice { inset: 0; width: auto; padding: 0; background: none; overflow: visible; pointer-events: none; font-size: 11px; }
 body.touch .p-list { display: none; }
 body.touch .p-bar { position: absolute; top: calc(7px + var(--safe-top)); left: calc(60px + var(--safe-left)); right: calc(8px + var(--safe-right)); display: flex; justify-content: space-between; gap: 6px; }
-body.touch .p-choice { gap: 3px; pointer-events: auto; }
+body.touch .p-choice { flex-wrap: nowrap; gap: 3px; padding-left: 0; pointer-events: auto; }
 body.touch .p-choice span { display: none; }
 body.touch .p-choice button { padding: 6px 7px; }
 body.touch .p-next { position: absolute; bottom: calc(8px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); padding: 4px 14px 5px; border-radius: 10px; background: rgba(14, 11, 24, 0.55); white-space: nowrap; display: grid; justify-items: center; gap: 2px; text-align: center; text-shadow: 0 1px 3px #000; }

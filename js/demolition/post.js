@@ -245,7 +245,8 @@ const composite = `
     c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
     vec2 v = (vUv - 0.5) * vec2(1.0, 0.9);
     c *= 1.0 - smoothstep(0.28, 0.86, length(v)) * (0.42 + darken);
-    c += flash;
+    // A flash lights up what is there: laid over a night sky it would be a grey fog.
+    c = c * (1.0 + 7.0 * flash) + 0.15 * flash;
     c = mix(1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, c * 12.92, step(c, vec3(0.0031308)));
     float grain = fract(sin(dot(vUv * 913.7 + fract(time * 0.017), vec2(12.9898, 78.233))) * 43758.5453);
     c += (grain - 0.5) / 255.0 * 2.5;
@@ -348,8 +349,8 @@ export class Post {
 
   /** Every pass once, wanted now or not (warm.js). */
   warm() {
-    const { half } = this.targets;
-    for (const m of [this.down, this.up, this.occlusion, this.smooth, this.mirror, this.sunlit, this.smear]) this.pass(m, half);
+    const [first] = this.targets.chain; // (none of them reads from this one)
+    for (const m of [this.down, this.up, this.occlusion, this.smooth, this.mirror, this.sunlit, this.smear]) this.pass(m, first);
     this.pass(this.composite, null);
   }
 

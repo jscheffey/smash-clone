@@ -5,7 +5,7 @@
 const GAP = 18; // wu: only what is hidden by something at least this far in front of them shows through
 const DUSK = [1, 0.62, 0.36]; // the edge light at sunset, from the sun behind them,
 const NIGHT = [0.62, 0.76, 1]; // and at night, from the floodlights and the city
-const POWER = [0.32, 0.8];
+const POWER = [0.32, 0.64];
 
 /** How bright and what colour that edge is, `night` of the way from sunset (0) to night (1): linear [r, g, b]. */
 export function edgeLight(night) {

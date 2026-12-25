@@ -6,7 +6,7 @@ import { box, boxBatch, mergeStatic, mesh, tiledBox } from './geo.js';
 import { JIB } from './jib.js';
 import { backdropUniforms, city, sky, sunDirection } from './city.js';
 import { daylight, evening, lampPower } from './daylight.js';
-import { seeded } from './textures.js';
+import { canvas, seeded } from './textures.js';
 
 /** The key light's direction (from the scene toward it). */
 export const SUN = [-0.45, 0.68, 0.58];
@@ -323,13 +323,42 @@ function supports(THREE, mats, group) {
   for (const x of [-250, -90, 90, 250]) group.add(box(THREE, 46, 660, 90, mats.concreteDark, x, -640, -30, { cast: false }));
 }
 
+/** The face of a pair of round work lamps behind a wire guard: how brightly each part of it glows. */
+function lampFace(THREE) {
+  const c = canvas(128, 72);
+  const g = c.getContext('2d');
+  g.fillStyle = '#0c0906';
+  g.fillRect(0, 0, 128, 72);
+  for (const x of [34, 94]) {
+    const glow = g.createRadialGradient(x, 36, 2, x, 36, 31);
+    glow.addColorStop(0, '#fff');
+    glow.addColorStop(0.3, '#ffe6b8');
+    glow.addColorStop(0.72, '#b8742c');
+    glow.addColorStop(0.9, '#7a4a1c');
+    glow.addColorStop(1, '#0c0906');
+    g.fillStyle = glow;
+    g.fillRect(x - 32, 4, 64, 64);
+  }
+  g.strokeStyle = 'rgba(10, 7, 4, 0.85)';
+  g.lineWidth = 2;
+  for (let y = 12; y < 72; y += 12) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(128, y);
+    g.stroke();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
 /** The work lamps the lower level is lit by, on stands at the back of the base. Returns their glass. */
 function workLamps(THREE, mats, group) {
-  const on = new THREE.MeshStandardMaterial({ color: 0x302410, emissive: 0xffb04a, emissiveIntensity: 2.6 });
+  const on = new THREE.MeshStandardMaterial({ color: 0x302410, emissive: 0xffc070, emissiveIntensity: 2.6, emissiveMap: lampFace(THREE) });
   for (const x of [-190, 190]) {
     group.add(box(THREE, 4, 86, 4, mats.black, x, -197, -112));
     group.add(box(THREE, 34, 22, 10, mats.black, x, -150, -112));
-    group.add(box(THREE, 26, 15, 3, on, x, -150, -105, { cast: false }));
+    group.add(mesh(THREE, new THREE.PlaneGeometry(30, 17), on, x, -150, -106.8, { cast: false }));
     const light = new THREE.PointLight(0xffa54a, 260, 560, 1);
     light.position.set(x, -140, -60);
     group.add(light);
@@ -427,7 +456,7 @@ export function buildWorld(THREE, renderer, scene, mats) {
     scene.environment = lit ? night : dusk;
     scene.environmentIntensity = lit ? 0.42 : light.env;
     bulbs.emissiveIntensity = 2.5 + 2.5 * k;
-    work.emissiveIntensity = 0.9 + 1.5 * k; // bright by day they would only pull the eye
+    work.emissiveIntensity = 0.7 + 3.3 * k; // bright by day they would only pull the eye
     world.shafts = light.shafts;
     world.night = k;
     world.lamps = (power[0] + power[1]) / 2;

@@ -263,14 +263,14 @@ chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabi
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice ·
 `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
-shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
+shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js` ·
 `warm.js` and `steady.js` smooth running.
 
 **The camera** (`Framing`, framing.js) would sooner stay close to the fight than show everybody. With
 three or four in, once the shot is wider than `FRAMING.soft`, whoever is adrift (sent flying, limp,
-coming back, past the end of the floor or alone on another one) stops pulling it wide, and an arrow
-with their name at the edge of the screen says where they are. A second one goes only past
+coming back, past the end of the floor or alone on another one) stops pulling it wide, and a badge
+with their face at the edge of the screen points at them. A second one goes only past
 `FRAMING.second`. Never left out: anyone stood where most of the fight is, either of two in a duel,
 and the fighters played at this screen (`mine`, from main.js; online, this seat's). If it is their
 own fighter who is away, everybody stays in, so they can see the way back. The ball and the straining
@@ -295,6 +295,15 @@ fighter something still hides by 18 wu or more shows through it as an outline in
 (`hiddenPart`: drawn before the fighters, only where they are behind, so anything a fighter should
 not show through needs `renderOrder` `ORDER`). `edgeLight` puts a rim of light round them, warm and faint at
 sunset, cool and strong at night.
+
+**Cards, markers and badges** (`Hud`, hud.js; both stages). Each score card is a solid plate with the
+fighter's face, which winces when they are hit. `Portraits` (portraits.js) takes each face once, before
+the match shows, from the fighter's own model in the main scene (`ONLY`, a layer that only its camera
+sees), so there are no picture files and nothing new to build; a new fighter needs a line in `FACES`.
+A small triangle in the player's colour marks each head; only people get a word over it (You, P1). Whoever
+is off the screen, or down behind a crowd's row of cards, has a badge with their face at the edge,
+pointing at them. The keys are shown along the bottom, never over the fight: 12 s for the first four
+matches on a machine, then 6 s (`remind`, main.js), and only the page's own keys when watching.
 
 **Attack trails** (`Swings`, swings.js; the regular 3D game keeps its own, fx3d.js): `HITS_WITH` says
 what each move hits with (a fist, a knee, the head, the bat, the whole body), so a new move needs a line
@@ -325,12 +334,14 @@ colours and strengths of the sky, haze, lights, city windows and shafts, and `la
 two floodlight banks, which strike one after the other at `lampsAt()` (about 32 s in at the slower
 pace), stutter and warm up. `world.update` applies it each frame. The one light that casts shadows
 stays where it is and only changes colour, so shadows never swim. The crane's crash browns the
-floodlights out for a moment (`view.dip`). The switch has a sound (`SiteAudio.lamps`).
+floodlights out for a moment (`view.dip`). A flash (`Post`) multiplies the picture far more than it adds
+to it: added light alone is a grey fog over a dark scene. The switch has a sound (`SiteAudio.lamps`).
 
 **The sky and city** (`city.js`) have shaders of their own, outside the scene's lights: three rows of
 towers, landmarks (a needle, joined twins, a domed drum, a suspension bridge), haze lit warm toward the
 sunset, sides that catch the sun, and glass that gives the sky back. `windows()` (textures.js) paints
-every window lit; the shader gives each its own time to come on (`lit`). Traffic, bridge lamps and
+every window lit; the shader gives each its own time to come on (`lit`), and dims the lower floors as
+the night comes on (`calm`), because the fighters are in front of those. Traffic, bridge lamps and
 beacons are one `Points`, moved in its shader.
 
 **Wet concrete** (`wet()`, textures.js): the deck and the base have damp patches and puddles, placed by

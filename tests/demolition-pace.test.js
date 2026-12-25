@@ -140,3 +140,22 @@ test('with the deck gone, a CPU under someone in the air stays put instead of ho
     assert.equal(game.cpus.get(cpu).climb ?? null, null, 'there is no floor up there to climb to');
   }
 });
+
+test('a CPU coming up through a hole lands on one side of it, however the one it is after darts about', () => {
+  const game = siteGame({ lineup: [{ kind: 'player', character: 'brawler' }, { kind: 'cpu', character: 'slugger', level: 'normal' }], seed: 2, countdownFrames: 0 });
+  const { deck, base } = SITE;
+  const hole = [3, 4];
+  for (const i of hole) game.site.deck[i] = 0;
+  game.stage.sync(game.site);
+  const [me, cpu] = game.fighters;
+  const mid = deck.left + hole[1] * deck.width;
+  for (const f of [me, cpu]) Object.assign(f, { x: mid, prevX: mid, y: base.top, prevY: base.top, groundId: 'base' });
+  let up = null;
+  for (let i = 0; i < 240 && up === null; i++) {
+    // Always over its other shoulder, out of reach.
+    Object.assign(me, { x: cpu.x + (Math.floor(i / 5) % 2 ? 90 : -90), y: -170, vx: 0, vy: 0, groundId: null, state: 'air' });
+    game.step([]);
+    if (cpu.grounded && cpu.y < base.top - 40) up = i;
+  }
+  assert.ok(up !== null, 'it is up on the deck');
+});
