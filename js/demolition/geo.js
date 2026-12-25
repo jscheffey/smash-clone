@@ -1,4 +1,7 @@
 // Small geometry helpers for the Demolition Site's scene. World units; +y up (the sim's y, negated).
+import { fuse } from '../fuse.js';
+
+export { fuse };
 
 /** A box whose textures repeat every `tile` wu on every face, rather than stretching to fit. */
 export function tiledBox(THREE, w, h, d, tile = 160, offset = 0) {
@@ -26,52 +29,9 @@ export function mesh(THREE, geometry, material, x = 0, y = 0, z = 0, { cast = tr
 
 export const box = (THREE, w, h, d, material, x, y, z, opts) => mesh(THREE, tiledBox(THREE, w, h, d, 160, (x * 0.013 + z * 0.007) % 1), material, x, y, z, opts);
 
-/**
- * Draw every still mesh under `group` that shares a material (and shadow settings) as one, to save
- * draw calls. Only for scenery that never moves; instanced meshes are left alone.
- */
+/** The same for a whole backdrop that never moves at all: its places are worked out once. */
 export function mergeStatic(THREE, group) {
-  group.updateMatrixWorld(true);
-  const sets = new Map();
-  group.traverse((m) => {
-    if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || Array.isArray(m.material)) return;
-    const key = `${m.material.uuid} ${m.castShadow} ${m.receiveShadow} ${m.renderOrder}`;
-    if (!sets.has(key)) sets.set(key, []);
-    sets.get(key).push(m);
-  });
-  for (const list of sets.values()) {
-    if (list.length < 2) continue;
-    const parts = list.map((m) => m.geometry.clone().applyMatrix4(m.matrixWorld));
-    const merged = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal', 'uv']) {
-      const size = parts[0].attributes[name].itemSize;
-      const data = new Float32Array(parts.reduce((n, g) => n + g.attributes[name].array.length, 0));
-      let at = 0;
-      for (const g of parts) {
-        data.set(g.attributes[name].array, at);
-        at += g.attributes[name].array.length;
-      }
-      merged.setAttribute(name, new THREE.BufferAttribute(data, size));
-    }
-    const index = [];
-    let base = 0;
-    for (const g of parts) {
-      const n = g.attributes.position.count;
-      if (g.index) for (let i = 0; i < g.index.count; i++) index.push(base + g.index.getX(i));
-      else for (let i = 0; i < n; i++) index.push(base + i);
-      base += n;
-      g.dispose();
-    }
-    merged.setIndex(index);
-    const first = list[0];
-    const one = mesh(THREE, merged, first.material, 0, 0, 0, { cast: first.castShadow, receive: first.receiveShadow });
-    one.renderOrder = first.renderOrder;
-    for (const m of list) {
-      m.removeFromParent();
-      m.geometry.dispose();
-    }
-    group.add(one);
-  }
+  fuse(THREE, group);
 }
 
 /**

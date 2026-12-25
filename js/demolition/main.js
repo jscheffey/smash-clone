@@ -18,7 +18,7 @@ import { PACES } from './pace.js';
 import { PracticePanel } from './panel.js';
 import { Placings } from './placings.js';
 import { Practice, Tried, practiceGame } from './practice.js';
-import { QUALITY } from './view.js';
+import { STEPS, Steady, stepNamed } from './steady.js';
 
 // Which stage this page is: airport.html runs on this same page code, with a venue of its own.
 const { venue } = document.body.dataset.venue === 'airport' ? await import('../airport/venue.js') : await import('./venue.js');
@@ -139,6 +139,8 @@ function show(name) {
   $('hud').hidden = name !== 'match';
   $('touch').hidden = !(touch && name === 'match');
   $('hint').hidden = name !== 'match' || touch;
+  if (name === 'match' && asked === null) turnTo(steady.between());
+  else steady.pause();
   const learning = name === 'match' && mode === 'practice';
   $('practice').hidden = !learning;
   document.body.classList.toggle('practising', learning);
@@ -455,27 +457,40 @@ window.addEventListener('keydown', (e) => {
 
 // ---- Drawing, size and speed ----------------------------------------------------------------------
 
-const asked = QUALITY[params.get('quality')] ? params.get('quality') : null;
-let slow = 0;
-let drawn = 0;
+const PICTURE_KEY = 'smash3d.picture'; // the step that suited this machine last time
+const asked = stepNamed(params.get('quality'));
+const remembered = () => {
+  try {
+    const level = Number(localStorage.getItem(PICTURE_KEY) ?? NaN);
+    return STEPS[level] ? level : null;
+  } catch {
+    return null; // storage can be off
+  }
+};
+const steady = new Steady(asked ?? remembered() ?? (touch ? stepNamed('medium') : 0));
 let lastAt = null;
 
-/** Turn the picture down if this machine can't keep up (unless ?quality says what to use). */
+/** Turn the picture to `level` (null: leave it), and remember it for next time. */
+function turnTo(level) {
+  if (level === null) return;
+  view.setQuality(level);
+  try {
+    localStorage.setItem(PICTURE_KEY, String(level));
+  } catch {
+    // (it only has to find it again)
+  }
+}
+
+/** Keep the frame rate steady by how good the picture is (unless ?quality says what to use). */
 function watchSpeed(now) {
-  if (asked || document.hidden) return;
   const dt = lastAt === null ? 0 : now - lastAt;
   lastAt = now;
-  if (screen === 'loading' || dt <= 0 || dt > 500) return;
-  drawn++;
-  if (dt > STEP_MS * 1.5) slow++;
-  if (drawn < 150) return;
-  if (slow > 75 && view.quality !== 'low') view.setQuality(view.quality === 'high' ? 'medium' : 'low');
-  drawn = slow = 0;
+  if (asked === null && dt > 0) turnTo(steady.frame(dt));
 }
 
 // The frame-rate readout (the ` key, the menu button or ?fps=1), to report how it runs.
 let meterOn = params.get('fps') === '1';
-const meter = { last: null, since: 0, frames: 0, worst: 0 };
+const meter = { last: null, since: 0, frames: 0, worst: 0, work: 0 };
 
 function setMeter(on) {
   meterOn = on;
@@ -489,7 +504,7 @@ function readMeter(now) {
   if (!meterOn) return;
   if (meter.last === null) {
     meter.since = now;
-    meter.frames = meter.worst = 0;
+    meter.frames = meter.worst = meter.work = 0;
   } else {
     meter.frames++;
     meter.worst = Math.max(meter.worst, now - meter.last);
@@ -498,13 +513,14 @@ function readMeter(now) {
   const span = now - meter.since;
   if (span < 1000) return;
   const { width, height } = $('game');
-  $('fps').textContent = `${Math.round((meter.frames * 1000) / span)} fps · slowest frame ${Math.round(meter.worst)} ms · ${view.quality} quality ${width}×${height}`;
+  $('fps').textContent = `${Math.round((meter.frames * 1000) / span)} fps · slowest frame ${Math.round(meter.worst)} ms · game's own work ${(meter.work / meter.frames).toFixed(1)} ms · ${STEPS[view.level].name} quality ${width}×${height}`;
   meter.since = now;
-  meter.frames = meter.worst = 0;
+  meter.frames = meter.worst = meter.work = 0;
 }
 
 function render(alpha, now) {
   if (!view || screen === 'loading') return;
+  const began = performance.now();
   watchSpeed(now);
   readMeter(now);
   const paced = mode !== 'online'; // online never slows down: everyone keeps the same pace
@@ -513,6 +529,7 @@ function render(alpha, now) {
   view.draw(game, half ? (alpha + (halfParity ? 1 : 0)) / 2 : paced && view.finishing ? (alpha + slowThird) / 3 : slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
   if (screen === 'menu') placeCast();
   else if (screen !== 'online') hud.draw(game, view.toScreen, alpha);
+  meter.work += performance.now() - began;
 }
 
 function resize() {
@@ -523,9 +540,8 @@ window.addEventListener('resize', resize);
 async function boot() {
   const [models] = await Promise.all([loadModels(), RAPIER.init()]);
   view = new venue.View(THREE, RAPIER, $('game'), models);
-  view.quality = asked ?? (touch ? 'medium' : 'high');
   resize();
-  view.setQuality(view.quality);
+  view.setQuality(steady.level);
   attachTouchControls($('touch'), inputs[0], {
     force: touch,
     onToggle: (name) => {
@@ -547,7 +563,19 @@ async function boot() {
   } else {
     attract();
   }
-  const loop = startLoop({ step, render });
+  // One more moment on the loading screen, so that nothing holds the fight up later.
+  $('loading').hidden = false;
+  await view.warm(game);
+  $('loading').hidden = true;
+  steady.pause();
+  const loop = startLoop({
+    step() {
+      const began = performance.now();
+      step();
+      meter.work += performance.now() - began;
+    },
+    render,
+  });
   // For screenshots and checks: __demo.loop.stop(), then __demo.advance(frames) and __demo.draw().
   window.__demo = {
     loop,

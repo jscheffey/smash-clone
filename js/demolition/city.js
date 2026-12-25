@@ -83,7 +83,7 @@ export function sky(THREE, uniforms) {
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(9000, 48, 24), material);
   dome.frustumCulled = false;
-  dome.renderOrder = -10;
+  dome.renderOrder = 10; // the last of the solid things: only where nothing covers it
   return dome;
 }
 

@@ -94,7 +94,10 @@ export class Pier {
     this.THREE = THREE;
     this.mats = mats;
     const group = (this.group = new THREE.Group());
-    scene.add(group);
+    // Its lights go along with it but never out: a change in how many there are would have every
+    // material built anew, all at once, just as the jet leaves.
+    this.lamps = new THREE.Group();
+    scene.add(group, this.lamps);
     const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
     this.m = {
       wall: std(0x7d8aa4, { roughness: 0.85 }),
@@ -156,7 +159,7 @@ export class Pier {
       this.put(g, 58, 3, 14, m.lamp, x, 226, BACK + 52, { cast: false });
       const light = new THREE.PointLight(0xffcf98, 120, 420, 1);
       light.position.set(x, 190, BACK + 110);
-      if (x !== -350) this.group.add(light);
+      if (x !== -350) this.lamps.add(light);
     }
     for (const x of [left + 14, right - 14]) this.put(g, 10, 240, 10, m.trim, x, 118, BACK + 90);
     // Rows of seats, backs to the wall.
@@ -216,7 +219,7 @@ export class Pier {
     for (const x of [-440, -330]) this.put(g, 52, 4, 8, m.lamp, x, -52, -96, { cast: false });
     const light = new THREE.PointLight(0xffd0a0, 90, 330, 1);
     light.position.set(-380, -90, -30);
-    this.group.add(light);
+    this.lamps.add(light);
     mergeStatic(THREE, g);
     this.group.add(g);
     // The rubber itself, in slats, so that you can see it run.
@@ -276,6 +279,7 @@ export class Pier {
       this.put(g, 3, 74, 3, m.trim, s, 36, -34);
       this.put(g, 4, 5, 60, m.trim, s, 73, -62);
     }
+    mergeStatic(THREE, g);
     this.group.add(g);
   }
 
@@ -417,9 +421,11 @@ export class Pier {
 
   /** Match the state, `alpha` through the last step. `gone`, `up`: where the airport is drawn. `gust`: 0..1, the blast in the lounge. */
   sync(st, frame, alpha, { gone, up }, gust = 0) {
+    // (The buggy goes along with the airport: only its own driving is between two steps.)
     this.group.visible = gone < 1900;
     if (!this.group.visible) return;
     this.group.position.set(-gone, -up, 0);
+    this.lamps.position.copy(this.group.position);
     const t = frame + alpha;
     const blowing = st.engine.mode === 'pull';
     this.sign.rotation.z = -gust * (0.42 + 0.16 * Math.sin(t * 0.19));
@@ -438,7 +444,7 @@ export class Pier {
     });
     this.board.visible = st.board > 0;
     if (st.roll.mode !== 'roll') this.belt.offset.x = -(((frame + alpha) * GATE.belt.speed) / 22) % 1;
-    this.drawBuggy(st.buggy, frame + alpha, alpha, gone);
+    this.drawBuggy(st.buggy, frame + alpha, alpha, st.buggy.mode === 'fall' ? gone : st.roll.gone);
   }
 
   drawBuggy(b, t, alpha, gone) {
@@ -450,7 +456,7 @@ export class Pier {
     const wreck = b.mode === 'wreck';
     this.buggy.position.set(b.x + gone - b.vx * back, -(b.y - b.vy * back) + shake, z);
     const tip = b.mode === 'fall' ? -Math.min(0.5, b.t * 0.028) : wreck ? 0.05 : 0;
-    this.body.rotation.z = tip + (b.mode === 'go' ? Math.min(0.07, b.t * 0.004) * Math.sin(b.t * 0.5) : 0);
+    this.body.rotation.z = tip + (b.mode === 'go' ? Math.min(0.07, b.t * 0.004) * Math.sin((b.t + alpha) * 0.5) : 0);
     this.lamp.emissiveIntensity = b.mode === 'warn' || b.mode === 'go' ? (Math.sin(t * 0.42) > 0 ? 7 : 0.4) : wreck ? (Math.sin(t * 0.9) > 0.6 ? 2 : 0) : 0;
     if (b.mode === 'go') for (const w of this.wheels) w.rotation.y = -t * 0.8;
   }

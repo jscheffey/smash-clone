@@ -86,9 +86,7 @@ function yard(THREE, mats, group) {
   for (const [x, z, n] of [[-880, -860, 2], [-560, -1010, 1], [620, -900, 2], [1010, -1100, 1]]) {
     for (let k = 0; k < n; k++) {
       const c = put(260, 108, 110, container[Math.floor(R() * 4)], x + k * 22, floor + 54 + k * 110, z, (R() - 0.5) * 0.25);
-      const ribs = boxBatch(THREE, c.material);
-      for (let r = -5; r <= 5; r++) ribs.add(r * 22, 0, 57, 8, 98, 4);
-      c.add(ribs.build());
+      for (let r = -5; r <= 5; r++) c.add(box(THREE, 8, 98, 4, c.material, r * 22, 0, 57, { cast: false }));
     }
   }
   const booth = paint(0x2f8f86);

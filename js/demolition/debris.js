@@ -66,7 +66,7 @@ export class Debris {
   /** Throw everything away and start a fresh world. */
   reset() {
     const { THREE } = this;
-    for (const b of this.bodies ?? []) if (b.mesh) this.scene.remove(b.mesh);
+    for (const b of this.bodies ?? []) this.hide(b);
     this.world?.free();
     this.world = new this.R.World({ x: 0, y: GRAVITY, z: 0 });
     this.bodies = [];
@@ -86,6 +86,20 @@ export class Debris {
       pool.mesh.instanceMatrix.needsUpdate = true;
       pool.mesh.count = 0; // only the slots in use so far are drawn
     }
+  }
+
+  /** A second of rubble falling on rubble, out of sight: the engine's first steps are slow ones. */
+  warm() {
+    const { R } = this;
+    const world = new R.World({ x: 0, y: GRAVITY, z: 0 });
+    world.createCollider(R.ColliderDesc.cuboid(5, 0.5, 5));
+    const hull = new Float32Array([-1, 1, -1, -1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, 1, 1, -1, 1, 1, -1, -1].map((v) => v * 0.4));
+    for (let i = 0; i < 8; i++) {
+      const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation((i % 2) * 0.3, 1 + i, 0));
+      world.createCollider(i % 2 ? R.ColliderDesc.convexHull(hull) : R.ColliderDesc.cuboid(0.4, 0.3, 0.4), body);
+    }
+    for (let i = 0; i < 60; i++) world.step();
+    world.free();
   }
 
   // ---- What the rubble lands on ---------------------------------------------------------------
@@ -144,7 +158,7 @@ export class Debris {
     const speed = Math.hypot(vx, vy);
     if (speed < KICK) return;
     for (const b of this.bodies) {
-      if (b.mesh) continue; // slabs are too heavy
+      if (b.big) continue; // slabs are too heavy
       const t = b.body.translation();
       const dy = t.y * M - y;
       if (dy < -24 || dy > 40 || Math.abs(t.x * M - x) > reach || Math.abs(t.z * M) > 130) continue;
@@ -175,10 +189,11 @@ export class Debris {
   // ---- Rubble ---------------------------------------------------------------------------------
 
   /**
-   * Add a piece. { pool, size: [w, h, d] } draws an instance; { mesh, points } a mesh of its own.
+   * Add a piece. { pool, size: [w, h, d] } draws an instance; { mesh, points } a mesh of its own;
+   * { bone, points } a chunk of a slab (pieces.js draws them all as one).
    * at, vel (m/s), spin (rad/s), quat, color.
    */
-  spawn({ pool, size, mesh, points, at, vel = [0, 0, 0], spin = [0, 0, 0], quat = null, color = null }) {
+  spawn({ pool, size, mesh, bone, points, at, vel = [0, 0, 0], spin = [0, 0, 0], quat = null, color = null }) {
     if (this.bodies.length >= MAX_BODIES) this.retire(this.bodies.find((b) => b.sink === 0));
     let index = -1;
     if (pool) {
@@ -207,8 +222,11 @@ export class Debris {
     shape ??= this.R.ColliderDesc.cuboid(size[0] / 2 / M, size[1] / 2 / M, size[2] / 2 / M);
     this.world.createCollider(shape.setRestitution(0.06).setFriction(0.8).setDensity(2), body);
     // How much of a thump it makes: a slab's chunk a lot, a brick a little, a crumb none.
-    const heft = mesh ? 1 : pool === 'brick' ? 0.3 : 0;
-    const piece = { body, pool, index, mesh, size, sink: 0, drawn: false, heft, vy: vel[1], still: 0 };
+    const big = !!(mesh || bone);
+    const heft = big ? 1 : pool === 'brick' ? 0.3 : 0;
+    const from = [at[0], at[1], at[2], quat?.x ?? 0, quat?.y ?? 0, quat?.z ?? 0, quat?.w ?? 1];
+    // `was`, `now`: where it stood before and after the last step (wu, then the turn), to draw it in between.
+    const piece = { body, pool, index, mesh, bone, big, size, sink: 0, drawn: false, heft, vy: vel[1], still: 0, was: from, now: from.slice(), rests: false };
     if (mesh) this.scene.add(mesh);
     this.bodies.push(piece);
   }
@@ -219,14 +237,19 @@ export class Debris {
 
   drop(piece) {
     this.world.removeRigidBody(piece.body);
-    if (piece.mesh) this.scene.remove(piece.mesh);
-    else {
-      const p = this.pools[piece.pool];
-      p.mesh.setMatrixAt(piece.index, this.zero);
-      p.mesh.instanceMatrix.needsUpdate = true;
-      p.free.push(piece.index);
-    }
+    this.hide(piece);
+    if (piece.pool) this.pools[piece.pool].free.push(piece.index);
     this.bodies.splice(this.bodies.indexOf(piece), 1);
+  }
+
+  /** Out of the picture with it. */
+  hide({ mesh, bone, pool, index }) {
+    if (mesh) this.scene.remove(mesh);
+    else if (bone) bone.matrixWorld.copy(this.zero);
+    else {
+      this.pools[pool].mesh.setMatrixAt(index, this.zero);
+      this.pools[pool].mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   /** A blast at (x, y): everything loose nearby is flung from it. */
@@ -261,15 +284,15 @@ export class Debris {
 
   /** Too much lying about hides feet and looks like a toy box: the oldest of it goes. */
   tidy() {
-    const lying = this.bodies.filter((b) => !b.mesh && !b.sink && b.still > LINGER);
+    const lying = this.bodies.filter((b) => !b.big && !b.sink && b.still > LINGER);
     for (let i = 0; i < lying.length - LITTER; i++) this.retire(lying[i]);
     // And what has come to rest in front of the fighters, small stuff apart, sooner than that.
     for (const b of this.bodies) {
-      if (b.sink || b.still < (b.mesh ? CLUTTER : LITTERED) || (!b.mesh && b.size[1] < 12)) continue;
+      if (b.sink || b.still < (b.big ? CLUTTER : LITTERED) || (!b.big && b.size[1] < 12)) continue;
       const t = b.body.translation();
       if (t.z * M < LANE[0] || t.z * M > LANE[1]) continue;
       this.retire(b);
-      this.crumbled.push({ x: t.x * M, y: t.y * M, z: t.z * M, big: !!b.mesh });
+      this.crumbled.push({ x: t.x * M, y: t.y * M, z: t.z * M, big: b.big });
     }
   }
 
@@ -281,41 +304,68 @@ export class Debris {
     if (this.steps % 20 === 0) this.tidy();
     for (let i = this.bodies.length - 1; i >= 0; i--) {
       const b = this.bodies[i];
-      b.still = b.body.isSleeping() ? b.still + 1 : 0;
-      if (b.heft && !b.body.isSleeping()) {
+      const asleep = b.body.isSleeping();
+      b.still = asleep ? b.still + 1 : 0;
+      if (!asleep || !b.rests) this.follow(b);
+      b.rests = b.still > 1;
+      if (b.heft && !asleep) {
         const vy = b.body.linvel().y;
-        if (b.vy < -THUD && vy > b.vy * 0.4) {
-          const t = b.body.translation();
-          this.thuds.push({ x: t.x * M, y: t.y * M, weight: b.heft * Math.min(1, -b.vy / 14) });
-        }
+        if (b.vy < -THUD && vy > b.vy * 0.4) this.thuds.push({ x: b.now[0], y: b.now[1], weight: b.heft * Math.min(1, -b.vy / 14) });
         b.vy = vy;
       }
       if (b.sink && --b.sink === 0) this.drop(b);
-      else if (b.body.translation().y * M < FLOOR) this.drop(b);
+      else if (b.now[1] < FLOOR) this.drop(b);
     }
   }
 
-  draw() {
+  /** Note where a piece has got to. */
+  follow(b) {
+    [b.was, b.now] = [b.now, b.was];
+    const t = b.body.translation();
+    const r = b.body.rotation();
+    const { now } = b;
+    now[0] = t.x * M;
+    now[1] = t.y * M;
+    now[2] = t.z * M;
+    now[3] = r.x;
+    now[4] = r.y;
+    now[5] = r.z;
+    now[6] = r.w;
+    b.drawn = false;
+  }
+
+  /** `alpha` of the way through the last step. */
+  draw(alpha = 1) {
     for (const b of this.bodies) {
-      if (b.drawn && !b.sink && b.body.isSleeping()) continue;
-      const t = b.body.translation();
-      const r = b.body.rotation();
-      const k = b.sink ? b.sink / SINK : 1;
-      this.position.set(t.x * M, t.y * M, t.z * M);
-      this.quaternion.set(r.x, r.y, r.z, r.w);
+      if (b.drawn && b.rests && !b.sink) continue;
+      b.drawn = true;
+      const { was, now } = b;
+      const k = b.sink ? (b.sink + 1 - alpha) / (SINK + 1) : 1;
+      const at = (i) => was[i] + (now[i] - was[i]) * alpha;
+      this.position.set(at(0), at(1), at(2));
+      // The short way round.
+      const near = was[3] * now[3] + was[4] * now[4] + was[5] * now[5] + was[6] * now[6] < 0 ? -1 : 1;
+      const turn = (i) => was[i] * near * (1 - alpha) + now[i] * alpha;
+      this.quaternion.set(turn(3), turn(4), turn(5), turn(6)).normalize();
       if (b.mesh) {
         b.mesh.position.copy(this.position);
         b.mesh.quaternion.copy(this.quaternion);
         b.mesh.scale.setScalar(k);
       } else {
-        this.scale.set(b.size[0] * k, b.size[1] * k, b.size[2] * k);
+        if (b.bone) this.scale.setScalar(k);
+        else this.scale.set(b.size[0] * k, b.size[1] * k, b.size[2] * k);
         this.matrix.compose(this.position, this.quaternion, this.scale);
+        if (b.bone) {
+          b.bone.matrixWorld.copy(this.matrix);
+          continue;
+        }
         const mesh = this.pools[b.pool].mesh;
         mesh.setMatrixAt(b.index, this.matrix);
         mesh.instanceMatrix.needsUpdate = true;
       }
-      b.drawn = true;
     }
+    if (this.slabs) this.slabs.visible = this.bodies.some((b) => b.bone);
+    for (const { mesh } of Object.values(this.pools)) mesh.visible = mesh.count > 0;
   }
 
   // ---- What a broken piece turns into ----------------------------------------------------------
@@ -358,19 +408,21 @@ export class Debris {
     }
   }
 
-  /** A deck slab's chunks (from pieces.js). */
-  breakSlab(e, chunks, materials) {
+  /** A deck slab's chunks (from pieces.js, where `slabs` draws every slab's). */
+  breakSlab(e, chunks, slabs) {
+    this.slabs = slabs;
     for (const c of chunks) {
       const [x, y, z] = c.at;
-      const mesh = new this.THREE.Mesh(c.geometry, materials);
-      mesh.castShadow = mesh.receiveShadow = true;
+      // (Mended and broken again in practice: what is left of the last time goes.)
+      const old = this.bodies.find((b) => b.bone === c.bone);
+      if (old) this.drop(old);
       const vel = this.fling(e, x, y, z, 1);
       // A slab gives way downward: it sags out of the deck rather than leaping up.
       if (e.cause !== 'boom') vel[1] = Math.min(vel[1], 1.5) - Math.random() * 2;
       // The front half goes over the front of the foundation, the rest against the back of it, so
       // that the fighters are left room between.
       vel[2] = z > -25 ? 4.6 + Math.random() * 2.4 : Math.min(vel[2], 0) - 0.4 - Math.random();
-      this.spawn({ mesh, points: c.points, size: [30, 30, 30], at: c.at, vel, spin: [(Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 2.4] });
+      this.spawn({ bone: c.bone, points: c.points, size: [30, 30, 30], at: c.at, vel, spin: [(Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 2.4] });
     }
   }
 

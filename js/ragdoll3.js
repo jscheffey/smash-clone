@@ -59,6 +59,7 @@ export class Ragdoll3 {
     for (const [a, b, k] of APART) link(a, b, k, true);
     this.p = Object.fromEntries(NAMES.map((n) => [n, new THREE.Vector3()]));
     this.prev = Object.fromEntries(NAMES.map((n) => [n, new THREE.Vector3()]));
+    this.was = Object.fromEntries(NAMES.map((n) => [n, new THREE.Vector3()])); // a whole step ago, to draw it in between
     this.depth = {};
     this.weight = 0;
     this.active = false;
@@ -91,14 +92,20 @@ export class Ragdoll3 {
       this.prev[name].set(p.x - (vx - spin * ry), p.y - (vy + spin * rx), p.z);
       this.depth[name] = Math.max(-DEPTH, Math.min(DEPTH, p.z));
     }
+    this.mark();
     this.active = true;
     this.weight = Math.max(this.weight, 0.35);
     this.lowest = 0;
   }
 
+  /** A step begins: this is where it is drawn from. */
+  mark() {
+    for (const name of NAMES) this.was[name].copy(this.p[name]);
+  }
+
   /** The fighter turned to face the other way, and the renderer mirrors it: stay as it was on screen. */
   mirror() {
-    for (const set of [this.p, this.prev, this.depth]) {
+    for (const set of [this.p, this.prev, this.was, this.depth]) {
       for (const name of NAMES) {
         if (!name.endsWith('R')) continue;
         const other = `${name.slice(0, -1)}L`;
@@ -194,8 +201,8 @@ export class Ragdoll3 {
     }
   }
 
-  /** Turn the posed model toward this body by `weight` (0 the animation, 1 limp). */
-  apply(rootGroup, weight) {
+  /** Turn the posed model toward this body, `alpha` through the last step, by `weight` (0 the animation, 1 limp). */
+  apply(rootGroup, weight, alpha = 1) {
     const THREE = this.THREE;
     const model = this.model;
     const { object, spin, mesh, bones } = model;
@@ -209,7 +216,7 @@ export class Ragdoll3 {
     spin.position.multiplyScalar(1 - weight);
     rootGroup.updateWorldMatrix(true, true);
     const p = {};
-    for (const name of NAMES) p[name] = mesh.worldToLocal(this.p[name].clone());
+    for (const name of NAMES) p[name] = mesh.worldToLocal(this.was[name].clone().lerp(this.p[name], alpha));
 
     const sub = (a, b) => p[a].clone().sub(p[b]);
     // The rotation that carries the model's up (+y) and left (+x) to these directions.

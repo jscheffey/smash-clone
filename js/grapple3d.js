@@ -68,6 +68,7 @@ export class Grapple {
   step(f, game, mine, limp = false, of = null) {
     if (mine.some((e) => e.type === 'respawn' || e.type === 'ko')) this.reset();
     const { body } = this;
+    body.mark();
     const frozen = f.hitpause > 0 || f.frozen;
     if (this.facing && f.facing !== this.facing && body.active) body.mirror();
     this.facing = f.facing;
@@ -210,8 +211,8 @@ export class Grapple {
   }
 
   /** The floppy body over the posed model. Call after model.pose. */
-  drawBody() {
-    if (this.body.active) this.body.apply(this.root, this.body.weight);
+  drawBody(alpha = 1) {
+    if (this.body.active) this.body.apply(this.root, this.body.weight, alpha);
   }
 
   /** A place on this fighter's body (see grapplemoves.js) in the scene, as it is drawn now. */

@@ -5,7 +5,7 @@
 // something.
 
 import { BALL } from './ball.js';
-import { box, mesh } from './geo.js';
+import { box, fuse, mesh } from './geo.js';
 import { JIB, jibPoint } from './jib.js';
 import { SITE } from './site.js';
 import { jibSection } from './world.js';
@@ -24,21 +24,25 @@ const SAG = 0.03; // rad the jib droops as it groans, before it goes
 class Rope {
   constructor(count) {
     this.count = count;
-    this.p = Array.from({ length: count + 1 }, () => ({ x: 0, y: 0, px: 0, py: 0 }));
+    this.p = Array.from({ length: count + 1 }, () => ({ x: 0, y: 0, px: 0, py: 0, wx: 0, wy: 0 })); // (w: where it was drawn from)
   }
 
   lay(ax, ay, bx, by) {
     for (let i = 0; i <= this.count; i++) {
       const k = i / this.count;
       const n = this.p[i];
-      n.x = n.px = ax + (bx - ax) * k;
-      n.y = n.py = ay + (by - ay) * k;
+      n.x = n.px = n.wx = ax + (bx - ax) * k;
+      n.y = n.py = n.wy = ay + (by - ay) * k;
     }
   }
 
   /** One sim step: gravity, then pull the links back to `rest` length. `end` null leaves it free. */
   step(start, end, rest, gravity = 0.4, keep = 0.985) {
     const p = this.p;
+    for (const n of p) {
+      n.wx = n.x;
+      n.wy = n.y;
+    }
     for (let i = 1; i <= this.count; i++) {
       const n = p[i];
       const vx = (n.x - n.px) * keep;
@@ -79,6 +83,12 @@ class Rope {
       p[this.count].y = end.y;
     }
   }
+
+  /** Point `i`, `alpha` through the last step. */
+  at(i, alpha) {
+    const n = this.p[i];
+    return { x: n.wx + (n.x - n.wx) * alpha, y: n.wy + (n.y - n.wy) * alpha };
+  }
 }
 
 /** One bend of the chain: a damped spring, `wu` sideways at its widest. */
@@ -88,9 +98,11 @@ class Mode {
     this.damp = damp;
     this.x = 0;
     this.v = 0;
+    this.was = 0;
   }
 
   step(rest = 0) {
+    this.was = this.x;
     this.v = (this.v - this.stiff * (this.x - rest)) * this.damp;
     this.x += this.v;
   }
@@ -131,10 +143,10 @@ export class Crane {
       const bolt = mesh(THREE, new THREE.SphereGeometry(4.2, 10, 8), worn, Math.cos(a) * (r - 1), Math.sin(a) * (r - 1), 5);
       this.iron.add(bolt);
     }
-    ball.add(this.iron);
+    ball.add(fuse(THREE, this.iron));
     ball.add(box(THREE, 26, 16, 26, worn, 0, r + 3, 0));
     ball.add(mesh(THREE, new THREE.TorusGeometry(10, 3.6, 10, 20), worn, 0, r + 17, 0));
-    this.ball = ball;
+    this.ball = fuse(THREE, ball, [this.iron]);
     scene.add(ball);
 
     const link = new THREE.TorusGeometry(7.6, 2.9, 8, 14);
@@ -168,18 +180,21 @@ export class Crane {
     trolley.add(this.sheave);
     this.beacon = mesh(THREE, new THREE.SphereGeometry(9, 12, 10), new THREE.MeshStandardMaterial({ color: 0x300804, emissive: 0xff2a10, emissiveIntensity: 0 }), 36, 14, 22, { cast: false });
     trolley.add(this.beacon);
-    this.trolley = trolley;
+    this.trolley = fuse(THREE, trolley, [this.sheave, this.beacon]);
     scene.add(trolley);
 
     this.spin = 0;
     this.spinVel = 0;
     this.stepped = null;
+    this.wasX = null; // where the trolley was a step ago
+    this.nowX = null;
   }
 
   reset() {
     this.stepped = null;
     this.spin = this.spinVel = 0;
-    for (const m of this.bends) m.x = m.v = 0;
+    this.wasX = this.nowX = null;
+    for (const m of this.bends) m.x = m.v = m.was = 0;
     this.dragOn = false;
     this.dragLoose = 0;
     this.stubOn = false;
@@ -232,6 +247,8 @@ export class Crane {
 
   /** One simulation step of the rope physics. */
   step(b) {
+    this.wasX = this.nowX ?? b.px;
+    this.nowX = b.px;
     const x = b.x;
     const y = -b.y;
     if (b.mode === 'drop' || b.mode === 'gone') {
@@ -276,7 +293,7 @@ export class Crane {
   }
 
   /** The jib, its tie bar and the trolley riding it. */
-  drawJib(game, alpha, t) {
+  drawJib(game, alpha, t, px) {
     const j = game.site.jib;
     let angle = 0;
     // Groaning: it droops, and shudders harder and harder.
@@ -286,7 +303,6 @@ export class Crane {
     else if (j.mode === 'down') angle = j.angle;
     this.jib.hinge.rotation.z = -angle;
     this.jib.tie.visible = j.mode === 'up' || j.mode === 'warn';
-    const px = game.site.ball.px;
     const r = px - JIB.x;
     const h = TROLLEY_Y + JIB.y; // below the jib's line
     this.trolley.position.set(JIB.x + r * Math.cos(angle) + h * Math.sin(angle), -JIB.y - r * Math.sin(angle) + h * Math.cos(angle), 0);
@@ -300,7 +316,8 @@ export class Crane {
   draw(game, alpha, t) {
     const b = game.site.ball;
     if (!this.stepped) this.step(b);
-    this.drawJib(game, alpha, t);
+    const px = this.wasX + (b.px - this.wasX) * alpha;
+    this.drawJib(game, alpha, t, px);
     const x = b.x - b.vx * (1 - alpha);
     const y = -(b.y - b.vy * (1 - alpha));
     // It trembles while the winch strains, and again while the whole crane does.
@@ -310,8 +327,8 @@ export class Crane {
     const off = b.mode === 'drop' || b.mode === 'gone';
     this.ball.visible = b.mode !== 'gone';
     this.ball.position.set(x + tremble, y, 0);
-    this.ball.rotation.z = off ? this.roll : Math.atan2(x - b.px, TROLLEY_Y - y);
-    this.iron.rotation.y = this.spin;
+    this.ball.rotation.z = off ? this.roll + (b.vx / BALL.radius) * (1 - alpha) : Math.atan2(x - px, TROLLEY_Y - y);
+    this.iron.rotation.y = this.spin - this.spinVel * (1 - alpha);
     this.beacon.material.emissiveIntensity = b.mode === 'haul' ? (Math.floor(t / 8) % 2 ? 9 : 1) : b.mode === 'swing' ? 4 : 0;
 
     const o = this.o;
@@ -319,8 +336,8 @@ export class Crane {
       this.cable.visible = false;
       this.links.count = b.mode === 'gone' || !this.stubOn ? 0 : ROPE;
       for (let i = 0; i < this.links.count; i++) {
-        const a = this.chainEnd.p[i];
-        const c = this.chainEnd.p[i + 1];
+        const a = this.chainEnd.at(i, alpha);
+        const c = this.chainEnd.at(i + 1, alpha);
         o.position.set((a.x + c.x) / 2, (a.y + c.y) / 2, 0);
         o.rotation.set(0, i % 2 ? 1.35 : 0, Math.atan2(c.x - a.x, a.y - c.y));
         o.scale.set(0.9, 1, 0.9);
@@ -339,7 +356,7 @@ export class Crane {
     const nx = -dy / length;
     const ny = dx / length;
     const at = (k) => {
-      const bend = this.bends.reduce((sum, m, i) => sum + m.x * Math.sin(Math.PI * (i + 1) * k), 0);
+      const bend = this.bends.reduce((sum, m, i) => sum + (m.was + (m.x - m.was) * alpha) * Math.sin(Math.PI * (i + 1) * k), 0);
       return [top.x + dx * k + nx * bend, top.y + dy * k + ny * bend];
     };
     // One link per 12 wu, as many as the chain that is out needs.
@@ -360,8 +377,8 @@ export class Crane {
     this.cable.visible = this.dragOn;
     if (!this.dragOn) return;
     for (let i = 0; i < ROPE; i++) {
-      const a = this.drag.p[i];
-      const c = this.drag.p[i + 1];
+      const a = this.drag.at(i, alpha);
+      const c = this.drag.at(i + 1, alpha);
       o.position.set((a.x + c.x) / 2, (a.y + c.y) / 2, 0);
       o.rotation.set(0, 0, Math.atan2(c.x - a.x, a.y - c.y));
       o.scale.set(1, Math.hypot(c.x - a.x, c.y - a.y), 1);

@@ -460,3 +460,6 @@ body.touch .p-next .p-keys { min-width: 0; }
 #bars::after { bottom: 0; transform: translateY(101%); }
 body.finisher #bars::before,
 body.finisher #bars::after { transform: none; }
+/* Nobody needs telling who it is: names and arrows out of the picture. */
+#hud .tags { transition: opacity 0.2s; }
+body.finisher #hud .tags { opacity: 0; }

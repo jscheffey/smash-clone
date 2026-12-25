@@ -1,6 +1,6 @@
 // Everything on the Demolition Site that can break, drawn while it is whole, and the shapes it
 // breaks into (debris.js throws them about). Follows game.site; cosmetic only.
-import { box, boxBatch, mesh, tiledBox } from './geo.js';
+import { box, boxBatch, fuse, mesh, tiledBox } from './geo.js';
 import { SITE, pieceRects } from './site.js';
 import { seeded, wet } from './textures.js';
 
@@ -27,7 +27,7 @@ function overlay(THREE, w, h, face, material) {
 
 /**
  * A slab cut into jagged prisms that fill it exactly: { geometry (about its own middle), points
- * (its corners, for the collider), at: [x, y, z] }.
+ * (its corners, for the collider), at: [x, y, z] }. chunkMesh trades the geometry for a bone.
  */
 function fracture(THREE, x0, x1, y0, y1, z0, z1, nx, nz, seed) {
   const R = seeded(seed);
@@ -85,6 +85,41 @@ export function prism(THREE, c, mid) {
   geo.addGroup(0, 6, 0);
   geo.addGroup(6, 30, 1);
   return geo;
+}
+
+/**
+ * All the slabs' chunks as one mesh, each moved by a bone of its own (`chunk.bone.matrixWorld`; at
+ * nothing it doesn't show): a deck in a hundred pieces is drawn at once.
+ */
+function chunkMesh(THREE, chunks, materials) {
+  const data = { position: [], normal: [], uv: [] };
+  const joint = [];
+  const sizes = { position: 3, normal: 3, uv: 2 };
+  const geo = new THREE.BufferGeometry();
+  materials.forEach((_, g) => {
+    const first = joint.length;
+    chunks.forEach((c, i) => {
+      const { start, count } = c.geometry.groups[g];
+      for (const [name, size] of Object.entries(sizes)) data[name].push(...c.geometry.attributes[name].array.slice(start * size, (start + count) * size));
+      for (let k = 0; k < count; k++) joint.push(i);
+    });
+    geo.addGroup(first, joint.length - first, g);
+  });
+  for (const [name, size] of Object.entries(sizes)) geo.setAttribute(name, new THREE.Float32BufferAttribute(data[name], size));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joint.flatMap((i) => [i, 0, 0, 0]), 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(joint.flatMap(() => [1, 0, 0, 0]), 4));
+  for (const c of chunks) {
+    c.bone = new THREE.Bone();
+    c.bone.matrixWorld.makeScale(0, 0, 0);
+    c.geometry.dispose();
+    delete c.geometry;
+  }
+  const all = new THREE.SkinnedMesh(geo, materials);
+  all.bind(new THREE.Skeleton(chunks.map((c) => c.bone), chunks.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+  all.castShadow = all.receiveShadow = true;
+  all.frustumCulled = false;
+  all.visible = false;
+  return all;
 }
 
 /** The bricks of one course of a wall, in the scene: running bond along both faces you can see. */
@@ -167,11 +202,12 @@ export class Pieces {
       front.position.set(x, -d.thick / 2, DECK_Z.front + 2.2);
       const up = overlay(THREE, d.width, 150, 'top', mats.cracks[0]);
       up.position.set(x, 0.35, -10);
-      this.group.add(slab, front, up);
+      this.group.add(fuse(THREE, slab), front, up);
       this.deck.push({ slab, cracks: [front, up] });
       this.chunks.push(fracture(THREE, x - d.width / 2, x + d.width / 2, -d.thick, 0, DECK_Z.back, DECK_Z.front, 5, 4, 900 + i));
     }
-    this.chunkMaterials = [top, mats.rubble];
+    this.chunkMesh = chunkMesh(THREE, this.chunks.flat(), [top, mats.rubble]);
+    this.group.add(this.chunkMesh);
     // Reinforcing bar left sticking out of a broken edge.
     this.rebar = [];
     for (let k = 0; k <= d.count; k++) {
@@ -184,6 +220,7 @@ export class Pieces {
         bar.rotation.y = (R() - 0.5) * 0.5;
         bars.add(bar);
       }
+      fuse(THREE, bars);
       bars.position.x = d.left + d.width * k;
       bars.visible = false;
       this.group.add(bars);
@@ -216,9 +253,8 @@ export class Pieces {
       const w = rect.right - rect.left;
       const h = rect.bottom - rect.top;
       const depth = WALL_Z.front - WALL_Z.back;
-      const core = box(THREE, w - 3, h, depth - 3, mats.mortar, x, y, (WALL_Z.front + WALL_Z.back) / 2);
+      const core = { at: [x, y, (WALL_Z.front + WALL_Z.back) / 2], size: [w - 3, h, depth - 3] };
       const course = new THREE.Group();
-      course.add(core);
       if (j === SITE.wall.courses - 1) course.add(box(THREE, w + 5, 6, depth + 5, mats.steelYellow, x, -rect.top - 2.5, (WALL_Z.front + WALL_Z.back) / 2));
       const front = overlay(THREE, w, h, 'front', mats.cracks[0]);
       front.position.set(x, y, WALL_Z.front + 1);
@@ -227,14 +263,18 @@ export class Pieces {
       inner.position.set(face, y, (WALL_Z.front + WALL_Z.back) / 2);
       if (name === 'wallR') inner.rotation.y = -Math.PI / 2;
       this.group.add(course, front, inner);
-      this.walls[name].push({ course, cracks: [front, inner], first: n, list });
+      this.walls[name].push({ course, cracks: [front, inner], first: n, list, core });
       for (const b of list) {
         bricks.setColorAt(n, this.brickColor(b, color));
         n++;
       }
     }
     this.brickMesh = bricks;
-    this.group.add(bricks);
+    // The mortar between them: a block to a course.
+    this.coreMesh = new THREE.InstancedMesh(bricks.geometry, mats.mortar, all.length);
+    this.coreMesh.castShadow = this.coreMesh.receiveShadow = true;
+    this.coreMesh.frustumCulled = false;
+    this.group.add(bricks, this.coreMesh);
     this.wallShown = {};
   }
 
@@ -253,6 +293,11 @@ export class Pieces {
       this.brickMesh.setMatrixAt(course.first + i, o.matrix);
     });
     this.brickMesh.instanceMatrix.needsUpdate = true;
+    o.position.set(...course.core.at);
+    o.scale.set(...course.core.size).multiplyScalar(on ? 1 : 0);
+    o.updateMatrix();
+    this.coreMesh.setMatrixAt((name === 'wallL' ? 0 : SITE.wall.courses) + j, o.matrix);
+    this.coreMesh.instanceMatrix.needsUpdate = true;
   }
 
   buildPlanks() {
@@ -276,6 +321,7 @@ export class Pieces {
       const cx = (left + right) / 2;
       group.add(cracks);
       for (const child of group.children) child.position.set(child.position.x - cx, child.position.y + c.top, child.position.z);
+      fuse(THREE, group, [cracks]);
       group.position.set(cx, -c.top, 0);
       // The cables it hangs from stay (cut short) when it goes.
       const cables = [left + 7, right - 7].map((x) => {
@@ -309,7 +355,7 @@ export class Pieces {
       group.add(box(THREE, 9, 3, 96, mats.steelYellow, x, c.thick / 2 + 1.5, -15));
       group.add(box(THREE, 9, c.thick + 4, 3, mats.steelYellow, x, 0, 30));
     }
-    this.group.add(group);
+    this.group.add(fuse(THREE, group));
     this.load = group;
     const top = -c.top;
     const hook = top + 74;
@@ -353,7 +399,7 @@ export class Pieces {
         group.add(hoop);
       }
       group.add(mesh(THREE, new THREE.CylinderGeometry(4, 4, 3, 10), mats.black, 7, c.h / 2 + 1, 4));
-      this.group.add(group);
+      this.group.add(fuse(THREE, group));
       const rope = mesh(THREE, new THREE.CylinderGeometry(1.4, 1.4, 1, 6), mats.black);
       this.group.add(rope);
       return { group, shell, rope };
