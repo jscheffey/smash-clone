@@ -2,6 +2,7 @@
 // steel beam, and how they and the fuel drums hang from somebody's hands, lag, spin through the air
 // and come to rest. Follows game.site; cosmetic only.
 import { looksLike } from '../figure.js';
+import { bodyInReach } from './lug.js';
 import { box, boxBatch, fuse, mesh } from './geo.js';
 import { prism } from './pieces.js';
 import { PROPS, allProps, inReach } from './props.js';
@@ -31,7 +32,15 @@ const GRIPS = {
 };
 
 /** How much lower than the match has it a thing overhead is drawn, so that these arms reach it (wu). */
-const DIP = { kettle: 8, slugger: 4, napoleon: 3, professor: 11 };
+export const DIP = { kettle: 8, slugger: 4, napoleon: 3, professor: 11 };
+
+/** What `f` could lift now, thing or person: { x, y, w, key }, or null. */
+function within(game, f) {
+  const v = bodyInReach(game, f);
+  if (v) return { x: v.x, y: v.y, w: 74, key: null };
+  const q = inReach(game, f);
+  return q && { x: q.x, y: q.y, w: PROPS[q.kind].w, key: q.key };
+}
 
 /** Turns it takes in the air per wu it covers, and what it may come to rest on (radians apart). */
 const SPIN = { drum: [0.021, PI * 2], block: [0.017, PI], brick: [0.015, PI], slab: [0.013, PI], beam: [0.022, PI], bowl: [0.02, PI * 2], suitcase: [0.02, PI], carryon: [0.022, PI], vending: [0.011, PI * 2] };
@@ -246,7 +255,7 @@ export class Lumps {
       }
     }
     for (const f of game.fighters) {
-      const q = mine.includes(f.id) && !f.out && !f.carry && f.grounded && game.phase === 'play' ? inReach(game, f) : null;
+      const q = mine.includes(f.id) && !f.out && !f.carry && !f.lugs && f.grounded && game.phase === 'play' ? within(game, f) : null;
       let ring = this.rings.get(f.id);
       if (!q) {
         if (ring) ring.visible = false;
@@ -265,8 +274,8 @@ export class Lumps {
       }
       ring.visible = true;
       const beat = 0.5 + 0.5 * Math.sin((game.frame + alpha) * 0.16);
-      ring.scale.set(PROPS[q.kind].w * 0.5 + 13 + beat * 3, 27 + beat * 3, 1);
-      ring.position.set(q.x, -q.y + 2, this.shown.get(q.key)?.z ?? 0);
+      ring.scale.set(q.w * 0.5 + 13 + beat * 3, 27 + beat * 3, 1);
+      ring.position.set(q.x, -q.y + 2, q.key ? this.shown.get(q.key)?.z ?? 0 : 0);
       ring.material.opacity = 0.55 + 0.35 * beat;
     }
   }

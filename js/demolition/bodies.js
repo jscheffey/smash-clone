@@ -2,12 +2,12 @@
 // bodies: finding the floor under them, putting them right after a floor has gone, keeping them out of
 // each other, and knocking them limp. Pure, like the stages.
 
-import { PROPS } from './props.js';
+import { CARRY, PROPS } from './props.js';
 
 // A big hit knocks a fighter limp: no control for base + per × (speed − minSpeed) frames, and at
 // least `lie` frames of that on the floor once it has landed.
 export const LIMP = {
-  minSpeed: 16.5, base: 62, per: 5, max: 118, lie: 30, smashMin: 48, getupInvincible: 26,
+  minSpeed: 16.5, base: 62, per: 5, max: 118, lie: 44, smashMin: 48, getupInvincible: 26,
   heavySpeed: 8, // from this launch speed up, for something that weighs tonnes (HEAVY)
   again: 0.6, // hit again while limp: down for this much of it, and this much of that the next time
   safe: 10, // frames nothing touches whoever comes round in the air,
@@ -191,7 +191,8 @@ export function stepLimp(game, events, seen) {
     else if (e.strength >= c.minSpeed) frames = limpFor(e.strength);
     // Tonnes of steel: anybody it sends flying goes floppy.
     else if (HEAVY.includes(e.item) && e.strength >= c.heavySpeed) frames = c.smashMin;
-    if (frames && f.limp) {
+    // (Picked up and thrown while they were out: that is one long knock-out, not two. lug.js)
+    if (frames && (f.limp || (e.type === 'throw' && CARRY.moves[e.move]))) {
       f.limpHits = (f.limpHits ?? 0) + 1;
       for (let i = 0; i < f.limpHits; i++) frames = Math.round(frames * c.again);
     } else if (frames) f.limpHits = 0;

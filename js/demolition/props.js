@@ -11,6 +11,7 @@
 import { angleVector } from '../combat.js';
 import { makeCharacter } from '../config.js';
 import { itemHit } from '../items.js';
+import { bodyInReach, lugBurden, lugInput, lugged, pickUp } from './lug.js';
 
 export const PROPS = {
   // load: the share of his speed it costs whoever carries it (less for a heavy fighter). lives: hard
@@ -97,7 +98,7 @@ export function heaver(character) {
 }
 
 /** How strong he is, from his weight: 0.9 to 1.15. */
-const strength = (f) => Math.max(0.9, Math.min(1.15, 0.7 + (f.p.weight ?? 100) / 330));
+export const strength = (f) => Math.max(0.9, Math.min(1.15, 0.7 + (f.p.weight ?? 100) / 330));
 
 /** The share of his speed left with `q` over his head. */
 export const burdenOf = (f, q) => 1 - PROPS[q.kind].load / (strength(f) * strength(f));
@@ -130,7 +131,7 @@ const keeps = (f) => !f.out && (FREE.includes(f.state) || (f.state === 'attack' 
 function rivalFirst(game, f, q) {
   const near = Math.abs(q.x - f.x);
   return game.fighters.some((o) => {
-    if (o === f || o.out || o.intangible || o.invincible > 0 || Math.abs(o.y - f.y) > 60) return false;
+    if (o === f || o.out || o.limp || o.intangible || o.invincible > 0 || Math.abs(o.y - f.y) > 60) return false;
     const d = (o.x - f.x) * f.facing;
     return d > 0 && d < f.p.ecbWidth / 2 + 62 && d < near + 12;
   });
@@ -162,6 +163,7 @@ export function propInputs(game, frames) {
   return frames.map((input, i) => {
     const f = game.fighters[i];
     if (f.out || f.hitpause > 0) return input;
+    if (f.lugs) return lugInput(f, input, dirYOf(input));
     const q = heldBy(game.site, f);
     return q ? carrying(f, q, input) : reaching(game, f, input);
   });
@@ -171,6 +173,11 @@ function reaching(game, f, input) {
   // The last frame of a landing counts: the press that waited it out would go to a grab.
   const ready = f.state === 'idle' || f.state === 'run' || f.state === 'shield' || (f.state === 'landing' && f.stateFrame + 1 >= f.landingFrames);
   if (!f.moves.lift || !ready || !f.grounded || !input.shield || !(input.attackPressed || f.attackBuffer > 0)) return input;
+  const body = bodyInReach(game, f);
+  if (body) {
+    pickUp(game, f, body);
+    return { ...input, attackPressed: false, shieldPressed: false, jumpPressed: false };
+  }
   const q = inReach(game, f);
   if (!q) return input;
   const caught = q.state === 'thrown';
@@ -253,7 +260,8 @@ export function noteBurdens(game, st) {
   for (const f of game.fighters) {
     const q = heldBy(st, f);
     f.carry = q?.key ?? null;
-    f.burden = q ? burdenOf(f, q) : 1;
+    const body = lugged(game, f);
+    f.burden = q ? burdenOf(f, q) : body ? lugBurden(f, body) : 1;
   }
 }
 

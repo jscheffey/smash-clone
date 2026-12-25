@@ -26,6 +26,7 @@ import { itemHit } from '../items.js';
 import { LIMP, bowl, makeRoom, overlaps, rouseCpu, settle, stepLimp, surfaceUnder } from './bodies.js';
 import { BALL, ballSpeed, createBall, dropBall, moveBall, swingAhead } from './ball.js';
 import { callCpu, createControls, stepControls } from './controls.js';
+import { stepLugs } from './lug.js';
 import { JIB, createJib, jibTouches, moveJib } from './jib.js';
 import { LOO, createLoo, dodgeLoo, looRect, looSolid, passLoo, stepLoo } from './loo.js';
 import { PROPS, batProps, createLoose, createProp, flingProps, leaveLumps, noteBurdens, propInputs, stepHeld, stepLoose, stepThrown } from './props.js';
@@ -228,7 +229,11 @@ function adjustCpu(stage, brain, self, target, want) {
   const site = brain.world?.site;
   const held = !countTurn(stage.turns, brain, self, target);
   // (With something over his head any of these is a throw or puts it down: propCpu's to decide.)
-  if (self.carry) want.attack = want.special = want.shield = false;
+  if (self.carry || self.lugs) want.attack = want.special = want.shield = false;
+  if (self.lugs && !self.grounded) {
+    want.attack = brain.tick % 4 === 0; // no time to lose up here: let fly
+    return false;
+  }
   rouseCpu(brain, self, want);
   if (!self.grounded) {
     // (Off the end of the floor, or below it, getting back comes first.)
@@ -243,7 +248,7 @@ function adjustCpu(stage, brain, self, target, want) {
   const flee = !!site && fleeCrane(brain, self, site.jib, want);
   if (!flee && site && (dodgeBall(brain, self, site.ball, want) || dodgeThrown(brain, self, site, want) || dodgeLoo(brain, self, site.loo, want))) return true;
   const here = stage.byId[self.groundId];
-  if (site && !flee && here && !self.carry && callCpu(brain, self, want, here)) {
+  if (site && !flee && here && !self.carry && !self.lugs && callCpu(brain, self, want, here)) {
     passLoo(brain, self, site.loo, want);
     return false;
   }
@@ -568,6 +573,7 @@ export function stepSite(game, events) {
   for (let n = 0; n < seen; n++) impactDamage(game, st, events[n], events);
   attackDamage(game, st, live, events);
   stepHeld(game, st, events);
+  stepLugs(game, events);
   stepCollapse(game, st, events);
   stepControls(game, st, live, events, settled(game, st));
   stepBall(game, st, live, events);

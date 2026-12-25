@@ -2,6 +2,7 @@
 // picks something up, mostly while it is waiting for its turn (turns.js), and throws it when its turn
 // comes. And like a person it sees some throws coming. Pure: it changes the buttons the CPU wants and
 // keeps its notes on the brain (plain data, so it rolls back).
+import { bodyInReach, liftable } from './lug.js';
 import { allProps, heldBy, inReach } from './props.js';
 
 export const FETCH = {
@@ -20,12 +21,25 @@ export const FETCH = {
   heeds: 0.4, // how often it gets its guard up against one thrown at it
 };
 
+// Somebody lying there knocked out (lug.js): one look at each of them, and what it does with them.
+export const HAUL = {
+  chance: 0.75, // that it goes for them,
+  far: 230, // from no further off than this
+  above: 260, // or this high up, on the way down
+  wait: [6, 14], // frames it takes to think of it: at least, and up to this much more
+  give: 70, // frames before it gives up on getting there
+  aim: [3, 20], // frames with them overhead before it throws: at least, and up to this much more
+  mark: 260, // it throws at somebody else this close, or else off the nearer end
+};
+
 const some = (brain, n) => Math.floor(brain.random('defRngState') * n);
 
 /** Fetching something or carrying it: decides the buttons and returns true, or leaves them alone. */
 export function propCpu(brain, self, target, want, waiting, here) {
   const game = brain.world;
   const note = (brain.prop ??= { wait: FETCH.first + some(brain, FETCH.more), key: null, left: 0, aim: 0, hold: 0 });
+  if (self.lugs) return haul(brain, self, want, here);
+  if (goHaul(brain, self, want, here)) return true;
   if (self.carry) return carryOn(brain, note, self, target, want, waiting, here);
   note.aim = 0;
   if (note.key) return fetch(game, note, self, want, here);
@@ -65,6 +79,52 @@ function fetch(game, note, self, want, here) {
     want.dirX = 0;
     want.shield = want.attack = true;
   }
+  return true;
+}
+
+/** Somebody out cold close by, and it feels like picking them up: go and do it. */
+function goHaul(brain, self, want, here) {
+  if (self.carry) return false;
+  const note = (brain.haul ??= { id: null, wait: 0, left: 0, aim: 0, seen: [] });
+  const { fighters } = brain.world;
+  // Up again, or gone: worth another look the next time.
+  note.seen = note.seen.filter((id) => fighters.some((o) => o.id === id && o.limp > 0));
+  if (!note.id) {
+    const near = fighters.find((o) => o !== self && liftable(o) && !note.seen.includes(o.id) && o.y < self.y + 4 && o.y > self.y - (o.grounded ? 4 : HAUL.above) && Math.abs(o.x - self.x) < HAUL.far && o.x > here.left && o.x < here.right);
+    if (!near) return false;
+    note.seen.push(near.id);
+    if (brain.random('defRngState') >= HAUL.chance) return false;
+    note.id = near.id;
+    note.left = HAUL.give;
+    note.wait = HAUL.wait[0] + some(brain, HAUL.wait[1]);
+    note.aim = HAUL.aim[0] + some(brain, HAUL.aim[1]);
+  }
+  const v = fighters.find((o) => o.id === note.id);
+  if (!v || !liftable(v) || v.y > self.y + 4 || --note.left <= 0) {
+    note.id = null;
+    return false;
+  }
+  if (note.wait-- > 0) return false;
+  only(want, Math.abs(v.x - self.x) > 12 ? Math.sign(v.x - self.x) : 0);
+  if (bodyInReach(brain.world, self) === v) {
+    want.dirX = 0;
+    want.shield = want.attack = true;
+  }
+  return true;
+}
+
+/** Somebody over its head: at whoever else is near, or off the nearer end of the floor. */
+function haul(brain, self, want, here) {
+  const note = (brain.haul ??= { id: null, wait: 0, left: 0, aim: 12, seen: [] });
+  note.id = null;
+  const others = brain.world.fighters.filter((o) => o !== self && o.id !== self.lugs && !o.out && o.state !== 'hitstun' && Math.abs(o.y - self.y) < 60 && Math.abs(o.x - self.x) < HAUL.mark);
+  const mark = others.sort((a, b) => Math.abs(a.x - self.x) - Math.abs(b.x - self.x))[0];
+  const dir = mark ? Math.sign(mark.x - self.x) || self.facing : self.x - here.left < here.right - self.x ? -1 : 1;
+  const room = dir > 0 ? here.right - self.x : self.x - here.left;
+  only(want, room > 40 ? dir : 0);
+  if (self.state === 'attack' || note.aim-- > 0) return true;
+  want.dirX = dir;
+  want.attack = true;
   return true;
 }
 

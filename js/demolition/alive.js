@@ -174,7 +174,7 @@ export class Alive extends Legs {
     if (f.hitpause > 0 || f.frozen) return;
     this.t++;
 
-    const calm = !busy && cheer === null && !f.move && !f.carry && game.phase !== 'over';
+    const calm = !busy && cheer === null && !f.move && !f.carry && !f.lugs && game.phase !== 'over';
     const idle = calm && f.state === 'idle';
     const onFoot = calm && f.grounded && (idle || f.state === 'run');
     const air = calm && f.state === 'air';
@@ -188,7 +188,7 @@ export class Alive extends Legs {
       want.yaw = Math.atan2(dx, 70);
       want.el = clamp(Math.atan2(dy, Math.abs(dx) + 50), -0.55, 0.85);
       if (onFoot || air || f.state === 'shield' || f.state === 'landing') want.look = calm ? 1 : 0;
-      if (f.carry && !busy) want.look = 0.6;
+      if ((f.carry || f.lugs) && !busy) want.look = 0.6;
     } else {
       want.yaw = now.yaw;
     }

@@ -384,3 +384,7 @@ can be picked in the breakable stages' rooms. `ONLINE.protocol` 9. See [online.m
 **Bowling (2026-12-25):** on the breakable stages a launched fighter knocks over whoever is in the way (about 8 times
 a match of four on the Demolition Site, 3 or 4 at the Airport; match length unchanged). `SITE_PROTOCOL` 15, the
 Airport's 8. Needs a person: whether it reads as funny or as being hit by nothing.
+
+**Picking people up (2026-12-25):** a fighter who is knocked out on the breakable stages can be lifted overhead,
+carried about and thrown (js/demolition/lug.js). `SITE_PROTOCOL` 16, the Airport's 9. Needs a person: whether there is
+time to get to them, and whether being carried is funny or annoying.
