@@ -3,7 +3,7 @@
 // about to be a bad place to stand. It changes the buttons the CPU wants and keeps its notes on the
 // brain (plain data, so it rolls back), never on the fighter.
 import { dodgeThrown, propCpu } from '../demolition/propscpu.js';
-import { countTurn, hangBack } from '../demolition/turns.js';
+import { countTurn, hangBack, makeUpMind } from '../demolition/turns.js';
 import { BUGGY } from './buggy.js';
 import { ENGINE, blastAt, pullAt } from './engine.js';
 import { GATE } from './gate.js';
@@ -45,36 +45,55 @@ function only(want, dirX) {
 }
 
 export function adjustCpu(stage, brain, self, target, want) {
+  const hurried = decide(stage, brain, self, target, want);
+  makeUpMind(stage.turns, brain, self, want, hurried);
+}
+
+/** Changes the buttons it wants. Returns whether it is getting out of the way of something, or going somewhere it must. */
+function decide(stage, brain, self, target, want) {
   const site = brain.world?.site;
   const held = !countTurn(stage.turns, brain, self, target);
-  if (!site) return;
+  if (!site) return false;
   if (self.carry) want.attack = want.special = want.shield = false;
   if (!self.grounded) {
     if (['hitstun', 'ledge', 'ledgeclimb', 'grabbed'].includes(self.state) || self.y < -4) brain.climbing = false;
-    if (self.state === 'air' && fleeEngine(brain, self, site, want)) return;
-    if (held && self.state === 'air' && self.y < 10) hangBack(stage.turns, self, target, want, null);
-    return;
+    if (self.state === 'air' && fleeEngine(brain, self, site, want)) return true;
+    if (held && self.state === 'air' && self.y < 10) hangBack(stage.turns, brain, self, target, want, null);
+    return false;
   }
   brain.climbing = false;
-  if (!['idle', 'run', 'shield'].includes(self.state)) return;
+  if (!['idle', 'run', 'shield'].includes(self.state)) return false;
   const here = stage.byId[self.groundId];
-  if (!here) return;
+  if (!here) return false;
   const leaving = site.roll.mode !== 'gate';
-  if (leaving && self.x < GATE.engine.left && here.kind !== 'pod' && heeds(brain, 'roll', 0)) return board(brain, stage, self, here, want);
-  if (leaving && here.kind === 'base') return climb(brain, stage, self, target, site, want);
-  if (fleeEngine(brain, self, site, want) || fleeBuggy(brain, self, site.buggy, want) || dodgeThrown(brain, self, site, want)) return;
-  if (standBlast(brain, self, here, target, site, want)) return;
-  if (!self.carry && slideCpu(brain, self, want, here)) return;
+  if (leaving && self.x < GATE.engine.left && here.kind !== 'pod' && heeds(brain, 'roll', 0)) {
+    board(brain, stage, self, here, want);
+    return true;
+  }
+  if (leaving && here.kind === 'base') {
+    climb(brain, stage, self, target, site, want);
+    return true;
+  }
+  if (fleeEngine(brain, self, site, want) || fleeBuggy(brain, self, site.buggy, want) || dodgeThrown(brain, self, site, want)) return true;
+  if (standBlast(brain, self, here, target, site, want)) return true;
+  if (!self.carry && slideCpu(brain, self, want, here)) return true;
   const lane = floorOf(here, self);
-  if (propCpu(brain, self, target, want, held, lane)) return hopPod(self, want);
-  if (held) hangBack(stage.turns, self, target, want, lane);
+  if (propCpu(brain, self, target, want, held, lane)) {
+    hopPod(self, want);
+    return false;
+  }
+  if (held) hangBack(stage.turns, brain, self, target, want, lane);
   const down = here.top > 60;
-  if (down && target && !target.out && target.y < 60) return climb(brain, stage, self, target, site, want);
+  if (down && target && !target.out && target.y < 60) {
+    climb(brain, stage, self, target, site, want);
+    return false;
+  }
   // Up here with whoever it is after down there: off the nearest end of this floor.
   if (!down && !held && target && !target.out && target.y > 100 && Math.abs(target.x - self.x) > 40) want.dirX = Math.sign(target.x - self.x);
-  if (down) return;
+  if (down) return false;
   hopPod(self, want);
   hopGap(stage, self, here, want);
+  return false;
 }
 
 /** The stretch of floor it can walk on from here, as { left, right, top }: the engine is in the way. */

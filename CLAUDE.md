@@ -129,7 +129,7 @@ js/demolition/bodies.js what a breakable stage does to fighters: limp bodies, fl
 js/demolition/venue.js what makes main.js this stage's page (its match, view, sounds, words)
 js/demolition/match.js how its matches are set up, offline and online; the online build stamp (pure)
 js/demolition/pace.js its two paces, slower and original: every number that differs (pure)
-js/demolition/turns.js CPUs that wait their turn, at the slower pace (pure)
+js/demolition/turns.js CPUs that wait their turn and don't turn straight back, at the slower pace (pure)
 js/demolition/props.js what can be picked up, carried and thrown there (drums, blocks, lumps, a beam) (pure)
 js/demolition/propscpu.js CPUs fetching and throwing them (pure)
 js/demolition/practice.js its practice mode: move lists, the dummy, mending the site (pure); panel.js draws it
@@ -138,6 +138,8 @@ js/demolition/gear.js  shots, and what fighters set down there (hat, cannon, hol
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
 js/demolition/alive.js  what fighters notice: looking, ducking, teetering, slumping, windmilling (cosmetic)
+js/demolition/flow.js   one pose into the next: turning round, spins cut short, no limb that jumps (cosmetic)
+js/demolition/stride.js running without skating: quicker legs and longer steps (cosmetic)
 js/demolition/marks.js  soot, dust, blue and scuffs on the fighters (cosmetic)
 js/demolition/steady.js how good a picture this machine can keep up with (pure, cosmetic)
 js/demolition/warm.js  draws everything once on the loading screen, so that nothing is built mid-fight

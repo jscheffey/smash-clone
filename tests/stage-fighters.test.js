@@ -104,7 +104,7 @@ test('nobody inside the engine is taken by a wormhole', () => {
 for (const [name, make] of [['the Demolition Site', onlineSiteGame], ['the Airport', onlineAirportGame]]) {
   test(`${name}: an online match with both of them, two CPUs, lag and loss ends identical on both sides`, () => {
     const players = [{ seat: 0, character: 'napoleon' }, { seat: 1, character: 'professor' }, { seat: null, character: 'professor' }, { seat: null, character: 'napoleon' }];
-    const spec = { n: 1, seed: 2, players, level: 'hard', pace: 'slower' };
+    const spec = { n: 1, seed: 7, players, level: 'hard', pace: 'slower' };
     const games = [make(spec), make(spec)];
     for (const game of games) for (const f of game.fighters) f.stocks = 9; // (so that it lasts)
     const peers = games.map((game, local) => new NetPeer({ game, local }));

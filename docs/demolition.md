@@ -50,7 +50,10 @@ the switch (checked over 40 CPU matches), bar the fix to climbing CPUs noted und
   one fighter. A turn lasts 3 s, or about half a second after it lands a hit; then the CPU keeps
   its distance for 1.5–2.5 s (×0.4 of that in a duel). Waiting, it only swings back at whoever
   swings at it, or if it is cornered. Nobody goes in for the first 2.5 s. The count is on the brain
-  (`brain.turn`), so it rolls back.
+  (`brain.turn`), so it rolls back. Backing off or closing in, it goes 50 wu past where it had to
+  (`ease`), and having turned round it stands rather than turn back within 16 steps (`mind`,
+  `makeUpMind`; not when it dodges, attacks or jumps). Without those each CPU turned round and straight
+  back 25 times a minute; now once in two (20 matches; hits and length the same). The Airport's too.
 - **The site** (`site`, over `TIMES` in site.js): nothing of its own happens for 25 s, unless somebody
   hits the crane's controls (from 8 s in; below); no drums on the deck until the crane lowers one at
   about 32 s and another from 51 s; a portable toilet at 22 s and again 18 s after it has gone; the ball by itself every 30 s or so; the finale at 56 s; overtime
@@ -261,7 +264,7 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `framing.js` what the camera frames (pure) · `crane.js` the ball,
 chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabin.js` the toilet · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
-(js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice ·
+(js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice · `flow.js` one pose into the next · `stride.js` running without skating ·
 `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js` ·
@@ -277,7 +280,9 @@ own fighter who is away, everybody stays in, so they can see the way back. The b
 jib pull less with a crowd in; the falling jib gets the whole pull. Over 20 CPU matches of four with a
 person's fighter in the first place: the shot is over 1000 wu wide 34 → 14% of the time, the median
 870 → 770 wu, the others are off screen 0.5 → 5% of the time (median 0.6 s), the person's own 0.5%
-as before.
+as before. It has weight (`glide`, `GLIDE`): it gets up to speed and slows down, where the main game's
+sets off at full speed whenever what it frames changes at once. Over 14 matches: sudden changes of more
+than 1% of the picture 12 → 3 a minute, the worst 12 → 4%, the person's own fighter off screen 0.6 → 0.7%.
 
 **Fighters take up room.** Two on their feet on the same floor can't stand in one spot: `makeRoom`
 (bodies.js, `ELBOW`; simulation, both stages and both paces) eases them apart, the heavier one giving
@@ -421,6 +426,27 @@ hips never further than 45 wu from the fighter the simulation has.
 It stands aside at once for an attack, a hold, a ledge or the floppy body. A stage says what is worth
 watching in its view's `alarms(st)` (the Airport adds its buggy). In three CPU matches: 9 to 17 ducks,
 9 or 10 long falls and 3 to 6 teeters each.
+
+**One pose into the next** (`flow.js`, numbers in `FLOW`; drawing only). A fighter facing left is drawn as
+a mirror image, so turning round was a cut: hands and head jumped up to half a body's height in a step.
+So was a somersault cut short, legs that start to hang, and a strike in the air.
+
+- When somebody turns or starts something else (`doing`), the last pose drawn goes over to the new one in
+  a few steps, each bone a share of the way that is left (`leftOver`), while the new one moves on. On a
+  turn the old pose is mirrored first (`mirrorTurn`, left and right swapped), so the body comes round
+  past the camera. 11 steps for a turn, 7 for the rest, 3 into an attack: at the moment it hits the hands
+  and feet are within 0.02 of a height of where they were (0.15 at most, but for the feet in a dash).
+- No arm or leg bone turns more than `limb` radians a step unless a blow is landing (`steady`). The
+  Slugger's go in order: right arm, bat, left arm (`model.steady`, called by sluggerprops.js).
+- It starts afresh once the floppy body has them.
+
+**Running** (`stride.js`; drawing only): the run cycles were made for other speeds. A planted foot went
+back at a third of the Slugger's speed, half of Napoleon's and 0.7 of Chud's, so they skated. `strideOf` makes up the difference with
+quicker legs and longer steps (Napoleon's are too short for long steps: quicker only); it is now 0.88
+to 1.07 for all five. A new fighter: measure the foot's speed at a full run and add it to `FOOT_SPEED`.
+
+Over four CPU matches (73,000 poses): joints that jump more than 0.22 of a height in one step went from
+685 to 111, and those left are blows and strikes.
 
 **Marks** (`marks.js`, numbers in `MARKS`): soot in patches from a blast nearby (or from coming out of the
 Airport's engine), brick or concrete dust from going through things, blue from the toilet, and scuffs that

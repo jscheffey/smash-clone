@@ -8,11 +8,13 @@ import { FighterModel, MODEL_HEIGHT } from '../model3d.js';
 import { ledgeCorner } from '../render.js';
 import { Alive } from './alive.js';
 import { keepAlpha } from './gear.js';
+import { Flow } from './flow.js';
 import { teachHeaving } from './heaves.js';
 import { Marks, addMarks, paint } from './marks.js';
 import { PASSING, asides } from './passing.js';
 import { Reeling, composed } from './reeling.js';
 import { addEdge, edgeLight, hiddenPart } from './standout.js';
+import { Stride } from './stride.js';
 
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
 // On the front page: how far whoever is picked steps forward, how long they show off, and how often.
@@ -90,6 +92,13 @@ class FighterView {
       this.grapple = new Reeling(THREE, this.model, this.key, this.root, this.facing);
       teachHeaving(this.model.anim);
       this.alive = new Alive(THREE, this.model, this.key);
+      this.stride = new Stride(this.model, this.key, this.alive);
+      const { mood } = this.model;
+      this.model.mood = (world, hips, c, of, alpha) => {
+        this.stride.pose(world, hips, alpha);
+        mood(world, hips, c, of, alpha);
+      };
+      this.flow = new Flow(THREE, this.model, { held: this.key === 'slugger' });
       addEdge(this.model.object, edge);
       if (this.key === 'napoleon' || this.key === 'professor') keepAlpha(THREE, this.model.object); // (steam, sparks, a shining bulb)
       this.painted = addMarks(THREE, this.model.material, MODEL_HEIGHT, this.key === 'kettle' ? 0.36 : 0.78); // (Juice Boy's face is on his body)
@@ -129,6 +138,7 @@ class FighterView {
     if (f.out) {
       this.grapple?.reset();
       this.alive?.reset();
+      this.flow?.reset();
       return;
     }
     // White for a blink, and only whoever took the blow: the one who landed it keeps his colours.
@@ -154,9 +164,11 @@ class FighterView {
     this.cheer = (won || showing) && still ? (this.cheer === null ? 0 : this.cheer + 1) : null;
     this.model.step(composed(f), L, game.frame, { extra, roll, cheer: this.cheer });
 
+    this.stride.step(f);
     this.grapple.step(f, game, mine, (f.limp ?? 0) > 0, of);
     const busy = this.grapple.reels || f.state === 'hitstun' || !!(extra && !extra.carry);
     this.alive.step(f, game, events, alarms, { busy, cheer: this.cheer, wind });
+    this.flow.step(f, this.grapple.reels || (this.grapple.body.active && this.grapple.body.weight > 0.5));
   }
 
   /** Caught in the toilet's burst: `k` blue all over, for some seconds. */

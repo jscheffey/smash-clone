@@ -5,7 +5,7 @@
 // of the screen until they are back. Never anyone standing on the floor where the fight is, and
 // never the person at the keyboard: their own fighter is always in the picture.
 import { CAMERA3D } from '../camera3d.js';
-import { frameFighters, heightOf } from '../render.js';
+import { clampShot, frameFighters, heightOf } from '../render.js';
 import { BALL } from './ball.js';
 import { JIB, jibPoint } from './jib.js';
 import { SITE } from './site.js';
@@ -30,6 +30,22 @@ export const FRAMING = {
   ball: [0.75, 0.45],
   jib: [1, 0.6], // (straining; falling, it gets all of it)
 };
+
+// How quickly the camera answers, per step: moving, pulling back and closing in.
+export const GLIDE = { move: 0.24, out: 0.3, in: 0.09 };
+
+/**
+ * One step of the camera from `shot` toward `target`, `last` being where it was a step before. It
+ * has weight: it gets up to speed and slows down again, where camera3d.js's `stepShot` sets off at
+ * full speed each time what it frames changes at once (somebody knocked out, the crane giving way).
+ */
+export function glide(shot, last, target, view, aspect) {
+  const go = (k, w) => {
+    const v = (shot[k] - last[k] + w * w * (target[k] - shot[k])) / (1 + 2 * w + w * w);
+    return shot[k] + v;
+  };
+  return clampShot({ x: go('x', GLIDE.move), y: go('y', GLIDE.move), w: go('w', target.w > shot.w ? GLIDE.out : GLIDE.in) }, view, aspect);
+}
 
 /** Which floor `f` is at: 0 the deck, 1 the base below it, or null: flying, out wide or way up. */
 function floorOf(f) {

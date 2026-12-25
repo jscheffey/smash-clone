@@ -341,3 +341,10 @@ middle of the picture; no grey fog on a night knockout; dimmer city windows behi
 work lamps with lamps in them; the toilet's roof dark once it is off; every fighter and the crane's move
 visible in the practice panel; two and two in a phone's results. And CPUs coming up through a hole pick a
 side and stick to it (two of them once hopped past each other for 19 seconds; `SITE_PROTOCOL` 11).
+
+**Breakable stages, smooth motion (2026-12-25):** every joint of all five fighters measured step by step over
+four matches. Turning round comes past the camera instead of flipping in one step; spins cut short,
+attacks from the air and forearms no longer jump; nobody skates when they run; and CPUs waiting their
+turn no longer twitch left and right (25 times a minute each before, `SITE_PROTOCOL` 12, the Airport's 6).
+The camera sets off and stops gently.
+The main game and `?render=3d` still turn in one step, and their CPUs were not looked at.
