@@ -5,11 +5,15 @@
 // end that is held (grapple3d.js). Cosmetic: nothing in the fight reads it.
 //
 // Positions are in scene units (wu, +y up), depth (z) included.
+import { leftOver, mirrorTurn, otherSide } from './flow.js';
+import { mirrored, rolled } from './roll.js';
 
 const GRAVITY = 0.8; // wu/frame², as the fighters fall
 const SUBSTEPS = 2;
 const ITERATIONS = 7;
 const DEPTH = 26; // wu either side of the fighting plane
+const GO = 9; // steps in which the animation it took over from is let go of
+const ROLL = 0.45; // radians a step that a limb rolls about its own length, at most
 
 // Joint: which bone it starts at, and how big it is (model units) for collisions.
 const JOINTS = {
@@ -33,6 +37,8 @@ const APART = [
   ['chest', 'crown', 0.85], ['shR', 'haR', 0.45], ['shL', 'haL', 0.45], ['hjR', 'ftR', 0.55], ['hjL', 'ftL', 0.55],
   ['chest', 'haR', 0.5], ['chest', 'haL', 0.5], ['chest', 'knR', 0.55], ['chest', 'knL', 0.55], ['knR', 'knL', 0.8], ['ftR', 'ftL', 0.6],
 ];
+
+const LIMBS = ['R', 'L'].flatMap((S) => ['upperArm', 'foreArm', 'thigh', 'shin'].map((n) => n + S));
 
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -61,7 +67,11 @@ export class Ragdoll3 {
     this.prev = Object.fromEntries(NAMES.map((n) => [n, new THREE.Vector3()]));
     this.was = Object.fromEntries(NAMES.map((n) => [n, new THREE.Vector3()])); // a whole step ago, to draw it in between
     this.depth = {};
-    this.fronts = {}; // which way the front of each limb was, last drawn
+    this.fronts = {}; // which way the front of each limb was, last drawn (roll.js)
+    this.clock = 0; // steps
+    this.drawn = 0; // and what it stood at then
+    this.from = null; // the pose they were in when it took over
+    this.over = {}; // which way round each bone comes from the animation to this
     this.weight = 0;
     this.active = false;
     this.gravity = GRAVITY;
@@ -94,14 +104,36 @@ export class Ragdoll3 {
       this.depth[name] = Math.max(-DEPTH, Math.min(DEPTH, p.z));
     }
     this.mark();
-    this.fronts = {};
+    this.hold();
     this.active = true;
     this.weight = Math.max(this.weight, 0.35);
     this.lowest = 0;
   }
 
+  /**
+   * What they looked like as it took over. The animation goes straight on to a pose of its own for being
+   * hit or held, and until the body is all there that showed: it is this that the body comes in over.
+   */
+  hold() {
+    const { bones, frames, object, spin, unit, world } = this.model;
+    const from = { left: 1, turns: {}, sizes: {}, hips: bones.hips.position.clone().applyQuaternion(spin.quaternion).addScaledVector(spin.position, 1 / unit), scale: object.scale.clone() };
+    for (const name in world) if (bones[name]) from.turns[name] = spin.quaternion.clone().multiply(world[name]);
+    for (const name in bones) if (name !== 'head') from.sizes[name] = bones[name].scale.x;
+    this.from = from;
+    this.over = {};
+    this.fronts = {};
+    for (const bone of LIMBS) {
+      if (!from.turns[bone]) continue;
+      const lies = from.turns[bone].clone().multiply(frames[bone].clone().invert()); // model3d.js's `basis`
+      const [axis, way] = [[1, 0, 0], [0, 1, 0]].map((v) => new this.THREE.Vector3(...v).applyQuaternion(lies));
+      this.fronts[bone] = { way, axis, by: 0 };
+    }
+  }
+
   /** A step begins: this is where it is drawn from. */
   mark() {
+    this.clock++;
+    if (this.from && (this.from.left -= 1 / GO) <= 0) this.from = null;
     for (const name of NAMES) this.was[name].copy(this.p[name]);
   }
 
@@ -114,6 +146,18 @@ export class Ragdoll3 {
         [set[name], set[other]] = [set[other], set[name]];
       }
     }
+    // (The limbs' fronts are as the mirrored model has them.)
+    const { fronts } = this;
+    this.fronts = {};
+    for (const bone in fronts) this.fronts[otherSide(bone)] = mirrored(fronts[bone]);
+    this.over = {};
+    const { from } = this;
+    if (!from) return;
+    const [turns, sizes] = [{}, {}];
+    for (const name in from.turns) turns[otherSide(name) in from.turns ? otherSide(name) : name] = mirrorTurn(from.turns[name]);
+    for (const name in from.sizes) sizes[otherSide(name) in from.sizes ? otherSide(name) : name] = from.sizes[name];
+    from.hips.x *= -1;
+    Object.assign(from, { turns, sizes });
   }
 
   /** A fresh shove while already limp. */
@@ -214,12 +258,40 @@ export class Ragdoll3 {
     }
   }
 
+  /** The posed model, `k` of the way back to the pose it was taken over in. */
+  keepTo(from, k) {
+    const { bones, object, spin, unit, world } = this.model;
+    // (That one has its somersault in it, so what is left of the animation's own is put in the bones too.)
+    bones.hips.position.applyQuaternion(spin.quaternion).addScaledVector(spin.position, 1 / unit).lerp(from.hips, k);
+    for (const name in from.turns) world[name].premultiply(spin.quaternion).slerp(from.turns[name], k);
+    for (const name in from.sizes) bones[name].scale.setScalar(bones[name].scale.x + (from.sizes[name] - bones[name].scale.x) * k);
+    object.scale.lerp(from.scale, k);
+    spin.rotation.z = 0;
+    spin.position.set(0, 0, 0);
+  }
+
+  /**
+   * Bone `name`'s orientation `q`, `k` of the way over to `want`: the same way round as a moment ago. (The short
+   * way changes sides when the two are half a turn apart, and a head on its way back up went with it.)
+   */
+  toward(name, q, want, k) {
+    const by = this.q.copy(want).multiply(q.clone().invert());
+    const was = this.over[name];
+    const same = was ? by.dot(was) : 0;
+    if (same < 0 || (same === 0 && by.w < 0)) by.set(-by.x, -by.y, -by.z, -by.w);
+    (this.over[name] ??= by.clone()).copy(by);
+    const s = Math.sqrt(by.x * by.x + by.y * by.y + by.z * by.z);
+    if (s > 1e-6) q.premultiply(by.setFromAxisAngle(this.v.set(by.x, by.y, by.z).divideScalar(s), 2 * Math.atan2(s, by.w) * k));
+    else q.copy(want);
+  }
+
   /** Turn the posed model toward this body, `alpha` through the last step, by `weight` (0 the animation, 1 limp). */
   apply(rootGroup, weight, alpha = 1) {
     const THREE = this.THREE;
     const model = this.model;
     const { object, spin, mesh, bones } = model;
     const W = model.world;
+    if (this.from) this.keepTo(this.from, leftOver(1 - this.from.left + alpha / GO));
     // The animation's squash and spin fade out with it.
     object.scale.x += (1 - object.scale.x) * weight;
     object.scale.y += (1 - object.scale.y) * weight;
@@ -239,6 +311,8 @@ export class Ragdoll3 {
       const z = new THREE.Vector3().crossVectors(x, y);
       return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
     };
+    const since = Math.max(0, this.clock + alpha - this.drawn);
+    this.drawn = this.clock + alpha;
     const want = {};
     want.hips = torso(sub('chest', 'hips'), sub('hjL', 'hjR'));
     want.chest = torso(sub('neck', 'hips'), sub('shL', 'shR'));
@@ -250,11 +324,12 @@ export class Ragdoll3 {
       const front = new THREE.Vector3(0, 0, 1).applyQuaternion(body);
       front.addScaledVector(dir, -front.dot(dir));
       // Pointing straight ahead a limb has no front of its own: it keeps the one it had.
-      const had = (this.fronts[bone] ??= new THREE.Vector3(0, 1, 0).applyQuaternion(body));
-      const blur = Math.max(0, 0.5 - front.length());
-      front.addScaledVector(had, blur);
-      if (front.lengthSq() < 0.001) front.set(0, 1, 0).applyQuaternion(body);
-      had.copy(front.addScaledVector(dir, -front.dot(dir)).normalize());
+      const was = this.fronts[bone];
+      const had = was ? was.way.clone() : new THREE.Vector3(0, 1, 0).applyQuaternion(body);
+      front.addScaledVector(had, Math.max(0, 0.5 - front.length()));
+      front.addScaledVector(dir, -front.dot(dir));
+      if (front.lengthSq() < 0.001) front.set(0, 1, 0).applyQuaternion(body).addScaledVector(dir, -dir.dot(front));
+      this.fronts[bone] = rolled(THREE, was, front.normalize(), dir, ROLL * since);
       return model.basis(dir, front).multiply(model.frames[bone]);
     };
     for (const [S, sh, el, ha, hj, kn, ft] of [['R', 'shR', 'elR', 'haR', 'hjR', 'knR', 'ftR'], ['L', 'shL', 'elL', 'haL', 'hjL', 'knL', 'ftL']]) {
@@ -266,7 +341,8 @@ export class Ragdoll3 {
       want[`shin${S}`] = limb(`shin${S}`, kn, ft, want.hips);
       want[`foot${S}`] = want[`shin${S}`];
     }
-    for (const [name, q] of Object.entries(W)) if (want[name]) q.slerp(want[name], weight);
+    if (weight < 0.02 || weight > 0.98) this.over = {};
+    for (const [name, q] of Object.entries(W)) if (want[name]) this.toward(name, q, want[name], weight);
     // Juice Boy's screw cap goes where the jug goes.
     if (this.key === 'kettle') W.head.copy(W.chest);
     bones.hips.position.lerp(p.hips, weight);

@@ -14,6 +14,11 @@ const smooth = (a, b, v) => {
   return k * k * (3 - 2 * k);
 };
 const HALF = Math.PI / 2;
+const TAU = Math.PI * 2;
+const wrap = (a) => a - TAU * Math.round(a / TAU);
+/** Which way a chest faces when nobody is spinning (0 the camera, π/2 ahead), and how far off that the look begins to go and is gone. */
+const AHEAD = 0.65;
+const SPIN = [1.25, 2.3];
 
 export const ALIVE = {
   ahead: 48, // steps ahead they see something coming
@@ -390,6 +395,11 @@ export class Alive extends Legs {
       return Math.atan2(v.x, v.z);
     };
     const at = yawOf(world.chest);
+    // Nobody can keep their eyes on somebody through a spin or a somersault: the look goes as they turn
+    // away and comes back as they come round (a head that kept to it would snap to the other shoulder).
+    const upright = new THREE.Vector3(0, 1, 0).applyQuaternion(world.chest).y;
+    k *= (1 - smooth(SPIN[0], SPIN[1], Math.abs(wrap(at - AHEAD)))) * smooth(0, 0.4, upright);
+    if (k < 0.01) return;
     // The shoulders come round with it for something behind them; a jug has no neck, so all of him does.
     const share = this.jug ? clamp((yaw - at) * 0.55, -0.75, 0) - 0.2 * shy : clamp((yaw - at) * 0.22, -0.4, 0.15);
     const about = new THREE.Quaternion().setFromAxisAngle(y, share * k);

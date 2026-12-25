@@ -3,9 +3,13 @@
 // Slugger's bat (sluggerprops.js) and Napoleon's sabre (napoleonprops.js) extend it. Works on
 // model3d.js's `world` (every bone's orientation this frame), in model units, in the way he faces.
 // Cosmetic.
+import { rolled } from './roll.js';
 
 /** The most an arm stretches to get a hand to what it holds. */
 export const STRETCH = 1.14;
+/** Radians a step that a fist rolls round what it holds at most, and that an elbow swings round the line from shoulder to wrist. */
+export const ROLL_RATE = 0.4;
+export const SWING_RATE = 0.4;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -24,6 +28,22 @@ export class HandReach {
       const barrel = new THREE.Vector3(...h.barrel);
       this.hands[S] = { grip: new THREE.Vector3(...h.grip), barrel, along, square: model.basis(along, barrel).invert() };
     }
+    this.forget();
+  }
+
+  /** Nothing to keep to from the last picture: he turned round, or something else has had his arms (flow.js). */
+  forget() {
+    this.kept = {};
+  }
+
+  /** `way` (square to `axis`), no more than `rate` a step round it from where it was last drawn (roll.js). `name`: what to remember it as. */
+  ease(name, way, axis, rate) {
+    const t = this.model.clock;
+    if (t === undefined) return; // (nobody keeps time for it: a pose on its own)
+    const was = this.kept[name];
+    const since = was ? t - was.t : Infinity;
+    this.kept[name] = rolled(this.THREE, since <= 3 ? was : null, way, axis, rate * Math.max(0, since));
+    this.kept[name].t = t;
   }
 
   /** Where the chest joint is this frame, and `bone`'s offset from its parent turned by `q`. */
@@ -70,10 +90,8 @@ export class HandReach {
     const fore = along.clone();
     const bend = pole.clone();
     let grow = 1;
-    for (let i = 0; i < 6; i++) {
-      // Out from the wrist: the forearm's way, square to the handle (and steady when they line up).
-      const square = fore.clone().addScaledVector(dir, -fore.dot(dir));
-      along.addScaledVector(dir, -along.dot(dir)).multiplyScalar(0.12).add(square).normalize();
+    /** The rest of the arm, the fist held as `along` says. `last`: for good. */
+    const arm = (last) => {
       held.copy(basis.call(this.model, along, dir)).multiply(hand.square);
       const wrist = target.clone().sub(hand.grip.clone().multiplyScalar(this.size).applyQuaternion(held));
       const d = wrist.sub(shoulder);
@@ -82,10 +100,19 @@ export class HandReach {
       const len = clamp(d.length(), Math.abs(a - b) + 0.02, (a + b) * 0.999);
       d.normalize();
       bend.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+      if (last) this.ease(`elbow${S}`, bend, d, SWING_RATE);
       const cos = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
       elbow.copy(d).multiplyScalar(a * cos).addScaledVector(bend, a * Math.sqrt(1 - cos * cos));
       fore.copy(d).multiplyScalar(len).sub(elbow).normalize();
+    };
+    for (let i = 0; i < 6; i++) {
+      // Out from the wrist: the forearm's way, square to the handle (and steady when they line up).
+      const square = fore.clone().addScaledVector(dir, -fore.dot(dir));
+      along.addScaledVector(dir, -along.dot(dir)).multiplyScalar(0.12).add(square).normalize();
+      arm(false);
     }
+    this.ease(`fist${S}`, along, dir, ROLL_RATE);
+    arm(true);
     const front = bend.negate();
     const curl = world[`hand${S}`].clone().invert().multiply(world[`fingers${S}`]);
     world[`upperArm${S}`].slerp(this.limb(`upperArm${S}`, elbow, front), k);

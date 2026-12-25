@@ -81,10 +81,11 @@ tests/demolition-practice.test.js  its practice mode: every listed move comes ou
 tests/airport.test.js  the Airport: glass, the engine, the buggy, the take-off, its light and framing, rollback and online
 tests/airborne.test.js    how the 3D fighters look in the air: from push off to landing without a still pose, leaps, the tucked second jump
 tests/evade.test.js    how the 3D fighters roll, dodge, hang and climb, on the real models: on the floor all the way round, hands on the corner, the foot that stays up
-tests/demolition-reeling.test.js  how a body takes a hit there, on the real models: gives where struck, stays with the fighter (over a brink too), gets up once
+tests/demolition-reeling.test.js  how a body takes a hit there, on the real models: gives where struck, no other pose for a frame, stays with the fighter (over a brink too), gets up once
 tests/demolition-alive.test.js  what fighters notice there, on the real models: looking, ducking, teetering, slumping, no jumps, no change to the match
 tests/stage-fighters.test.js  Napoleon and the Professor on both breakable stages: retimed specials, hat, cannon and holes among breaking floors, engine and take-off, rollback and online
-tests/demolition-flow.test.js  smooth motion there, on the real models: turning jumps nothing, blows land where they did, planted feet don't skate
+tests/demolition-flow.test.js  smooth motion there, on the real models: turning jumps nothing, blows land where they did, planted feet don't skate, heads and fists don't flip
+tests/roll.test.js     how fast a limb rolls about its own length
 tests/demolition-sway.test.js  how its hung planks and beams give under weight and blows (drawing only)
 tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash, armored moves), Kettle/Pip recovery, determinism
 tests/chud-juiceboy.test.js  Chud's Tackle and hip thrust, Juice Boy's jug (fill, Gusher, overflow, CPU pours before overflowing)

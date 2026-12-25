@@ -420,12 +420,22 @@ struck, not just the limp (four hits in five launch slower than that and used a 
 Over four CPU matches: about 60 hits each, 13 steps from stirring to upright (26 at most), and the
 hips never further than 45 wu from the fighter the simulation has.
 
+- *No cut at the blow:* the body comes in over the pose they were in when it took over (`Ragdoll3.hold`, let go of in
+  `GO` steps), not over the animation, which has gone on to a pose of its own: struck crouching or in mid
+  lunge they used to stand up for one frame. The furthest any joint goes in the first step of a hit: 0.07 of a height
+  in half of 265 hits (it was 0.13), and over 0.11 in one of ten (0.24).
+- *No flips:* a limb rolls about its own length by `ROLL` radians a step at most (js/roll.js: which way its front
+  lies has two answers half a turn apart wherever it lines up with the body's), and a bone goes between the
+  animation and the body the same way round as a moment ago (`Ragdoll3.toward`).
+
 **Noticing things** (`alive.js`, numbers in `ALIVE`; drawing only): the last say in every fighter's pose
 (`FighterModel.mood`), over whatever the animation and clips have them doing.
 
 - *Eyes:* the head follows whatever matters most (`eyeing`): something coming their way, whoever is
   swinging at them or has been sent flying, else the nearest fighter, with a glance at another now
   and then. The shoulders help for something behind. Juice Boy has no neck, so all of him turns.
+  In a spin or a somersault the look goes as they turn away (`SPIN`): a head that kept to it snapped from
+  one shoulder to the other as they went round.
 - *Ducking* (`cower`): under the ball, a falling load or anything thrown that will pass close (`fearOf`: how
   near, how soon), and from a blast: down, arms over the head, feet where they were. Only the
   picture ducks: the hurtbox stays, so a ball low enough to hit still hits.
@@ -453,6 +463,9 @@ So was a somersault cut short, legs that start to hang, and a strike in the air.
 - No arm or leg bone turns more than `limb` radians a step unless a blow is landing (`steady`). The
   Slugger's go in order: right arm, bat, left arm (`model.steady`, called by sluggerprops.js), and the bat
   itself swings over with him (`model.easeBat`).
+- A fist rolls round what it holds, and an elbow swings, by `ROLL_RATE` and `SWING_RATE` a step at most
+  (js/handreach.js, by js/roll.js), a blow landing or not: with the forearm in line with the bat the fist had
+  two answers and flipped over. It needs `model.clock`, which Flow keeps.
 - It starts afresh once the floppy body has them.
 - A jump while they are still coming round from a blow has no somersault in it (`composed`): half way through one
   the two turns met and the body flipped over in one step.

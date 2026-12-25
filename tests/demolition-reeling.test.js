@@ -72,6 +72,28 @@ for (const key of Object.keys(MODELS_3D)) {
     assert.ok(low.foot > low.head * 0.6 && low.head < high.head * 0.7, `struck at the ankles, the head stays (${low.foot}, ${low.head})`);
   });
 
+  test(`${MODELS_3D[key].name}: struck in the middle of a blow of their own, no other pose shows for a moment`, () => {
+    for (const turned of [false, true]) {
+      const s = standing(key);
+      s.f.startMove('side');
+      while (s.f.stateFrame < s.f.move.startup + 1) s.step();
+      const joints = ['head', 'handR', 'handL', 'footR', 'footL'];
+      const look = () => joints.map(s.at);
+      let last = look();
+      s.f.facing *= turned ? -1 : 1;
+      s.strike(0.7, 6, -3);
+      let most = 0;
+      for (let i = 0; i < 6; i++) {
+        const now = look();
+        // (Turned by it, the mirrored model's left hand is where the right one was.)
+        for (const [j, p] of now.entries()) most = Math.max(most, Math.min(p.distanceTo(last[j]), turned && i === 0 && j ? p.distanceTo(last[j % 2 ? j + 1 : j - 1]) : Infinity));
+        last = now;
+        s.step();
+      }
+      assert.ok(most < s.L.height * 0.14, `${turned ? 'turned' : 'as they were'}: ${most / s.L.height} of a height in a step`);
+    }
+  });
+
   test(`${MODELS_3D[key].name}: sent flying or knocked cold, the body stays with them and gets back up once`, () => {
     for (const [vx, vy, limp] of [[7, -8, 0], [-5, -9, 50], [10, 0, 0], [2, -1, 0]]) {
       const s = standing(key);
