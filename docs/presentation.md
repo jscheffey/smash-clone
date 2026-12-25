@@ -205,6 +205,14 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
     Napoleon goes round upright on one leg, a hand on his hat; the Professor runs on nothing; Juice Boy treads
     water; the Slugger's bat trails, then goes up over his head (`SWING`, js/sluggeranim.js). The far arm is always the
     one in front: turned to the camera, the other way round crosses both over the face.
+  - Rolling, dodging in the air and on a ledge js/evade.js (pure) has the say. `ROLL` is key poses over a roll, one
+    set per way of doing it (`EVADE_STYLE.roll`): `tumble` (over a shoulder in a ball; Juice Boy's back hardly
+    bends), the Slugger's `slide` (feet first, bat held up) and Napoleon's `twirl` (once round on his toes). The
+    `floor` channel puts whatever part of him is lowest on the floor (`FighterModel.lowest`, from each bone's
+    outermost skin points), so the poses needn't say how high he is. `DODGE`: curled up and once round, tilted the way he
+    is going. On a ledge `under` hangs him as low as his arms reach, `hanging` swings him, and `CLIMB` takes hips and
+    feet up from the corner: chest over the edge, a foot up on it that stays there, then the other past it. Hands are
+    put on the corner by `armTo` and held there exactly (`EXACT` springs).
   - Landing, knees and arms take the weight and he gets up out of it; captured stances (Chud, the Slugger)
     wait for that (`ChudClips.settle`).
   - Attacks are hand-set key poses per move id (`movePose`: phases 'w'/'a'/'r' of the move's own
@@ -223,8 +231,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   face is on its front and `head` is the screw cap. He is animated as a heavy (js/juiceanim.js,
   `JuiceAnimator`): a wide low stance with slow breaths, a stamping waddle, softer springs, a squash
   that carries on after landing, and a twist limit so his face never turns away from the camera. He
-  stands turned further toward it than Chud. He reaches for ledges from his own high shoulders
-  (`hang`). The Gauntlet boss is the same model at twice the size.
+  stands turned further toward it than Chud. The Gauntlet boss is the same model at twice the size.
   js/juicegauge.js (`JuiceGauge`) adds what the mesh can't: a clear strip on his side that shows the jug
   (`levelOf`; it sloshes and, when full, glows), a cap that rattles when full, hops on the up attack and
   pops off on an overflow, and the juice sprayed by the splash, the Gusher and the juice jet (`jetOf`,
@@ -244,7 +251,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
     (models3d.js `finish`, after the pose and the clips) brings both arms to it by two-bone reach,
     keeping it out of his chest and head. Each fist is square to the handle, thumb toward the barrel,
     right above left, and turns round it to follow the forearm (`reach`); where the handle goes through
-    each fist is in the file (`extras.hands`). An arm that crosses his chest keeps its elbow in front. It is out of his hands only on the ledge, rolling, and
+    each fist is in the file (`extras.hands`). An arm that crosses his chest keeps its elbow in front. It is out of his hands only on the ledge and
     while he juices (`carry`, js/sluggeranim.js). Launched or grabbed, `ik` is 0 and it flails with
     his near arm. Change a swing in js/sluggermoves.js (every fighter's keys are run through
     without stopping: `movePose`); tests/model3d.test.js checks that the bat still passes through each hitbox.

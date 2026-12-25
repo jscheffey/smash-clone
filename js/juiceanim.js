@@ -11,12 +11,12 @@ const TAU = PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** His legs, measured off the model (assets/juiceboy.glb). */
-export const JUICE_BODY = { hipY: 0.872, thigh: 0.322, shin: 0.352, ankle: 0.207, z: 0.135, hips: 0.912 };
+export const JUICE_BODY = {
+  hipY: 0.872, thigh: 0.322, shin: 0.352, ankle: 0.207, z: 0.135, hips: 0.912,
+  chest: 0.11, shoulder: 0.315, breadth: 0.344, arm: [0.199, 0.179],
+};
 /** The furthest he twists away from the camera (radians, hips and shoulders together). */
 const FACE_TWIST = 0.4;
-/** His shoulder joint (model units from the middle and from the soles) and arm length. */
-const SHOULDER = { x: 0.31, y: 1.337 };
-const ARM = 0.54;
 
 export const HEAVY_SPRINGS = {
   ...SPRINGS,
@@ -30,7 +30,7 @@ export const HEAVY_SPRINGS = {
 
 export class JuiceAnimator extends Animator {
   constructor() {
-    super({ body: JUICE_BODY, moves: JUICE_MOVES, air: { raise: -0.9, tread: 0.24, rate: 0.27, beat: 0.2 } }); // treading water
+    super({ body: JUICE_BODY, moves: JUICE_MOVES, air: { raise: -0.9, tread: 0.24, rate: 0.27, beat: 0.2 }, evade: { bend: 0.3 } }); // treading water
     this.springs = HEAVY_SPRINGS;
     this.turn = { idle: 0.85, busy: 0.75 }; // his face is on the front of the jug: keep it in view
     this.farLeads = true;
@@ -118,31 +118,9 @@ export class JuiceAnimator extends Animator {
     T.lean = (0.17 * speed + 0.04 * bob * w) * back;
   }
 
-  /**
-   * Reach for a ledge corner (world units from the feet, not mirrored) from where his own shoulders
-   * are: high on the jug, well above the 2D rig's that the pose was worked out for.
-   */
-  hang(T, f, L, [x, y]) {
-    const unit = L.height / 2;
-    const turned = Math.sin(PI / 2 - T.yaw); // turned toward the camera: far shoulder forward
-    for (const [S, side] of [['N', -1], ['F', 1]]) {
-      const dx = x * f.facing - 6 - side * SHOULDER.x * turned * unit;
-      const dy = y + SHOULDER.y * unit; // +y down
-      T[`arm${S}`] = Math.atan2(dy, dx) - T.lean;
-      T[`bend${S}`] = 0;
-      T[`out${S}`] = 0.2;
-      T[`grow${S}`] = clamp(Math.sqrt(dx * dx + dy * dy) / (ARM * unit), 1, 1.3);
-    }
-  }
-
   targets(f, L, t, extra, rag, roll) {
     const falling = this.lastVy;
     const out = super.targets(f, L, t, extra, rag, roll);
-    if (extra?.hand && (f.state === 'ledge' || f.state === 'ledgeclimb')) this.hang(out.target, f, L, extra.hand);
-    // An air dodge hugs himself in at the waist, under his face.
-    if (f.state === 'airdodge' && !f.move && !rag) {
-      Object.assign(out.target, { armN: DOWN - 0.35, bendN: 1.2, armF: DOWN - 0.9, bendF: 1.2 });
-    }
     // Landing his weight: the legs give further and the jug squashes and wobbles.
     if (f.grounded && falling > 3 && this.now && !rag) {
       this.vel.hipY -= Math.min(0.07, falling * 0.006);

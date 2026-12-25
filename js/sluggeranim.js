@@ -6,14 +6,12 @@ import { through } from './curve.js';
 import { GUARD, SLUGGER_MOVES } from './sluggermoves.js';
 
 const PI = Math.PI;
-const DOWN = PI / 2;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** His legs, measured off the model (assets/slugger.glb). */
-export const SLUGGER_BODY = { hipY: 0.8, thigh: 0.312, shin: 0.313, ankle: 0.182, z: 0.125, hips: 0.832 };
-/** His shoulder joint (model units from the middle and from the soles) and arm length. */
-const SHOULDER = { x: 0.31, y: 1.29 };
-const ARM = 0.64;
+export const SLUGGER_BODY = {
+  hipY: 0.8, thigh: 0.312, shin: 0.313, ankle: 0.182, z: 0.125, hips: 0.832,
+  chest: 0.2, shoulder: 0.26, breadth: 0.31, arm: [0.296, 0.239],
+};
 /** The channels the Animator doesn't have (see sluggermoves.js). */
 const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'two', 'ik', 'needle', 'flex'];
 
@@ -33,7 +31,7 @@ const SWING = {
 /** Where the bat is: in his hands, or slung on his back while they're busy. */
 export function carry(f) {
   const { state, move } = f;
-  if (state === 'ledge' || state === 'ledgeclimb' || state === 'roll') return 'back';
+  if (state === 'ledge' || state === 'ledgeclimb') return 'back';
   if (f.carry || move?.heave) return 'back'; // both hands on something heavier (demolition/props.js)
   // Out of his hands for the syringe.
   if (move?.juice !== undefined && f.stateFrame < move.juice + 5) return 'back';
@@ -42,7 +40,7 @@ export function carry(f) {
 
 export class SluggerAnimator extends Animator {
   constructor() {
-    super({ body: SLUGGER_BODY, moves: SLUGGER_MOVES, air: { lead: 'F' } });
+    super({ body: SLUGGER_BODY, moves: SLUGGER_MOVES, air: { lead: 'F' }, evade: { roll: 'slide' } });
     this.turn = { idle: 0.66, busy: 0.42 };
     this.farLeads = true;
     this.cheer = null; // steps into the winner's dance
@@ -96,20 +94,6 @@ export class SluggerAnimator extends Animator {
     }
   }
 
-  /** Reach for a ledge corner from his own shoulders (the pose was worked out for the 2D rig's). */
-  hang(T, f, L, [x, y]) {
-    const unit = L.height / 2;
-    const turned = Math.sin(PI / 2 - T.yaw); // turned toward the camera: far shoulder forward
-    for (const [S, side] of [['N', -1], ['F', 1]]) {
-      const dx = x * f.facing - 6 - side * SHOULDER.x * turned * unit;
-      const dy = y + SHOULDER.y * unit; // +y down
-      T[`arm${S}`] = Math.atan2(dy, dx) - T.lean;
-      T[`bend${S}`] = 0;
-      T[`out${S}`] = 0.2;
-      T[`grow${S}`] = clamp(Math.sqrt(dx * dx + dy * dy) / (ARM * unit), 1, 1.3);
-    }
-  }
-
   /** Where the bat (and so his hands) goes when no move says. */
   hold(T, f, L, t, rag, extra) {
     const at = t + f.slot * 23;
@@ -133,6 +117,10 @@ export class SluggerAnimator extends Animator {
       grip(gx, gy + Math.sin(at * 0.2) * 0.02, gz, az, el + Math.sin(at * 0.27) * 0.14);
     } else if (f.state === 'shield') {
       grip(0.4, 0.14, 0.2, PI / 2 - 0.5, 0.12); // squared up to bunt
+    } else if (f.state === 'roll') {
+      // Sliding: held up out of the way in one fist, the other hand on the floor.
+      T.two = 0;
+      grip(-0.12, 0.5, 0.34, PI - 0.35, 0.75);
     } else if (f.state === 'airdodge') {
       grip(0.16, 0.06, 0.36, 1.9, 1.25);
     } else if (f.state === 'helpless') {
@@ -169,7 +157,6 @@ export class SluggerAnimator extends Animator {
       T.el += Math.sin(t * 2.1) * 0.05;
       T.gy += Math.sin(t * 1.7) * 0.012;
     }
-    if (extra?.hand && (f.state === 'ledge' || f.state === 'ledgeclimb')) this.hang(T, f, L, extra.hand);
     if (f.carry) T.ik = T.two = 0;
     for (const k of EXTRA) {
       T[k] ??= 0;

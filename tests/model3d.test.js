@@ -334,22 +334,6 @@ test('clips: the file covers his skeleton, the jab lands on the hit frame, clips
   assert.equal(clips.choose(down, {}).name, 'guard');
 });
 
-test('hanging, Juice Boy reaches from his own high shoulders to the ledge corner, either way round', () => {
-  const L = { height: 107.44 };
-  const reach = (facing) => {
-    const T = { yaw: Math.PI / 2 - 0.75, lean: 0 };
-    new JuiceAnimator().hang(T, { facing }, L, [facing * 33.5, -97.5]);
-    return T;
-  };
-  const T = reach(1);
-  for (const S of ['N', 'F']) {
-    assert.ok(T[`arm${S}`] < 0 && T[`arm${S}`] > -Math.PI / 2, 'up and toward the stage');
-    assert.ok(T[`grow${S}`] >= 1 && T[`grow${S}`] <= 1.3);
-    assert.equal(T[`bend${S}`], 0);
-  }
-  assert.deepEqual(reach(-1), T);
-});
-
 test('the Slugger has a key pose for every attack, and swings the bat through its hitboxes', () => {
   const { moves } = new Game({ characters: ['slugger', 'brawler'] }).fighters[0];
   for (const [id, m] of Object.entries(moves)) if (m.hitboxes?.length) assert.ok(SLUGGER_MOVES.tracks[id], `no key pose for ${id}`);

@@ -25,6 +25,7 @@ export const FLOW = {
 };
 
 const TAU = Math.PI * 2;
+const QUICK = new Set(['jumpsquat', 'roll', 'airdodge', 'ledge', 'ledgeclimb']); // no time for more than FLOW.strike
 const GROW = ['upperArmR', 'upperArmL', 'thighR', 'thighL']; // the limbs that stretch
 const LIMBS = { R: ['upperArmR', 'foreArmR', 'handR', 'thighR', 'shinR', 'footR'], L: ['upperArmL', 'foreArmL', 'handL', 'thighL', 'shinL', 'footL'] };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -133,7 +134,7 @@ export class Flow {
     if (turned) this.mirror();
     if (this.last && (turned || now !== this.doing)) {
       this.spin = spinLeft(this.last.spin, c.rot + c.tip, this.last.rate);
-      const quick = f.shielding || f.state === 'jumpsquat';
+      const quick = f.shielding || QUICK.has(f.state);
       const steps = f.move ? clamp(timingOf(f.move).startup * FLOW.windUp[0], FLOW.strike, FLOW.windUp[1]) : quick ? FLOW.strike : Math.max(turned ? FLOW.turn : FLOW.settle, Math.abs(this.spin) / FLOW.spin);
       // Something else to do half way round doesn't make him start again.
       this.steps = this.going && !turned ? Math.min(steps, Math.max(1, (1 - this.was) * this.steps)) : steps;

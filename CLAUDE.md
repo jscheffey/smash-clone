@@ -105,6 +105,7 @@ js/chudclips.js  ChudClips: guard, run, jog, jab, sweep and ground-pound clips (
 js/chudmoves.js  Chud's hand-set key poses per move (wind-up, strike, follow-through, recovery), placed on the move's frame data (pure)
 js/anim3d.js   Animator: turns figure.js's poses (or the Ragdoll) into motion: joint springs, run cycle, foot placement, movePose (pure, cosmetic)
 js/airborne.js Airborne: how the 3D fighters look in a jump (AIR key poses, AIR_STYLE per fighter), used by the Animator (pure, cosmetic)
+js/evade.js    how the 3D fighters roll (ROLL, EVADE_STYLE per fighter), dodge in the air, hang on a ledge and climb it, used by the Animator (pure, cosmetic)
 js/flow.js     Flow: one pose into the next: turning round, spins cut short, no limb that jumps (both 3D pages; cosmetic)
 js/stride.js   Stride: running without skating; Legs: finding and placing a posed model's ankles (cosmetic)
 js/grapple3d.js Grapple: a held, thrown or limp fighter's floppy body and the hands on it (both 3D pages)

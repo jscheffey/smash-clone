@@ -12,6 +12,7 @@ import { timingOf } from './figure.js';
 const FEET = -0.952; // model y of the soles
 export const MODEL_HEIGHT = 2.0;
 const DOWN = Math.PI / 2;
+const TURN = Math.PI * 2;
 const PALM = 0.07; // from the wrist to the middle of the palm
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -104,6 +105,7 @@ export class FighterModel {
         this.frames[a + S] = this.basis(dir, new THREE.Vector3(0, 0, 1)).invert();
       }
     }
+    this.outline = this.outermost(geo, list);
     this.world = {}; // bone name → its orientation in facing space this frame
     this.anim = spec.animator();
     this.body = this.anim.body;
@@ -112,6 +114,49 @@ export class FighterModel {
     this.steady = null; // (world, side): and in one side's limbs, once the hands are where they belong (flow.js)
     this.easeBat = null; // (chest, grip, dir): and in where the Slugger's bat goes (flow.js)
     this.extra = spec.attach?.(THREE, this, { alt, json, accessor }) ?? null; // what the skinned mesh can't do
+  }
+
+  /** Each bone's outermost points, from its joint: what can touch the floor when he is on it (the `floor` channel). */
+  outermost(geo, list) {
+    const { position, skinIndex, skinWeight } = geo.attributes;
+    const ways = [];
+    for (let i = 0; i < 16; i++) for (const z of [-0.5, 0.5]) ways.push([Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8), z]);
+    const best = list.map(() => ways.map(() => ({ far: -Infinity, v: -1 })));
+    for (let v = 0; v < position.count; v += 2) {
+      let most = 0;
+      for (let j = 1; j < 4; j++) if (skinWeight.getComponent(v, j) > skinWeight.getComponent(v, most)) most = j;
+      const mine = best[skinIndex.getComponent(v, most)];
+      const [x, y, z] = [position.getX(v), position.getY(v), position.getZ(v)];
+      // (As modelled he faces the viewer: his front, z, is the way he faces.)
+      ways.forEach(([a, b, c], i) => {
+        const far = z * a + y * b + x * c;
+        if (far > mine[i].far) [mine[i].far, mine[i].v] = [far, v];
+      });
+    }
+    return Object.fromEntries(list.map((bone, i) => [bone.name, [...new Set(best[i].map((b) => b.v))].filter((v) => v >= 0)
+      .map((v) => new this.THREE.Vector3().fromBufferAttribute(position, v).sub(this.rest[bone.name]))]));
+  }
+
+  /** As posed and turned over by `turned` about (0, `centre`): how low his lowest point is, and where his middle is across. */
+  lowest(turned, centre) {
+    const [cos, sin] = [Math.cos(turned), Math.sin(turned)];
+    const at = {};
+    const v = (this.point ??= new this.THREE.Vector3());
+    let low = Infinity;
+    const place = (bone, from) => {
+      const p = (at[bone.name] = from);
+      const grown = bone.scale.x;
+      for (const q of this.outline[bone.name] ?? []) {
+        v.copy(q).multiplyScalar(grown).applyQuaternion(this.world[bone.name]).add(p);
+        low = Math.min(low, centre + (v.y - centre) * cos - v.x * sin);
+      }
+      for (const child of bone.children) {
+        if (child.isBone && this.world[child.name]) place(child, child.position.clone().multiplyScalar(grown).applyQuaternion(this.world[bone.name]).add(p));
+      }
+    };
+    place(this.bones.hips, this.bones.hips.position.clone());
+    const middle = at.hips.clone().lerp(at.head, 0.45);
+    return { low, across: middle.x * cos + (middle.y - centre) * sin };
   }
 
   altColors(accessor, json, prim) {
@@ -271,6 +316,12 @@ export class FighterModel {
     // Lying flat, the middle of the body is near the floor rather than half its height up.
     const down = Math.abs(Math.sin(turned)) * Math.max(lie ? 1 : 0, c.flat) * (centre - 0.3 * this.unit);
     this.spin.position.set(tremble + centre * -Math.sin(turned), centre * (1 - Math.cos(turned)) - down, 0);
+    if (c.floor > 0.01) {
+      // Rolling on the floor: on whatever part of him is lowest, and over the place he is at.
+      const { low, across } = this.lowest(turned, centre / this.unit);
+      this.spin.position.y -= low * this.unit * c.floor;
+      this.spin.position.x -= across * this.unit * c.floor * Math.min(1, Math.abs(turned) * 2, Math.abs(TURN - turned) * 2);
+    }
     this.extra?.draw(f, c, alpha);
   }
 
