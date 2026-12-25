@@ -113,3 +113,30 @@ test('they come round just before they are back in control, and faster with some
   assert.equal(composed({ state: 'run' }).state, 'run');
   assert.equal(composed(f).state, 'idle');
 });
+
+test('a jump on the way out of it turns them round once, not twice', () => {
+  const f = { state: 'air', doubleJumpTimer: 12 };
+  assert.equal(composed(f).doubleJumpTimer, 12);
+  assert.equal(composed(f, true).doubleJumpTimer, 0);
+  assert.equal(composed(f, true).state, 'air');
+});
+
+test('knocked cold on the brink they lie over it, and do not slip off without the fighter', () => {
+  const s = standing('brawler');
+  const { stage } = s.game;
+  const deck = stage.byId.deck0;
+  stage.solids = stage.solids.filter((x) => !x.id.startsWith('wall'));
+  s.strike(0.6, -6, -1, { stun: 90, limp: 80 });
+  for (let i = 0; i < 80; i++) {
+    // Slid to the edge, where the simulation stops them; the body slides a little further.
+    if (s.f.hitpause === 0) s.f.placeOnGround(Math.max(deck.left + 1, s.f.x - 11), deck);
+    Object.assign(s.f, { state: 'hitstun', hitstunFrames: 200, limp: 60, hitpause: Math.max(0, s.f.hitpause - 1) });
+    s.step([]);
+    const { body } = s.reeling;
+    if (i === 45) {
+      const over = deck.left - 14 - body.p.hips.x;
+      for (const at of [body.p, body.prev]) for (const p of Object.values(at)) p.x += over;
+    }
+    if (i > 45) assert.ok(body.active && body.p.hips.y + s.f.y > 0, `hips ${body.p.hips.y + s.f.y} at ${i}`);
+  }
+});

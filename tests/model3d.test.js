@@ -324,6 +324,14 @@ test('clips: the file covers his skeleton, the jab lands on the hit frame, clips
   }
   assert.equal(clips.choose(fighter, { rag: {} }), null); // launched: the ragdoll has him
   assert.equal(clips.choose({ ...fighter, state: 'idle', vx: 0 }, {}).name, 'guard');
+  // Out of the air he takes it in his knees before he stands as captured; running on, he just runs.
+  clips.step({ ...fighter, state: 'air', vx: 0, vy: 8, grounded: false }, {});
+  const down = { ...fighter, state: 'idle', vx: 0, vy: 0, grounded: true };
+  clips.step(down, {});
+  assert.equal(clips.choose(down, {}), null);
+  assert.equal(clips.choose({ ...down, state: 'run', vx: 8 }, {}).name, 'run');
+  for (let i = 0; i < 16; i++) clips.step(down, {});
+  assert.equal(clips.choose(down, {}).name, 'guard');
 });
 
 test('hanging, Juice Boy reaches from his own high shoulders to the ledge corner, either way round', () => {

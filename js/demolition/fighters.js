@@ -162,7 +162,8 @@ class FighterView {
     const won = game.phase === 'over' && game.winner === f.id && game.frame - game.overFrame > 14;
     const showing = shown !== null && shown % SHOW.again < SHOW.hops;
     this.cheer = (won || showing) && still ? (this.cheer === null ? 0 : this.cheer + 1) : null;
-    this.model.step(composed(f), L, game.frame, { extra, roll, cheer: this.cheer });
+    this.unspun = f.doubleJumpTimer > 0 && (this.grapple.reels || this.unspun);
+    this.model.step(composed(f, this.unspun), L, game.frame, { extra, roll, cheer: this.cheer });
 
     this.stride.step(f);
     this.grapple.step(f, game, mine, (f.limp ?? 0) > 0, of);

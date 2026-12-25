@@ -60,7 +60,7 @@ export class SluggerClips extends ChudClips {
     const speed = Math.abs(f.vx) / f.p.runSpeed;
     // Raging on the Juice he heaves, and crashed after it he slumps (sluggeranim.js), rather than
     // standing at the plate.
-    if (speed <= 0.08) return f.crashFrames > 0 || f.juiceFrames > 0 ? null : { name: 'idle', time: this.guardTime, bat: 1 };
+    if (speed <= 0.08) return this.settling > 0 || f.crashFrames > 0 || f.juiceFrames > 0 ? null : { name: 'idle', time: this.guardTime, bat: 1 };
     return { name: 'run', time: this.phase * clips.run.frames, bat: 1 };
   }
 
@@ -68,6 +68,7 @@ export class SluggerClips extends ChudClips {
   step(f, ctx) {
     for (const l of this.layers) [l.prevTime, l.prevW, l.prevBat] = [l.time, l.w, l.bat];
     if (f.hitpause > 0 || f.frozen) return; // hold the impact, as the simulation does
+    this.settle(f);
     const speed = Math.min(1, Math.abs(f.vx) / f.p.runSpeed);
     this.phase = (this.phase + (0.45 + 0.55 * speed) / RUN_STEPS) % 1;
     // The stance clip is 30 frames a second: half a frame a step.

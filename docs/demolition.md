@@ -433,7 +433,8 @@ hips never further than 45 wu from the fighter the simulation has.
   (`teetering`), arms going round, one leg up behind.
 - *Damage:* from 40% they begin to slump and breathe harder (`weariness`), all the way by 120%; left alone
   they double over, hands on knees, the Slugger leaning on his bat.
-- *Falling:* legs pedal, arms windmill the longer it lasts, and they brace just before the floor.
+- *Falling:* legs pedal, arms windmill the longer it lasts, and they brace just before the floor. (The jump
+  itself is js/airborne.js, docs/presentation.md.)
 
 It stands aside at once for an attack, a hold, a ledge or the floppy body. A stage says what is worth
 watching in its view's `alarms(st)` (the Airport adds its buggy). In three CPU matches: 9 to 17 ducks,
@@ -453,6 +454,10 @@ So was a somersault cut short, legs that start to hang, and a strike in the air.
   Slugger's go in order: right arm, bat, left arm (`model.steady`, called by sluggerprops.js), and the bat
   itself swings over with him (`model.easeBat`).
 - It starts afresh once the floppy body has them.
+- A jump while they are still coming round from a blow has no somersault in it (`composed`): half way through one
+  the two turns met and the body flipped over in one step.
+- Knocked cold at an edge, the hips stay on it with the head or legs hanging over (`Reeling.carry`); the drawn
+  body used to slip off and sink while the fighter lay above.
 
 - Only whoever was hit shakes in a hit-pause, and less as it runs out (`shudder`, js/grapple3d.js); whoever
   hit them stands still. Coming round from a blow the body turns upright without swinging past (`REEL.grip`).

@@ -82,7 +82,7 @@ js/hazards.js  createHazards / stepHazards: the Construction Site's wrecking bal
 js/fighter.js  Fighter: state machine, move selection (attackSlot/specialSlot), movement, stage collision, hurtbox/hitboxes, hit reactions (pure)
 js/combat.js   normaliseMove, hit resolution: hitboxes and projectiles vs hurtboxes, damage, launch, weight, armor, hitstun, hit-pause, clanks; grabs, pummels, throws, thrown-body hits (pure)
 js/retime.js   retimeMove: a move with a longer wind-up and recovery around the same hit; writtenFrame for art set to fixed frames (pure)
-js/curve.js    smooth curves through keys: a throw's path and the 3D key poses (pure)
+js/curve.js    smooth curves through keys: a throw's path, the 3D key poses and jumps (pure)
 js/projectile.js  Projectile: flight, gravity, bounces off the stage, lifetime, boomerang return/catch, hit data (pure)
 js/gadgets.js  what a fighter leaves on the stage: Napoleon's hat and field cannon (`GADGETS`), only in matches with him (pure); and the Professor's holes and bubble
 js/spacetime.js  the Professor's gravity well, wormhole, slow-time bubble and Critical Mass's collapse (pure)
@@ -104,6 +104,7 @@ js/model3d.js  FighterModel: loads a skinned, vertex-coloured .glb (assets/chud.
 js/chudclips.js  ChudClips: guard, run, jog, jab, sweep and ground-pound clips (assets/chud-clips.json, CC0 and Mixamo) blended over the procedural pose (pure, cosmetic)
 js/chudmoves.js  Chud's hand-set key poses per move (wind-up, strike, follow-through, recovery), placed on the move's frame data (pure)
 js/anim3d.js   Animator: turns figure.js's poses (or the Ragdoll) into motion: joint springs, run cycle, foot placement, movePose (pure, cosmetic)
+js/airborne.js Airborne: how the 3D fighters look in a jump (AIR key poses, AIR_STYLE per fighter), used by the Animator (pure, cosmetic)
 js/flow.js     Flow: one pose into the next: turning round, spins cut short, no limb that jumps (both 3D pages; cosmetic)
 js/stride.js   Stride: running without skating; Legs: finding and placing a posed model's ankles (cosmetic)
 js/grapple3d.js Grapple: a held, thrown or limp fighter's floppy body and the hands on it (both 3D pages)

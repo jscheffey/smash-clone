@@ -307,7 +307,7 @@ export class Alive extends Legs {
     }
     for (const S of ['R', 'L']) this.plant(S, world, hips, feet[S]);
 
-    // Arms: over the head, or going round like a windmill, or out for the landing.
+    // Arms: over the head, or going round like a windmill.
     const mill = Math.max(flail, teeter);
     if (cower > 0.01) {
       const shiver = Math.sin(t * 1.3) * 0.05 * cower;
@@ -316,10 +316,6 @@ export class Alive extends Legs {
     }
     if (mill > 0.01) {
       for (const [S, z, at] of [['R', 1, phase], ['L', -1, phase * 0.94 + 2.4]]) this.arm(S, world, at, z * 0.45, at - 0.5, z * 0.25, mill);
-    }
-    if (brace > 0.01) {
-      this.arm('R', world, 0.35, 0.7, -0.15, 0.5, brace * 0.8);
-      this.arm('L', world, Math.PI - 0.35, -0.7, Math.PI + 0.15, -0.5, brace * 0.8);
     }
     const hang = tired * 0.75 * (1 - clamp(cower, 0, 1)) * (1 - mill);
     if (hang > 0.01) {
@@ -333,7 +329,7 @@ export class Alive extends Legs {
       this.arm('L', world, HALF - 0.3, -0.3, HALF - 0.05, 0.1, winded);
     }
     // The Slugger's bat (sluggerprops.js): over his head like a roof, leant on, or in one hand while the arms go round.
-    c.free = Math.max(cower, mill, brace * 0.8, hang, winded); // hands off hips, out of waistcoats
+    c.free = Math.max(cower, mill, hang, winded); // hands off hips, out of waistcoats
     c.roof = cower;
     c.loose = mill;
     c.cane = winded;

@@ -56,8 +56,9 @@ export function rousing(f) {
 }
 
 /** The fighter as the animation should have it while the body reels: on its feet or falling, whatever has hit it. */
-export function composed(f) {
-  if (f.state !== 'hitstun') return f;
+export function composed(f, reels = false) {
+  // Coming round is turn enough: a jump on the way out of it doesn't put them through a somersault too.
+  if (f.state !== 'hitstun') return reels && f.doubleJumpTimer > 0 ? Object.create(f, { doubleJumpTimer: { value: 0 } }) : f;
   return Object.create(f, { state: { value: f.grounded ? 'idle' : 'air' }, vx: { value: f.grounded ? 0 : f.vx } });
 }
 
@@ -217,6 +218,14 @@ export class Reeling extends Grapple {
       }
     }
     body.step(pin, !f.grounded || wake > 0 || this.height > LYING + 2, solids, platforms, guide);
+    // Slid to the brink they lie over it, head or legs hanging down, and don't slip off without the fighter.
+    const under = f.grounded ? LYING / 2 - f.y - body.p.hips.y : 0;
+    if (under > 0) {
+      for (const name of ['hips', 'hjR', 'hjL']) {
+        body.p[name].y += under;
+        body.prev[name].y += under;
+      }
+    }
   }
 
   /** Turn the whole body about its hips toward the way the animation holds its trunk. */

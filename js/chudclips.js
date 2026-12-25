@@ -48,6 +48,14 @@ export class ChudClips {
     this.layers = []; // { name, time (clip frames), w, prevTime, prevW }
     this.phase = 0; // of the run cycle, 0–1, shared by jog and sprint so they blend in step
     this.guardTime = 0; // clip frames into the standing guard
+    this.falling = 0; // how fast he was coming down last step
+    this.settling = 0; // steps left of getting up out of a landing
+  }
+
+  /** Down out of the air he takes the weight in his knees first (anim3d.js), and only then stands as captured. */
+  settle(f) {
+    this.settling = f.grounded && this.falling > 3 ? Math.min(16, Math.round(this.falling * 1.3)) : Math.max(0, this.settling - 1);
+    this.falling = f.grounded ? 0 : f.vy;
   }
 
   /** The clip this fighter should be in, or null to leave the procedural pose alone. */
@@ -62,7 +70,7 @@ export class ChudClips {
     }
     const speed = Math.abs(f.vx) / f.p.runSpeed;
     if (f.state !== 'idle' && f.state !== 'run') return null;
-    if (speed <= 0.08) return { name: 'guard', time: this.guardTime };
+    if (speed <= 0.08) return this.settling > 0 ? null : { name: 'guard', time: this.guardTime };
     const name = speed > 0.55 ? 'run' : 'jog';
     return { name, time: this.phase * this.data.clips[name].frames };
   }
@@ -72,6 +80,7 @@ export class ChudClips {
     const frozen = f.hitpause > 0 || f.frozen;
     for (const l of this.layers) [l.prevTime, l.prevW] = [l.time, l.w];
     if (frozen) return; // hold the impact, as the simulation does
+    this.settle(f);
     const speed = Math.min(1, Math.abs(f.vx) / f.p.runSpeed);
     this.phase = (this.phase + (0.45 + 0.55 * speed) / RUN_STEPS) % 1;
     this.guardTime = (this.guardTime + GUARD_RATE) % this.data.clips.guard.frames;

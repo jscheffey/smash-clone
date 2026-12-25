@@ -364,3 +364,9 @@ Needs a person: whether the flash is noticed, and whether it takes the fun out o
 125 on that stage at the slower pace (`HERE`, js/demolition/match.js; `SITE_PROTOCOL` 14); moves and look unchanged.
 Four CPUs, 900 matches each way (25% is even): the Slugger 33.1 → 25.6%; now Chud 21, Juice Boy 26, Napoleon 23, the
 Professor 30%. Duels (400): 67 → 57%. The Professor now leads four-way; left alone.
+
+**Jumps (2026-12-25):** every fighter held two still poses for a whole jump and turned over like a plank for the
+second. Now a jump flows from the push off to the landing (js/airborne.js; `?render=3d` too), with a leap off a run,
+a tucked somersault (a pirouette for Napoleon) and knees that take the landing. Also: nobody flips over in one
+step when they jump while coming round, a body knocked cold at an edge no longer sinks through it, and the low sun
+no longer washes out whoever is in front of it (post.js: glare and bloom near the sun mostly stay behind the fight).
