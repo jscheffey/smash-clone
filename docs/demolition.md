@@ -355,6 +355,10 @@ the first cannon doesn't make the picture hitch, and adds no lights. See-through
 in a fighter's hand that hits needs a line in `HELD` (swings.js). The hat and the cannon fall with the
 slab under them; holes and the bubble hang where they were put.
 
+**Lifting** (heaves.js, `GRIPS` and `DIP` in lumps.js): with something overhead everyone turns to the camera
+(`FRONT`) and has a hand at each end of it, or the near arm goes up across his face; he turns side-on again
+to throw it. `DIP` draws it a little lower for those whose arms don't reach where the match has it.
+
 **The Slugger:** his Earthshaker throws dust both ways and makes the rubble jump, his roar rings red
 and a batted shot sparks (`quake`, `roar`, `batted` in view.js). What the Juice does to his model is
 its own (`sluggerrage.js`).

@@ -1,6 +1,7 @@
 // How the things a fighter can pick up look (props.js): the blocks, lumps of wall and floor and the
 // steel beam, and how they and the fuel drums hang from somebody's hands, lag, spin through the air
 // and come to rest. Follows game.site; cosmetic only.
+import { looksLike } from '../figure.js';
 import { box, boxBatch, mesh } from './geo.js';
 import { prism } from './pieces.js';
 import { PROPS, allProps, inReach } from './props.js';
@@ -13,20 +14,24 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 /**
  * Where the hands go on each, about its middle: [near, far]. `up` while it is over his head, `low`
- * while it comes off (or goes onto) the floor.
+ * while it comes off (or goes onto) the floor. He turns to the camera under it (heaves.js), so up there
+ * they are at its two ends, wide of his face.
  */
 const GRIPS = {
-  drum: { up: [[-3, -17, 15], [3, -17, -15]], low: [[0, -4, 17], [0, -4, -17]] },
-  block: { up: [[5, -13, 11], [-5, -13, -11]], low: [[0, -6, 15], [0, -6, -15]] },
-  brick: { up: [[6, -15, 13], [-6, -15, -13]], low: [[0, -6, 17], [0, -6, -17]] },
-  slab: { up: [[8, -11, 14], [-8, -11, -14]], low: [[0, -5, 21], [0, -5, -21]] },
-  beam: { up: [[17, -8, 6], [-17, -8, -2]], low: [[15, -4, 9], [-15, -4, -9]] },
-  bowl: { up: [[6, -17, 9], [-6, -17, -9]], low: [[2, -4, 13], [2, -4, -13]] },
+  drum: { up: [[-15, -19, 4], [15, -19, 4]], low: [[0, -4, 17], [0, -4, -17]] },
+  block: { up: [[-21, -11, 2], [21, -11, 2]], low: [[0, -6, 15], [0, -6, -15]] },
+  brick: { up: [[-22, -13, 4], [22, -13, 4]], low: [[0, -6, 17], [0, -6, -17]] },
+  slab: { up: [[-24, -9, 4], [24, -9, 4]], low: [[0, -5, 21], [0, -5, -21]] },
+  beam: { up: [[-25, -8, 4], [25, -8, 4]], low: [[15, -4, 9], [-15, -4, -9]] },
+  bowl: { up: [[-8, -15, 4], [8, -15, 4]], low: [[2, -4, 13], [2, -4, -13]] },
   // The airport's (../airport/).
-  suitcase: { up: [[8, -17, 10], [-8, -17, -10]], low: [[0, 2, 12], [0, 2, -12]] },
-  carryon: { up: [[5, -21, 10], [-5, -21, -10]], low: [[0, 2, 12], [0, 2, -12]] },
-  vending: { up: [[10, -42, 16], [-10, -42, -16]], low: [[0, -14, 22], [0, -14, -22]] },
+  suitcase: { up: [[-21, -14, 4], [21, -14, 4]], low: [[0, 2, 12], [0, 2, -12]] },
+  carryon: { up: [[-14, -18, 4], [14, -18, 4]], low: [[0, 2, 12], [0, 2, -12]] },
+  vending: { up: [[-21, -40, 4], [21, -40, 4]], low: [[0, -14, 22], [0, -14, -22]] },
 };
+
+/** How much lower than the match has it a thing overhead is drawn, so that these arms reach it (wu). */
+const DIP = { kettle: 8, slugger: 4, napoleon: 3, professor: 11 };
 
 /** Turns it takes in the air per wu it covers, and what it may come to rest on (radians apart). */
 const SPIN = { drum: [0.021, PI * 2], block: [0.017, PI], brick: [0.015, PI], slab: [0.013, PI], beam: [0.022, PI], bowl: [0.02, PI * 2], suitcase: [0.02, PI], carryon: [0.022, PI], vending: [0.011, PI * 2] };
@@ -157,7 +162,7 @@ export class Lumps {
       let v = this.shown.get(q.key);
       if (!v) {
         const barrel = q.kind === 'drum' ? this.barrels[Number(q.key.slice(6))] : null;
-        v = { group: barrel ? barrel.group : this.build(q), own: !barrel, kind: q.kind, x: q.x, y: q.y, z: this.behind, angle: 0, turn: 0, lag: 0, slip: 0 };
+        v = { group: barrel ? barrel.group : this.build(q), own: !barrel, kind: q.kind, x: q.x, y: q.y, z: this.behind, angle: 0, turn: 0, lag: 0, slip: 0, dip: 0 };
         v.prev = { x: q.x, y: q.y, z: this.behind, angle: 0 };
         this.shown.set(q.key, v);
       }
@@ -174,8 +179,10 @@ export class Lumps {
     v.prev = { x: v.x, y: v.y, z: v.z, angle: v.angle };
     const holder = q.state === 'held' ? game.fighters.find((f) => f.id === q.by) : null;
     if (holder?.frozen) return;
+    const up = holder ? clamp((holder.y - q.y) / holder.p.ecbHeight, 0, 1) : 0;
+    v.dip += ((DIP[holder && looksLike(holder.p)] ?? 0) * up * up - v.dip) * (holder ? 0.4 : 0.25);
     v.x = q.x;
-    v.y = q.y;
+    v.y = q.y + (q.state === 'idle' ? 0 : v.dip);
     v.state = q.state;
     const flying = q.state === 'thrown' || (q.state === 'falling' && Math.abs(q.vx) + Math.abs(q.vy) > 6);
     v.z += ((holder || flying ? 0 : this.behind) - v.z) * (holder ? 0.26 : flying ? 0.5 : 0.12);
@@ -276,7 +283,7 @@ export class Lumps {
     if (!v) return null;
     const g = GRIPS[v.kind];
     // From round its sides to underneath as it goes up.
-    const height = clamp((f.y - v.y) / (f.p.ecbHeight + 2), 0, 1);
+    const height = clamp((f.y - v.y + v.dip) / (f.p.ecbHeight + 2), 0, 1);
     const k = clamp((height - 0.45) / 0.45, 0, 1);
     v.group.updateMatrixWorld(true);
     // (A drum that landed the other way up still has its underside down.)

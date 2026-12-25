@@ -8,12 +8,14 @@ import { airportGame, onlineAirportGame } from '../js/airport/match.js';
 import { normaliseMove } from '../js/combat.js';
 import { CpuController } from '../js/cpu.js';
 import { CHARACTERS } from '../js/config.js';
+import { heaveTracks } from '../js/demolition/heaves.js';
 import { onlineSiteGame, siteGame } from '../js/demolition/match.js';
 import { SITE } from '../js/demolition/site.js';
 import { PACES, pacedCharacter } from '../js/demolition/pace.js';
 import { linkPair } from '../js/fakenet.js';
 import { addGadget } from '../js/gadgets.js';
 import { NO_INPUT } from '../js/input.js';
+import { TRACKS as NAPOLEON } from '../js/napoleonmoves.js';
 import { NetPeer } from '../js/netplay.js';
 import { checksum } from '../js/snapshot.js';
 
@@ -139,5 +141,17 @@ test('a match with all of their things in it rolls back exactly on both stages',
     game.restore(snap);
     for (let i = 0; i < 1500; i++) game.step([]);
     assert.equal(checksum(game.snapshot()), sum);
+  }
+});
+
+test('nobody hides his face: Napoleon’s spin and everybody’s lifting keep them turned to the camera', () => {
+  for (const [, , c] of NAPOLEON.nair) if ('yaw' in c) assert.ok(Math.cos(c.yaw) > 0.5, `turned ${c.yaw}`);
+  for (const farLeads of [false, true]) {
+    const { lift, hurl, setdown } = heaveTracks({ yaw: 0.7 }, 0.8, farLeads);
+    assert.ok(lift.at(-1)[2].yaw < 0.4, 'front on, with it overhead');
+    for (const track of [hurl, setdown]) {
+      assert.ok(track[0][2].yaw < 0.4);
+      assert.equal(track.at(-1)[2].yaw, 0.7, 'and back to his stance');
+    }
   }
 });

@@ -89,16 +89,19 @@ export const TRACKS = {
     ['r', 0.45, { hipY: 0.68 }],
     ['r', 1, { ...GUARD, ik: 0, tuck: 0 }],
   ],
-  // Fit of Rage: round and round, arms and legs going.
+  // Fit of Rage: both fists going round like a mill and both boots kicking, a fling to each of its four
+  // hits, while the move turns him head over heels. He never turns his back: his face is the joke.
   nair: air([
-    ['w', 0, { rot: 0 }],
-    ['w', 1, { armN: 0, bendN: 0.1, armF: PI, bendF: 0.1, outN: 0.3, outF: 0.3, growN: 1.15, growF: 1.15, footNx: -0.36, footNy: 0.3, footFx: 0.36, footFy: 0.25, nod: -0.15 }],
-    ...[0.25, 0.5, 0.75, 1].map((k, i) => ['a', k, {
-      yaw: GUARD.yaw + (i + 1) * (TAU / 4) * 2, ...(i % 2 ? { footNx: -0.36, footFx: 0.36, nod: -0.2 } : { footNx: 0.36, footFx: -0.36, nod: 0.15 }),
-      armN: i % 2 ? 0 : -0.5, armF: i % 2 ? PI : PI - 0.5,
-    }]),
-    ['r', 1, { yaw: GUARD.yaw + 2 * TAU }],
-  ]).slice(0, -1).concat([['r', 1, { ...AIR, rot: 0, yaw: GUARD.yaw + 2 * TAU }]]),
+    ['w', 1, { armN: U, bendN: 0.15, armF: D, bendF: 0.15, outN: 0.5, outF: 0.5, growN: 1.15, growF: 1.15, yaw: 0.75, twist: 0.3, footNx: -0.3, footNy: 0.3, footFx: 0.3, footFy: 0.2, nod: -0.2 }],
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((q) => {
+      const side = q % 4 < 2 ? 1 : -1;
+      return ['a', q / 8, {
+        armN: U + q * D, armF: D + q * D, yaw: 0.3 + 0.45 * side, twist: 0.35 * side, lean: 0.05 + 0.2 * side, sway: 0.16 * side, nod: -0.05 - 0.2 * side,
+        footNx: -0.3 - 0.12 * side, footNy: 0.28 + 0.16 * side, footNp: -0.4 * side, footFx: 0.3 - 0.12 * side, footFy: 0.24 - 0.14 * side, footFp: 0.4 * side,
+      }];
+    }),
+    ['r', 0.4, { armN: U + 0.5, bendN: 0.5, armF: D - 0.5, bendF: 0.5, twist: 0, lean: 0.05, sway: 0, nod: -0.1 }],
+  ]),
   // Sabre Cut: from behind his ear down through them.
   fair: air([
     ['w', 0.65, { ...hold(-0.1, 0.46, 0.26, 0, 2.3), lean: -0.18, twist: -0.3, footFy: 0.4, footFx: 0.24, footNy: 0.3, nod: -0.1, armF: 0.2, bendF: 0.3 }],
