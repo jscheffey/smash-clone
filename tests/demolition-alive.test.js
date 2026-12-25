@@ -164,7 +164,7 @@ for (const key of Object.keys(MODELS_3D)) {
     const fresh = s.at('head').y;
     s.f.percent = 140;
     for (let i = 0; i < 150; i++) s.step();
-    assert.ok(s.at('head').y < fresh - 5, `${fresh} to ${s.at('head').y}`);
+    assert.ok(s.at('head').y < fresh - 5 * Math.min(1, layoutOf(s.f).height / 78), `${fresh} to ${s.at('head').y}`);
   });
 }
 

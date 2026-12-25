@@ -1,5 +1,5 @@
 // How Napoleon's 3D model moves (anim3d.js's Animator; ?render=3d only): upright and chest out, a hand
-// in his waistcoat and looking down his nose, until his hat comes off; then hunched, fists shaking
+// in his waistcoat, the other on his hip, and looking down his nose, until his hat comes off; then hunched, fists shaking
 // and stamping. His attacks' key poses are in napoleonmoves.js. Pure (no DOM, clock or randomness)
 // and cosmetic.
 import { Animator } from './anim3d.js';
@@ -15,14 +15,14 @@ export const NAPOLEON_BODY = { hipY: 0.775, thigh: 0.303, shin: 0.285, ankle: 0.
 const SHOULDER = { x: 0.285, y: 1.187 };
 const ARM = 0.6;
 /** The channels the Animator doesn't have (napoleonmoves.js). */
-const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'ik', 'tuck'];
+const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'ik', 'tuck', 'hip'];
 /** The furthest his hips and shoulders turn his face away from the camera when no move says so. */
 const FACE_TWIST = 0.35;
 
 export class NapoleonAnimator extends Animator {
   constructor() {
     super({ body: NAPOLEON_BODY, moves: NAPOLEON_MOVES });
-    this.turn = { idle: 0.78, busy: 0.62 };
+    this.turn = { idle: 0.95, busy: 0.72 };
     this.farLeads = true;
     this.cheering = false;
   }
@@ -108,10 +108,20 @@ export class NapoleonAnimator extends Animator {
       // At ease with his hand in his waistcoat; everywhere else his arms are his own.
       const ease = f.state === 'idle' && f.grounded && !rag && !extra && !this.cheering && Math.abs(f.vx) < 0.5;
       for (const k of EXTRA) T[k] = GUARD[k];
-      if (!ease) T.ik = T.tuck = 0;
-      if (!f.grounded && !rag && f.state !== 'ledge' && f.state !== 'ledgeclimb') T.armN = Math.max(T.armN, DOWN - 0.6); // not across his face
+      if (!ease) T.ik = T.tuck = T.hip = 0;
+      if (!f.grounded && !rag && f.state !== 'ledge' && f.state !== 'ledgeclimb') {
+        // The near arm not across his face, the far one out in front, where his body doesn't hide it.
+        T.armN = Math.max(T.armN, DOWN + 0.25);
+        T.armF = clamp(T.armF, DOWN - 1.3, DOWN - 0.8);
+      } else if (f.state === 'run' && f.grounded && !rag && !extra && !(f.hatOff > 0)) {
+        // Running, that hand is up holding his hat on.
+        T.armF = -DOWN + 0.25;
+        T.bendF = 0.5;
+        T.outF = 0.35;
+      }
       T.twist = clamp(T.twist, -1, FACE_TWIST - Math.max(0, T.hipTwist));
     }
+    if (f.hatOff > 0) T.hip = 0;
     if (f.hatOff > 0 && T.tuck > 0) {
       // Nobody poses like that in a tantrum.
       T.ik *= 1 - T.tuck;

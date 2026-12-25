@@ -262,6 +262,8 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   - His right fist goes where the key poses say (`gx gy gz` from his chest joint, `az`/`el` for what
     it holds, `ik`; js/napoleonmoves.js), or into his waistcoat (`tuck`), by js/handreach.js, which he
     shares with the Slugger. `tuck` is dropped while he is hatless.
+  - His far arm must never just hang: he's wide and turned to the camera, so it vanishes behind him and he
+    looks one-armed (John noticed). It is on his hip (`hip`), out in front, or holding his hat on as he runs.
   - Pipeline: `/mnt/project-files/napoleon/model/pipeline/` in the project's files.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
 - **Camera** (js/camera3d.js, `CAMERA3D`, pure): the 2D camera's framing (`frameFighters`) and easing,
