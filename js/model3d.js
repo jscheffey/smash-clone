@@ -310,7 +310,8 @@ export class FighterModel {
       if (parent) bone.quaternion.premultiply(parent.clone().invert());
     }
 
-    this.object.scale.set(c.sx, c.sy, c.sx);
+    const wide = Math.max(0.03, c.sx); // folded thin (the Wormhole), the spring carries on past nothing: never inside out
+    this.object.scale.set(wide, c.sy, wide);
     const turned = c.rot + c.tip;
     this.spin.rotation.z = -turned;
     // Lying flat, the middle of the body is near the floor rather than half its height up.

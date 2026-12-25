@@ -75,9 +75,14 @@ export class Flow {
     this.old = { turns: {}, going: {}, over: {}, hips: new THREE.Vector3(), hipsGoing: new THREE.Vector3(), grown: {}, floor: 0 }; // what it goes over from
     const { finish } = model.spec;
     const blend = (...pose) => this.blend(...pose);
+    const keep = (m, f, alpha) => {
+      m.clock = this.clock + alpha; // for hands that hold things (handreach.js)
+      if (f.facing !== this.facing) m.extra?.forget?.();
+    };
     model.spec = {
       ...model.spec,
       finish(m, world, c, f, alpha, L) {
+        keep(m, f, alpha);
         if (held) blend(world, c, f, alpha);
         finish?.(m, world, c, f, alpha, L);
         if (held) return;
@@ -108,6 +113,7 @@ export class Flow {
     this.drawn = null;
     this.since = 1;
     this.striking = false;
+    this.model.extra?.forget?.();
   }
 
   /** One simulation step. `loose`: something else has the body (reeling.js, a hold). */

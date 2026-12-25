@@ -55,7 +55,7 @@ function mover(key, { flow = true, stride = true } = {}) {
     return ['head', 'handR', 'handL', 'footR', 'footL'].map((b) => model.bones[b].getWorldPosition(new THREE.Vector3()).divideScalar(L.height));
   };
   for (let i = 0; i < 40; i++) step();
-  return { game, f, step };
+  return { game, f, model, step };
 }
 
 /** The furthest anything on screen went in one step. (After a turn left and right have swapped, but not on screen.) */
@@ -168,4 +168,54 @@ test("a runner's planted foot stays about where it is", () => {
     const each = slip(key);
     assert.ok(each > 0.85 && each < 1.35, `${key}: ${each.toFixed(2)}`);
   }
+});
+
+for (const key of Object.keys(MODELS_3D)) {
+  test(`spinning in the air, the head goes round with the body: ${key}`, () => {
+    const { f, model, step } = mover(key);
+    const jump = { ...NO_INPUT, jump: true, jumpPressed: true };
+    step(jump);
+    for (let i = 0; i < 22; i++) step();
+    step(jump);
+    assert.ok(f.doubleJumpTimer > 0, 'the second jump');
+    const [now, was] = [new THREE.Quaternion(), new THREE.Quaternion()];
+    model.bones.head.getWorldQuaternion(was);
+    let most = 0;
+    for (let i = 0; i < 40 && !f.grounded; i++) {
+      step();
+      most = Math.max(most, model.bones.head.getWorldQuaternion(now).angleTo(was));
+      was.copy(now);
+    }
+    assert.ok(most < 1.1, `${most} radians in a step`);
+  });
+}
+
+for (const [key, move] of [['slugger', 'side'], ['napoleon', 'side'], ['professor', 'jab'], ['professor', 'side']]) {
+  test(`a fist does not flip over on what it holds: ${key}'s ${move}`, () => {
+    const { f, model, step } = mover(key);
+    const hands = ['handR', 'handL'];
+    const was = {};
+    let most = 0;
+    f.startMove(move);
+    for (let i = 0; i < 60; i++) {
+      step();
+      for (const h of hands) {
+        const q = model.world[h].clone();
+        if (was[h]) most = Math.max(most, q.angleTo(was[h]));
+        was[h] = q;
+      }
+    }
+    assert.ok(most < 1.5, `${most} radians in a step`);
+  });
+}
+
+test('folded thin for the Wormhole, the Professor is never inside out', () => {
+  const { f, model, step } = mover('professor');
+  f.startMove('uspecial');
+  let thin = 1;
+  for (let i = 0; i < 40; i++) {
+    step();
+    thin = Math.min(thin, model.object.scale.x);
+  }
+  assert.ok(thin > 0 && thin < 0.1, `${thin}`);
 });

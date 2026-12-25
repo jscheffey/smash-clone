@@ -110,6 +110,7 @@ js/flow.js     Flow: one pose into the next: turning round, spins cut short, no 
 js/stride.js   Stride: running without skating; Legs: finding and placing a posed model's ankles (cosmetic)
 js/grapple3d.js Grapple: a held, thrown or limp fighter's floppy body and the hands on it (both 3D pages)
 js/grapplemoves.js GRAPPLES: how each hold, pummel and throw carries the body and where the hands hold it (pure)
+js/roll.js     rolled: no limb or fist flips over about its own length in one step (handreach.js, ragdoll3.js; cosmetic)
 js/ragdoll3.js  Ragdoll3: the verlet floppy body that drives a skinned model; grapple3d.js only
 js/juiceanim.js  JuiceAnimator: the Animator made heavy (stance, waddle, springs, ledge reach) (pure, cosmetic)
 js/juicemoves.js Juice Boy's hand-set key poses per move (pure)
