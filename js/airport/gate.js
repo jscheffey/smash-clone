@@ -18,6 +18,7 @@
 //
 // The state is plain data on `game.site`; the collision surfaces are rebuilt from it (sync).
 import { batProps, createProp, noteBurdens, propInputs, stepHeld, stepLoose } from '../demolition/props.js';
+import { stepLugs } from '../demolition/lug.js';
 import { bowl, makeRoom, overlaps, settle, stepLimp, surfaceUnder } from '../demolition/bodies.js';
 import { BUGGY, createBuggy, stepBuggy } from './buggy.js';
 import { createEngine, stepEngine } from './engine.js';
@@ -317,6 +318,7 @@ export function stepGate(game, events) {
   for (let n = 0; n < seen; n++) impactDamage(game, st, events[n], events);
   attackDamage(game, st, live, events);
   stepHeld(game, st, events);
+  stepLugs(game, events);
   for (const f of st.falling) f.in--;
   for (const { side, j } of st.falling.filter((f) => f.in <= 0)) {
     const rect = paneRect(st, side, j);

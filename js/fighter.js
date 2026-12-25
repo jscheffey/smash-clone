@@ -146,6 +146,7 @@ export class Fighter {
     // Grabs (combat.js resolveGrabs): links are ids, so the game still serialises.
     this.holding = null; // id of the fighter this one holds (state `grabbing`, or a pummel/throw)
     this.grabbedBy = null; // id of the fighter holding this one (state `grabbed`)
+    this.lugs = null; // id of the fighter carried overhead (the breakable stages: demolition/lug.js)
     this.grabTimer = 0; // while grabbed: frames left until it wriggles free (mashing cuts it)
     this.grabGuard = 0; // frames before anyone can catch it again (counted out of hitstun)
     this.pullX = 0; // just grabbed: how much of the way into the holder's hands is left (wu)
@@ -273,7 +274,7 @@ export class Fighter {
     this.frozen = false;
     this.hitIds.length = 0;
     this.resetLedge();
-    this.holding = this.grabbedBy = null; // Game's syncGrabs lets the other one go
+    this.holding = this.grabbedBy = this.lugs = null; // Game's syncGrabs lets the other one go
     this.grabTimer = this.grabGuard = 0;
     this.bodyHit = null;
     this.resetRally();

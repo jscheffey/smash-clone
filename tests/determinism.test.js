@@ -10,7 +10,7 @@ const PURE = [
   'body', 'combat', 'config', 'cpu', 'fakenet', 'fighter', 'gadgets', 'game', 'hazards', 'input', 'items', 'loop',
   'gauntlet', 'mutators', 'netplay', 'projectile', 'session', 'spacetime', 'snapshot', 'stage', 'tutorial',
   'demolition/site', 'demolition/ball', 'demolition/controls', 'demolition/loo', 'demolition/placings', 'demolition/jib', 'demolition/match',
-  'demolition/pace', 'demolition/turns', 'demolition/props', 'demolition/propscpu', 'demolition/practice', 'demolition/bodies', 'retime',
+  'demolition/pace', 'demolition/turns', 'demolition/props', 'demolition/propscpu', 'demolition/lug', 'demolition/practice', 'demolition/bodies', 'retime',
   'airport/gate', 'airport/engine', 'airport/buggy', 'airport/roll', 'airport/slide', 'airport/gatecpu', 'airport/match',
 ];
 // Two modules also hold the page's side: input.js's attachKeyboard (key listeners) and loop.js's

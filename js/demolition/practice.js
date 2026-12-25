@@ -48,7 +48,7 @@ const GROUPS = [
   ['Specials', '', ['nspecial', 'nspecialFull', 'sspecial', 'shoulderDash', 'uspecial', 'dspecial']],
   ['Grab', 'then throw them', ['grab', 'pummel', 'fthrow', 'bthrow', 'uthrow', 'dthrow']],
   ['Guard', '', ['shield', 'roll', 'airdodge']],
-  ['Drums and blocks', 'stand beside one', ['lift', 'hurl']],
+  ['Drums, blocks and people', 'beside one, or somebody knocked out', ['lift', 'hurl']],
   ['The crane', 'stand under the yellow box, lamp green', ['ballcall']],
 ];
 

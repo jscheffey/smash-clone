@@ -257,6 +257,21 @@ stage.
   worst tenth of these spells 1.9 → 1.7 s, the worst hundredth 3.8 → 3.2 s; pressing every time, 3.5 s at
   most. Hits and match length are the same.
 
+**Picking people up** (js/demolition/lug.js, pure; `LUG`; both breakable stages): shield + attack beside a limp
+fighter on the floor, or under one coming down, has them overhead with the moves for props. He walks and
+jumps with them, slower for a heavy one; attack throws them ahead, up or down (a real throw, so they knock
+over whoever they meet, go into the engine, down the hole), shield or a hit drops them. They are loose after
+`frames` (116, 26 of it getting them up), about a second sooner for mashing.
+
+- State: the carrier's `lugs` is the other's id and `lugFrom` where they lay; they are `grabbed`, so
+  everything that leaves a held fighter alone leaves them alone. `stepLugs` runs after `stepHeld`.
+- Nobody is passed round: `grabGuard` keeps them from being picked up twice in one knock-out, and a throw
+  counts as `again` for the limp. Priority: somebody standing in between is grabbed; then the body; then a prop.
+- CPUs (`HAUL`, propscpu.js) go for three in four that come down close by, and throw at whoever is near or
+  off the nearer end. 40 CPU matches of four: here 2.2 picked up and 1.5 thrown a match, at the Airport 0.8.
+  Match length is the same. `LIMP.lie` went from 30 to 44 frames so that there is time to get there.
+- Drawn by reeling.js (`SLUNG`: the floppy body laid across both palms) and heaves.js.
+
 **Bowling** (`BOWL`, `bowl` in bodies.js; both breakable stages): whoever is launched at `minSpeed` or more
 knocks over whoever is in the way while still flying at `still` or more, and shoves loose props
 (`propshove`). It is a thrown fighter's body hit ([grabs.md](grabs.md)) with softer numbers of its own

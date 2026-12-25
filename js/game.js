@@ -341,7 +341,7 @@ export class Game {
           f.out = true;
           f.vx = f.vy = 0;
           f.hitpause = 0;
-          f.holding = f.grabbedBy = f.bodyHit = null; // resolveHits' syncGrabs lets the other go
+          f.holding = f.grabbedBy = f.lugs = f.bodyHit = null; // resolveHits' syncGrabs lets the other go
         } else {
           f.respawn(respawn.x, respawn.y, this.invincibleFrames);
         }

@@ -10,7 +10,7 @@ export const PASSING = {
   ease: 0.16,
 };
 
-const busy = (f) => !!(f.holding || f.grabbedBy || f.carry || f.state === 'grabbing' || f.state === 'grabbed' || f.state === 'ledge' || f.state === 'ledgeclimb');
+const busy = (f) => !!(f.holding || f.grabbedBy || f.carry || f.lugs || f.state === 'grabbing' || f.state === 'grabbed' || f.state === 'ledge' || f.state === 'ledgeclimb');
 
 /** Of two, the one who goes in front: 1 for the first, -1 for the second. */
 const front = (a, b) => (a.p.hurtbox.w !== b.p.hurtbox.w ? a.p.hurtbox.w < b.p.hurtbox.w : a.slot < b.slot) ? 1 : -1;

@@ -150,7 +150,7 @@ class FighterView {
     const L = layoutOf(f);
     const corner = ledgeCorner(f, game.stage);
     const extra = corner ? { hand: [corner.x - f.x + f.facing * 10 * L.scale, corner.y - f.y - 4] }
-      : f.carry ? { carry: { strain: (1 - f.burden) * 3 } } // 0.5 to 1 or so
+      : f.carry || f.lugs ? { carry: { strain: (1 - f.burden) * 3 } } // 0.5 to 1 or so
         : this.grapple.context(f, game);
     // Onto it at once, and off it a moment after it has gone.
     if (f.carry) this.load.key = f.carry;

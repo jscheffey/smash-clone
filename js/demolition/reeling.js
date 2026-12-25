@@ -3,8 +3,12 @@
 // way the blow turned it with its limbs trailing, and then gets its strength back: rights itself in
 // the air, or picks itself up off the floor, feet first. How floppy depends on how hard the hit was;
 // a light one only rocks them on their feet. Cosmetic: only reads the simulation.
+import { layoutOf, looksLike } from '../figure.js';
 import { Grapple } from '../grapple3d.js';
 import { NAMES } from '../ragdoll3.js';
+import { LUG } from './lug.js';
+import { DIP } from './lumps.js';
+import { holdPoint } from './props.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smooth = (a, b, v) => {
@@ -62,7 +66,31 @@ export function composed(f, reels = false) {
   return Object.create(f, { state: { value: f.grounded ? 'idle' : 'air' }, vx: { value: f.grounded ? 0 : f.vx } });
 }
 
+// Carried overhead (lug.js): face down across both palms.
+const SLUNG = { tip: Math.PI / 2, nx: 0, ny: 0, orbit: 0, loose: 1, firm: 'slung', hands: { N: [0.78, 0.9, 0.3], F: [0.02, 0.9, -0.3] } };
+
 export class Reeling extends Grapple {
+  heldAs(holder, of) {
+    return holder.lugs ? SLUNG : super.heldAs(holder, of);
+  }
+
+  holds(f, game) {
+    const v = f.lugs && game.fighters.find((o) => o.id === f.lugs);
+    return v ? { v, hands: SLUNG.hands } : super.holds(f, game);
+  }
+
+  guide(f, holder, g) {
+    if (g !== SLUNG) return super.guide(f, holder, g);
+    // They wake up in his hands, and come round from there if he loses them.
+    Object.assign(this, { reels: true, daze: 1, blow: null, wake: 0, fell: false, roused: false, floored: false, left: null, height: null });
+    const dip = DIP[looksLike(holder.p)] ?? 0; // as low as these arms need them
+    if (holder.moveId !== 'lift' || holder.state !== 'attack') return super.guide(f, holder, { ...g, ny: -dip });
+    // Off the floor: the simulation has them standing on it until they are clear of it.
+    const under = holdPoint(holder, { from: holder.lugFrom })[1];
+    const lying = f.y + f.p.hurtbox.y + LUG.lie - under; // how much lower they lie than that
+    return super.guide(f, holder, { ...g, ny: lying / layoutOf(holder).scale });
+  }
+
   reset() {
     super.reset();
     this.body.gravity = 0.8;

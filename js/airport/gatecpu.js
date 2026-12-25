@@ -55,7 +55,11 @@ function decide(stage, brain, self, target, want) {
   const site = brain.world?.site;
   const held = !countTurn(stage.turns, brain, self, target);
   if (!site) return false;
-  if (self.carry) want.attack = want.special = want.shield = false;
+  if (self.carry || self.lugs) want.attack = want.special = want.shield = false;
+  if (self.lugs && !self.grounded) {
+    want.attack = brain.tick % 4 === 0; // no time to lose up here: let fly
+    return true;
+  }
   rouseCpu(brain, self, want);
   if (!self.grounded) {
     if (['hitstun', 'ledge', 'ledgeclimb', 'grabbed'].includes(self.state) || self.y < -4) brain.climbing = false;
@@ -78,7 +82,7 @@ function decide(stage, brain, self, target, want) {
   }
   if (fleeEngine(brain, self, site, want) || fleeBuggy(brain, self, site.buggy, want) || dodgeThrown(brain, self, site, want)) return true;
   if (standBlast(brain, self, here, target, site, want)) return true;
-  if (!self.carry && slideCpu(brain, self, want, here)) return true;
+  if (!self.carry && !self.lugs && slideCpu(brain, self, want, here)) return true;
   const lane = floorOf(here, self);
   if (propCpu(brain, self, target, want, held, lane)) {
     hopPod(self, want);

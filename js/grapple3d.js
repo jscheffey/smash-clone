@@ -15,6 +15,8 @@ const OTHER = { R: 'N', L: 'F' };
 const FIRM = {
   chest: { chest: 0.75, neck: 0.6, shR: 0.7, shL: 0.7, hips: 0.4, hjR: 0.32, hjL: 0.32 },
   hips: { hips: 0.75, hjR: 0.7, hjL: 0.7, chest: 0.4, neck: 0.22, shR: 0.32, shL: 0.32 },
+  // Across somebody's palms overhead (demolition/lug.js): arms, legs and head hang and flop.
+  slung: { chest: 0.62, hips: 0.62, shR: 0.4, shL: 0.4, hjR: 0.4, hjL: 0.4 },
   feet: { ftR: 0.9, ftL: 0.9, knR: 0.4, knL: 0.4, hips: 0.4, hjR: 0.35, hjL: 0.35, chest: 0.35, neck: 0.3, shR: 0.3, shL: 0.3 },
 };
 
@@ -80,7 +82,7 @@ export class Grapple {
     this.facing = f.facing;
 
     const holder = f.state === 'grabbed' && f.grabbedBy ? game.fighters.find((o) => o.id === f.grabbedBy) : null;
-    const g = holder && grappleAt(of?.(holder.id)?.key ?? looksLike(holder.p), holder);
+    const g = holder && this.heldAs(holder, of);
     this.fight(f, holder, mine);
     if (mine.some((e) => e.type === 'throw')) this.thrown = true;
     else if (f.state !== 'hitstun') this.thrown = false;
@@ -96,6 +98,17 @@ export class Grapple {
     }
     this.reachOut(f, game);
     this.tug = (f.holding && of?.(f.holding)?.struggle) || 0;
+  }
+
+  /** How `holder` has them: the channels of grapplemoves.js. */
+  heldAs(holder, of) {
+    return grappleAt(of?.(holder.id)?.key ?? looksLike(holder.p), holder);
+  }
+
+  /** Whoever this fighter has hold of, and where its hands go on them: { v, hands }, or null. */
+  holds(f, game) {
+    const v = f.holding ? game.fighters.find((o) => o.id === f.holding) : null;
+    return v ? { v, hands: grappleAt(this.key, f).hands } : null;
   }
 
   /** Not in anybody's hands: the floppy body takes over in flight, and gives way to the animation after. */
@@ -203,16 +216,15 @@ export class Grapple {
 
   /** The hands take hold and let go over a few steps, and slide from one hold to the next. */
   reachOut(f, game) {
-    const v = f.holding ? game.fighters.find((o) => o.id === f.holding) : null;
-    const g = v && grappleAt(this.key, f);
+    const has = this.holds(f, game);
     for (const side of ['N', 'F']) {
       const grip = this.grip[side];
-      const want = g?.hands[side] ?? null;
+      const want = has?.hands[side] ?? null;
       grip.k = want ? Math.min(1, grip.k + 0.4) : Math.max(0, grip.k - 0.34);
       if (!want) continue;
       if (typeof want === 'string' || typeof grip.at === 'string' || !grip.at) grip.at = typeof want === 'string' ? want : [...want];
       else grip.at = grip.at.map((x, i) => x + (want[i] - x) * 0.3);
-      grip.of = v.id;
+      grip.of = has.v.id;
     }
   }
 

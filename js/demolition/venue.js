@@ -15,7 +15,7 @@ export const venue = {
   practice: true,
   music: 'construction', // a key of TRACKS (music.js)
   tip: 'Hit the hanging box while its lamp is green to swing the wrecking ball',
-  things: 'a drum or a block', // what there is to lift
+  things: 'a drum, a block or anyone out cold', // what there is to lift
   tally: (game) => `${game.site.broken} pieces wrecked`,
   /** The fight behind the menu has gone on long enough: start another. */
   backdropOver: (game) => game.site.broken > 16 || game.frame > 60 * 50,

@@ -679,7 +679,7 @@ export function syncGrabs(fighters) {
   for (const f of fighters) {
     if (f.state !== 'grabbed' && !f.grabbedBy) continue;
     const g = f.grabbedBy && byId(fighters, f.grabbedBy);
-    if (g && g.holding === f.id && f.state === 'grabbed') continue;
+    if (g && (g.holding === f.id || g.lugs === f.id) && f.state === 'grabbed') continue;
     f.grabbedBy = null;
     if (f.state === 'grabbed') f.setState('air');
   }
