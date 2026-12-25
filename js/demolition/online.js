@@ -6,6 +6,7 @@ import { CHARACTERS } from '../config.js';
 import { RoomLink, cleanCode, createRoom, serverUrl } from '../online.js';
 import { OnlineSession } from '../session.js';
 import { paceOf } from './pace.js';
+import { PLACES as STAGES, ROOM_BUILD, onlineGame } from './venues.js';
 
 const ERRORS = {
   'not-found': "That room doesn't exist. Check the code, or ask for a new link.",
@@ -29,10 +30,11 @@ export class Lobby {
    * `root` is #rooms, `readout` the ping line. `hooks`: level() and pace(), chosen on the menu;
    * show() the room screen; start(session) a match; back() out of a match to the room; left() the
    * room; gone(slot) a CPU has someone's fighter; results(session) who wants a rematch changed.
-   * fighter() picked on the menu. `venue`: which stage this page is (venue.js).
+   * fighter() picked on the menu; name() last typed here and named(name) a new one; place() the stage
+   * on this page now (a key of venues.js) and travel(place) a promise of another. `roster`: who can be picked.
    */
-  constructor(root, readout, params, hooks, venue) {
-    this.venue = venue;
+  constructor(root, readout, params, hooks, roster) {
+    this.roster = roster;
     this.root = root;
     this.readout = readout;
     this.params = params;
@@ -42,13 +44,14 @@ export class Lobby {
     this.link = null;
     this.code = null;
     this.url = '';
-    this.fighter = venue.roster[0];
+    this.fighter = roster[0];
+    this.loading = false; // getting another stage ready
     this.fill = true; // CPUs in the empty places
     this.message = null; // { text, until }: a line about someone leaving and the like
     this.view = 'home';
     this.attempt = 0; // a room still being made when this page has moved on is dropped
 
-    for (const key of venue.roster) {
+    for (const key of roster) {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.fighter = key;
@@ -65,6 +68,18 @@ export class Lobby {
     field.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') this.joinTyped();
       e.stopPropagation(); // typing a code isn't a game key
+    });
+
+    const name = this.q('.d-nameinput');
+    name.value = hooks.name();
+    name.addEventListener('input', () => {
+      hooks.named(name.value);
+      this.session?.setName(name.value);
+      this.pump();
+    });
+    name.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') name.blur();
+      e.stopPropagation();
     });
 
     // Pings and the lost-connection check keep running between matches, and in a background tab.
@@ -129,6 +144,7 @@ export class Lobby {
       s.setRules({ cpus: this.fill ? PLACES - 1 : 0 });
     } else if (b.dataset.cpu && s) s.setRules({ level: b.dataset.cpu });
     else if (b.dataset.tempo && s) s.setRules({ pace: b.dataset.tempo });
+    else if (b.dataset.place && s) s.setRules({ place: b.dataset.place });
     else return;
     this.pump();
     this.render();
@@ -187,10 +203,11 @@ export class Lobby {
     const session = new OnlineSession({
       role,
       character: this.fighter,
-      rules: { cpus: this.fill ? PLACES - 1 : 0, level: this.hooks.level(), pace: this.hooks.pace() },
-      build: this.venue.build,
-      roster: this.venue.roster,
-      makeGame: this.venue.onlineGame,
+      name: this.hooks.name(),
+      rules: { cpus: this.fill ? PLACES - 1 : 0, level: this.hooks.level(), pace: this.hooks.pace(), place: this.hooks.place() },
+      build: ROOM_BUILD,
+      roster: this.roster,
+      makeGame: onlineGame,
     });
     this.session = session;
     this.link = new RoomLink({
@@ -253,7 +270,7 @@ export class Lobby {
       } else if (n.type === 'start') this.hooks.start(session);
       else if (n.type === 'gone') {
         this.hooks.gone(n.slot);
-        this.say(`P${n.slot + 1} left. A CPU plays on.`);
+        this.say(`${session.nameOf(session.spec.players[n.slot].seat) || `P${n.slot + 1}`} left. A CPU plays on.`);
       } else if (n.type === 'alone') this.say('Everyone else left.');
       else if (n.type === 'dropped') this.say("Your connection stalled, so a CPU took over. You're in the next one.");
       else if (n.type === 'refused') this.say('Someone has an old version: ask them to reload.');
@@ -266,6 +283,30 @@ export class Lobby {
         return;
       }
     }
+  }
+
+  /** The host has picked another stage: get it ready, telling the others that this page may go quiet. */
+  async travel(place) {
+    const session = this.session;
+    if (this.loading) return; // (render looks again when it is done)
+    this.loading = true;
+    session.setLoading(true, performance.now());
+    this.pump();
+    let ok = true;
+    try {
+      await this.hooks.travel(place);
+    } catch (err) {
+      console.error(err);
+      ok = false;
+    }
+    this.loading = false;
+    if (this.session !== session) return this.render();
+    session.setLoading(false, performance.now());
+    this.pump();
+    if (ok) return this.render();
+    this.leave();
+    this.part('error', "That stage couldn't be loaded here.");
+    return undefined;
   }
 
   /** Leave the room (telling the others unless `tell` is false). */
@@ -312,6 +353,7 @@ export class Lobby {
   render() {
     const s = this.session;
     if (!s || this.view !== 'lobby') return;
+    if (s.state === 'pick' && Object.hasOwn(STAGES, s.rules.place) && s.rules.place !== this.hooks.place()) this.travel(s.rules.place);
     this.q('.d-roomcode').textContent = this.code;
     this.q('.d-url').textContent = this.url;
     const list = this.q('.d-seats');
@@ -323,8 +365,9 @@ export class Lobby {
       let who = 'Empty';
       let state = 'send the link';
       if (p) {
-        who = p.seat === null ? 'CPU' : p.me ? 'You' : `P${i + 1}`;
+        who = p.seat === null ? 'CPU' : p.me ? 'You' : p.name || `P${i + 1}`;
         state = p.seat === null ? cap(s.rules.level) : p.seat === 0 ? 'Host' : p.ready || p.in ? 'Ready' : p.away ? 'Away' : 'Choosing';
+        if (p.wins) state += ` · ${p.wins} ${p.wins === 1 ? 'win' : 'wins'}`;
       }
       row.classList.toggle('me', !!p?.me);
       row.classList.toggle('empty', !p);
@@ -349,6 +392,7 @@ export class Lobby {
     for (const b of this.root.querySelectorAll('[data-fill]')) b.classList.toggle('on', (b.dataset.fill === '1') === s.rules.cpus > 0);
     for (const b of this.root.querySelectorAll('[data-cpu]')) b.classList.toggle('on', b.dataset.cpu === s.rules.level);
     for (const b of this.root.querySelectorAll('[data-tempo]')) b.classList.toggle('on', b.dataset.tempo === s.rules.pace);
+    for (const b of this.root.querySelectorAll('[data-place]')) b.classList.toggle('on', b.dataset.place === s.rules.place);
     const go = this.q('[data-online="go"]');
     const others = people.some((p) => p.seat !== null && !p.me);
     let wait = '';
@@ -367,6 +411,12 @@ export class Lobby {
       else wait = s.me.ready ? 'Waiting for the host to start.' : 'Pick a fighter and press Ready.';
       if (s.rules.pace) wait += ` Pace: ${paceOf(s.rules.pace).label.toLowerCase()}.`;
     }
+    if (this.loading) {
+      go.disabled = true;
+      this.q('[data-online="without"]').hidden = true;
+      go.hidden = false;
+      wait = `Getting the ${STAGES[s.rules.place]?.name ?? 'stage'} ready…`;
+    } else if (!s.host && STAGES[s.rules.place]) wait += ` Stage: ${STAGES[s.rules.place].name}.`;
     this.q('.d-wait').textContent = wait;
   }
 }

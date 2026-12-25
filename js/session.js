@@ -84,10 +84,15 @@ function cleanRules(r = {}) {
     cpus: Math.min(SEATS - 1, Math.max(0, cpus)),
     level: Object.hasOwn(CPU_LEVELS, level) ? level : 'normal',
     ...paceRule(r.pace),
+    ...placeRule(r.place),
   };
 }
 /** A page with more than one pace (demolition.html) names it here; its makeGame knows what it means. */
 const paceRule = (pace) => (typeof pace === 'string' && /^[a-z]{1,16}$/.test(pace) ? { pace } : {});
+/** And one with more than one stage of its own (demolition/venues.js) names which. */
+const placeRule = (place) => (typeof place === 'string' && /^[a-z]{1,16}$/.test(place) ? { place } : {});
+/** What somebody typed as their name: one short line, or nothing. */
+export const cleanName = (name) => (typeof name === 'string' ? name.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, ONLINE.nameLength).trim() : '');
 const isSeat = (n) => Number.isInteger(n) && n >= 0 && n < SEATS;
 
 /**
@@ -103,7 +108,7 @@ const isSeat = (n) => Number.isInteger(n) && n >= 0 && n < SEATS;
  * `roster` for the characters it can show, and its own `build` so it only meets its own kind.
  */
 export class OnlineSession {
-  constructor({ role, character, rules = {}, build = BUILD, net = {}, roster = ROSTER, makeGame = (spec) => new Game(onlineGameOptions(spec)) }) {
+  constructor({ role, character, name = '', rules = {}, build = BUILD, net = {}, roster = ROSTER, makeGame = (spec) => new Game(onlineGameOptions(spec)) }) {
     if (role !== 'host' && role !== 'guest') throw new RangeError(`role must be host or guest, got ${role}`);
     this.role = role;
     this.host = role === 'host';
@@ -117,10 +122,11 @@ export class OnlineSession {
     // 'pick'. Ends in 'lost' (gone quiet or left) or 'mismatch' (different versions).
     this.state = 'hello';
     this.reason = null; // why it ended: 'quiet', 'left', 'removed' (by the host), 'closed', 'version'
-    this.me = { character: this.clean(character) ?? roster[0], ready: false, again: false };
+    this.me = { character: this.clean(character) ?? roster[0], name: cleanName(name), ready: false, again: false };
     this.rules = cleanRules(rules); // the host's; a guest's copy follows the host's messages
     // Host: everyone who has said hello, by seat: { character, ready, in (wants the next match),
-    // away (a match started without them: nobody waits for them until they press something) }.
+    // away (a match started without them: nobody waits for them until they press something), name
+    // (as typed, or ''), wins (matches won in this room) }.
     this.members = new Map();
     this.cpuPicks = Array.from({ length: SEATS - 1 }, (_, i) => roster[(i + 1) % roster.length]); // host's CPUs
     // Guest: the host's latest list.
@@ -128,7 +134,9 @@ export class OnlineSession {
     this.lobbyCpus = [];
     this.playing = false; // guest: a match is on that this page isn't in
     this.dropped = false; // guest: ... because this page was left out of it
-    this.links = new Map(); // seat → { heard, pinged, rtt } for each open channel
+    this.loading = false; // this page is busy getting a stage ready (a link's own `loading`: that page is)
+    this.names = {}; // seat → the last name given there, for whoever has just left
+    this.links = new Map(); // seat → { heard, pinged, rtt, loading } for each open channel
     this.n = 0; // match number: 'net' messages carry it, so a late one from the last match is dropped
     this.spec = null; // the current match's 'start' message
     this.game = null;
@@ -148,13 +156,18 @@ export class OnlineSession {
   /** Everyone in the room, by seat: [{ seat, character, ready, in, me }]. */
   get people() {
     const list = this.host
-      ? [...this.members].map(([seat, m]) => ({ seat, character: m.character, ready: m.ready, in: m.in, away: !!m.away }))
+      ? [...this.members].map(([seat, m]) => ({ seat, character: m.character, name: m.name ?? '', wins: m.wins ?? 0, ready: m.ready, in: m.in, away: !!m.away }))
       : this.others.slice();
-    const own = { seat: this.seat, character: this.me.character, ready: this.me.ready, in: this.wantsNext };
+    const own = { seat: this.seat, character: this.me.character, name: this.me.name, ready: this.me.ready, in: this.wantsNext };
     const i = list.findIndex((p) => p.seat === this.seat);
-    if (i < 0) list.push({ ...own, me: true });
-    else list[i] = { ...own, me: true };
+    if (i < 0) list.push({ wins: 0, ...own, me: true });
+    else list[i] = { wins: list[i].wins, ...own, me: true };
     return list.sort((a, b) => a.seat - b.seat).map((p) => ({ me: false, ...p }));
+  }
+
+  /** What the person in `seat` calls themselves, or '' (also just after they have left). */
+  nameOf(seat) {
+    return (seat === this.seat ? this.me.name : this.names[seat]) ?? '';
   }
 
   /** Does this person want the next match: confirmed on the pick, or asked on the results? */
@@ -261,7 +274,7 @@ export class OnlineSession {
   open() {
     if (!this.host || this.state !== 'hello') return;
     this.state = 'pick';
-    this.members.set(this.seat, { character: this.me.character, ready: this.me.ready, in: this.me.ready });
+    this.members.set(this.seat, { character: this.me.character, name: this.me.name, wins: 0, ready: this.me.ready, in: this.me.ready });
     this.note('lobby');
   }
 
@@ -277,6 +290,7 @@ export class OnlineSession {
     if (this.links.has(seat)) return;
     this.links.set(seat, { heard: now, pinged: -Infinity, rtt: null });
     this.send(seat, 'ctl', { t: 'hello', build: this.build, role: this.role, seat, capacity: this.capacity });
+    if (this.loading) this.send(seat, 'ctl', { t: 'loading', on: true });
   }
 
   /** Guest: the channel to the host is open: say hello (with this build) and this side's pick. */
@@ -331,9 +345,26 @@ export class OnlineSession {
   sendPick() {
     if (this.host) {
       const mine = this.members.get(this.seat);
-      if (mine) Object.assign(mine, { character: this.me.character, ready: this.me.ready, in: this.wantsNext });
+      if (mine) Object.assign(mine, { character: this.me.character, name: this.me.name, ready: this.me.ready, in: this.wantsNext });
       this.tellLobby();
-    } else if (this.links.has(0)) this.send(0, 'ctl', { t: 'pick', character: this.me.character, ready: this.me.ready });
+    } else if (this.links.has(0)) this.send(0, 'ctl', { t: 'pick', character: this.me.character, name: this.me.name, ready: this.me.ready });
+  }
+
+  /** This person types what to be called ('' for nothing). */
+  setName(name) {
+    if (this.over || this.state === 'match') return;
+    this.me.name = cleanName(name);
+    if (this.state !== 'hello') this.sendPick();
+  }
+
+  /**
+   * This page is about to load a stage (or is done): it may not answer for a while, and neither side
+   * should take that for a lost connection.
+   */
+  setLoading(loading, now) {
+    this.loading = loading;
+    for (const link of this.links.values()) link.heard = now;
+    this.broadcast({ t: 'loading', on: loading });
   }
 
   /** This person hovers or confirms a character (ready: confirmed). */
@@ -350,7 +381,13 @@ export class OnlineSession {
   /** The host changes the stage, items, mutator, how many CPUs or their level. */
   setRules(rules) {
     if (!this.host || this.over) return;
+    const { place } = this.rules;
     this.rules = cleanRules({ ...this.rules, ...rules });
+    // Somewhere else: everyone gets it loaded, and says again that they are ready.
+    if (this.rules.place !== place) {
+      this.me.ready = false;
+      for (const m of this.members.values()) Object.assign(m, { ready: false, in: false });
+    }
     this.tellLobby();
   }
 
@@ -392,7 +429,12 @@ export class OnlineSession {
   showResults() {
     if (this.state !== 'match') return;
     this.state = 'results';
-    if (this.host) this.tellLobby();
+    if (this.host) {
+      const seat = this.spec.players[this.game.fighters.findIndex((f) => f.id === this.game.winner)]?.seat;
+      const winner = this.members.get(seat ?? -1);
+      if (winner) winner.wins = (winner.wins ?? 0) + 1;
+      this.tellLobby();
+    }
     this.maybeRematch();
   }
 
@@ -450,6 +492,7 @@ export class OnlineSession {
       mutator: pickMutator(this.rules.mutator, n),
       level: this.rules.level,
       ...paceRule(this.rules.pace),
+      ...placeRule(this.rules.place),
     };
     for (const [seat, m] of this.members) {
       m.away = seat !== this.seat && !m.in;
@@ -545,7 +588,7 @@ export class OnlineSession {
   update(now) {
     if (this.over) return;
     for (const [seat, link] of this.links) {
-      if (now - link.heard > ONLINE.lostAfter) {
+      if (now - link.heard > (this.loading || link.loading ? ONLINE.loadingFor : ONLINE.lostAfter)) {
         this.note('kick', { seat });
         this.gone(seat, 'quiet');
       } else if (now - link.pinged >= ONLINE.pingEvery) {
@@ -582,6 +625,9 @@ export class OnlineSession {
           link.rtt = link.rtt === null ? sample : link.rtt * 0.75 + sample * 0.25;
         }
         return;
+      case 'loading':
+        link.loading = !!msg.on;
+        return;
       default:
     }
     if (this.host) this.fromGuest(from, msg);
@@ -592,7 +638,8 @@ export class OnlineSession {
     if (msg.t === 'hello') {
       if (msg.build !== this.build) return this.note('refused'); // their page says why, and leaves
       if (msg.role !== 'guest') return this.end('closed'); // two hosts: something is badly wrong
-      if (!this.members.has(seat)) this.members.set(seat, { character: this.roster[0], ready: false, in: false });
+      if (!this.members.has(seat)) this.members.set(seat, { character: this.roster[0], name: '', wins: 0, ready: false, in: false });
+      this.names[seat] = '';
       this.tellLobby();
       return;
     }
@@ -602,6 +649,7 @@ export class OnlineSession {
       case 'pick': {
         const c = this.clean(msg.character);
         if (c) m.character = c;
+        m.name = this.names[seat] = cleanName(msg.name);
         m.ready = !!msg.ready && !!c;
         m.in = m.ready;
         m.away = false;
@@ -643,9 +691,16 @@ export class OnlineSession {
         const people = Array.isArray(msg.people) ? msg.people : [];
         this.others = people
           .filter((p) => p && isSeat(p.seat))
-          .map((p) => ({ seat: p.seat, character: this.clean(p.character) ?? this.roster[0], ready: !!p.ready, in: !!p.in, away: !!p.away }));
+          .map((p) => ({ seat: p.seat, character: this.clean(p.character) ?? this.roster[0], name: cleanName(p.name), wins: Math.max(0, Math.trunc(Number(p.wins)) || 0), ready: !!p.ready, in: !!p.in, away: !!p.away }));
+        for (const p of this.others) this.names[p.seat] = p.name;
         this.lobbyCpus = (Array.isArray(msg.cpus) ? msg.cpus : []).map((c) => this.clean(c)).filter(Boolean).slice(0, SEATS - 2);
+        const { place } = this.rules;
         this.rules = cleanRules(msg.rules ?? {});
+        if (this.rules.place !== place && this.me.ready) {
+          // Their word on this side may have crossed with ours: not ready, whatever was said.
+          this.me.ready = false;
+          this.sendPick();
+        }
         this.playing = !!msg.playing && this.state === 'pick';
         this.dropped &&= this.playing;
         this.note('lobby');
@@ -678,6 +733,7 @@ export class OnlineSession {
           mutator: Object.hasOwn(MUTATORS, msg.mutator) ? msg.mutator : null,
           level: Object.hasOwn(CPU_LEVELS, msg.level) ? msg.level : 'normal',
           ...paceRule(msg.pace),
+          ...placeRule(msg.place),
         });
         return;
       }

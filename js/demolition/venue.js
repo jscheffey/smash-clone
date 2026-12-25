@@ -1,16 +1,16 @@
 // What makes main.js the Demolition Site's page: the match, the picture, the sound and the few words
 // that differ from one stage to another (../airport/venue.js is the other one).
 import { SiteAudio } from './audio.js';
-import { SITE_BUILD, SITE_ROSTER, onlineSiteGame, siteCast, siteGame } from './match.js';
+import { SITE_BUILD, SITE_ROSTER, siteCast, siteGame } from './match.js';
 import { DemolitionView } from './view.js';
 
 export const venue = {
+  place: 'site', // its key in venues.js
   name: 'Demolition Site',
   View: DemolitionView,
   Audio: SiteAudio,
   makeGame: siteGame,
   cast: siteCast, // who stands on the front page to be picked
-  onlineGame: onlineSiteGame,
   build: SITE_BUILD,
   roster: SITE_ROSTER,
   practice: true,

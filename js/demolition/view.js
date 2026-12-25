@@ -50,10 +50,11 @@ const FLY = { past: 260, snap: 0.3, lead: 0.7 / 0.3, back: 0.93 };
 const CAST_SHOT = { width: 640, tall: 285, left: 0, y: -44 };
 
 export class DemolitionView {
-  constructor(THREE, RAPIER, canvas, models) {
+  /** `shared`: the renderer of another stage's view on the same canvas (an online room can change stage). */
+  constructor(THREE, RAPIER, canvas, models, shared = null) {
     this.THREE = THREE;
     this.canvas = canvas;
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    const renderer = shared ?? new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer = renderer;

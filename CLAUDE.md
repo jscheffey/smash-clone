@@ -132,6 +132,7 @@ js/demolition/loo.js   the portable toilet it sets down partway through (pure); 
 js/demolition/jib.js   the finale: that crane's jib falling across the site (pure)
 js/demolition/bodies.js what a breakable stage does to fighters: limp bodies, floors that go (pure)
 js/demolition/venue.js what makes main.js this stage's page (its match, view, sounds, words)
+js/demolition/venues.js the breakable stages an online room can move between, and their shared build stamp (pure)
 js/demolition/match.js how its matches are set up, offline and online; the online build stamp (pure)
 js/demolition/pace.js its two paces, slower and original: every number that differs (pure)
 js/demolition/turns.js CPUs that wait their turn and don't turn straight back, at the slower pace (pure)

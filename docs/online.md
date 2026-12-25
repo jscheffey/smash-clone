@@ -39,6 +39,26 @@ The host's is its slowest guest, the worst route. With the debug overlay on (`),
 rollbacks, stalls and desyncs. Notes about people coming and going go on its second line, never
 over the fight.
 
+## An evening in one room (the breakable stages)
+
+A room made on `demolition.html` or `airport.html` can move between the two with everyone in it.
+The host picks **Stage** on the room screen (after a match: **Change stage or fighter**); every page
+loads the other stage where it is, and guests press Ready again. The link stays the same: whoever
+opens it lands on the page it names and is taken to the stage in use.
+
+- js/demolition/venues.js lists the stages (`PLACES`), builds an online match for the one in the
+  start message (`onlineGame`) and stamps all of them together (`ROOM_BUILD`).
+- `rules.place` carries it. Changing it takes back everybody's Ready, the host's too.
+- Loading can hold a page up for seconds, so each says so (`setLoading`) and is given
+  `ONLINE.loadingFor` before it counts as lost.
+- A name (up to `ONLINE.nameLength` characters, optional, remembered on that computer) shows in
+  place of P2 on the room screen, over the fighter, on the cards and in the results. It goes only to
+  the others in the room, and never into a match report.
+- The host counts who has won each match (`wins`); the room screen and the results show it. It lasts
+  as long as the room, and a person who leaves loses theirs.
+
+The 2D game's rooms have none of this.
+
 ## Leaving, joining late, stalling
 
 | What happens | What the others see |
@@ -49,7 +69,7 @@ over the fight.
 | The host's page stops | The guests' readout says they are waiting (`heldUp`: 'others' after 2 s, 'host' after 7 s). It carries on when the host comes back |
 | Someone doesn't press Ready or Rematch | The host can **START WITHOUT THEM** (`canSkip`, `startWithout`): they sit it out and are marked away, and nobody waits for them until they press something. A guest dropped for stalling is away too |
 | The host presses **REMOVE** by a name | "The host took you out of the room." The link still lets them back in |
-| Nothing at all heard for `ONLINE.lostAfter` (5 s) | As if they left |
+| Nothing at all heard for `ONLINE.lostAfter` (5 s) | As if they left. A page that has said it is loading a stage gets `ONLINE.loadingFor` (60 s) |
 | Every guest leaves mid-match | The host goes back to the select with the room still open |
 | The host leaves or vanishes | The room is over: "The host left, so the room has closed." |
 | Someone opens the link mid-match | They wait on the select and are in the next one |
@@ -76,7 +96,7 @@ and the room ends when the guest leaves.
 
 `new OnlineSession({ role: 'host' | 'guest', character, rules })`. A page with its own stage
 (`demolition.html`) also passes `makeGame(spec)`, `roster` and `build`, and its rules may carry a
-`pace` (a plain word that goes out with the start message; the main game never sets it). The host calls `open()` once
+`pace` and a `place` (plain words that go out with the start message; the main game never sets them). The host calls `open()` once
 it is in the room and `join(seat, now)` when a guest's channel opens; a guest calls
 `setSeat(seat, capacity)` and `begin(now)`. The two ends of a channel don't open at the same
 moment, so a `hello` that arrives first does the same as `join` / `begin`. Then
@@ -87,11 +107,11 @@ moment, so a `hello` that arrives first does the same as `join` / `begin`. Then
 `alone`, `kick`, `refused`, `lost`, `mismatch`).
 
 Messages (all JSON):
-- `ctl`, guest → host: `hello { build, role }`, `pick { character, ready }`, `again`, `back`, `bye`.
+- `ctl`, guest → host: `hello { build, role }`, `pick { character, name, ready }`, `again`, `back`, `bye`.
 - `ctl`, host → guest: `hello { build, role, seat, capacity }`, `lobby { people, cpus, rules,
   playing }` (the whole list, after any change), `start { n, seed, players, stage, items, mutator,
   level }`, `gone { slot }`, `dropped`, `back`, `bye`.
-- `ctl`, both ways: `ping { at }` / `pong { at }`.
+- `ctl`, both ways: `ping { at }` / `pong { at }`, `loading { on }`.
 - `net`: `{ t: 'net', m, d }`: a NetPeer message `d` for match `m`. Messages for another match
   number are dropped, so a late one from the last match can't reach the next.
 
@@ -182,7 +202,7 @@ pages on the live site: all four in one match, a fifth refused, a leaver taken o
 ## Tests
 
 - tests/session.test.js: sessions over fake links: hello (including one that beats the other
-  end's "open"), picks, host rules, CPUs, a whole match at 100 ms / 120 ms jitter / 5% loss ending
+  end's "open"), picks, names, wins, a change of stage and slow loading, host rules, CPUs, a whole match at 100 ms / 120 ms jitter / 5% loss ending
   byte-identical, four people, rematch, a late joiner, a leaver and a frozen tab, everyone
   leaving, an old two-seat server, version mismatch, leaving, going quiet, a guest rejecting bad
   data.

@@ -378,22 +378,25 @@ body.touch .d-keys { display: none; }
 .d-code input:focus { outline: none; border-color: var(--accent); }
 .d-code input.bad { border-color: #ff4d4d; }
 .d-error { color: #ff8a7a; font-size: 16px; }
+.d-nameinput { width: 17ch; padding: 4px 10px; font: inherit; font-size: 15px; font-weight: 700; color: #fff; background: rgba(14, 10, 24, 0.86); border: 2px solid rgba(255, 255, 255, 0.24); border-radius: 8px; user-select: text; -webkit-user-select: text; }
+.d-nameinput:focus { outline: none; border-color: var(--accent); }
+#tonight { font-size: clamp(14px, 2.4vmin, 19px); font-weight: 700; }
 .d-code button, .d-link button { padding: 6px 16px; }
 .d-link { display: flex; align-items: center; gap: 14px; font-size: clamp(16px, 3vmin, 24px); }
 .d-link b { font-size: 1.3em; letter-spacing: 0.16em; color: var(--accent); }
 .d-link button { font-size: 14px; }
 .d-url { font-size: 12px; color: #b9aec6; user-select: all; -webkit-user-select: all; word-break: break-all; }
 .d-seats { margin: 0; padding: 0; list-style: none; width: min(380px, 86vw); display: grid; gap: 4px; }
-.d-seats li { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 10px; align-items: center; padding: clamp(3px, 0.9vmin, 7px) 12px; background: rgba(20, 17, 34, 0.82); border-left: 4px solid var(--slot); border-radius: 6px; font-size: clamp(13px, 2.3vmin, 16px); }
+.d-seats li { display: grid; grid-template-columns: 7em 1fr auto; gap: 10px; align-items: center; padding: clamp(3px, 0.9vmin, 7px) 12px; background: rgba(20, 17, 34, 0.82); border-left: 4px solid var(--slot); border-radius: 6px; font-size: clamp(13px, 2.3vmin, 16px); }
 .d-seats li:nth-child(1) { --slot: #ff4d6d; }
 .d-seats li:nth-child(2) { --slot: #3da5ff; }
 .d-seats li:nth-child(3) { --slot: #ffc93c; }
 .d-seats li:nth-child(4) { --slot: #4be07a; }
 .d-seats li button { padding: 0 9px; font-size: 0.8em; border-width: 1px; border-radius: 6px; }
-.d-seats li:has(button) { grid-template-columns: 4.5em 1fr auto auto; }
+.d-seats li:has(button) { grid-template-columns: 7em 1fr auto auto; }
 .d-seats li.me { background: rgba(70, 46, 40, 0.92); }
 .d-seats li.empty { opacity: 0.5; }
-.d-seats .who { font-weight: 800; }
+.d-seats .who { overflow: hidden; font-weight: 800; white-space: nowrap; text-overflow: ellipsis; }
 .d-seats .state { color: #c9bfd6; font-size: 0.86em; }
 .d-wait { min-height: 1.3em; font-size: 13px; color: #ffd08a; }
 .d-online .d-ip { font-size: clamp(10px, 1.5vmin, 12px); }
