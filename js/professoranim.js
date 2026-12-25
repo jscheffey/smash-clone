@@ -9,10 +9,10 @@ const DOWN = PI / 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** His legs, measured off the model (assets/professor.glb). */
-export const PROFESSOR_BODY = { hipY: 0.66, thigh: 0.239, shin: 0.252, ankle: 0.137, z: 0.1, hips: 0.682 };
-/** His shoulder joint (model units from the middle and from the soles) and arm length. */
-const SHOULDER = { x: 0.205, y: 1.147 };
-const ARM = 0.58;
+export const PROFESSOR_BODY = {
+  hipY: 0.66, thigh: 0.239, shin: 0.252, ankle: 0.137, z: 0.1, hips: 0.682,
+  chest: 0.31, shoulder: 0.155, breadth: 0.205, arm: [0.27, 0.236],
+};
 /** The channels the Animator doesn't have (professormoves.js). */
 const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'ik', 'hx', 'hy', 'hz', 'haz', 'hel', 'hk'];
 /** The furthest his hips and shoulders turn his face away from the camera when no move says so. */
@@ -66,20 +66,6 @@ export class ProfessorAnimator extends Animator {
     }
   }
 
-  /** Reach for a ledge corner from his own shoulders (the pose was worked out for the 2D rig's). */
-  hang(T, f, L, [x, y]) {
-    const unit = L.height / 2;
-    const turned = Math.sin(PI / 2 - T.yaw);
-    for (const [S, side] of [['N', -1], ['F', 1]]) {
-      const dx = x * f.facing - 6 - side * SHOULDER.x * turned * unit;
-      const dy = y + SHOULDER.y * unit; // +y down
-      T[`arm${S}`] = Math.atan2(dy, dx) - T.lean;
-      T[`bend${S}`] = 0;
-      T[`out${S}`] = 0.2;
-      T[`grow${S}`] = clamp(Math.sqrt(dx * dx + dy * dy) / (ARM * unit), 1, 1.35);
-    }
-  }
-
   targets(f, L, t, extra, rag, roll) {
     const out = super.targets(f, L, t, extra, rag, roll);
     const { target: T, springs } = out;
@@ -108,7 +94,7 @@ export class ProfessorAnimator extends Animator {
         T.hy += Math.sin(at * 0.27) * 0.05 + Math.sin(at * 0.05) * 0.04;
         T.haz += Math.sin(at * 0.11) * 0.3;
       }
-      if (!f.grounded && !rag && f.state !== 'ledge' && f.state !== 'ledgeclimb') {
+      if (!f.grounded && !rag && !this.evading) {
         // Both arms clear of his body, the far one out in front where it can be seen.
         if (f.state !== 'air' || extra) {
           T.armN = Math.max(T.armN, DOWN + 0.35);
@@ -122,7 +108,6 @@ export class ProfessorAnimator extends Animator {
       }
       T.twist = clamp(T.twist, -1, FACE_TWIST - Math.max(0, T.hipTwist));
     }
-    if (extra?.hand && (f.state === 'ledge' || f.state === 'ledgeclimb')) this.hang(T, f, L, extra.hand);
     for (const k of EXTRA) {
       T[k] ??= 0;
       springs[k] ??= this.springs.quick;

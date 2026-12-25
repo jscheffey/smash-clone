@@ -370,3 +370,8 @@ second. Now a jump flows from the push off to the landing (js/airborne.js; `?ren
 a tucked somersault (a pirouette for Napoleon) and knees that take the landing. Also: nobody flips over in one
 step when they jump while coming round, a body knocked cold at an edge no longer sinks through it, and the low sun
 no longer washes out whoever is in front of it (post.js: glare and bloom near the sun mostly stay behind the fight).
+
+**Rolls, dodges and ledges (2026-12-25):** in 3D a roll was a straight body turning over in mid-air, an air dodge one still
+pose, and on a ledge one hand held on to nothing and the climb was a lift. Now (js/evade.js) Chud and the Professor
+tuck and roll, Juice Boy tumbles, the Slugger slides feet first and Napoleon turns on his toes; a dodge curls up and
+spins; and they hang from both hands and climb knee first. Only the picture: timings and hurtboxes are as they were.

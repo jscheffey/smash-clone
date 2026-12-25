@@ -10,10 +10,10 @@ const DOWN = PI / 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** His legs, measured off the model (assets/napoleon.glb). */
-export const NAPOLEON_BODY = { hipY: 0.775, thigh: 0.303, shin: 0.285, ankle: 0.172, z: 0.125, hips: 0.792 };
-/** His shoulder joint (model units from the middle and from the soles) and arm length. */
-const SHOULDER = { x: 0.285, y: 1.187 };
-const ARM = 0.6;
+export const NAPOLEON_BODY = {
+  hipY: 0.775, thigh: 0.303, shin: 0.285, ankle: 0.172, z: 0.125, hips: 0.792,
+  chest: 0.21, shoulder: 0.185, breadth: 0.285, arm: [0.277, 0.285],
+};
 /** The channels the Animator doesn't have (napoleonmoves.js). */
 const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'ik', 'tuck', 'hip'];
 /** The furthest his hips and shoulders turn his face away from the camera when no move says so. */
@@ -21,7 +21,7 @@ const FACE_TWIST = 0.35;
 
 export class NapoleonAnimator extends Animator {
   constructor() {
-    super({ body: NAPOLEON_BODY, moves: NAPOLEON_MOVES, air: { raise: -0.9, tread: 0.05, rate: 0.16, beat: 0.03, twirl: true } });
+    super({ body: NAPOLEON_BODY, moves: NAPOLEON_MOVES, air: { raise: -0.9, tread: 0.05, rate: 0.16, beat: 0.03, twirl: true }, evade: { roll: 'twirl' } });
     this.turn = { idle: 0.95, busy: 0.72 };
     this.farLeads = true;
     this.cheering = false;
@@ -82,20 +82,6 @@ export class NapoleonAnimator extends Animator {
     T.sx = 1 + breath * 0.008;
   }
 
-  /** Reach for a ledge corner from his own shoulders (the pose was worked out for the 2D rig's). */
-  hang(T, f, L, [x, y]) {
-    const unit = L.height / 2;
-    const turned = Math.sin(PI / 2 - T.yaw);
-    for (const [S, side] of [['N', -1], ['F', 1]]) {
-      const dx = x * f.facing - 6 - side * SHOULDER.x * turned * unit;
-      const dy = y + SHOULDER.y * unit; // +y down
-      T[`arm${S}`] = Math.atan2(dy, dx) - T.lean;
-      T[`bend${S}`] = 0;
-      T[`out${S}`] = 0.2;
-      T[`grow${S}`] = clamp(Math.sqrt(dx * dx + dy * dy) / (ARM * unit), 1, 1.3);
-    }
-  }
-
   targets(f, L, t, extra, rag, roll) {
     const out = super.targets(f, L, t, extra, rag, roll);
     const { target: T, springs } = out;
@@ -109,7 +95,7 @@ export class NapoleonAnimator extends Animator {
       const ease = f.state === 'idle' && f.grounded && !rag && !extra && !this.cheering && Math.abs(f.vx) < 0.5;
       for (const k of EXTRA) T[k] = GUARD[k];
       if (!ease) T.ik = T.tuck = T.hip = 0;
-      if (!f.grounded && !rag && f.state !== 'ledge' && f.state !== 'ledgeclimb') {
+      if (!f.grounded && !rag && !this.evading) {
         this.aloft(T, f, extra);
       } else if (f.state === 'run' && f.grounded && !rag && !extra && !(f.hatOff > 0)) {
         // Running, that hand is up holding his hat on.
@@ -125,7 +111,6 @@ export class NapoleonAnimator extends Animator {
       T.ik *= 1 - T.tuck;
       T.tuck = 0;
     }
-    if (extra?.hand && (f.state === 'ledge' || f.state === 'ledgeclimb')) this.hang(T, f, L, extra.hand);
     for (const k of EXTRA) {
       T[k] ??= 0;
       springs[k] ??= this.springs.quick;

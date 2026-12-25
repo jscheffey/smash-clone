@@ -14,14 +14,19 @@
 // far one.
 import { Airborne } from './airborne.js';
 import { hermite, through } from './curve.js';
+import { CLIMB, EVADE_STYLE, armTo, climbing, dodging, hanging, rolling, under } from './evade.js';
 import { poseFigure, timingOf } from './figure.js';
 
 const PI = Math.PI;
 const DOWN = PI / 2;
 const TAU = PI * 2;
 /** A model's legs: lengths, the ankle's height off the floor, half the hips' width, and `hips`, the
- *  height of the hips joint standing straight. */
-export const CHUD_BODY = { hipY: 0.855, thigh: 0.337, shin: 0.322, ankle: 0.2, z: 0.15, hips: 0.906 };
+ *  height of the hips joint standing straight. And its arms: how far up the chest joint is from the hips
+ *  and the shoulders from that, half the shoulders' width, and [upper arm, forearm]. */
+export const CHUD_BODY = {
+  hipY: 0.855, thigh: 0.337, shin: 0.322, ankle: 0.2, z: 0.15, hips: 0.906,
+  chest: 0.354, shoulder: 0.148, breadth: 0.279, arm: [0.32, 0.234],
+};
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -44,6 +49,7 @@ export const elbowBend = (len, rest) => clamp((1.55 - len / rest) * 1.7, 0.08, 2
 export const kneeBend = (len, rest) => clamp((1.06 - len / rest) * 2.4, 0.04, 2);
 
 // These take the short way round (az, el and needle are the Slugger's, sluggeranim.js).
+const EXACT = [1, 1]; // the spring that is always where it should be
 const ANGLES = new Set(['armN', 'armF', 'yaw', 'az', 'el', 'needle']);
 
 /** Where the ankle is for a leg at angle `a` folded by `bend`, from the hip joint. */
@@ -147,15 +153,16 @@ export function cheerPose(T, n, body) {
 export const CHEER_RATE = 0.21; // radians a step: a hop every half second
 
 export class Animator {
-  /** `body` is the model's legs (CHUD_BODY's shape), `moves` its key poses ({ tracks, guard }), `air` his
-   *  way of jumping (airborne.js's AIR_STYLE). */
-  constructor({ body = CHUD_BODY, moves = { tracks: {}, guard: {} }, air = {} } = {}) {
+  /** `body` is the model's limbs (CHUD_BODY's shape), `moves` its key poses ({ tracks, guard }), `air` his
+   *  way of jumping (airborne.js's AIR_STYLE) and `evade` of rolling (evade.js's EVADE_STYLE). */
+  constructor({ body = CHUD_BODY, moves = { tracks: {}, guard: {} }, air = {}, evade = {} } = {}) {
     this.body = body;
     this.moves = moves;
     this.springs = SPRINGS;
     this.turn = { idle: 0.62, busy: 0.35 }; // how far (radians) it is turned from side-on toward the camera
     this.farLeads = false; // which foot is in front: a fighter turned to the camera leads with the far one
     this.air = new Airborne(air); // how he looks in a jump (airborne.js)
+    this.evade = { ...EVADE_STYLE, ...evade }; // and getting out of the way (evade.js)
     this.now = null; // channel → value this step
     this.prev = null; // and the step before, to interpolate between
     this.vel = {};
@@ -165,6 +172,7 @@ export class Animator {
     this.lastVx = 0;
     this.lastVy = 0;
     this.accel = 0;
+    this.evading = null; // the state, while evade.js has him
   }
 
   /** One simulation step. ctx: { extra (ledge/grab hands, or { carry }), rag (a Ragdoll pose or null), roll, cheer }. */
@@ -241,6 +249,7 @@ export class Animator {
       yaw: DOWN - (move || !f.grounded || running ? this.turn.busy : this.turn.idle),
       lean: pose.lean, twist: 0, hipTwist: 0, sway: 0, nod: 0,
       tip: 0, flat: 0, // tipped forward about the middle, and resting on the floor that way
+      floor: 0, // 1: whatever part of him is lowest is on the floor (model3d.js)
       hipX: 0, hipY: this.body.hips - pose.dy * 0.0244,
       footNx: 0, footNy: 0, footNp: 0, footFx: 0, footFy: 0, footFp: 0,
       sx: pose.sx, sy: pose.sy,
@@ -261,10 +270,17 @@ export class Animator {
 
     const flying = !f.grounded && !rag && kind === 'air' && !extra;
     if (!flying) this.air.land();
+    // Getting out of the way, or on a ledge (evade.js).
+    const evading = !move && !rag && (kind === 'roll' || kind === 'airdodge' ? !extra : extra?.hand) ? kind : null;
+    this.evading = evading;
     if (rag) {
       this.ragdoll(T, L, rag, t, hang, pose, fold);
     } else if (flying) {
       this.fly(T, f);
+    } else if (evading === 'roll' || evading === 'airdodge') {
+      this.dodge(T, f, evading);
+    } else if (evading) {
+      this.ledge(T, f, L, extra.hand);
     } else if (planted) {
       const kicks = kind === 'kick' || kind === 'sweep';
       if (running) this.run(T, f, speed, fwd, kind === 'dash');
@@ -278,7 +294,7 @@ export class Animator {
       // Airborne: knees loose, the body trailing its own speed.
       hang('N', pose.fl, move ? 0 : 0.35);
       hang('F', pose.bl, move ? 0 : 0.6);
-      if (!move && kind !== 'ledge' && kind !== 'ledgeclimb') {
+      if (!move) {
         T.lean += clamp(fwd * 0.025, -0.2, 0.25);
         T.nod = clamp(-f.vy * 0.03, -0.3, 0.3);
       }
@@ -341,6 +357,11 @@ export class Animator {
                   : body;
       springs[k] = this.springs[name];
     }
+    if (evading) {
+      const held = evading === 'ledge' || evading === 'ledgeclimb'; // hands and feet on something: no lagging behind
+      for (const k in T) if (!/^(sx|sy|scarf|wrist)/.test(k)) springs[k] = held ? EXACT : this.springs.track;
+    }
+    springs.floor = EXACT;
     if (running) for (const k of ['footNx', 'footNy', 'footFx', 'footFy', 'hipY']) springs[k] = this.springs.feet;
     return { target: T, springs };
   }
@@ -365,6 +386,72 @@ export class Animator {
     T.rot = this.air.style.twirl ? 0 : air.turn;
     if (this.air.style.twirl) T.yaw += air.turn;
     this.flight = air;
+  }
+
+  /** Rolling along the floor, or slipping something in the air (evade.js). */
+  dodge(T, f, kind) {
+    const p = kind === 'roll' ? rolling(f, f.stateFrame + 1, this.evade) : dodging(f, f.stateFrame + 1);
+    const at = { lead: legPoint(this.body, p.lead, p.leadK), trail: legPoint(this.body, p.trail, p.trailK) };
+    if (kind === 'roll') T.hipY = 0.04 + this.body.ankle - Math.min(at.lead[1], at.trail[1]); // the lower foot on the floor
+    for (const [S, leg] of this.farLeads ? [['F', 'lead'], ['N', 'trail']] : [['N', 'lead'], ['F', 'trail']]) {
+      T[`foot${S}x`] = at[leg][0];
+      T[`foot${S}y`] = T.hipY - 0.04 + at[leg][1] - this.body.ankle;
+      T[`foot${S}p`] = DOWN - (p[leg] + p[`${leg}K`] * 0.5) + p.toe;
+    }
+    Object.assign(T, {
+      armF: p.fore, bendF: p.foreK, outF: p.foreO, armN: p.rear, bendN: p.rearK, outN: p.rearO, growN: 1, growF: 1,
+      lean: p.lean * this.evade.bend, nod: p.nod, twist: 0, hipTwist: 0, fist: 1, sx: 1, sy: 1,
+      rot: p.turn, floor: kind === 'roll' ? 1 : 0, // (off an edge too: he goes on turning over the same point)
+    });
+    T.yaw += p.spin;
+  }
+
+  /** On a ledge: `hand` is its corner as fighters.js and render3d.js give it (world units from the feet, not mirrored). */
+  ledge(T, f, L, [x, y]) {
+    const { body } = this;
+    const unit = L.height / 2;
+    const lip = [(x * f.facing) / unit - 0.26, -(y + 4) / unit]; // the corner itself, model units from his feet, +y up
+    const c = f.state === 'ledge' ? null : climbing(f.stateFrame / f.ledgeParam('ledgeClimbFrames'));
+    const hold = c?.hold ?? 1;
+    Object.assign(T, { twist: 0, hipTwist: 0, sx: 1, sy: 1, rot: 0, fist: 0.75 });
+    const turn = lerp(this.turn.busy, Math.min(this.turn.busy, 0.42), hold); // nearly side-on, so that both hands reach
+    T.yaw = DOWN - turn;
+    const [back, down] = under(body, turn);
+    if (!c) {
+      const h = hanging(f.stateFrame);
+      T.hipX = lip[0] + back - h.swing * 0.12;
+      T.hipY = lip[1] + down + h.above;
+      T.lean = 0.04 + h.swing * 0.3;
+      T.nod = -0.25 - h.swing * 0.3;
+      for (const [S, a, bend] of [['N', DOWN + h.swing, h.fold], ['F', DOWN + h.swing * 0.7 + 0.12, h.fold + 0.25]]) {
+        const [fx, fy] = legPoint(body, a, bend);
+        T[`foot${S}x`] = T.hipX + fx;
+        T[`foot${S}y`] = T.hipY - 0.04 + fy - body.ankle;
+        T[`foot${S}p`] = DOWN - (a + bend * 0.5) - 0.7;
+      }
+    } else {
+      T.hipX = lip[0] + c.hipX + (back - CLIMB[0][1].hipX) * c.under;
+      T.hipY = lip[1] + c.hipY + (down - CLIMB[0][1].hipY) * c.under;
+      T.lean = c.lean;
+      T.nod = c.nod;
+      for (const [S, leg] of [['N', 'lead'], ['F', 'trail']]) {
+        T[`foot${S}x`] = lip[0] + c[`${leg}X`];
+        T[`foot${S}y`] = lip[1] + c[`${leg}Y`];
+        T[`foot${S}p`] = c[`${leg}P`];
+      }
+    }
+    // Both hands on the corner, from where his shoulders are.
+    const turned = Math.cos(T.yaw);
+    for (const [S, side] of [['N', -1], ['F', 1]]) {
+      const sx = T.hipX + Math.sin(T.lean * 0.55) * body.chest + Math.sin(T.lean) * body.shoulder + side * body.breadth * turned;
+      const sy = T.hipY + Math.cos(T.lean * 0.55) * body.chest + Math.cos(T.lean) * body.shoulder;
+      const { angle, bend, grow } = armTo(lip[0] - 0.02 - sx, sy - lip[1] - 0.05, ...body.arm);
+      const free = { arm: DOWN + side * 0.5, bend: 0.8 };
+      T[`arm${S}`] = free.arm + (angle - T.lean - free.arm) * hold;
+      T[`bend${S}`] = free.bend + (bend - free.bend) * hold;
+      T[`grow${S}`] = 1 + (grow - 1) * hold;
+      T[`out${S}`] = 0.12 + 0.3 * (1 - hold);
+    }
   }
 
   /** Somebody in his hands: braced, and hauled about by their struggling (grapple3d.js says how hard). */
