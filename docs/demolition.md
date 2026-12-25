@@ -92,14 +92,15 @@ room under the fighters (`CROWD`, framing.js).
 
 PLAY ONLINE on the menu makes a room or joins one; `demolition.html?room=CODE` is the link. It is
 the main game's online play (the same room server, `OnlineSession` and rollback; see
-[online.md](online.md)) with this page's stage: up to four people, each any of the five,
+[online.md](online.md)) with this page's stage, or the other one when the host changes it (names, wins and
+stage changes: "An evening in one room" there): up to four people, each any of the five,
 and the host fills the empty places with CPUs (or leaves them empty), sets the CPU level and the pace and presses Start.
 Someone who drops is taken over by a CPU. No restart, slow motion or half-speed knockout online:
 everyone keeps the same pace. Esc (or the touch menu button) leaves the room.
 
 - `match.js` (pure) builds the game from the host's `start` message (`onlineSiteGame`), lists the
-  characters with a model (`SITE_ROSTER`) and stamps the build (`SITE_BUILD`), so this page only
-  pairs with the same version of itself, never with the main game. **Bump `SITE_PROTOCOL` when the
+  characters with a model (`SITE_ROSTER`) and stamps the build (`SITE_BUILD`), which goes into the room's (`ROOM_BUILD`, venues.js),
+  so this page only pairs with the same version of the breakable stages, never with the main game. **Bump `SITE_PROTOCOL` when the
   site's rules change in code**; changes to `HERE` (what is different about a fighter here: the Slugger is lighter), `SITE`, `PROPS`, `CARRY`, `FETCH`, `BALL`, `CONTROLS`, `JIB`, `RULES`, `PACES` or the game's numbers
   change the stamp by themselves.
 - `online.js` is the room screen and the connections. The destruction is simulation state
@@ -294,6 +295,9 @@ same fight by four CPUs for 5 s each at high, medium and low, then browser, grap
 ran at each. Nothing is sent: a person presses Copy and pastes it. No typed names in either.
 
 ## Another stage on the same page code
+
+A new stage also goes in `venues.js`, so that online rooms can move to it. The page keeps one renderer: a second
+view is given the first one's (`shared`), and `travel` / `use` in main.js switch between them.
 
 `main.js`, `online.js` and `view.js` are not tied to this stage. `<body data-venue="…">` picks a venue
 (`venue.js` is this one): how a match is built, its build stamp, view, sounds, and the few words that

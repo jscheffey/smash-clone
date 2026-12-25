@@ -50,7 +50,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 9,
+  protocol: 10,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -61,6 +61,8 @@ export const ONLINE = {
   // Host: a guest whose inputs have held the match up for this many of the host's own steps (5 s)
   // is left out of it, and a CPU plays their fighter so the others can carry on.
   dropAfter: 300,
+  loadingFor: 60000, // or for this long, once they have said that they are loading a stage
+  nameLength: 12, // letters in a typed name, at most
   heldAfter: 120, // guest: say that the match is waiting once the host's inputs have stood still this many steps
   rtcTimeout: 8000, // the direct (WebRTC) channel didn't open in this long: relay through the server
   relayBatch: 3, // through the server, game messages go out every this many steps (saves requests)

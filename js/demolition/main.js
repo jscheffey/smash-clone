@@ -19,10 +19,12 @@ import { PracticePanel } from './panel.js';
 import { Placings } from './placings.js';
 import { Practice, Tried, practiceGame } from './practice.js';
 import { Reports, TEST } from './reports.js';
+import { PLACES, placeOf } from './venues.js';
 import { STEPS, Steady, stepNamed } from './steady.js';
 
 // Which stage this page is: airport.html runs on this same page code, with a venue of its own.
-const { venue } = document.body.dataset.venue === 'airport' ? await import('../airport/venue.js') : await import('./venue.js');
+const home = placeOf(document.body.dataset.venue);
+let { venue } = await PLACES[home].load(); // (an online room can move on to another: travel)
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -51,7 +53,7 @@ const sound = new Sound();
 sound.attach();
 if (params.has('mute')) sound.setMuted(params.get('mute') !== '0');
 const music = new Music(sound);
-const siteAudio = new venue.Audio(sound);
+let siteAudio = new venue.Audio(sound);
 const hud = new Hud($('hud'));
 
 // The fighters on the front page, one button over each: a click plays them.
@@ -68,6 +70,9 @@ const castButtons = venue.roster.map((key) => {
 });
 
 let view = null;
+let models3d = null;
+let travelling = false; // to another stage: nothing is drawn or stepped until it is there
+const stages = new Map(); // place → { venue, view, audio }, once it has been here
 let game = null;
 let mode = null; // key of MODES while a match is on
 let screen = 'loading'; // 'loading' | 'menu' | 'online' (the room) | 'match' | 'results'
@@ -200,6 +205,7 @@ function attract() {
   reports.log = null;
   if (reports.stopTest()) endTest();
   lobby.leave();
+  if (venue.place !== home) use(stages.get(home));
   lineUp();
   show('menu');
   castButtons[venue.roster.indexOf(learner)].focus({ preventScroll: true });
@@ -277,12 +283,12 @@ const panel = new PracticePanel($('practice'), venue.roster.map((key) => [key, C
 });
 
 /** What each slot of an online match is called here. */
-const onlineLabels = (session) => session.spec.players.map((p, i) => (p.seat === null ? 'CPU' : p.seat === session.seat ? 'You' : `P${i + 1}`));
+const onlineLabels = (session, names = true) => session.spec.players.map((p, i) => (p.seat === null ? 'CPU' : p.seat === session.seat ? 'You' : (names && session.nameOf(p.seat)) || `P${i + 1}`));
 
 function results() {
   const online = mode === 'online';
   const labels = online ? onlineLabels(lobby.session) : labelsFor(mode, game.fighters.length);
-  reports.end(game, online ? $('net').textContent : null);
+  reports.end(game, online ? $('net').textContent.split('\n')[0] : null);
   const winner = game.fighters.find((f) => f.id === game.winner);
   $('winner').textContent = winner ? `${winner.p.name} wins` : 'Draw';
   $('winner-sub').textContent = [winner && `${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left`, venue.tally(game)].filter(Boolean).join(' · ');
@@ -302,6 +308,8 @@ function results() {
   $('to-menu').querySelector('b').textContent = online ? 'Leave' : 'Menu';
   $('rematch').hidden = !online;
   $('rematch').textContent = '';
+  $('tonight').hidden = true;
+  $('to-lobby').querySelector('b').textContent = online && lobby.session.host ? 'Change stage or fighter' : 'Change fighter';
   $('again').disabled = false;
   show('results');
   $('again').focus();
@@ -313,6 +321,9 @@ function rematchStatus(session) {
   const ready = others.filter((p) => p.in).length;
   $('again').disabled = session.me.again;
   $('without').hidden = !session.canSkip;
+  const won = session.people.filter((p) => p.wins).sort((a, b) => b.wins - a.wins);
+  $('tonight').hidden = !won.length;
+  $('tonight').textContent = `Won in this room: ${won.map((p) => `${p.me ? 'You' : p.name || `P${p.seat + 1}`} ${p.wins}`).join(' · ')}`;
   $('rematch').textContent = session.me.again
     ? `Waiting for the others (${ready} of ${others.length} ready)`
     : ready ? `${ready} of ${others.length} want another` : '';
@@ -322,6 +333,10 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
   level: () => level,
   pace: () => pace,
   fighter: () => learner,
+  name: () => remembered('smash3d.name') ?? '',
+  named: (name) => remember('smash3d.name', name.trim()),
+  place: () => venue.place,
+  travel,
   show() {
     if (screen === 'online') return;
     backdrop();
@@ -334,7 +349,7 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
     overFor = 0;
     view.reset(game, game.fighters.filter((_, i) => session.spec.players[i].seat === session.seat).map((f) => f.id));
     hud.reset(game, onlineLabels(session), faceOf);
-    reports.begin(game, { mode: 'online', pace: session.spec.pace ?? pace, level: session.spec.level ?? level, labels: onlineLabels(session) });
+    reports.begin(game, { mode: 'online', pace: session.spec.pace ?? pace, level: session.spec.level ?? level, labels: onlineLabels(session, false) });
     document.body.classList.remove('finisher');
     remind('online');
     document.activeElement?.blur?.(); // Space and Enter are the fighter's now, not a button's
@@ -353,9 +368,9 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
   results(session) {
     if (screen === 'results') rematchStatus(session);
   },
-}, venue);
+}, venue.roster);
 
-const reports = new Reports({ venue, remembered, remember, view: () => view, size: () => `${$('game').width}×${$('game').height}` });
+const reports = new Reports({ venue: () => venue, remembered, remember, view: () => view, size: () => `${$('game').width}×${$('game').height}` });
 
 /** "Test this computer": the same fight by four CPUs for everybody, at each picture quality in turn. */
 function startTest() {
@@ -407,7 +422,7 @@ function stepOnline(session) {
 }
 
 function step() {
-  if (!view) return;
+  if (!view || travelling) return;
   menuPads(gamepads.poll());
   if (screen === 'loading') return;
   if (lobby.session && game === lobby.session.game) return stepOnline(lobby.session);
@@ -509,7 +524,7 @@ document.addEventListener('click', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (screen === 'loading' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (screen === 'loading' || travelling || e.ctrlKey || e.metaKey || e.altKey) return;
   if (reports.open) {
     if (e.code === 'Escape') reports.close();
     return;
@@ -586,7 +601,7 @@ function readMeter(now) {
 }
 
 function render(alpha, now) {
-  if (!view || screen === 'loading') return;
+  if (!view || screen === 'loading' || travelling) return;
   const began = performance.now();
   watchSpeed(now);
   readMeter(now);
@@ -612,9 +627,43 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
+/** This page shows that stage from here on (one that has been loaded). */
+function use(stage) {
+  ({ venue, view, audio: siteAudio } = stage);
+  resize();
+  view.setQuality(steady.level);
+  steady.pause();
+}
+
+/** Another stage on this same page, for an online room: loaded the first time, there at once after that. */
+async function travel(place) {
+  if (place === venue.place) return;
+  travelling = true;
+  $('loading').textContent = `Going to the ${PLACES[place].name}…`;
+  $('loading').hidden = false;
+  try {
+    await new Promise((done) => setTimeout(done, 60)); // (the words get on the screen first)
+    const known = stages.get(place);
+    if (known) use(known);
+    else {
+      const next = (await PLACES[place].load()).venue;
+      const stage = { venue: next, audio: new next.Audio(sound), view: new next.View(THREE, RAPIER, $('game'), models3d, view.renderer) };
+      stages.set(place, stage);
+      use(stage);
+    }
+    view.attract = true;
+    backdrop();
+    if (!known) await view.warm(game);
+  } finally {
+    travelling = false;
+    $('loading').hidden = true;
+  }
+}
+
 async function boot() {
-  const [models] = await Promise.all([loadModels(), RAPIER.init()]);
-  view = new venue.View(THREE, RAPIER, $('game'), models);
+  [models3d] = await Promise.all([loadModels(), RAPIER.init()]);
+  view = new venue.View(THREE, RAPIER, $('game'), models3d);
+  stages.set(home, { venue, view, audio: siteAudio });
   resize();
   view.setQuality(steady.level);
   attachTouchControls($('touch'), inputs[0], {
@@ -661,7 +710,9 @@ async function boot() {
   // For screenshots and checks: __demo.loop.stop(), then __demo.advance(frames) and __demo.draw().
   window.__demo = {
     loop,
-    view,
+    get view() {
+      return view; // (an online room can change stage)
+    },
     inputs,
     lobby,
     get game() {

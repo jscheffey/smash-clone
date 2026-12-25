@@ -9,6 +9,7 @@ import test from 'node:test';
 import { ONLINE, STEP_MS } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
 import { SITE_BUILD, SITE_ROSTER, onlineSiteGame } from '../js/demolition/match.js';
+import { ROOM_BUILD, onlineGame } from '../js/demolition/venues.js';
 import { FakeLink } from '../js/fakenet.js';
 import { NO_INPUT } from '../js/input.js';
 import { BUILD, OnlineSession, onlineGameOptions } from '../js/session.js';
@@ -538,4 +539,72 @@ test('guests are told when the host has gone quiet, and play goes on when they a
   env.run(1000, 'cpu');
   assert.equal(env.s[1].heldUp, null);
   playOut(env);
+});
+
+const ROOMS = { build: ROOM_BUILD, roster: SITE_ROSTER, makeGame: onlineGame };
+
+test('a room moves from one breakable stage to the other: everyone says Ready again, and both stay in step', () => {
+  const env = room({ guests: 1, seed: 6, opts: [{ ...ROOMS, rules: { cpus: 0, place: 'site' } }, ROOMS] });
+  begin(env, ['brawler', 'kettle']);
+  assert.equal(env.s[1].spec.place, 'site');
+  assert.ok(env.s[1].game.site.ball, 'the Demolition Site');
+  playOut(env);
+  for (const s of env.s) s.showResults();
+  env.run(300);
+  const wins = env.s.map((s) => s.people.map((p) => p.wins));
+  assert.deepEqual(wins[0], wins[1], 'everyone sees the same count');
+  assert.equal(wins[0].reduce((a, n) => a + n, 0), 1, 'one win for the one who won');
+  assert.equal(wins[0][env.host.game.fighters.findIndex((f) => f.id === env.host.game.winner)], 1);
+
+  env.host.back();
+  env.run(300);
+  for (const [i, s] of env.s.entries()) s.setPick(['brawler', 'kettle'][i], true);
+  env.run(300);
+  assert.equal(env.host.canStart, true);
+  env.host.setRules({ place: 'airport' });
+  assert.equal(env.host.canStart, false);
+  env.run(300);
+  assert.equal(env.s[1].rules.place, 'airport');
+  assert.ok(env.s.every((s) => !s.me.ready), 'Ready is taken back');
+  env.host.setRules({ level: 'hard' });
+  begin(env, ['brawler', 'kettle']);
+  assert.equal(env.s[1].spec.place, 'airport');
+  assert.ok(env.s[1].game.site.roll, 'the Airport');
+  playOut(env);
+  for (const s of env.s) s.showResults();
+  env.run(300);
+  assert.equal(env.host.people.reduce((a, p) => a + p.wins, 0), 2, 'the count goes on from stage to stage');
+});
+
+test('names: shown to the others, tidied up, and free to change on the pick', () => {
+  const env = room({ guests: 2, opts: [{ name: '  Ann \n\u0007 Marie  ' }, { name: 'Bo' }, { name: { toString: 7 } }] });
+  env.run(300);
+  assert.deepEqual(env.s[2].people.map((p) => p.name), ['Ann Marie', 'Bo', '']);
+  env.s[1].setName('Bo the very long-winded');
+  env.run(300);
+  assert.equal(env.host.nameOf(1), 'Bo the very');
+  assert.equal(env.s[2].nameOf(1), env.host.nameOf(1));
+  begin(env);
+  env.host.gone(1);
+  env.run(300);
+  assert.equal(env.host.nameOf(1), 'Bo the very', 'still known when saying who left');
+});
+
+test('a page loading a stage is waited for, even when the other end was done first', () => {
+  const env = room({ guests: 1 });
+  env.run(300);
+  env.host.setLoading(true, env.now);
+  env.s[1].setLoading(true, env.now);
+  env.run(300);
+  env.host.setLoading(false, env.now);
+  env.present.delete(1); // the guest's page hears and says nothing for a good while
+  env.run(ONLINE.lostAfter * 3);
+  assert.equal(env.host.people.length, 2, 'still in the room');
+  env.present.add(1);
+  env.s[1].setLoading(false, env.now);
+  env.run(300);
+  assert.equal(env.s[1].state, 'pick');
+  env.present.delete(1);
+  env.run(ONLINE.lostAfter + 500);
+  assert.equal(env.host.people.length, 1, 'once done, silence counts again');
 });

@@ -91,12 +91,13 @@
       <div class="d-link"><span>Room <b class="d-roomcode"></b></span><button type="button" data-online="copy">Copy link</button></div>
       <p class="d-url"></p>
       <ol class="d-seats"></ol>
+      <div class="d-levels"><span>Your name</span><input class="d-nameinput" type="text" autocomplete="nickname" spellcheck="false" maxlength="12" placeholder="optional" aria-label="Your name, shown to the others in the room"></div>
       <div class="d-levels d-roster"><span>You play</span></div>
+      <div class="d-levels d-rules"><span>Stage</span><button type="button" data-place="site">Demolition Site</button><button type="button" data-place="airport">Airport</button><span>Pace</span><button type="button" data-tempo="slower">Slower</button><button type="button" data-tempo="original">Original</button></div>
       <div class="d-levels d-rules">
         <span>Empty places</span><button type="button" data-fill="1">CPUs</button><button type="button" data-fill="0">Nobody</button>
         <span>CPU</span><button type="button" data-cpu="easy">Easy</button><button type="button" data-cpu="normal">Normal</button><button type="button" data-cpu="hard">Hard</button>
       </div>
-      <div class="d-levels d-rules"><span>Pace</span><button type="button" data-tempo="slower">Slower</button><button type="button" data-tempo="original">Original</button></div>
       <div class="d-choices"><button type="button" data-online="go"><b>Ready</b></button><button type="button" data-online="without" hidden><b>Start without them</b></button></div>
       <p class="d-wait"></p>
     </section>
@@ -108,6 +109,7 @@
     <h2 id="winner"></h2>
     <p id="winner-sub"></p>
     <ol id="places"></ol>
+    <p id="tonight" hidden></p>
     <div class="d-choices">
       <button type="button" id="again"><b>Again</b></button>
       <button type="button" id="without" hidden><b>Start without them</b></button>

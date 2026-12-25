@@ -393,3 +393,7 @@ time to get to them, and whether being carried is funny or annoying.
 Airport, a room link for friends and practice; the 2D game's modes are a small row under "Classic 2D". The 3D pages no
 longer call themselves tests, link back, and every page has a picture when its link is pasted in a chat. Old links and
 flags work as before. Also: match reports to copy and "Test this computer" ([demolition.md](demolition.md)).
+
+**One room for the evening (2026-12-25):** the host of a breakable-stage room can change stage without a new link,
+people can type a name, and the room keeps count of who has won. `ONLINE.protocol` 10. See "An evening in one room" in
+[online.md](online.md). Checked with two pages over real data channels on one computer. Needs people: two homes.

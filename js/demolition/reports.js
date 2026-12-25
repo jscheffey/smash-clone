@@ -11,7 +11,7 @@ export const TEST = { levels: ['high', 'medium', 'low'].map((name) => STEPS.find
 const now = () => new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export class Reports {
-  /** `page`: { venue, view(), remembered, remember, size() }. */
+  /** `page`: { venue(), view(), remembered, remember, size() }. */
   constructor(page) {
     this.page = page;
     this.log = null;
@@ -35,7 +35,7 @@ export class Reports {
   // ---- Matches
 
   begin(game, info) {
-    this.log = new MatchLog(game, { stage: this.page.venue.name, build: this.page.venue.build, ...info });
+    this.log = new MatchLog(game, { stage: this.page.venue().name, build: this.page.venue().build, ...info });
   }
 
   step(game, events) {
@@ -107,7 +107,7 @@ export class Reports {
   }
 
   showTest(t) {
-    const { venue } = this.page;
+    const venue = this.page.venue();
     this.show('This computer', machineText(this.machine(), t.runs, { date: now(), stage: venue.name, build: venue.build, hidden: t.hidden }), 'Paste it into the chat. Nothing has been sent anywhere.');
   }
 
