@@ -359,3 +359,8 @@ window is gone. `?quality=low` no longer stops the breakable stages from startin
 matches. Any button on the way down brings a limp fighter round once its time is up (the marker over
 its head flashes), and repeat hits on a limp body count for less (`SITE_PROTOCOL` 13, the Airport's 7).
 Needs a person: whether the flash is noticed, and whether it takes the fun out of a long fall.
+
+**The Slugger on the Demolition Site (2026-12-25):** he won too often there, so (John's OK) he weighs 110 instead of
+125 on that stage at the slower pace (`HERE`, js/demolition/match.js; `SITE_PROTOCOL` 14); moves and look unchanged.
+Four CPUs, 900 matches each way (25% is even): the Slugger 33.1 → 25.6%; now Chud 21, Juice Boy 26, Napoleon 23, the
+Professor 30%. Duels (400): 67 → 57%. The Professor now leads four-way; left alone.

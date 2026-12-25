@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { normaliseMove } from '../js/combat.js';
 import { CHARACTERS } from '../js/config.js';
-import { SITE_ROSTER, onlineSiteGame, siteGame } from '../js/demolition/match.js';
+import { HERE, SITE_ROSTER, onlineSiteGame, siteGame } from '../js/demolition/match.js';
 import { PACES, pacedCharacter } from '../js/demolition/pace.js';
 import { heaver } from '../js/demolition/props.js';
 import { SITE, createSiteStage } from '../js/demolition/site.js';
@@ -51,6 +51,17 @@ test('at the slower pace big attacks can be seen coming and jabs stay quick', ()
     assert.equal(at.fullHopVelocity, written.fullHopVelocity);
     assert.equal(pacedCharacter(key, PACES.original), written);
   }
+});
+
+test('the Slugger is lighter here, with the same moves; elsewhere and at the original pace he is not', () => {
+  const [f, other] = siteGame({ lineup: [{ kind: 'player', character: 'slugger' }, { kind: 'player', character: 'brawler' }], seed: 1, pace: 'slower' }).fighters;
+  const usual = pacedCharacter('slugger', slower);
+  assert.equal(f.p.weight, HERE.slugger.weight);
+  assert.ok(f.p.weight < usual.weight && CHARACTERS.slugger.weight === usual.weight);
+  for (const id of Object.keys(usual.moves)) assert.deepEqual(f.p.moves[id], usual.moves[id], id);
+  assert.deepEqual({ ...f.p, weight: 0, moves: 0 }, { ...usual, weight: 0, moves: 0 });
+  assert.equal(other.p.weight, CHARACTERS.brawler.weight);
+  assert.equal(siteGame({ lineup: [{ kind: 'player', character: 'slugger' }], seed: 1, pace: 'original' }).fighters[0].p.weight, usual.weight);
 });
 
 test('the original pace is the game as it was', () => {

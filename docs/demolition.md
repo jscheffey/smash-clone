@@ -102,7 +102,7 @@ everyone keeps the same pace. Esc (or the touch menu button) leaves the room.
 - `match.js` (pure) builds the game from the host's `start` message (`onlineSiteGame`), lists the
   characters with a model (`SITE_ROSTER`) and stamps the build (`SITE_BUILD`), so this page only
   pairs with the same version of itself, never with the main game. **Bump `SITE_PROTOCOL` when the
-  site's rules change in code**; changes to `SITE`, `PROPS`, `CARRY`, `FETCH`, `BALL`, `CONTROLS`, `JIB`, `RULES`, `PACES` or the game's numbers
+  site's rules change in code**; changes to `HERE` (what is different about a fighter here: the Slugger is lighter), `SITE`, `PROPS`, `CARRY`, `FETCH`, `BALL`, `CONTROLS`, `JIB`, `RULES`, `PACES` or the game's numbers
   change the stamp by themselves.
 - `online.js` is the room screen and the connections. The destruction is simulation state
   (`game.site`), so a rollback puts broken pieces back and the stage's surfaces with them; the
