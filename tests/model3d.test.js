@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { FighterModel, readGlb } from '../js/model3d.js';
 import { MODELS_3D } from '../js/models3d.js';
 import { ChudClips, moveTime, MOVE_CLIPS } from '../js/chudclips.js';
-import { Animator, elbowBend, kneeBend, gait, movePose, CHEER_RATE } from '../js/anim3d.js';
+import { Animator, elbowBend, kneeBend, gait, giving, movePose, CHEER_RATE } from '../js/anim3d.js';
 import { NO_INPUT } from '../js/input.js';
 import { CHUD_MOVES } from '../js/chudmoves.js';
 import { JUICE_MOVES } from '../js/juicemoves.js';
@@ -14,6 +14,8 @@ import { JuiceAnimator } from '../js/juiceanim.js';
 import { jetOf, levelOf } from '../js/juicegauge.js';
 import { SluggerAnimator, carry } from '../js/sluggeranim.js';
 import { SLUGGER_MOVES } from '../js/sluggermoves.js';
+import { NAPOLEON_MOVES } from '../js/napoleonmoves.js';
+import { PROFESSOR_MOVES } from '../js/professormoves.js';
 import { CLIP_MOVES, SluggerClips, clipTime } from '../js/sluggerclips.js';
 import { RINGS, streamRings } from '../js/juiceliquid.js';
 import { CHARACTERS } from '../js/config.js';
@@ -181,6 +183,28 @@ test('key poses belong to real moves and put the strike on the hit frame', () =>
       const bend = (fr) => movePose(set, id, timing, fr).bendN;
       assert.ok(bend(timing.startup) < 0.3, `${key} ${id}: arm out as the hitbox appears`);
       assert.ok(bend(end) > (key === 'kettle' ? 0.7 : 1.5), `${key} ${id}: settled back to guard`);
+    }
+  }
+});
+
+test('nobody stands like a statue after a blow: the body gives with it until it takes itself back', () => {
+  const held = giving({ armN: 2, bendN: 1, lean: 0, hipY: 0.6, fist: 1 }, { armN: 0, bendN: 0.05, lean: 0.4, hipY: 0.7, fist: 1.2 }, 1);
+  assert.ok(held.armN < 0 && held.armN >= -0.2 && held.lean > 0.4 && held.hipY > 0.7, 'on the way it was going');
+  assert.ok(held.bendN >= 0.02 && held.fist === 1.2, 'no elbow the wrong way, a fist as it was');
+  const sets = { brawler: CHUD_MOVES, kettle: JUICE_MOVES, slugger: SLUGGER_MOVES, napoleon: NAPOLEON_MOVES, professor: PROFESSOR_MOVES };
+  for (const [key, set] of Object.entries(sets)) {
+    const { moves } = new Game({ characters: [key, 'brawler'] }).fighters[0];
+    for (const id in set.tracks) {
+      if (!moves[id]) continue;
+      const timing = timingOf(moves[id]);
+      if (timing.active > 25 || id === 'dspecial' && key === 'napoleon') continue; // a fall, a ride, or sitting for a portrait
+      const end = timing.startup + timing.active + timing.recovery;
+      let still = 0;
+      for (let fr = Math.ceil(timing.startup) + 1; fr <= end - 2; fr++) {
+        const [a, b] = [movePose(set, id, timing, fr - 1), movePose(set, id, timing, fr)];
+        still = Object.keys(b).some((c) => Math.abs(a[c] - b[c]) >= 0.002) ? 0 : still + 1;
+        assert.ok(still < 8, `${key} ${id}: not moving at ${fr} of ${end}`);
+      }
     }
   }
 });

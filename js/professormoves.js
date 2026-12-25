@@ -61,7 +61,7 @@ export const TRACKS = {
     ['w', 0.6, { ...right(0.16, 0.04, 0.3, 0, D), ...left(0.4, 0.02, -0.08, 0, D), hipY: 0.57, lean: 0.2, nod: 0.16 }],
     ['w', 1, { ...right(-0.2, 0.52, 0.4, 0, D), ...left(0.5, 0.28, -0.04, 0, D), hipY: 0.69, lean: -0.1, nod: -0.3, footNp: -0.5, footFp: -0.3 }],
     ['a', 1, {}],
-    ['r', 0.4, {}],
+    ['r', 0.4, { ...right(-0.13, 0.44, 0.42, 0, D - 0.2), ...left(0.5, 0.2, -0.05, 0, D), hipY: 0.655, lean: -0.02, nod: -0.12, twist: 0.12, footNp: -0.1, footFp: 0 }], // down off his toes, and he sees they are not listening
     ['r', 1, { ...GUARD }],
   ],
   // Static Shuffle: into the floor with both fists.
@@ -69,8 +69,8 @@ export const TRACKS = {
     ['w', 0, { ...GUARD }],
     ['w', 0.5, { ...right(0.05, 0.1, 0.42, 0, 0.6), ...left(0.4, 0.12, -0.18, 0, 0.6), hipY: 0.6, lean: 0.16 }],
     ['w', 1, { ...right(0.0, -0.42, 0.42, 0, -0.6), ...left(0.46, -0.36, -0.04, 0, -0.6), hipY: 0.49, lean: 0.34, nod: -0.1, footNx: -0.24, footFx: 0.28 }],
-    ['a', 1, {}],
-    ['r', 0.35, {}],
+    ['a', 1, { hipY: 0.47, lean: 0.4, nod: 0.06 }],
+    ['r', 0.35, { ...right(0.02, -0.36, 0.44, 0, -0.45), ...left(0.46, -0.3, -0.06, 0, -0.45), hipY: 0.53, lean: 0.25, nod: -0.24 }], // up go his eyes, to see what it did
     ['r', 1, { ...GUARD }],
   ],
   // Orbit: he is the sun.
@@ -125,7 +125,7 @@ export const TRACKS = {
     ['w', 0.55, { ...left(0.44, 0.2, 0.06, -0.25, 0.1), ...right(0.24, 0.44, 0.3, 0.5, 0.9), lean: -0.04, nod: 0.12, twist: -0.1 }],
     ['w', 1, { ...left(0.46, 0.2, 0.08, -0.25, 0.1), ...right(0.2, 0.08, 0.5, 0.5, 0.75), lean: 0.12, nod: 0.2, hipX: 0.06 }],
     ['a', 1, { ...right(0.2, 0.0, 0.52, 0.5, 0.7) }],
-    ['r', 0.4, {}],
+    ['r', 0.4, { ...right(0.15, 0.05, 0.5, 0.5, 0.85), lean: 0.05, nod: 0.08, hipX: 0.02 }],
     ['r', 1, { ...GUARD }],
   ],
   // Wormhole: folded thin and gone, and out again the same way.
@@ -143,7 +143,8 @@ export const TRACKS = {
     ['w', 0, { ...GUARD }],
     ['w', 0.55, { ...right(0.2, -0.1, 0.36, 0, 0.5), ...left(0.42, -0.08, 0.0, 0, 0.5), hipY: 0.6, lean: 0.22, nod: 0.15 }],
     ['a', 0.35, { ...right(-0.24, 0.36, 0.46, 0, 1.2), ...left(0.56, 0.34, -0.16, 0, 1.2), hipY: 0.69, lean: -0.16, nod: -0.25, footNp: -0.3 }],
-    ['a', 1, {}],
+    ['a', 0.7, { ...right(-0.19, 0.29, 0.48, 0, 1.05), ...left(0.51, 0.37, -0.13, 0, 1.3), hipY: 0.655, twist: 0.14, nod: -0.32, footNp: 0 }], // turning it, like a great wheel
+    ['a', 1, { ...right(-0.23, 0.34, 0.46, 0, 1.2), ...left(0.56, 0.31, -0.16, 0, 1.15), hipY: 0.675, twist: -0.04, nod: -0.24 }],
     ['r', 1, { ...GUARD }],
   ],
   ledgeAttack: [

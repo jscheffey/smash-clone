@@ -107,8 +107,9 @@ export const TRACKS = {
     ['w', 0.62, { ...bat(-0.04, 0.58, 0.2, 0, 2.5), twist: 0, hipTwist: 0, hipY: 1.02, lean: -0.26, nod: -0.25, footFx: 0.3, footFy: 0.34, footNx: -0.22, footNy: 0.28, footFp: -0.3, footNp: -0.6 }],
     ['w', 0.84, { ...bat(0.24, 0.5, 0.2, 0, 1.4), hipY: 0.94 }],
     ['w', 1, { ...bat(0.48, -0.14, 0.22, 0, -0.48), twist: 0.25, hipTwist: 0.1, hipY: 0.62, lean: 0.55, hipX: 0.04, nod: 0.15, footFx: 0.44, footFy: 0, footNx: -0.4, footNy: 0, footFp: 0, footNp: -0.1 }],
-    ['a', 1, { el: -0.52 }],
-    ['r', 0.45, {}],
+    ['a', 0.5, { ...bat(0.46, -0.08, 0.22, 0, -0.36), hipY: 0.6, lean: 0.6 }], // it bounces
+    ['a', 1, { ...bat(0.47, -0.15, 0.22, 0, -0.5), hipY: 0.59, nod: 0.24 }],
+    ['r', 0.45, { ...bat(0.43, -0.12, 0.24, 0, -0.45), hipY: 0.66, lean: 0.44, twist: 0.12, nod: 0.02 }], // and he leans on it to get up
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
   ],
   // Batting Circle: two full turns with the bat out.
@@ -193,7 +194,7 @@ export const TRACKS = {
     ['w', 0.82, { lean: 0.42, hipY: 0.66, nod: 0.3, twist: -0.1 }], // it hits
     ['w', 1, { ik: 1, two: 1, ...bat(0.36, -0.14, 0.36, 0.5, -0.2), hipY: 0.74, hipX: 0, lean: -0.22, nod: -0.55, yaw: 0.5, footFx: 0.4, footNx: -0.4 }], // head back, wringing it
     ['a', 1, { ...bat(0.38, -0.18, 0.36, 0.35, -0.3), nod: -0.65 }],
-    ['r', 0.6, {}],
+    ['r', 0.6, { ...bat(0.4, -0.08, 0.33, 0.2, -0.05), hipY: 0.71, lean: -0.1, nod: -0.36, twist: 0.08 }], // the shoulders come up with it
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
   ],
   // Climbs up and sweeps the bat along the edge.
@@ -272,8 +273,9 @@ export const TRACKS = {
     ['w', 0.78, { ...bat(-0.04, 0.58, 0.2, 0, 2.5), two: 1, twist: 0, hipTwist: 0, hipY: 0.95, hipX: 0, lean: -0.26, nod: 0.1, footFx: 0.34, footFy: 0.14, footNp: -0.5 }],
     ['w', 0.9, { ...bat(0.24, 0.5, 0.2, 0, 1.4), hipY: 0.9 }],
     ['w', 1, { ...bat(0.5, -0.14, 0.22, 0, -0.44), twist: 0.25, hipTwist: 0.1, hipY: 0.62, lean: 0.55, hipX: 0.06, nod: 0.15, footFx: 0.44, footFy: 0, footNx: -0.4 }],
-    ['a', 1, { el: -0.5 }],
-    ['r', 0.4, {}],
+    ['a', 0.5, { ...bat(0.48, -0.08, 0.22, 0, -0.34), hipY: 0.6, lean: 0.59 }],
+    ['a', 1, { ...bat(0.49, -0.15, 0.22, 0, -0.48), hipY: 0.59, nod: 0.24 }],
+    ['r', 0.4, { ...bat(0.44, -0.12, 0.24, 0, -0.42), hipY: 0.66, lean: 0.44, nod: 0.02 }],
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
   ],
 };

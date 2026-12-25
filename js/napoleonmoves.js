@@ -72,8 +72,8 @@ export const TRACKS = {
     ['w', 0, { ...GUARD, ik: 0, tuck: 0 }],
     ['w', 0.6, { hipY: 0.84, lean: -0.12, footFx: 0.2, footFy: 0.36, footFp: 0.2, armN: D - 1.2, bendN: 1.3, armF: D - 1.1, bendF: 1.3, nod: -0.1 }],
     ['w', 1, { hipY: 0.67, lean: 0.3, footFx: 0.28, footFy: 0, footFp: 0, footNx: -0.26, armN: D + 0.2, bendN: 0.15, armF: D - 0.55, bendF: 0.15, outN: 0.6, outF: 0.6, nod: 0.12 }],
-    ['a', 1, { hipY: 0.65 }],
-    ['r', 0.4, { hipY: 0.7 }],
+    ['a', 1, { hipY: 0.63, lean: 0.36, nod: 0.2, armN: D + 0.34, armF: D - 0.72 }],
+    ['r', 0.4, { hipY: 0.72, lean: 0.18, nod: -0.06, armN: D + 0.1, armF: D - 0.5, bendN: 0.4, bendF: 0.4 }],
     ['r', 1, { ...GUARD, ik: 0, tuck: 0 }],
   ],
   // The same without his hat: one foot, the other, then both, fists going.
@@ -138,7 +138,7 @@ export const TRACKS = {
     ['w', 1, { armN: 0.6, bendN: 0.15, armF: 0.45, bendF: 0.15, growN: 1.1, growF: 1.1, lean: 0.55, hipY: 0.66, hipX: 0.06, nod: 0.05, footFx: 0.34, footNx: -0.3 }],
     ['a', 0.6, {}],
     ['r', 0.35, { armN: U + 0.75, bendN: 2.2, armF: U + 0.65, bendF: 2.2, growN: 1, growF: 1, outN: 0.75, outF: 0.75, lean: -0.16, hipY: 0.72, hipX: -0.08, nod: 0.2 }],
-    ['r', 0.75, {}],
+    ['r', 0.75, { hipY: 0.67, lean: -0.24, nod: 0.32, hipX: -0.11 }], // wincing
     ['r', 1, { ...GUARD, ik: 0, tuck: 0 }],
   ],
   // Cavalry Charge: one hand on the reins, the other waving everybody on (napoleonanim.js gallops).

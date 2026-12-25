@@ -123,13 +123,45 @@ export function mirrorPose(s) {
 
 const resolved = new WeakMap();
 
+/**
+ * How a body gives past a blow that a track holds (a key after the hit that sets nothing): on the way it was
+ * going, this share of what the blow itself moved, at most so far. Without it whoever had struck stood like a
+ * statue until the recovery, for up to half a second.
+ */
+const GIVE = [
+  [/^(arm|az|el|haz|hel)/, 0.09, 0.2],
+  [/^bend/, 0.08, 0.16],
+  [/^(lean|twist|hipTwist|nod|sway)$/, 0.13, 0.09],
+  [/^(gx|gy|gz|hx|hy|hz)$/, 0.09, 0.05],
+  [/^(hipX|hipY)$/, 0.13, 0.03],
+];
+
+/** `held` (the pose of a blow that `from` led to), given `k` (0 to 1) of the way it gives. */
+export function giving(from, held, k) {
+  const out = { ...held };
+  for (const c in held) {
+    const give = GIVE.find(([names]) => names.test(c));
+    if (give) out[c] += k * clamp((held[c] - from[c]) * give[1], -give[2], give[2]);
+    if (/^bend/.test(c)) out[c] = Math.max(Math.min(held[c], 0.02), out[c]); // (no elbow the wrong way)
+  }
+  return out;
+}
+
 /** A track with every key carrying every channel the track ever sets. */
 function fill(track, guard) {
   let out = resolved.get(track);
   if (out) return out;
   const used = new Set(track.flatMap(([, , c]) => Object.keys(c)));
   let now = Object.fromEntries([...used].map((k) => [k, guard[k]]));
-  out = track.map(([phase, at, c]) => [phase, at, (now = { ...now, ...c })]);
+  let from = now; // the pose before the one held
+  out = track.map(([phase, at, c], i) => {
+    if (phase !== 'w' && !Object.keys(c).length) {
+      const more = track[i + 1] && !Object.keys(track[i + 1][2]).length;
+      return [phase, at, giving(from, now, more ? 0.7 : 1)];
+    }
+    from = now;
+    return [phase, at, (now = { ...now, ...c })];
+  });
   resolved.set(track, out);
   return out;
 }

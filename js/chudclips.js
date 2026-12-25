@@ -14,7 +14,7 @@ export const CLIPS_URL = new URL('../assets/chud-clips.json', import.meta.url);
  */
 export const MOVE_CLIPS = {
   jab: { clip: 'jab', strike: 7 },
-  down: { clip: 'sweep', strike: 10, through: 7 },
+  down: { clip: 'sweep', strike: 10, through: 7, last: 23 }, // (he only stands there after that)
   dspecial: { clip: 'pound', strike: 10 }, // the leap with both fists cocked, held all the way down
   dspecialLand: { clip: 'smash', strike: 2 },
 };
@@ -66,7 +66,7 @@ export class ChudClips {
       const m = MOVE_CLIPS[f.moveId];
       if (!m) return null; // a charged attack holds its wind-up where the move holds
       // One frame ahead, as the blend and the drawing interpolation trail the simulation.
-      return { name: m.clip, time: moveTime(f.move, f.stateFrame + 1, m.strike, clips[m.clip].frames, m.through), fade: FADE.move };
+      return { name: m.clip, time: moveTime(f.move, f.stateFrame + 1, m.strike, m.last ?? clips[m.clip].frames, m.through), fade: FADE.move };
     }
     const speed = Math.abs(f.vx) / f.p.runSpeed;
     if (f.state !== 'idle' && f.state !== 'run') return null;
