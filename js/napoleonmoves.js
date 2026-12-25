@@ -7,6 +7,9 @@
 //   az el      which way what it holds points: az 0 forward, π/2 at the camera, π back; el up
 //   ik         the arm follows those (1) or the armN and bendN channels (0)
 //   tuck       the hand is in his waistcoat instead (0–1)
+// and his left: `hip`, that fist on his hip and the elbow out (1), or armF and bendF (0). Its shoulder
+// is the one away from the camera, so an arm left hanging there is hidden: he looks one-armed. Keep it on
+// his hip, out in front of him or thrown up behind; a key that moves armF lets go of the hip by itself.
 const PI = Math.PI;
 const TAU = PI * 2;
 const D = PI / 2;
@@ -15,13 +18,13 @@ const U = -PI / 2;
 /** His stance, and where a channel starts if a track doesn't set it first: hand in his waistcoat. */
 export const GUARD = {
   armN: D - 0.35, bendN: 1.3, armF: D + 0.62, bendF: 0.3, growN: 1, growF: 1, outN: 0.4, outF: 0.8, fist: 1.1,
-  yaw: D - 0.72, lean: -0.05, twist: 0, hipTwist: 0, sway: 0, nod: -0.06, hipX: 0, hipY: 0.775,
+  yaw: D - 0.9, lean: -0.05, twist: 0, hipTwist: 0, sway: 0, nod: -0.06, hipX: 0, hipY: 0.775,
   footNx: -0.17, footNy: 0, footNp: 0, footFx: 0.2, footFy: 0, footFp: 0,
-  gx: 0.2, gy: 0.02, gz: 0.3, az: 0, el: D, ik: 1, tuck: 1, sx: 1, sy: 1,
+  gx: 0.2, gy: 0.02, gz: 0.3, az: 0, el: D, ik: 1, tuck: 1, hip: 1, sx: 1, sy: 1,
 };
 /** Loose in the air. */
 const AIR = {
-  ...GUARD, tuck: 0, ik: 0, armN: D - 0.7, bendN: 0.9, armF: D + 0.7, bendF: 0.8, hipY: 0.792, lean: 0.05,
+  ...GUARD, tuck: 0, ik: 0, hip: 0, armN: D + 0.25, bendN: 0.8, armF: D - 1.05, bendF: 0.7, hipY: 0.792, lean: 0.05,
   footNx: -0.18, footNy: 0.14, footNp: -0.4, footFx: 0.16, footFy: 0.2, footFp: -0.2,
 };
 const air = (keys) => [['w', 0, { ...AIR }], ...keys, ['r', 1, { ...AIR }]];
@@ -30,7 +33,7 @@ const hold = (gx, gy, gz, az, el) => ({ ik: 1, tuck: 0, gx, gy, gz, az, el });
 
 /** Somebody by the collar at the end of his far arm, and his other hand where it always is. */
 const HOLD = {
-  ...GUARD, armF: 0, bendF: 0.5, lean: 0.04, nod: -0.2, twist: -0.2, hipY: 0.76, footNx: -0.3, footFx: 0.3, footNp: -0.2,
+  ...GUARD, hip: 0, armF: 0, bendF: 0.5, lean: 0.04, nod: -0.2, twist: -0.2, hipY: 0.76, footNx: -0.3, footFx: 0.3, footNp: -0.2,
 };
 
 export const TRACKS = {
@@ -47,19 +50,19 @@ export const TRACKS = {
   side: [
     ['w', 0, { ...GUARD, tuck: 0 }],
     ['w', 0.3, { ...hold(0.24, 0.24, 0.24, 0, D), hipX: -0.03, nod: -0.15 }],
-    ['w', 0.68, { ...hold(-0.12, 0.2, 0.4, 0.1, 0.12), twist: -0.55, hipTwist: -0.25, hipX: -0.16, hipY: 0.69, lean: -0.12, footFx: 0.12, footFy: 0.1, footNx: -0.32, armF: D + 0.2 }],
+    ['w', 0.68, { ...hold(-0.12, 0.2, 0.4, 0.1, 0.12), twist: -0.55, hipTwist: -0.25, hipX: -0.16, hipY: 0.69, lean: -0.12, footFx: 0.12, footFy: 0.1, footNx: -0.32 }],
     ['w', 0.86, { ...hold(0.1, 0.2, 0.36, 0.05, 0.05), footFx: 0.4, footFy: 0.12 }],
     ['w', 1, { ...hold(0.58, 0.16, 0.12, 0, 0), twist: 0.6, hipTwist: 0.35, hipX: 0.22, hipY: 0.63, lean: 0.34, footFx: 0.55, footFy: 0, footNx: -0.46, footNp: -0.7, armF: PI + 0.35, bendF: 0.3, nod: -0.08 }],
     ['a', 1, { gx: 0.6, lean: 0.4 }],
     ['r', 0.3, { ...hold(0.46, 0.12, 0.2, 0.1, -0.2), lean: 0.26 }],
-    ['r', 0.65, { ...hold(0.24, 0.2, 0.28, 0.1, 1.1), twist: 0.1, hipTwist: 0, hipX: 0.04, hipY: 0.74, lean: 0, footFx: 0.26, footNx: -0.22, footNp: 0, armF: D + 0.6 }],
+    ['r', 0.65, { ...hold(0.24, 0.2, 0.28, 0.1, 1.1), twist: 0.1, hipTwist: 0, hipX: 0.04, hipY: 0.74, lean: 0, footFx: 0.26, footNx: -0.22, footNp: 0, hip: 1 }],
     ['r', 1, { ...GUARD, tuck: 0 }],
   ],
   // Raise the Standard: up from his boots to over his head.
   up: [
     ['w', 0, { ...GUARD, tuck: 0 }],
     ['w', 0.55, { ...hold(0.16, -0.12, 0.36, 0.3, 0.75), hipY: 0.66, lean: 0.24, twist: -0.3, nod: 0.05 }],
-    ['w', 1, { ...hold(0.34, 0.4, 0.2, 0, D - 0.12), hipY: 0.82, lean: -0.1, twist: 0.2, nod: -0.35, footNp: -0.5, armF: D + 0.3, bendF: 1.7, outF: 0.7 }],
+    ['w', 1, { ...hold(0.34, 0.4, 0.2, 0, D - 0.12), hipY: 0.82, lean: -0.1, twist: 0.2, nod: -0.35, footNp: -0.5 }],
     ['a', 1, { ...hold(0.3, 0.5, 0.2, 0, D + 0.1), lean: -0.14 }],
     ['r', 0.45, { ...hold(0.14, 0.4, 0.26, 0, D + 0.25), nod: -0.2, hipY: 0.79 }],
     ['r', 1, { ...GUARD, tuck: 0 }],
@@ -68,7 +71,7 @@ export const TRACKS = {
   down: [
     ['w', 0, { ...GUARD, ik: 0, tuck: 0 }],
     ['w', 0.6, { hipY: 0.84, lean: -0.12, footFx: 0.2, footFy: 0.36, footFp: 0.2, armN: D - 1.2, bendN: 1.3, armF: D - 1.1, bendF: 1.3, nod: -0.1 }],
-    ['w', 1, { hipY: 0.67, lean: 0.3, footFx: 0.28, footFy: 0, footFp: 0, footNx: -0.26, armN: D + 0.2, bendN: 0.15, armF: D + 0.3, bendF: 0.15, outN: 0.6, outF: 0.6, nod: 0.12 }],
+    ['w', 1, { hipY: 0.67, lean: 0.3, footFx: 0.28, footFy: 0, footFp: 0, footNx: -0.26, armN: D + 0.2, bendN: 0.15, armF: D - 0.55, bendF: 0.15, outN: 0.6, outF: 0.6, nod: 0.12 }],
     ['a', 1, { hipY: 0.65 }],
     ['r', 0.4, { hipY: 0.7 }],
     ['r', 1, { ...GUARD, ik: 0, tuck: 0 }],
@@ -81,7 +84,7 @@ export const TRACKS = {
     ['a', 0.2, { hipY: 0.82, lean: 0.12, footNy: 0.34, footNx: -0.1 }],
     ['a', 0.39, { hipY: 0.68, lean: 0.34, footNy: 0, footNx: -0.24, armN: U + 0.7, bendN: 1.2, armF: D, bendF: 0.3 }],
     ['a', 0.62, { hipY: 1.06, lean: -0.1, footNy: 0.34, footFy: 0.36, armF: U + 0.6, bendF: 1.2, nod: -0.2 }],
-    ['a', 0.84, { hipY: 0.6, lean: 0.45, footNy: 0, footFy: 0, footNx: -0.3, footFx: 0.34, armN: D + 0.1, bendN: 0.15, armF: D + 0.2, bendF: 0.15, outN: 0.6, outF: 0.6, nod: 0.2 }],
+    ['a', 0.84, { hipY: 0.6, lean: 0.45, footNy: 0, footFy: 0, footNx: -0.3, footFx: 0.34, armN: D + 0.1, bendN: 0.15, armF: D - 0.55, bendF: 0.15, outN: 0.6, outF: 0.6, nod: 0.2 }],
     ['a', 1, {}],
     ['r', 0.45, { hipY: 0.68 }],
     ['r', 1, { ...GUARD, ik: 0, tuck: 0 }],
@@ -113,8 +116,8 @@ export const TRACKS = {
   ]),
   // Hat Butt: tucks, then stretches up into it, arms at his sides like a soldier.
   uair: air([
-    ['w', 0.7, { hipY: 0.7, lean: 0.3, nod: 0.35, footNy: 0.34, footFy: 0.36, armN: D - 0.5, bendN: 1.2, armF: D - 0.4, bendF: 1.2 }],
-    ['w', 1, { hipY: 0.92, lean: -0.05, nod: -0.12, footNy: 0, footFy: 0.04, footNx: -0.08, footFx: 0.08, footNp: -0.9, footFp: -0.9, armN: D + 0.12, bendN: 0.04, armF: D + 0.2, bendF: 0.04, outN: 0.35, outF: 0.35, sx: 0.94, sy: 1.1 }],
+    ['w', 0.7, { hipY: 0.7, lean: 0.3, nod: 0.35, footNy: 0.34, footFy: 0.36, armN: D - 0.3, bendN: 1.2, armF: D - 0.8, bendF: 1.2 }],
+    ['w', 1, { hipY: 0.92, lean: -0.05, nod: -0.12, footNy: 0, footFy: 0.04, footNx: -0.08, footFx: 0.08, footNp: -0.9, footFp: -0.9, armN: D + 0.12, bendN: 0.04, armF: D - 0.5, bendF: 0.04, outN: 0.35, outF: 0.35, sx: 0.94, sy: 1.1 }],
     ['a', 1, {}],
     ['r', 0.4, { hipY: 0.84, sx: 1, sy: 1 }],
   ]),
@@ -155,7 +158,7 @@ export const TRACKS = {
   // The Portrait: hold still, chin up.
   dspecial: [
     ['w', 0, { ...GUARD }],
-    ['w', 0.3, { lean: -0.16, nod: -0.3, hipY: 0.785, yaw: D - 1.1, footFx: 0.26, footNx: -0.14, footFp: 0.12, armF: D + 0.6, bendF: 0.9 }],
+    ['w', 0.3, { lean: -0.16, nod: -0.3, hipY: 0.785, yaw: D - 1.1, footFx: 0.26, footNx: -0.14, footFp: 0.12 }],
     ['a', 1, {}],
     ['r', 1, { ...GUARD }],
   ],
@@ -236,5 +239,6 @@ export const TRACKS = {
   ],
 };
 TRACKS.headbutt = TRACKS.uair;
+for (const track of Object.values(TRACKS)) for (const [, , to] of track) if ('armF' in to) to.hip ??= 0;
 
 export const NAPOLEON_MOVES = { tracks: TRACKS, guard: GUARD, hold: HOLD };

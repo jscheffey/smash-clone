@@ -13,6 +13,9 @@ const HAT_AT = [0, 0.385, 0.03];
 const HAT_TIP = -0.1; // its back lower than its front
 /** Where his hand goes into his waistcoat, from his chest joint, as his chest turns. */
 const TUCK = [-0.01, -0.045, 0.2];
+/** Where his other fist rests on his hip, from his chest joint, and which way his elbow goes. */
+const AKIMBO = [0.285, -0.2, 0.03];
+const ELBOW = [1, 0.1, -0.15];
 /** Top of a coat tail: beside the middle of his back, at the coat's hem (model space). */
 const TAIL = [0.125, -0.155, -0.235];
 const TAIL_LONG = 0.4;
@@ -260,12 +263,14 @@ export class NapoleonProps extends HandReach {
     this.cross = new THREE.BufferAttribute(red, 4, true);
   }
 
-  /** After the Animator has posed him (models3d.js `finish`): his right hand to what the poses say. */
+  /** After the Animator has posed him (models3d.js `finish`): his hands to what the poses say. */
   finish(world, c) {
     const { THREE, model } = this;
     const { bones } = model;
     const v = (x, y, z) => new THREE.Vector3(x, y, z);
-    const ik = clamp(c.ik, 0, 1) * (1 - clamp(c.loose ?? 0, 0, 1)); // `loose`: demolition/alive.js has his arms
+    const own = 1 - clamp(c.loose ?? 0, 0, 1); // `loose`: demolition/alive.js has his arms
+    const ik = clamp(c.ik, 0, 1) * own;
+    const hip = clamp(c.hip, 0, 1) * own;
     const tuck = clamp(c.tuck, 0, 1);
     this.aim.set(Math.cos(c.el) * Math.cos(c.az), Math.sin(c.el), Math.cos(c.el) * Math.sin(c.az));
     if (ik > 0.01) {
@@ -282,6 +287,12 @@ export class NapoleonProps extends HandReach {
       // His elbow down and out; well out when the hand is in his coat.
       const pole = v(-0.8, -1 + tuck * 0.3, -0.25 - tuck * 0.45).applyQuaternion(world.chest);
       this.reach('R', world, shoulder, grip, dir, pole, ik);
+    }
+    if (hip > 0.01) {
+      const chest = this.chestAt(world);
+      const shoulder = chest.clone().add(this.offset('upperArmL', world.chest));
+      const at = v(...AKIMBO).applyQuaternion(world.chest).add(chest);
+      this.reach('L', world, shoulder, at, v(-0.35, 0.2, 1).normalize().applyQuaternion(world.chest), v(...ELBOW).applyQuaternion(world.chest), hip);
     }
     // However his arm got there, what he holds runs through his fist.
     this.aim.copy(this.hands.R.barrel).applyQuaternion(world.handR);

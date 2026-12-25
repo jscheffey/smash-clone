@@ -366,3 +366,14 @@ test('3D: the sabre is in his fist and out in front when the lunge lands', () =>
   const box = f.moves.side.hitboxes[0];
   assert.ok(Math.abs(tip.x - (box.x + box.w / 2)) < 12, `reaches as far as it hits (${tip.x} for ${box.x + box.w / 2})`);
 });
+
+test('3D: both arms show: the far one is not left behind his body', () => {
+  const { f, m, pose, at } = modelled();
+  const ahead = (bone) => at(m.bones[bone]).x - at(m.bones.chest).x;
+  pose(60);
+  assert.ok(ahead('foreArmL') > 0.3, `standing, that elbow is out past his chest (${ahead('foreArmL')})`);
+  assert.ok(ahead('foreArmR') < 0.1, 'and the near one is not over there with it');
+  Object.assign(f, { state: 'air', groundId: null });
+  pose(40);
+  assert.ok(ahead('handL') > 0.3, `in the air, that hand is out in front (${ahead('handL')})`);
+});
