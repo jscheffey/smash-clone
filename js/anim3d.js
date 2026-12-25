@@ -55,21 +55,42 @@ function legPoint(leg, a, bend, stretch = 1) {
 }
 
 /**
- * One foot through a run cycle at phase `p` (0–1): on the ground sweeping back for the first 40%,
- * then heel up behind, knee through, reaching forward. [x, lift, pitch], pitch > 0 toes up.
+ * One foot through a run cycle at phase `p` (0–1): on the ground sweeping back for the first `stance`
+ * of it, then heel up behind, knee through, reaching forward. [x, lift, pitch], pitch > 0 toes up.
+ * Nothing in it stops or starts dead: the foot leaves the floor still going back, and is on its way
+ * back again when it comes down.
  */
-export function gait(p, stride) {
+export function gait(p, stride, stance = 0.4) {
   p -= Math.floor(p);
-  const stance = 0.4;
   if (p < stance) {
     const k = p / stance;
-    return [lerp(stride, -stride, k), 0, lerp(0.25, -0.35, k * k)];
+    return [lerp(stride, -stride, k), 0, lerp(0.2, -0.4, k * k * (3 - 2 * k))];
   }
   const k = (p - stance) / (1 - stance);
   const e = k * k * (3 - 2 * k);
-  const lift = Math.sin(PI * Math.min(1, k * 1.12)) * (0.34 - 0.12 * k);
-  return [lerp(-stride, stride, e), Math.max(0, lift) * Math.min(1, stride / 0.3), -1.25 * Math.sin(PI * Math.min(1, k * 1.25)) * (1 - k) + 0.3 * k];
+  const sweep = Math.min(2.2, (2 * (1 - stance)) / stance) * -stride; // its speed over the floor, as far as looks right
+  const up = 4 * Math.pow(k, 0.85) * (1 - Math.pow(k, 0.85)); // soonest up behind him
+  return [
+    hermite(-stride, stride, sweep, sweep, 1, k),
+    0.3 * Math.pow(up, 1.4) * Math.min(1, Math.abs(stride) / 0.24),
+    lerp(-0.4, 0.2, e) - 0.95 * 6.75 * k * (1 - k) * (1 - k),
+  ];
 }
+
+/**
+ * The run at `speed` (0 to 1 of his full one), going over the floor at `over` (model units a step), on
+ * legs `leg` long: { stride (half of it), stance, rate (of the cycle, a step) }. Faster is longer steps
+ * and more time in the air, and only then quicker legs: small ones going round ten times a second were a blur.
+ */
+export function runCycle(speed, over, leg) {
+  const k = Math.min(1, speed);
+  const stride = leg * (0.24 + 0.3 * k);
+  const stance = lerp(0.44, 0.27, k);
+  const rate = clamp((over * stance * RUN.slip) / (2 * stride), RUN.rate[0], RUN.rate[1]);
+  // Legs too short for the speed don't whirl: they bound, each foot down for less of the cycle.
+  return { stride, stance: over > 0 ? clamp((2 * stride * rate) / (over * RUN.slip), 0.18, stance) : stance, rate };
+}
+export const RUN = { slip: 1, rate: [1 / 44, 1 / 16] };
 
 /** The channels of a move's key poses at frame `fr`, given its `timing` (figure.js's timingOf), or
  *  null if `set` ({ tracks, guard }, see chudmoves.js) has none for move `id`. `turn`: the frame the
@@ -82,21 +103,11 @@ export function movePose(set, id, timing, fr, { turn, turned = false } = {}) {
   const keys = fill(track, set.guard);
   // A back throw turns round partway: its keys before that are for the way he faced then.
   if (turn !== undefined) fr = turned ? Math.max(fr, turn) : Math.min(fr, turn - 0.01);
-  if (set.smooth) return curve(keys, keys.map(when), fr);
-  let i = 0;
-  while (i < keys.length - 1 && when(keys[i + 1]) <= fr) i++;
-  const from = keys[i];
-  const to = keys[Math.min(i + 1, keys.length - 1)];
-  const span = when(to) - when(from);
-  let k = span > 0 ? Math.min(1, Math.max(0, (fr - when(from)) / span)) : 0;
-  // Into the hit: slow to start and fastest at contact. Everything else eases both ways.
-  k = to[0] === 'w' && to[1] === 1 ? k * k * k : k * k * (3 - 2 * k);
-  const out = {};
-  for (const c in to[2]) out[c] = from[2][c] + (to[2][c] - from[2][c]) * k;
-  return out;
+  return curve(keys, keys.map(when), fr);
 }
 
-/** The pose at `fr` on a smooth curve (curve.js) through the keys at `times`, channel by channel. */
+/** The pose at `fr` on a smooth curve (curve.js) through the keys at `times`, channel by channel: the
+ *  motion carries on through a key instead of stopping on each one. */
 function curve(keys, times, fr) {
   let i = 0;
   while (i < keys.length - 2 && times[i + 1] <= fr) i++;
@@ -161,6 +172,7 @@ export class Animator {
     this.vel = {};
     this.phase = 0;
     this.facing = 0;
+    this.unit = 39; // world units to a model unit
     this.lastVx = 0;
     this.lastVy = 0;
     this.accel = 0;
@@ -170,6 +182,7 @@ export class Animator {
   step(f, L, t, { extra = null, rag = null, roll = 0, cheer = null } = {}) {
     if (this.facing && f.facing !== this.facing) this.mirror();
     this.facing = f.facing;
+    this.unit = L.height / 2;
     const { target, springs } = this.targets(f, L, t, extra, rag, roll);
     if (cheer !== null) {
       cheerPose(target, cheer, this.body);
@@ -420,20 +433,25 @@ export class Animator {
     T.hipTwist += T.twist * 0.45;
   }
 
+  /** One step on through the run cycle: { p (the phase), stride, stance }. */
+  legs(speed, fwd) {
+    const { stride, stance, rate } = runCycle(speed, Math.abs(fwd) / this.unit, this.body.thigh + this.body.shin);
+    this.phase += rate;
+    return { p: this.phase, stride, stance };
+  }
+
   /** The run: feet from gait(), hips bobbing and rolling, chest against the hips, arms pumping. */
   run(T, f, speed, fwd, tackle) {
-    this.phase += (0.45 + 0.55 * Math.min(1, speed)) / 18; // 18 steps a cycle (two strides) flat out
-    const p = this.phase;
     const back = fwd < 0 ? -1 : 1; // sliding backward: step backward
-    const stride = (0.15 + 0.36 * speed) * back;
+    const { p, stride, stance } = this.legs(speed, fwd);
     const w = Math.min(1, speed * 1.3);
-    [T.footNx, T.footNy, T.footNp] = gait(p, stride);
-    [T.footFx, T.footFy, T.footFp] = gait(p + 0.5, stride);
+    [T.footNx, T.footNy, T.footNp] = gait(p, stride * back, stance);
+    [T.footFx, T.footFy, T.footFp] = gait(p + 0.5, stride * back, stance);
     T.footNy *= w;
     T.footFy *= w;
     const swing = Math.cos(p * TAU); // 1: near foot forward
-    const bob = Math.cos((p - 0.2) * TAU * 2); // lowest over the planted foot
-    T.hipY = this.body.hips - 0.055 - 0.035 * bob * w;
+    const bob = Math.cos((p - stance / 2) * TAU * 2); // lowest over the planted foot
+    T.hipY = this.body.hips - 0.05 - 0.035 * bob * w;
     T.hipX = 0.04 * w;
     T.sway = Math.sin(p * TAU) * 0.07 * w;
     T.hipTwist = -swing * 0.22 * w;

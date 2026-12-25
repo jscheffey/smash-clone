@@ -276,7 +276,7 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `framing.js` what the camera frames (pure) · `crane.js` the ball,
 chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabin.js` the toilet · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
-(js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice · `flow.js` one pose into the next · `stride.js` running without skating ·
+(js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice · `../flow.js` one pose into the next · `../stride.js` running without skating ·
 `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js` ·
@@ -439,26 +439,34 @@ It stands aside at once for an attack, a hold, a ledge or the floppy body. A sta
 watching in its view's `alarms(st)` (the Airport adds its buggy). In three CPU matches: 9 to 17 ducks,
 9 or 10 long falls and 3 to 6 teeters each.
 
-**One pose into the next** (`flow.js`, numbers in `FLOW`; drawing only). A fighter facing left is drawn as
+**One pose into the next** (js/flow.js, numbers in `FLOW`; drawing only; `?render=3d` has it too). A fighter facing left is drawn as
 a mirror image, so turning round was a cut: hands and head jumped up to half a body's height in a step.
 So was a somersault cut short, legs that start to hang, and a strike in the air.
 
 - When somebody turns or starts something else (`doing`), the last pose drawn goes over to the new one in
-  a few steps, each bone a share of the way that is left (`leftOver`), while the new one moves on. On a
+  a few steps (`leftOver`: gently at both ends), while the new one moves on. The old one isn't frozen for
+  that: each bone runs on the way it was going and slows down (`carry`), so nothing stops dead. On a
   turn the old pose is mirrored first (`mirrorTurn`, left and right swapped), so the body comes round
-  past the camera. 11 steps for a turn, 7 for the rest, 3 into an attack: at the moment it hits the hands
+  past the camera. 15 steps for a turn, 11 for the rest, and about half of its wind-up into an attack (`windUp`): at the moment it hits the hands
   and feet are within 0.02 of a height of where they were (0.15 at most, but for the feet in a dash).
 - No arm or leg bone turns more than `limb` radians a step unless a blow is landing (`steady`). The
-  Slugger's go in order: right arm, bat, left arm (`model.steady`, called by sluggerprops.js).
+  Slugger's go in order: right arm, bat, left arm (`model.steady`, called by sluggerprops.js), and the bat
+  itself swings over with him (`model.easeBat`).
 - It starts afresh once the floppy body has them.
 
-**Running** (`stride.js`; drawing only): the run cycles were made for other speeds. A planted foot went
+- Only whoever was hit shakes in a hit-pause, and less as it runs out (`shudder`, js/grapple3d.js); whoever
+  hit them stands still. Coming round from a blow the body turns upright without swinging past (`REEL.grip`).
+
+**Running** (js/stride.js; drawing only): the run cycles were made for other speeds. A planted foot went
 back at a third of the Slugger's speed, half of Napoleon's and 0.7 of Chud's, so they skated. `strideOf` makes up the difference with
-quicker legs and longer steps (Napoleon's are too short for long steps: quicker only); it is now 0.88
-to 1.07 for all five. A new fighter: measure the foot's speed at a full run and add it to `FOOT_SPEED`.
+quicker legs and longer steps for the two who run by motion capture (Chud and the Slugger). The others' run cycle
+(`runCycle` and `gait`, js/anim3d.js) works its step length and rate out from the speed, so their feet match by
+themselves, and it has no corners in it: a foot is set down and picked up without a jerk. A new fighter with a
+captured run (a planted foot now goes back at 0.8 to 1.1 of the speed for all five): measure the foot's speed at a full run and add it to `FOOT_SPEED`.
 
 Over four CPU matches (73,000 poses): joints that jump more than 0.22 of a height in one step went from
-685 to 111, and those left are blows and strikes.
+685 to 111, and those left are blows and strikes. A finer measure since (a joint whose speed changes by more than 0.09 of
+a height in one step, blows aside): 117 to 60 in every 1000 poses.
 
 **Marks** (`marks.js`, numbers in `MARKS`): soot in patches from a blast nearby (or from coming out of the
 Airport's engine), brick or concrete dust from going through things, blue from the toilet, and scuffs that

@@ -12,8 +12,6 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** His legs, measured off the model (assets/juiceboy.glb). */
 export const JUICE_BODY = { hipY: 0.872, thigh: 0.322, shin: 0.352, ankle: 0.207, z: 0.135, hips: 0.912 };
-/** Simulation steps per run cycle (two strides) at full speed: slower than a lean fighter's. */
-const RUN_STEPS = 23;
 /** The furthest he twists away from the camera (radians, hips and shoulders together). */
 const FACE_TWIST = 0.4;
 /** His shoulder joint (model units from the middle and from the soles) and arm length. */
@@ -94,17 +92,15 @@ export class JuiceAnimator extends Animator {
 
   /** A waddle: short stamping steps, the jug dropping hard onto each one and rocking over it. */
   run(T, f, speed, fwd, tackle) {
-    this.phase += (0.45 + 0.55 * Math.min(1, speed)) / RUN_STEPS;
-    const p = this.phase;
     const back = fwd < 0 ? -1 : 1;
-    const stride = (0.13 + 0.31 * speed) * back;
+    const { p, stride, stance } = this.legs(speed, fwd);
     const w = Math.min(1, speed * 1.3);
-    [T.footNx, T.footNy, T.footNp] = gait(p, stride);
-    [T.footFx, T.footFy, T.footFp] = gait(p + 0.5, stride);
+    [T.footNx, T.footNy, T.footNp] = gait(p, stride * back, stance);
+    [T.footFx, T.footFy, T.footFp] = gait(p + 0.5, stride * back, stance);
     T.footNy *= w * 0.8;
     T.footFy *= w * 0.8;
     const swing = Math.cos(p * TAU); // 1: near foot forward
-    const bob = Math.cos((p - 0.2) * TAU * 2); // 1: stamped down on the planted foot
+    const bob = Math.cos((p - stance / 2) * TAU * 2); // 1: stamped down on the planted foot
     T.hipY = this.body.hips - 0.075 - 0.055 * bob * w;
     T.hipX = 0.05 * w;
     T.sway = Math.sin(p * TAU) * 0.17 * w;

@@ -347,7 +347,13 @@ four matches. Turning round comes past the camera instead of flipping in one ste
 attacks from the air and forearms no longer jump; nobody skates when they run; and CPUs waiting their
 turn no longer twitch left and right (25 times a minute each before, `SITE_PROTOCOL` 12, the Airport's 6).
 The camera sets off and stops gently.
-The main game and `?render=3d` still turn in one step, and their CPUs were not looked at.
+
+**Smoother still, and in `?render=3d` (2026-12-25):** John: "some of their animations still look too choppy". Causes
+found: legs going round at twenty steps a second with a stop in every step, key poses that came to rest on every key
+(all but the Slugger's), whoever landed a hit shaking and flashing along with whoever took it, a body coming round
+that swung past upright and back, and `?render=3d` turning everyone in one step. All fixed, in both; jerks per 1000 poses 117 to 60.
+Chud and Juice Boy were repainted from their sculpts with clean borders, and the paint that came through Juice Boy's
+window is gone. `?quality=low` no longer stops the breakable stages from starting. The main game's CPUs were not looked at.
 
 **Breakable stages, limp bodies (2026-12-25):** how long a fighter is out of its player's hands, measured over 180
 matches. Any button on the way down brings a limp fighter round once its time is up (the marker over

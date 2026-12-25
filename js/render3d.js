@@ -12,14 +12,16 @@ import { CAMERA3D, cameraPose, edgeMarker, mixShot, shot3d, stepShot, view3d } f
 import { layoutOf, poseFigure } from './figure.js';
 import { FighterModel } from './model3d.js';
 import { loadModels } from './models3d.js';
+import { Flow } from './flow.js';
 import { Fx3D, HeatCard } from './fx3d.js';
 import { Hud3D, ghostAlpha, setGhost } from './hud3d.js';
 import { HAZARDS } from './config.js';
-import { Grapple, throwing } from './grapple3d.js';
+import { Grapple, shudder, throwing } from './grapple3d.js';
 import { Ragdoll } from './ragdoll.js';
 import { PUNCH, REPLAY, Renderer, clampShot, heightOf, ledgeCorner, nameOf, percentColor, surfaceBelow } from './render.js';
 import { Scene3D, THEMES } from './scene3d.js';
 import { surfaceTop } from './stage.js';
+import { Legs, Stride } from './stride.js';
 
 const THREE_URL = './vendor/three.module.js'; // Three.js r170, MIT, vendored: no CDN, no build step
 
@@ -470,6 +472,10 @@ function buildFighterRig(THREE, fighter, models = {}) {
   const model = loaded ? new FighterModel(THREE, loaded.spec, loaded.glb, { alt, height: L.height, clips: loaded.clips }) : null;
   if (model) facing.add(model.object);
   const grapple = model && new Grapple(THREE, model, key, root, facing);
+  // Steps as long as he is fast, and one pose into the next.
+  const stride = model && new Stride(model, key, new Legs(THREE, model));
+  if (stride) model.mood = (world, hips, c, f, alpha) => stride.pose(world, hips, alpha);
+  const flow = model && new Flow(THREE, model, { held: key === 'slugger' });
 
   let limbStyle;
   if (model) {
@@ -701,6 +707,8 @@ function buildFighterRig(THREE, fighter, models = {}) {
   return {
     model,
     grapple,
+    stride,
+    flow,
     tall,
     root,
     facing,
@@ -1178,8 +1186,10 @@ export class Renderer3D {
     for (const f of game.fighters) {
       this.ragdolls.get(f.id)?.step(f, floorAt);
       const grapple = this.fighters.get(f.id)?.grapple;
-      if (f.out) grapple?.reset();
-      else grapple?.step(f, game, events.filter((e) => e.id === f.id), false, this.grappleOf);
+      if (f.out) {
+        grapple?.reset();
+        this.fighters.get(f.id)?.flow?.reset();
+      } else grapple?.step(f, game, events.filter((e) => e.id === f.id), false, this.grappleOf);
     }
   }
 
@@ -1196,15 +1206,19 @@ export class Renderer3D {
     const steps = rig.animFrame === undefined ? 1 : clamp(game.frame - rig.animFrame, 0, 6);
     if (game.frame < rig.animFrame) rig.animFrame = game.frame;
     for (let i = 0; i < steps; i++) {
+      rig.struck = f.hitpause > 0 && f.state === 'hitstun' ? (rig.struck ?? 0) + 1 : 0;
       const rollK = clamp(f.stateFrame / (f.p.rollIntangible?.[1] ?? 1), 0, 1);
       const roll = f.state === 'roll' ? f.dodgeDir * f.facing * (1 - (1 - rollK) * (1 - rollK)) * Math.PI * 2 : 0;
       rig.model.step(f, L, game.frame, { extra, rag: lying ? ragdoll.pose(1) : null, roll });
+      rig.stride.step(f);
+      rig.flow.step(f, rig.grapple.body.active && rig.grapple.body.weight > 0.5);
     }
     if (steps) rig.animFrame = game.frame;
     const floppy = rig.grapple.body.active; // held or thrown: the floppy body takes over
     rig.model.pose(f, L, alpha, { lie: lying && f.grounded && !floppy });
     rig.grapple.drawBody();
-    rig.model.flash(f.hitpause > 0 && !throwing(f));
+    // White for a blink, and only whoever took the blow: whoever landed it keeps their colours.
+    rig.model.flash(rig.struck > 0 && rig.struck <= 3 && !throwing(f));
   }
 
   /** Particles and shockwave rings advance one step. */
@@ -1407,7 +1421,7 @@ export class Renderer3D {
 
       const x = lerp(f.prevX ?? f.x, f.x, alpha);
       const y = lerp(f.prevY ?? f.y, f.y, alpha);
-      const hitJitter = f.hitpause > 0 ? Math.sin(t * 2.9) * 3.5 : 0;
+      const hitJitter = shudder(f, t);
       rig.root.position.set(x + hitJitter, toY(y), 0);
       rig.facing.scale.x = f.facing >= 0 ? 1 : -1;
 

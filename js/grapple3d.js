@@ -21,6 +21,12 @@ const FIRM = {
 /** Pummelling or throwing someone: its hit-pause is the blow it lands, so it shouldn't flash as if struck. */
 export const throwing = (f) => f.move?.release !== undefined || f.move?.pummelAt !== undefined;
 
+/**
+ * How far to the side a fighter is shaken by the hit-pause they are in (wu): whoever was hit, and
+ * less and less as it runs out. Whoever hit them stands still: shaking too, their blow looked like a stutter.
+ */
+export const shudder = (f, t) => (f.hitpause > 0 && f.state === 'hitstun' ? Math.sin(t * 2.9) * Math.min(3, f.hitpause * 0.35) : 0);
+
 /** One fighter's part in it: its floppy body (held, thrown or knocked limp) and its grip. */
 export class Grapple {
   /** `model` a FighterModel, `key` its art key, `root` the group at its feet, `side` the mirrored one in it. */

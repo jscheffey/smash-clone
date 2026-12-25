@@ -280,7 +280,7 @@ export class Post {
     this.eye = { depth: { value: null }, lens: { value: new THREE.Vector2() }, near: { value: 10 }, far: { value: 20000 } };
     this.occlusion = material(occlusion, { ...this.eye, texel: { value: new THREE.Vector2() }, reach: { value: 34 }, limit: { value: 2200 }, taps: { value: 12 } });
     this.smooth = material(smooth4, { map: { value: null }, texel: { value: new THREE.Vector2() } });
-    this.mirror = material(mirror, { ...this.eye, scene: { value: null }, toWorld: { value: null }, taps: { value: 26 }, grow: { value: 1.22 } });
+    this.mirror = material(mirror, { ...this.eye, scene: { value: null }, toWorld: { value: new THREE.Matrix4() }, taps: { value: 26 }, grow: { value: 1.22 } });
     this.sunlit = material(sunlit, { ...this.eye, scene: { value: null }, sun: { value: new THREE.Vector2() }, aspect: { value: 1 } });
     this.smear = material(smear, { map: { value: null }, sun: { value: new THREE.Vector2() }, reach: { value: 0.55 } }, { defines: { TAPS: 14 } });
     this.sun = new THREE.Vector3();

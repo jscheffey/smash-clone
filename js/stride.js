@@ -5,11 +5,10 @@
 
 // How fast each one's planted foot goes back (wu a step) as his run cycle has it, at full speed.
 // Measured from the cycles; one that isn't here is left as he is (the Professor's is right already).
-export const FOOT_SPEED = { brawler: 4.9, kettle: 4.6, slugger: 1.8, napoleon: 4 };
+export const FOOT_SPEED = { brawler: 4.9, slugger: 1.8 };
 
 export const STRIDE = {
   quicker: 0.55, // the share of it (as a power) that is quicker legs; the rest is longer steps
-  short: { napoleon: 0.85 }, // but legs as short as these can only go quicker: long steps had him squatting
   most: [1.75, 1.9], // and no more than this much quicker, and longer
   low: 0.92, // how far the hips may sink to let the legs reach, of their height
   ease: 0.22, // how fast it comes and goes
@@ -24,12 +23,60 @@ export function strideOf(key, vx, runSpeed) {
   if (!own || speed < 0.08) return [1, 1];
   // (The cycles go round slower at less than full speed: Animator.run, ChudClips.step.)
   const need = Math.max(1, Math.abs(vx) / (own * (0.45 + 0.55 * speed)));
-  const quicker = Math.min(STRIDE.most[0], Math.pow(need, STRIDE.short[key] ?? STRIDE.quicker));
+  const quicker = Math.min(STRIDE.most[0], Math.pow(need, STRIDE.quicker));
   return [quicker, clamp(need / quicker, 1, STRIDE.most[1])];
 }
 
+/** Finding a posed model's ankles, and putting them somewhere else. */
+export class Legs {
+  constructor(THREE, model) {
+    this.THREE = THREE;
+    this.model = model;
+  }
+
+  /** Where the ankles are, as posed. */
+  ankles(world, hips) {
+    const out = {};
+    for (const S of ['R', 'L']) {
+      const { hip, knee, ankle } = this.leg(S, world, hips);
+      out[S] = ankle.add(knee).add(hip);
+    }
+    return out;
+  }
+
+  /** One leg as posed: the hip joint, and from it to the knee, and from that to the ankle. */
+  leg(S, world, hips) {
+    const { bones } = this.model;
+    const grown = bones[`thigh${S}`].scale.x;
+    return {
+      hip: bones[`thigh${S}`].position.clone().applyQuaternion(world.hips).add(hips),
+      knee: bones[`shin${S}`].position.clone().multiplyScalar(grown).applyQuaternion(world[`thigh${S}`]),
+      ankle: bones[`foot${S}`].position.clone().multiplyScalar(grown * bones[`shin${S}`].scale.x).applyQuaternion(world[`shin${S}`]),
+    };
+  }
+
+  /** Bend a leg so its ankle is at `to`, the knee on the side it already is. */
+  plant(S, world, hips, to) {
+    const { THREE } = this;
+    const { hip, knee, ankle } = this.leg(S, world, hips);
+    const [a, b] = [knee.length(), ankle.length()];
+    const d = to.clone().sub(hip);
+    const len = clamp(d.length(), Math.abs(a - b) + 0.02, (a + b) * 0.998);
+    d.normalize();
+    const pole = knee.clone().addScaledVector(d, -knee.dot(d));
+    if (pole.lengthSq() < 1e-5) pole.set(-d.y, d.x, 0);
+    pole.normalize();
+    const cos = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
+    const bent = d.clone().multiplyScalar(a * cos).addScaledVector(pole, a * Math.sqrt(1 - cos * cos));
+    const rest = d.multiplyScalar(len).sub(bent);
+    const turn = (from, onto) => new THREE.Quaternion().setFromUnitVectors(from.normalize(), onto.normalize());
+    world[`thigh${S}`].premultiply(turn(knee, bent));
+    world[`shin${S}`].premultiply(turn(ankle, rest));
+  }
+}
+
 export class Stride {
-  /** `legs`: alive.js's, which knows how to find an ankle and put it somewhere. */
+  /** `legs`: a Legs for the same model. */
   constructor(model, key, legs) {
     this.model = model;
     this.key = key;

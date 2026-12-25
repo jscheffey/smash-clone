@@ -333,6 +333,7 @@ export class SluggerProps extends HandReach {
     if (c.loose > 0) ik *= 1 - clamp(c.loose, 0, 1);
     if (carry(f) !== 'hand') ik = 0;
 
+    model.easeBat?.(chest, grip, dir);
     if (ik > 0.01) {
       this.clear(world, chest, grip, dir);
       // Bring the grip within reach of the hand (or hands) that must hold it, and off his shoulders.

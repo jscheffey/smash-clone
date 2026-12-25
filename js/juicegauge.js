@@ -106,7 +106,7 @@ export class JuiceGauge {
     };
     this.glass = strip(this.material(colors.glass, { roughness: 0.12, emissive: colors.glass, emissiveIntensity: 0.18 }));
     this.juice = strip(this.material(colors.juice, { roughness: 0.18, emissive: colors.juice, emissiveIntensity: 0.28 }));
-    this.fillStrip(this.glass.geometry, 1, 0, 0.005);
+    this.fillStrip(this.glass.geometry, 1, 0, 0.0095);
 
     // The raised green rim round the strip, and three measuring marks.
     const at = (side, i, lift = 0.012) => this.lifted(w[side][i], lift);
@@ -129,8 +129,8 @@ export class JuiceGauge {
     const marks = this.material(colors.frame, { roughness: 0.45 });
     for (const k of [0.25, 0.5, 0.75]) {
       const y = lerp(w.y[0], w.y[rows - 1], k);
-      const a = this.lifted(this.edge('right', y), 0.014);
-      const b = this.lifted(this.edge('left', y), 0.014);
+      const a = this.lifted(this.edge('right', y), 0.017);
+      const b = this.lifted(this.edge('left', y), 0.017);
       this.span(this.bar(marks, 0.0045), a, a.clone().lerp(b, 0.42));
     }
     this.surface = this.bar(this.material(colors.shine, { emissive: colors.shine, emissiveIntensity: 0.5 }), 0.008);
@@ -229,8 +229,8 @@ export class JuiceGauge {
   draw(f, c, alpha) {
     const t = this.time + alpha;
     const level = clamp(lerp(this.prevLevel, this.level, alpha) + this.bounce, 0.04, 1);
-    const [a, b] = this.fillStrip(this.juice.geometry, level, this.slosh, 0.008);
-    this.span(this.surface, this.lifted(this.edge('left', a), 0.012), this.lifted(this.edge('right', b), 0.012));
+    const [a, b] = this.fillStrip(this.juice.geometry, level, this.slosh, 0.0125);
+    this.span(this.surface, this.lifted(this.edge('left', a), 0.0155), this.lifted(this.edge('right', b), 0.0155));
     const glow = this.full ? 0.55 + 0.45 * Math.sin(t * 0.3) : 0;
     this.juice.material.emissiveIntensity = 0.28 + glow;
     this.surface.material.emissiveIntensity = 0.5 + glow;

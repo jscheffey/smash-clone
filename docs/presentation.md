@@ -185,8 +185,9 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   CREDITS.md, the file and the on-screen banner must stay). A file is a welded mesh painted as vertex
   colours by shape rules (face painted on), with a `_REGION` attribute for recolouring the second slot
   and the same joint names on every fighter (`hips`, `spine`, `chest`, `head`,
-  `upperArm`/`foreArm`/`hand`/`fingers` L/R, `thigh`/`shin`/`foot` L/R), under 1.5 MB and 30k
-  triangles. The conversion scripts and the original sculpts are in the project's shared files, not the repo.
+  `upperArm`/`foreArm`/`hand`/`fingers` L/R, `thigh`/`shin`/`foot` L/R), under 1.5 MB and 40k
+  triangles. Colour borders are cut into the mesh as smooth lines (the pipelines' `borders.mjs`; Napoleon's
+  and the Professor's likewise), not painted per triangle. The conversion scripts and the original sculpts are in the project's shared files, not the repo.
   - js/model3d.js (`FighterModel`) loads a file and poses it: interpolates between steps, solves each
     leg to its foot point (knee forward) so planted feet stay on the floor, and rests a flopped body on
     the floor. Ledge and grab grips come through `poseModel`; launches use the 2D game's `Ragdoll`
@@ -202,13 +203,13 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   - **Adding a fighter:** an entry in `MODELS_3D` (file, leg measurements, animator, moves, second-slot
     colours, and `attach` for anything a skinned mesh can't do) and the model file.
     tests/model3d.test.js runs every entry.
-- **Chud** (`assets/chud.glb`, ~980 KB, 27k triangles): a lean lead in a teal varsity jacket.
+- **Chud** (`assets/chud.glb`, ~1.0 MB, 31k triangles): a lean lead in a teal varsity jacket.
   `extras.headScale` in the file sizes his head. Uair and the ledge attack use the generic
   poses. Standing, running, jogging, the jab, the sweep and the ground pound use animation clips
   (js/chudclips.js, `assets/chud-clips.json`: Quaternius CC0 for run, jog and jab, Mixamo for the rest),
   blended over the procedural pose; an attack's clip is warped so its strike is on the first active frame
   (`MOVE_CLIPS`), and the ragdoll, ledge, grab and roll still win.
-- **Juice Boy** (`assets/juiceboy.glb`, ~1.3 MB, 29k triangles): the jug is rigid on his chest, the
+- **Juice Boy** (`assets/juiceboy.glb`, ~1.3 MB, 33k triangles): the jug is rigid on his chest, the
   face is on its front and `head` is the screw cap. He is animated as a heavy (js/juiceanim.js,
   `JuiceAnimator`): a wide low stance with slow breaths, a stamping waddle, softer springs, a squash
   that carries on after landing, and a twist limit so his face never turns away from the camera. He
@@ -235,8 +236,8 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
     right above left, and turns round it to follow the forearm (`reach`); where the handle goes through
     each fist is in the file (`extras.hands`). An arm that crosses his chest keeps its elbow in front. It is out of his hands only on the ledge, rolling, and
     while he juices (`carry`, js/sluggeranim.js). Launched or grabbed, `ik` is 0 and it flails with
-    his near arm. Change a swing in js/sluggermoves.js (`smooth: true` carries the motion through
-    its keys); tests/model3d.test.js checks that the bat still passes through each hitbox.
+    his near arm. Change a swing in js/sluggermoves.js (every fighter's keys are run through
+    without stopping: `movePose`); tests/model3d.test.js checks that the bat still passes through each hitbox.
   - **Motion capture** (js/sluggerclips.js, `SluggerClips`; `assets/slugger-clips.json`, Mixamo, see
     CREDITS.md): the batting stance, the two-handed run, the body of the Home Run Swing, the roar,
     and the winner's leap. The file holds every joint per frame plus where the bat was (measured

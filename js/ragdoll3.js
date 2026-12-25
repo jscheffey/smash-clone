@@ -61,6 +61,7 @@ export class Ragdoll3 {
     this.prev = Object.fromEntries(NAMES.map((n) => [n, new THREE.Vector3()]));
     this.was = Object.fromEntries(NAMES.map((n) => [n, new THREE.Vector3()])); // a whole step ago, to draw it in between
     this.depth = {};
+    this.fronts = {}; // which way the front of each limb was, last drawn
     this.weight = 0;
     this.active = false;
     this.gravity = GRAVITY;
@@ -93,6 +94,7 @@ export class Ragdoll3 {
       this.depth[name] = Math.max(-DEPTH, Math.min(DEPTH, p.z));
     }
     this.mark();
+    this.fronts = {};
     this.active = true;
     this.weight = Math.max(this.weight, 0.35);
     this.lowest = 0;
@@ -129,7 +131,8 @@ export class Ragdoll3 {
   /**
    * One simulation step. `pin`: where the hips belong ({ x, y }, scene), `held` true in the air
    * (they are carried exactly) and false lying down (only nudged along). `solids` from the stage.
-   * `guide` instead of a pin: where joints are carried to, { name: [Vector3, firmness 0–1] }.
+   * `guide` instead of a pin: where joints are carried to, { name: [Vector3, firmness 0–1] }; with a third,
+   * [vx, vy], how fast those places are going, they settle there without swinging past.
    */
   step(pin, held, solids, platforms, guide = null) {
     const floor = [];
@@ -148,7 +151,17 @@ export class Ragdoll3 {
         p.z += (p.z - prev.z) * 0.9 + (this.free ? 0 : (this.depth[name] - p.z) * 0.05);
         prev.set(x, y, z);
       }
-      for (const name in guide) this.p[name].lerp(guide[name][0], guide[name][1]);
+      for (const name in guide) {
+        const [to, k, going] = guide[name];
+        const p = this.p[name];
+        const prev = this.prev[name];
+        if (going) {
+          // Drawn there, not flung: what it is moved by isn't speed, and the speed it has becomes the goal's.
+          const [x, y, z] = [p.x - prev.x, p.y - prev.y, p.z - prev.z];
+          p.lerp(to, k);
+          prev.set(p.x - x - (going[0] * h - x) * k, p.y - y - (going[1] * h - y) * k, p.z - z * (1 - k));
+        } else p.lerp(to, k);
+      }
       if (pin) {
         const hips = this.p.hips;
         const k = held ? 1 : 0.035;
@@ -234,8 +247,14 @@ export class Ragdoll3 {
     want.scarf = want.chest;
     const limb = (bone, from, to, body) => {
       const dir = sub(to, from).normalize();
-      let front = new THREE.Vector3(0, 0, 1).applyQuaternion(body);
-      if (Math.abs(front.dot(dir)) > 0.96) front = new THREE.Vector3(0, 1, 0).applyQuaternion(body);
+      const front = new THREE.Vector3(0, 0, 1).applyQuaternion(body);
+      front.addScaledVector(dir, -front.dot(dir));
+      // Pointing straight ahead a limb has no front of its own: it keeps the one it had.
+      const had = (this.fronts[bone] ??= new THREE.Vector3(0, 1, 0).applyQuaternion(body));
+      const blur = Math.max(0, 0.5 - front.length());
+      front.addScaledVector(had, blur);
+      if (front.lengthSq() < 0.001) front.set(0, 1, 0).applyQuaternion(body);
+      had.copy(front.addScaledVector(dir, -front.dot(dir)).normalize());
       return model.basis(dir, front).multiply(model.frames[bone]);
     };
     for (const [S, sh, el, ha, hj, kn, ft] of [['R', 'shR', 'elR', 'haR', 'hjR', 'knR', 'ftR'], ['L', 'shL', 'elL', 'haL', 'hjL', 'knL', 'ftL']]) {

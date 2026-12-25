@@ -104,6 +104,8 @@ js/model3d.js  FighterModel: loads a skinned, vertex-coloured .glb (assets/chud.
 js/chudclips.js  ChudClips: guard, run, jog, jab, sweep and ground-pound clips (assets/chud-clips.json, CC0 and Mixamo) blended over the procedural pose (pure, cosmetic)
 js/chudmoves.js  Chud's hand-set key poses per move (wind-up, strike, follow-through, recovery), placed on the move's frame data (pure)
 js/anim3d.js   Animator: turns figure.js's poses (or the Ragdoll) into motion: joint springs, run cycle, foot placement, movePose (pure, cosmetic)
+js/flow.js     Flow: one pose into the next: turning round, spins cut short, no limb that jumps (both 3D pages; cosmetic)
+js/stride.js   Stride: running without skating; Legs: finding and placing a posed model's ankles (cosmetic)
 js/grapple3d.js Grapple: a held, thrown or limp fighter's floppy body and the hands on it (both 3D pages)
 js/grapplemoves.js GRAPPLES: how each hold, pummel and throw carries the body and where the hands hold it (pure)
 js/ragdoll3.js  Ragdoll3: the verlet floppy body that drives a skinned model; grapple3d.js only
@@ -138,8 +140,6 @@ js/demolition/gear.js  shots, and what fighters set down there (hat, cannon, hol
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
 js/demolition/alive.js  what fighters notice: looking, ducking, teetering, slumping, windmilling (cosmetic)
-js/demolition/flow.js   one pose into the next: turning round, spins cut short, no limb that jumps (cosmetic)
-js/demolition/stride.js running without skating: quicker legs and longer steps (cosmetic)
 js/demolition/marks.js  soot, dust, blue and scuffs on the fighters (cosmetic)
 js/demolition/steady.js how good a picture this machine can keep up with (pure, cosmetic)
 js/demolition/warm.js  draws everything once on the loading screen, so that nothing is built mid-fight

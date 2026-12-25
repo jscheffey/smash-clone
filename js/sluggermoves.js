@@ -278,5 +278,5 @@ export const TRACKS = {
   ],
 };
 
-/** For anim3d.js's movePose; `smooth` carries the motion through a key instead of stopping on it. */
-export const SLUGGER_MOVES = { tracks: TRACKS, guard: GUARD, hold: HOLD, smooth: true };
+/** For anim3d.js's movePose. */
+export const SLUGGER_MOVES = { tracks: TRACKS, guard: GUARD, hold: HOLD };
