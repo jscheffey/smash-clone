@@ -109,6 +109,7 @@ export class FighterModel {
     this.body = this.anim.body;
     this.clips = clips && (spec.clipPlayer ? spec.clipPlayer(clips) : new ChudClips(clips));
     this.mood = null; // (world, hips, c, f, alpha): a last say in the pose (demolition/alive.js)
+    this.steady = null; // (world, side): and in one side's limbs, once the hands are where they belong (demolition/flow.js)
     this.extra = spec.attach?.(THREE, this, { alt, json, accessor }) ?? null; // what the skinned mesh can't do
   }
 

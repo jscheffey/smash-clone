@@ -346,12 +346,14 @@ export class SluggerProps extends HandReach {
         }
       }
       this.reach('R', world, shoulder('R'), grip.clone().addScaledVector(dir, TOP * this.size), dir, pole.R, ik);
-      // The other hand goes where the first one actually got the bat.
-      if (two * ik > 0.01) {
-        this.batAlong(world, dir);
-        this.reach('L', world, shoulder('L'), this.palmAt('R', world, shoulder('R')).addScaledVector(dir, (BOTTOM - TOP) * this.size), dir, pole.L, two * ik);
-      }
     }
+    model.steady?.(world, 'R');
+    // The other hand goes where the first one actually got the bat.
+    if (two * ik > 0.01) {
+      this.batAlong(world, dir);
+      this.reach('L', world, shoulder('L'), this.palmAt('R', world, shoulder('R')).addScaledVector(dir, (BOTTOM - TOP) * this.size), dir, pole.L, two * ik);
+    }
+    model.steady?.(world, 'L');
     // However his arm got there, the bat runs through his fist.
     this.batAlong(world, dir);
     const up = Math.abs(dir.y) > 0.9 ? v(1, 0, 0) : v(0, 1, 0);

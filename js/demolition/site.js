@@ -30,7 +30,7 @@ import { JIB, createJib, jibTouches, moveJib } from './jib.js';
 import { LOO, createLoo, dodgeLoo, looRect, looSolid, passLoo, stepLoo } from './loo.js';
 import { PROPS, batProps, createLoose, createProp, flingProps, leaveLumps, noteBurdens, propInputs, stepHeld, stepLoose, stepThrown } from './props.js';
 import { dodgeThrown, propCpu } from './propscpu.js';
-import { countTurn, hangBack } from './turns.js';
+import { countTurn, hangBack, makeUpMind } from './turns.js';
 
 export const SITE = {
   deck: { count: 7, width: 120, left: -420, top: 0, thick: 36, hp: 95, smashSpeed: 11, keep: 0.62 },
@@ -222,7 +222,7 @@ const gap = (s, x) => Math.max(0, s.left - x, x - s.right);
 /**
  * The CPU's extra sense for a floor with holes in it: hop a gap instead of walking into it, and
  * when the other fighter is a level below, ground-pound the floor out from under itself or walk
- * to the nearest hole.
+ * to the nearest hole. Returns whether it is getting out of the way of something.
  */
 function adjustCpu(stage, brain, self, target, want) {
   const site = brain.world?.site;
@@ -232,22 +232,28 @@ function adjustCpu(stage, brain, self, target, want) {
   if (!self.grounded) {
     // (Off the end of the floor, or below it, getting back comes first.)
     const over = self.state === 'air' && self.y < SITE.deck.top + 10 && Math.abs(self.x) < -SITE.deck.left;
-    if (held && over) hangBack(stage.turns, self, target, want, null);
+    if (held && over) hangBack(stage.turns, brain, self, target, want, null);
     climbAir(brain, self, target, want);
     if (site && !brain.climb) passLoo(brain, self, site.loo, want);
-    return;
+    return false;
   }
-  if (self.state !== 'idle' && self.state !== 'run' && self.state !== 'shield') return;
+  if (self.state !== 'idle' && self.state !== 'run' && self.state !== 'shield') return false;
   if (self.state !== 'shield') brain.climb = null;
   const flee = !!site && fleeCrane(brain, self, site.jib, want);
-  if (!flee && site && (dodgeBall(brain, self, site.ball, want) || dodgeThrown(brain, self, site, want) || dodgeLoo(brain, self, site.loo, want))) return;
+  if (!flee && site && (dodgeBall(brain, self, site.ball, want) || dodgeThrown(brain, self, site, want) || dodgeLoo(brain, self, site.loo, want))) return true;
   const here = stage.byId[self.groundId];
-  if (site && !flee && here && !self.carry && callCpu(brain, self, want, here)) return passLoo(brain, self, site.loo, want);
-  if (site && !flee && here && propCpu(brain, self, target, want, held, here)) return passLoo(brain, self, site.loo, want);
-  if (held && !flee && here) hangBack(stage.turns, self, target, want, here);
+  if (site && !flee && here && !self.carry && callCpu(brain, self, want, here)) {
+    passLoo(brain, self, site.loo, want);
+    return false;
+  }
+  if (site && !flee && here && propCpu(brain, self, target, want, held, here)) {
+    passLoo(brain, self, site.loo, want);
+    return false;
+  }
+  if (held && !flee && here) hangBack(stage.turns, brain, self, target, want, here);
   if (site) passLoo(brain, self, site.loo, want);
   if (site && !flee && here?.kind === 'base') climbFromBase(brain, self, target, site, want);
-  if (!here || here.kind !== 'deck') return;
+  if (!here || here.kind !== 'deck') return flee;
   const below = !flee && !held && target && !target.out && target.y > here.top + 120 && target.y < SITE.base.top + 40;
   if (below) {
     // Over them: smash down. Otherwise head for the end of this stretch on their side.
@@ -256,7 +262,7 @@ function adjustCpu(stage, brain, self, target, want) {
       want.special = true;
       want.dirY = 1;
       want.dirX = 0;
-      return;
+      return false;
     }
     if (!over) {
       const dir = Math.sign(target.x - self.x) || 1;
@@ -265,14 +271,15 @@ function adjustCpu(stage, brain, self, target, want) {
       want.dirX = wall && Math.abs(edge - self.x) < 70 ? 0 : dir;
       want.jump = want.holdJump = false;
     }
-    return;
+    return false;
   }
-  if (!want.dirX) return;
+  if (!want.dirX) return flee;
   const edge = want.dirX > 0 ? here.right : here.left;
   const room = (edge - self.x) * want.dirX;
-  if (room > 34) return;
+  if (room > 34) return flee;
   const beyond = stage.solids.some((s) => s.kind === 'deck' && s !== here && (want.dirX > 0 ? s.left >= edge && s.left - edge < 260 : s.right <= edge && edge - s.right < 260));
   if (beyond) want.jump = want.holdJump = true;
+  return flee;
 }
 
 /** The gaps in the deck with base floor under them to jump from: { left, right, onLeft, onRight }. */
@@ -445,7 +452,7 @@ export function createSiteStage(pace = {}) {
   stage.step = (game, events) => stepSite(game, events);
   stage.inputs = propInputs;
   stage.groundFor = (self) => groundFor(stage, self);
-  stage.adjustCpu = (brain, self, target, want) => adjustCpu(stage, brain, self, target, want);
+  stage.adjustCpu = (brain, self, target, want) => makeUpMind(stage.turns, brain, self, want, adjustCpu(stage, brain, self, target, want));
   return stage;
 }
 

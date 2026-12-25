@@ -11,7 +11,7 @@ import { EVENING, lampsAt } from './daylight.js';
 import { Debris } from './debris.js';
 import { siteAlarms } from './alive.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
-import { Framing } from './framing.js';
+import { Framing, glide } from './framing.js';
 import { Gear } from './gear.js';
 import { Lumps } from './lumps.js';
 import { PROPS } from './props.js';
@@ -718,8 +718,11 @@ export class DemolitionView {
       const h = layoutOf(winner).height;
       target = clampShot({ x: winner.x, y: winner.y - 0.18 * h, w: (1.46 * h + 107) * aspect }, view, aspect);
     }
+    const last = this.prevShot ?? this.shot;
     this.prevShot = this.shot ?? target;
-    this.shot = this.shot ? stepShot(this.shot, target, view, aspect, flying ? FLY.snap : winner ? 0.08 : 0) : target;
+    if (!this.shot) this.shot = target;
+    else if (flying || winner) this.shot = stepShot(this.shot, target, view, aspect, flying ? FLY.snap : 0.08);
+    else this.shot = glide(this.shot, last, target, view, aspect);
     if (this.punch && ++this.punch.age >= this.punch.life) this.punch = null;
   }
 

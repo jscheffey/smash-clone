@@ -49,7 +49,9 @@ export const PACES = {
       restMore: 60, // plus up to this much
       duel: 0.4, // × that with only two left: there is no crowd to wait for
       near: 175, // where it waits: no closer than this,
-      far: 300, // and no further
+      far: 300, // and no further,
+      ease: 50, // and this much past either before it stands and watches
+      mind: 16, // having turned round, it doesn't turn back before this
       close: 84, // someone who swings at it from this close gets hit back
     },
     // The site: a quiet start, then one thing at a time.

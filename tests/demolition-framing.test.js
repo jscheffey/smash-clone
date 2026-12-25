@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { stepShot, view3d } from '../js/camera3d.js';
+import { view3d } from '../js/camera3d.js';
 import { CHARACTERS } from '../js/config.js';
-import { Framing, FRAMING } from '../js/demolition/framing.js';
+import { Framing, FRAMING, glide } from '../js/demolition/framing.js';
 import { SITE_ROSTER, siteGame } from '../js/demolition/match.js';
 import { checksum } from '../js/snapshot.js';
 
@@ -65,12 +65,29 @@ test('a duel never leaves either of them out', () => {
   assert.ok(game.fighters.every((f) => sees(shot, f)));
 });
 
+test('the camera gets there without going past, and sets off gently', () => {
+  const view = { left: -2000, right: 2000, top: -1200, bottom: 1200 };
+  const target = { x: 300, y: -100, w: 1200 };
+  let [last, shot] = [{ x: 0, y: 0, w: 700 }, { x: 0, y: 0, w: 700 }];
+  const zooms = [];
+  for (let i = 0; i < 120; i++) {
+    const next = glide(shot, last, target, view, ASPECT);
+    zooms.push(next.w - shot.w);
+    [last, shot] = [shot, next];
+    assert.ok(shot.x <= 300.01 && shot.w <= 1200.01);
+  }
+  assert.ok(Math.abs(shot.x - 300) < 1 && Math.abs(shot.y + 100) < 1 && Math.abs(shot.w - 1200) < 1);
+  assert.ok(zooms[0] < zooms[2], 'faster after a moment than at first');
+});
+
 test('through whole matches the person stays on screen, the shot never jumps, and the game is only read', () => {
   for (const seed of [2, 5]) {
     const game = match(4, seed);
     const framing = new Framing();
     const me = game.fighters[0];
     let shot = null;
+    let last = null;
+    let speed = 0;
     let lost = 0;
     let frames = 0;
     while (game.phase !== 'over' && frames < 60 * 120) {
@@ -79,8 +96,16 @@ test('through whole matches the person stays on screen, the shot never jumps, an
       const before = frames % 200 ? null : checksum(game.snapshot());
       const target = framing.step(game, view, ASPECT, [me.id]);
       if (before !== null) assert.equal(checksum(game.snapshot()), before);
-      const next = shot ? stepShot(shot, target, view, ASPECT) : target;
-      if (shot) assert.ok(Math.abs(next.w - shot.w) < 90, `zoomed ${next.w - shot.w} in a frame`);
+      const next = shot ? glide(shot, last ?? shot, target, view, ASPECT) : target;
+      if (shot) {
+        const zoom = (next.w - shot.w) / shot.w;
+        assert.ok(Math.abs(zoom) < 0.08, `zoomed ${(100 * zoom).toFixed(1)}% in a frame`);
+        // (At the ends of the view it stops dead.)
+        const free = next.w < view.right - view.left - 1 && next.w / ASPECT < view.bottom - view.top - 1;
+        if (free) assert.ok(Math.abs(zoom - speed) < 0.06, `from ${(100 * speed).toFixed(1)}% to ${(100 * zoom).toFixed(1)}% a frame`);
+        speed = zoom;
+      }
+      last = shot;
       shot = next;
       frames++;
       if (!me.out && !sees(shot, me)) lost++;

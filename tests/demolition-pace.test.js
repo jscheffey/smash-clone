@@ -82,6 +82,30 @@ test('CPUs take turns: two going in at most, never two on one fighter, and none 
   assert.equal(most, 2);
 });
 
+test('CPUs walking about make up their minds: hardly ever do they turn round and straight back', () => {
+  let minutes = 0;
+  let twitches = 0;
+  for (const seed of [2, 5, 8]) {
+    const game = siteGame({ lineup: four(), seed, pace: 'slower' });
+    const turned = {};
+    const facing = {};
+    while (game.phase !== 'over' && game.frame < 60 * 150) {
+      game.step([]);
+      for (const f of game.fighters) {
+        const walking = !f.out && f.grounded && (f.state === 'idle' || f.state === 'run');
+        if (walking && facing[f.id] === -f.facing) {
+          if (game.frame - turned[f.id] <= 14) twitches++;
+          turned[f.id] = game.frame;
+        }
+        if (!walking) turned[f.id] = -99;
+        facing[f.id] = f.facing;
+        if (!f.out) minutes += 1 / 3600;
+      }
+    }
+  }
+  assert.ok(twitches / minutes < 3, `${(twitches / minutes).toFixed(1)} a minute each (it was 25)`);
+});
+
 test('the site does one thing at a time, after a quiet start', () => {
   for (const seed of [1, 4, 6]) {
     const game = siteGame({ lineup: four(), seed, pace: 'slower' });
