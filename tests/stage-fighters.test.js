@@ -104,13 +104,20 @@ test('nobody inside the engine is taken by a wormhole', () => {
 for (const [name, make] of [['the Demolition Site', onlineSiteGame], ['the Airport', onlineAirportGame]]) {
   test(`${name}: an online match with both of them, two CPUs, lag and loss ends identical on both sides`, () => {
     const players = [{ seat: 0, character: 'napoleon' }, { seat: 1, character: 'professor' }, { seat: null, character: 'professor' }, { seat: null, character: 'napoleon' }];
-    const spec = { n: 1, seed: 7, players, level: 'hard', pace: 'slower' };
+    // (A match in which nobody happens to lose a hat, say, is followed by another.)
+    const seen = new Set();
+    const wanted = ['deploy', 'cannonfire', 'holes', 'newhat'];
+    for (let seed = 7; seed < 12 && !wanted.every((type) => seen.has(type)); seed++) playOut(seed, players, seen);
+    for (const type of wanted) assert.ok(seen.has(type), `${type} happened`);
+  });
+
+  function playOut(seed, players, seen) {
+    const spec = { n: 1, seed, players, level: 'hard', pace: 'slower' };
     const games = [make(spec), make(spec)];
     for (const game of games) for (const f of game.fighters) f.stocks = 9; // (so that it lasts)
     const peers = games.map((game, local) => new NetPeer({ game, local }));
     const brains = [0, 1].map((i) => new CpuController({ seed: i + 5 }));
     const links = linkPair({ rtt: 120, jitter: 80, loss: 0.05, seed: 3 });
-    const seen = new Set();
     let now = 0;
     const stop = 4300;
     for (const p of peers) p.stopAt = stop;
@@ -127,8 +134,7 @@ for (const [name, make] of [['the Demolition Site', onlineSiteGame], ['the Airpo
     assert.equal(peers[0].stats.desyncs, 0);
     assert.ok(peers[1].stats.rollbacks > 0);
     assert.equal(checksum(games[0].snapshot()), checksum(games[1].snapshot()));
-    for (const type of ['deploy', 'cannonfire', 'holes', 'newhat']) assert.ok(seen.has(type), `${type} happened`);
-  });
+  }
 }
 
 test('a match with all of their things in it rolls back exactly on both stages', () => {

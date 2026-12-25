@@ -7,6 +7,10 @@
 export const LIMP = {
   minSpeed: 16.5, base: 62, per: 5, max: 118, lie: 30, smashMin: 48, getupInvincible: 26,
   heavySpeed: 8, // from this launch speed up, for something that weighs tonnes (HEAVY)
+  again: 0.6, // hit again while limp: down for this much of it, and this much of that the next time
+  safe: 10, // frames nothing touches whoever comes round in the air,
+  caught: 2.5, // and how fast they are falling then, at most
+  rouse: { least: 0.25, more: 0.7, wait: 14 }, // CPUs: how likely to (by `escapeChance`), and how late at most
 };
 const HEAVY = ['wreckingball', 'crane', 'buggy', 'engine'];
 
@@ -100,10 +104,44 @@ export function makeRoom(stage, live) {
   }
 }
 
+/** Its time is up, and it is still on the way down: any button now, and it comes round in the air. */
+export const canComeRound = (f) => f.limp === 1 && f.state === 'hitstun' && !f.grounded && !f.limpDown && f.vy >= 0 && !(f.hitpause > 0) && !f.frozen;
+
+/**
+ * In control again in mid-air, with a jump and a dodge to use. The press is spent on it: whoever hammers
+ * the jump button at the top of a launch must not leap out over the top of the stage.
+ */
+function comeRound(f, events) {
+  f.limp = 0;
+  f.setState('air');
+  f.jumpBuffer = f.attackBuffer = f.specialBuffer = f.shieldBuffer = 0;
+  f.vy = Math.min(f.vy, LIMP.caught);
+  f.airJumpsLeft = Math.max(f.airJumpsLeft, 1);
+  f.airDodgeUsed = false;
+  f.invincible = Math.max(f.invincible, LIMP.safe);
+  events.push({ type: 'comeround', id: f.id, x: f.x, y: f.y });
+}
+
+/** A CPU that could come round: it thinks of it or not (once for each time it is down), and takes a moment. */
+export function rouseCpu(brain, self, want) {
+  if (!canComeRound(self)) {
+    brain.rouse = 0;
+    return;
+  }
+  const { least, more, wait } = LIMP.rouse;
+  if (!brain.rouse) brain.rouse = brain.random('defRngState') < least + more * (brain.p.escapeChance ?? 0) ? 1 + Math.floor(brain.random('defRngState') * wait) : -1;
+  if (brain.rouse > 0 && --brain.rouse === 0) {
+    want.jump = true;
+    brain.rouse = -1;
+  }
+}
+
 /**
  * Big hits knock a fighter limp. It stays in hitstun for as long as there is floor under it (so
  * that someone sent out over the pit can still recover as usual), lies where it lands, and gets
- * back up with a moment of invincibility.
+ * back up with a moment of invincibility. But once its time is up on a long way down it only takes a
+ * press of a button to come round (`canComeRound`), and each hit on a body that is limp already
+ * counts for less.
  */
 export function stepLimp(game, events, seen) {
   const c = LIMP;
@@ -118,6 +156,10 @@ export function stepLimp(game, events, seen) {
     else if (e.strength >= c.minSpeed) frames = limpFor(e.strength);
     // Tonnes of steel: anybody it sends flying goes floppy.
     else if (HEAVY.includes(e.item) && e.strength >= c.heavySpeed) frames = c.smashMin;
+    if (frames && f.limp) {
+      f.limpHits = (f.limpHits ?? 0) + 1;
+      for (let i = 0; i < f.limpHits; i++) frames = Math.round(frames * c.again);
+    } else if (frames) f.limpHits = 0;
     if (frames > (f.limp ?? 0)) {
       if (!f.limp) events.push({ type: 'limp', id: f.id, x: f.x, y: f.y });
       f.limp = frames;
@@ -139,8 +181,12 @@ export function stepLimp(game, events, seen) {
     }
     f.limp--;
     const floor = f.grounded || surfaceUnder(game.stage, f.x, f.y, f.p.ecbWidth / 2);
-    // Over the floor it doesn't come round in mid-air: it lands first.
+    // Over the floor it doesn't come round in mid-air by itself: it lands first.
     if (floor && !f.grounded && !f.limpDown && f.limp < 1) f.limp = 1;
+    if (floor && canComeRound(f) && (f.jumpBuffer > 0 || f.attackBuffer > 0 || f.specialBuffer > 0 || f.shieldBuffer > 0)) {
+      comeRound(f, events);
+      continue;
+    }
     if (floor && f.limp > 0) f.hitstunFrames = Math.max(f.hitstunFrames, f.stateFrame + 2);
     if (f.limp === 0 && f.grounded) {
       f.invincible = Math.max(f.invincible, game.stage.times.getup);

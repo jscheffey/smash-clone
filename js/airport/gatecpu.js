@@ -2,6 +2,7 @@
 // gaps; and, about three times in four, to run from the engine, the buggy and the pier when each is
 // about to be a bad place to stand. It changes the buttons the CPU wants and keeps its notes on the
 // brain (plain data, so it rolls back), never on the fighter.
+import { rouseCpu } from '../demolition/bodies.js';
 import { dodgeThrown, propCpu } from '../demolition/propscpu.js';
 import { countTurn, hangBack, makeUpMind } from '../demolition/turns.js';
 import { BUGGY } from './buggy.js';
@@ -55,6 +56,7 @@ function decide(stage, brain, self, target, want) {
   const held = !countTurn(stage.turns, brain, self, target);
   if (!site) return false;
   if (self.carry) want.attack = want.special = want.shield = false;
+  rouseCpu(brain, self, want);
   if (!self.grounded) {
     if (['hitstun', 'ledge', 'ledgeclimb', 'grabbed'].includes(self.state) || self.y < -4) brain.climbing = false;
     if (self.state === 'air' && fleeEngine(brain, self, site, want)) return true;

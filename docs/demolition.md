@@ -245,6 +245,18 @@ crashing through something, takes control away for 1–2 s: in the air until it 
 `limp.lie` frames on the floor, then a moment of invincibility. `fighter.limp` exists only on this
 stage.
 
+- *Coming round in the air* (`canComeRound`): once that time is up and they are on the way down, any of
+  the four buttons brings them round: caught (falling at `caught` at most), untouchable for `safe`
+  frames, with a jump and a dodge. The press is spent on it, so nobody leaps out over the top by
+  hammering jump. A person's marker flashes while a press would work (`.tag.ready`, hud.js), and the key
+  help says so. Without a press they land limp, as before. CPUs do it by level (`rouse`, `rouseCpu`):
+  25% on easy, 50%, 81% on hard.
+- *Hit again while limp:* each further hit keeps them down for 0.6 of what the last would have (`again`).
+- Why: over 60 matches of four, 60 duels and 60 at the Airport a fighter was out of its player's hands for
+  a fifth of the time, and once for 11 s and ten hits. Now the longest is 5.5 s here (6.5 at the Airport), the
+  worst tenth of these spells 1.9 → 1.7 s, the worst hundredth 3.8 → 3.2 s; pressing every time, 3.5 s at
+  most. Hits and match length are the same.
+
 The limp rule, and putting fighters right after a floor has gone, are in `bodies.js` (pure, `LIMP`),
 which any breakable stage can use.
 
@@ -281,7 +293,7 @@ jib pull less with a crowd in; the falling jib gets the whole pull. Over 20 CPU 
 person's fighter in the first place: the shot is over 1000 wu wide 34 → 14% of the time, the median
 870 → 770 wu, the others are off screen 0.5 → 5% of the time (median 0.6 s), the person's own 0.5%
 as before. It has weight (`glide`, `GLIDE`): it gets up to speed and slows down, where the main game's
-sets off at full speed whenever what it frames changes at once. Over 14 matches: sudden changes of more
+sets off at full speed whenever what it frames changes at once, and pulls back 5% of the picture a step at most. Over 14 matches: sudden changes of more
 than 1% of the picture 12 → 3 a minute, the worst 12 → 4%, the person's own fighter off screen 0.6 → 0.7%.
 
 **Fighters take up room.** Two on their feet on the same floor can't stand in one spot: `makeRoom`

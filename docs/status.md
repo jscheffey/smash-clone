@@ -348,3 +348,8 @@ attacks from the air and forearms no longer jump; nobody skates when they run; a
 turn no longer twitch left and right (25 times a minute each before, `SITE_PROTOCOL` 12, the Airport's 6).
 The camera sets off and stops gently.
 The main game and `?render=3d` still turn in one step, and their CPUs were not looked at.
+
+**Breakable stages, limp bodies (2026-12-25):** how long a fighter is out of its player's hands, measured over 180
+matches. Any button on the way down brings a limp fighter round once its time is up (the marker over
+its head flashes), and repeat hits on a limp body count for less (`SITE_PROTOCOL` 13, the Airport's 7).
+Needs a person: whether the flash is noticed, and whether it takes the fun out of a long fall.

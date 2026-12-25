@@ -23,7 +23,7 @@
 // (sync), so a snapshot restores them too. Big hits also knock fighters limp (`fighter.limp`).
 
 import { itemHit } from '../items.js';
-import { LIMP, makeRoom, overlaps, settle, stepLimp, surfaceUnder } from './bodies.js';
+import { LIMP, makeRoom, overlaps, rouseCpu, settle, stepLimp, surfaceUnder } from './bodies.js';
 import { BALL, ballSpeed, createBall, dropBall, moveBall, swingAhead } from './ball.js';
 import { callCpu, createControls, stepControls } from './controls.js';
 import { JIB, createJib, jibTouches, moveJib } from './jib.js';
@@ -229,6 +229,7 @@ function adjustCpu(stage, brain, self, target, want) {
   const held = !countTurn(stage.turns, brain, self, target);
   // (With something over his head any of these is a throw or puts it down: propCpu's to decide.)
   if (self.carry) want.attack = want.special = want.shield = false;
+  rouseCpu(brain, self, want);
   if (!self.grounded) {
     // (Off the end of the floor, or below it, getting back comes first.)
     const over = self.state === 'air' && self.y < SITE.deck.top + 10 && Math.abs(self.x) < -SITE.deck.left;

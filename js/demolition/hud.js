@@ -1,6 +1,7 @@
 // The showpiece's heads-up display, in the page's DOM over the canvas: clock, one card per fighter
 // with their face on it, the 3-2-1, a small marker over each head and, for whoever is off the screen
 // or behind the cards, a badge with their face at its edge. Nothing pops up on a hit.
+import { canComeRound } from './bodies.js';
 import { PROPS, heldBy } from './props.js';
 
 export const COLOURS = ['#ff4d6d', '#3da5ff', '#ffc93c', '#4be07a'];
@@ -153,6 +154,8 @@ export class Hud {
       const covered = row && (this.above ? mid.y < row.foot : mid.y > row.top) && mid.x > row.left && mid.x < row.right;
       const on = !f.out && !covered && feet.y > 0 && head.y < h && head.x > 0 && head.x < w;
       p.tag.style.display = on ? '' : 'none';
+      // Knocked limp, and a press of a button would bring them round now: their marker flashes.
+      p.tag.classList.toggle('ready', !!p.tag.textContent && canComeRound(f));
       if (on) p.tag.style.transform = `translate(${head.x}px, ${Math.max(head.y, foot)}px) translate(-50%, -100%)`;
       p.badge.style.display = !on && !f.out ? '' : 'none';
       if (!on && !f.out) {

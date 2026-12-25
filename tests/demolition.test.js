@@ -6,6 +6,7 @@ import test from 'node:test';
 import { MATCH } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
 import { BALL, ballSpeed } from '../js/demolition/ball.js';
+import { canComeRound, stepLimp } from '../js/demolition/bodies.js';
 import { JIB } from '../js/demolition/jib.js';
 import { SITE, createSiteStage, createSiteState, syncSite } from '../js/demolition/site.js';
 import { linkPair } from '../js/fakenet.js';
@@ -163,6 +164,58 @@ test('a big hit knocks a fighter limp for a second or two; a small one does not'
   const small = hit(9);
   assert.ok(small.frames < 45);
   assert.equal(small.f.limp, undefined);
+});
+
+test('limp on a long way down, a press of a button brings them round; before its time, or without one, nothing does', () => {
+  const fall = (press) => {
+    const game = makeGame();
+    const f = game.fighters[0];
+    f.x = f.prevX = 112;
+    f.airJumpsLeft = 0;
+    launch(f, 0, -24, 60);
+    game.events.length = 0;
+    game.events.push({ type: 'hit', id: f.id, x: f.x, y: f.y, strength: 17 });
+    game.stage.step(game, game.events);
+    let ready = 0; // frames it could have come round
+    let early = 0; // presses that did nothing
+    while (f.state === 'hitstun' && game.frame < 600) {
+      const can = canComeRound(f);
+      ready += can;
+      const jump = press === 'mash' ? game.frame % 8 === 0 : press === 'ready' && ready === 3;
+      if (jump && !can) early++;
+      game.step([jump ? { ...NO_INPUT, jump: true, jumpPressed: true } : NO_INPUT, NO_INPUT]);
+    }
+    return { game, f, ready, early, round: game.events.some((e) => e.type === 'comeround') };
+  };
+  const idle = fall(null);
+  assert.ok(idle.ready > 15, `${idle.ready} frames it could have`);
+  assert.ok(!idle.round && idle.f.grounded, 'it lands, limp, and lies there');
+  const ready = fall('ready');
+  assert.ok(ready.round && !ready.f.grounded && !ready.f.limp && ready.f.y < -40);
+  assert.ok(ready.f.airJumpsLeft > 0 && ready.f.invincible > 0);
+  ready.game.step([NO_INPUT, NO_INPUT]);
+  assert.ok(ready.f.vy > 0 && ready.f.vy < 4, 'caught: the press is spent on that, not on a jump');
+  ready.game.step([{ ...NO_INPUT, jump: true, jumpPressed: true }, NO_INPUT]);
+  assert.ok(ready.f.vy < 0, 'the next one is a jump');
+  const mash = fall('mash');
+  assert.ok(mash.round && mash.early > 3, 'nothing for pressing too soon');
+});
+
+test('hit again and again while limp, each counts for less', () => {
+  const game = makeGame();
+  const f = game.fighters[0];
+  const limp = [];
+  for (let i = 0; i < 4; i++) {
+    launch(f, 0, -20, 60);
+    if (f.limp) f.limp = 2;
+    stepLimp(game, [{ type: 'hit', id: f.id, x: f.x, y: f.y, strength: 26 }], 1);
+    limp.push(f.limp);
+  }
+  assert.ok(limp[0] > 100);
+  for (let i = 1; i < 4; i++) assert.ok(limp[i] < limp[i - 1] * 0.7, limp.join());
+  f.limp = 0;
+  stepLimp(game, [{ type: 'hit', id: f.id, x: f.x, y: f.y, strength: 26 }], 1);
+  assert.equal(f.limp, limp[0], 'a new spell counts in full');
 });
 
 test('no other stage gets any of it', () => {
