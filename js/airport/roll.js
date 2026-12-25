@@ -104,6 +104,8 @@ export function rideAlong(game, st, live, events) {
     if (under?.fixed) q.x -= v;
     if (q.x < -1700) q.state = 'gone';
   }
+  // A hat or a cannon stood on something of the airport's goes with it too.
+  for (const g of game.gadgets ?? []) if (g.groundId && stage.byId[g.groundId]?.fixed) g.x -= v;
   if (st.buggy.mode !== 'fall') st.buggy.x -= v;
 }
 

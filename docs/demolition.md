@@ -1,12 +1,12 @@
 # The Demolition Site (test page)
 
 `demolition.html` is a separate test version: a 3D match, four fighters (or a duel) of Chud,
-Juice Boy and the Slugger, on a construction site that breaks apart, offline or online. Nothing else loads it: the game, `?render=3d` and the main game's online play are unchanged.
+Juice Boy, the Slugger, Napoleon and the Professor, on a construction site that breaks apart, offline or online. Nothing else loads it: the game, `?render=3d` and the main game's online play are unchanged.
 It waits on John's verdict before any of it moves into the main game.
 
 ## Running it
 
-`python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|slugger|2p|watch|practice`
+`python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|slugger|napoleon|professor|2p|watch|practice`
 (skip the menu; `&who=slugger` for practice), `?pace=slower|original` (slower otherwise), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it starts high on
 desktop, medium on touch, and steps down if frames run slow), `?seed=N` (the CPU's seed), `?mute`,
 `?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button), `?room=CODE` (a friend's
@@ -16,7 +16,7 @@ It needs WebGL 2 and no fallback: without it the page says it couldn't start.
 ## The front page
 
 The fighters are the buttons. `venue.cast` builds a match in which one of each stands side by side and
-nothing goes on (`siteCast`, match.js; `airportCast`), `view.cast` puts the camera low and close on them,
+nothing goes on (`siteCast`, match.js; `airportCast`; the `seats` option lets `Game` hold five), `view.cast` puts the camera low and close on them,
 and main.js keeps a button over each (`placeCast`). Whoever has the pointer or the focus (`pick`) steps
 forward and does their win dance (`SHOW`, fighters.js); a click, Enter, J or a pad's attack plays them, and
 practice opens with whoever was picked last. Arrow keys and pads go to the nearest button that way
@@ -41,7 +41,10 @@ the switch (checked over 40 CPU matches), bar the fix to climbing CPUs noted und
 - **Moves** (`moves`, by `retimeMove` in js/retime.js): the strongs wind up ×1.5 and recover ×1.3,
   the heavy aerials, specials and grabs a bit less. Hits stay out as long as they did; everything
   set to a frame moves with them, armor lasts no longer. Jabs, neutral and up aerials, up specials
-  and throws are as they were. Key poses follow a move's timing by themselves; art set to fixed
+  and throws are as they were. The four
+  strongs wind up for 14 frames at least (`least`), or the Professor's quick ones could not be read. What a
+  move sets down, a wormhole's jump and the Portrait's window (`deploy`, `warp`, `counter`) move with the
+  wind-up; the Portrait stays up as long as it did. Key poses follow a move's timing by themselves; art set to fixed
   frames (sluggerclips.js, juicegauge.js) reads `writtenFrame`. Running ×0.86, jumps unchanged.
 - **CPUs take turns** (`turns`, turns.js): out of four, two at most go in at once and never two on
   one fighter. A turn lasts 3 s, or about half a second after it lands a hit; then the CPU keeps
@@ -77,8 +80,8 @@ PRACTICE on the menu: one fighter and a dummy, for getting the feel of each figh
 ## Four fighters
 
 The default. CPUs fill the places nobody plays (`MODES` in main.js: a `lineup` for `Game`); the
-three characters (`SITE_ROSTER`, match.js) take turns from the one chosen, a second of the same
-wears the other colours, and ring and tag colour say whose slot is whose.
+characters (`SITE_ROSTER`, match.js: every one with a model) take turns: the opponents move along by one
+each match, so that everybody gets met; a second of the same wears the other colours, and ring and tag colour say whose slot is whose.
 Each fighter's swings wear the site 2 / fighters as hard, so the floor lasts about as long as in a
 duel (median over 40 CPU matches: 55 s against 50 s, about 6 of 7 slabs standing at 30 s). The
 cards shrink to a row along the bottom (beside the clock on a phone) and the camera keeps more
@@ -88,7 +91,7 @@ room under the fighters (`CROWD`, framing.js).
 
 PLAY ONLINE on the menu makes a room or joins one; `demolition.html?room=CODE` is the link. It is
 the main game's online play (the same room server, `OnlineSession` and rollback; see
-[online.md](online.md)) with this page's stage: up to four people, each Chud, Juice Boy or the Slugger,
+[online.md](online.md)) with this page's stage: up to four people, each any of the five,
 and the host fills the empty places with CPUs (or leaves them empty), sets the CPU level and the pace and presses Start.
 Someone who drops is taken over by a CPU. No restart, slow motion or half-speed knockout online:
 everyone keeps the same pace. Esc (or the touch menu button) leaves the room.
@@ -259,7 +262,7 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabin.js` the toilet · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice ·
-`fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
+`fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.
 
@@ -344,6 +347,13 @@ medium (the start on phones), none on low.
 stands on them (more at that end), bounce under a hard landing, and swing when struck or caught by a
 blast. It is drawing only: collision stays level and still, and riders (and their rings) are drawn
 moved by the same amount, at most 13 wu down and 24 wu across.
+
+**Napoleon and the Professor:** their hat, cannon, holes, bubble and shots are the solids of ?render=3d
+(empire3d.js, professor3d.js), run by `Gear` (gear.js). It builds and draws every kind once with the page, so that
+the first cannon doesn't make the picture hitch, and adds no lights. See-through materials go through
+`keepAlpha`: the picture's alpha marks the wet floor (post.js), so they must leave it alone. A new prop
+in a fighter's hand that hits needs a line in `HELD` (swings.js). The hat and the cannon fall with the
+slab under them; holes and the bubble hang where they were put.
 
 **The Slugger:** his Earthshaker throws dust both ways and makes the rubble jump, his roar rings red
 and a batted shot sparks (`quake`, `roar`, `batted` in view.js). What the Juice does to his model is

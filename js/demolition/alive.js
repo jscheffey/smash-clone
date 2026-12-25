@@ -333,6 +333,7 @@ export class Alive {
       this.arm('L', world, HALF - 0.3, -0.3, HALF - 0.05, 0.1, winded);
     }
     // The Slugger's bat (sluggerprops.js): over his head like a roof, leant on, or in one hand while the arms go round.
+    c.free = Math.max(cower, mill, brace * 0.8, hang, winded); // hands off hips, out of waistcoats
     c.roof = cower;
     c.loose = mill;
     c.cane = winded;

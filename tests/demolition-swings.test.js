@@ -5,15 +5,16 @@ import test from 'node:test';
 
 import { normaliseMoves } from '../js/combat.js';
 import { CHARACTERS } from '../js/config.js';
+import { looksLike } from '../js/figure.js';
 import { SITE_ROSTER } from '../js/demolition/match.js';
 import { HITS_WITH, section, TIPS, tipsFor } from '../js/demolition/swings.js';
 
-test('every attack of the three fighters knows what it hits with', () => {
-  // These have a show of their own: juice in the air, the roar, a slam's dust.
-  const own = { kettle: ['nspecial', 'nspecialFull', 'uspecial', 'dspecialLand'], slugger: ['dspecial'], brawler: ['dspecialLand'] };
+test('every attack of every fighter knows what it hits with', () => {
+  // These have a show of their own: juice in the air, the roar, a slam's dust, a light bulb, sparks, papers.
+  const own = { kettle: ['nspecial', 'nspecialFull', 'uspecial', 'dspecialLand'], slugger: ['dspecial'], brawler: ['dspecialLand'], napoleon: [], professor: ['up', 'down', 'uair'] };
   for (const key of SITE_ROSTER) {
     const p = CHARACTERS[key];
-    const art = p.art ?? key;
+    const art = looksLike(p);
     for (const [id, move] of Object.entries(normaliseMoves(p.moves))) {
       if (!move.hitboxes.length || own[art].includes(id)) continue;
       const tips = tipsFor({ p, moveId: id });

@@ -74,6 +74,18 @@ export const NAMES = {
     nspecial: 'Fungo', sspecial: 'Dizzy Bat', uspecial: 'Pole Vault', dspecial: 'The Juice',
     grab: 'Bat Clinch', pummel: 'Knob Knock', fthrow: 'Line Drive', bthrow: 'Batting Practice', uthrow: 'Pop Fly', dthrow: 'Slide into Home',
   },
+  napoleon: {
+    jab: 'Glove Slap', side: 'Sabre Lunge', up: 'Raise the Standard', down: 'Foot Stamp',
+    nair: 'Fit of Rage', fair: 'Sabre Cut', bair: 'Boot Heel', uair: 'Hat Butt', dair: 'Waterloo',
+    nspecial: 'Field Cannon', sspecial: 'Cavalry Charge', uspecial: 'Human Cannonball', dspecial: 'The Portrait',
+    grab: 'Lapel Grab', pummel: 'Finger Jab', fthrow: 'Exile', bthrow: 'Retreat', uthrow: 'Loading Drill', dthrow: 'Coronation',
+  },
+  professor: {
+    jab: 'Eraser Clap', side: 'Pendulum', up: 'Bright Idea', down: 'Static Shuffle',
+    nair: 'Orbit', fair: 'Violin Bow', bair: 'Elbow Patch', uair: 'Loose Papers', dair: 'Falling Elevator',
+    nspecial: 'Gravity Well', nspecialFull: 'Critical Mass (when his hair is charged)', sspecial: 'Sour Note', uspecial: 'Wormhole', dspecial: 'Slow Time',
+    grab: 'Absent-minded Hug', pummel: 'Chalk Tap', fthrow: 'Shortcut', bthrow: 'Equal and Opposite', uthrow: 'Zero Gravity', dthrow: 'Heavy Reading',
+  },
 };
 
 /** Everything `key` (of NAMES) can do: [{ title, note, rows: [{ id, name, press }] }]. */
@@ -82,13 +94,16 @@ export function moveList(key) {
   return GROUPS.map(([title, note, ids]) => ({ title, note, rows: ids.filter((id) => names[id]).map((id) => ({ id, name: names[id], press: PRESS[id] })) }));
 }
 
+/** Moves that count as another: the way it is thrown, how it ends, Napoleon's without his hat. */
+const AS = { hurlUp: 'hurl', hurlDown: 'hurl', dspecialLand: 'dspecial', stamps: 'down', headbutt: 'uair', riposte: 'dspecial' };
+
 /** The row of the list that `f` is doing just now, or null. */
 export function doing(f) {
   if (f.shielding) return 'shield';
   if (f.state === 'roll' || f.state === 'airdodge') return f.state;
   const id = f.move && f.moveId;
   if (!id) return null;
-  return id === 'hurlUp' || id === 'hurlDown' ? 'hurl' : id === 'dspecialLand' ? 'dspecial' : id;
+  return AS[id] ?? id;
 }
 
 /** Which moves have been tried, and which to try next. */

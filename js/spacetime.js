@@ -61,7 +61,7 @@ function through(g, game, live, events) {
   const { lock } = GADGETS.hole;
   const inside = (x, y) => Math.abs(x - g.x) <= g.w / 2 && Math.abs(y - g.y) <= g.h / 2;
   for (const f of live) {
-    if (f.warpLock > 0 || f.frozen || BUSY.has(f.state) || f.holding || !inside(f.x, middle(f))) continue;
+    if (f.warpLock > 0 || f.swallowed || f.frozen || BUSY.has(f.state) || f.holding || !inside(f.x, middle(f))) continue;
     const { x, y } = f;
     f.x = out.x;
     f.y = out.y + f.p.ecbHeight / 2;

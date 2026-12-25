@@ -1,5 +1,5 @@
-// demolition.html: the destructible 3D showpiece, a test version on its own page. Chud, Juice Boy
-// and the Slugger, two or four at a time, on a construction site that comes apart. The fight is the game's own simulation on the
+// demolition.html: the destructible 3D showpiece, a test version on its own page. Two or four
+// fighters on a construction site that comes apart. The fight is the game's own simulation on the
 // breakable stage (site.js); everything else here is the page around it. The other pages of the game
 // don't load any of this.
 import * as THREE from '../vendor/three.module.js';
@@ -26,12 +26,13 @@ const { venue } = document.body.dataset.venue === 'airport' ? await import('../a
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 
-// Who fights: `first` takes slot one and the characters take turns from there (a second of the
-// same wears the other colours); the first `players` slots are people, the rest CPUs.
+// Who fights: `first` takes slot one and the rest are whoever's turn it is (newGame: all of them come round, match by match); the first `players` slots are people, the rest CPUs.
 const MODES = {
   chud: { first: 'brawler', players: 1, labels: ['You'] },
   kettle: { first: 'kettle', players: 1, labels: ['You'] },
   slugger: { first: 'slugger', players: 1, labels: ['You'] },
+  napoleon: { first: 'napoleon', players: 1, labels: ['You'] },
+  professor: { first: 'professor', players: 1, labels: ['You'] },
   '2p': { first: 'brawler', players: 2, labels: ['P1', 'P2'] },
   watch: { first: 'brawler', players: 0, labels: [] },
   practice: { players: 1, labels: ['You', 'Dummy'] }, // (practice.js; `learner` is who)
@@ -53,7 +54,7 @@ const siteAudio = new venue.Audio(sound);
 const hud = new Hud($('hud'));
 
 // The fighters on the front page, one button over each: a click plays them.
-const SOLO = { brawler: 'chud', kettle: 'kettle', slugger: 'slugger' };
+const SOLO = { brawler: 'chud', kettle: 'kettle', slugger: 'slugger', napoleon: 'napoleon', professor: 'professor' };
 const castButtons = venue.roster.map((key) => {
   const b = document.createElement('button');
   b.type = 'button';
@@ -84,13 +85,13 @@ function newGame(key, extra = {}) {
   const spec = MODES[key];
   matches++;
   if (key === 'practice') return practiceGame({ character: learner, pace, seed: matches });
-  const from = venue.roster.indexOf(spec.first);
+  const others = venue.roster.filter((k) => k !== spec.first);
   return venue.makeGame({
     pace,
     ...extra,
     lineup: Array.from({ length: count }, (_, i) => ({
       kind: i < spec.players ? 'player' : 'cpu',
-      character: CHARACTERS[venue.roster[(from + i) % venue.roster.length]],
+      character: CHARACTERS[i ? others[(matches + i) % others.length] : spec.first],
       level,
     })),
     seed: matches,

@@ -4,7 +4,7 @@
 // places on that body wherever it has got to, and somebody held on their feet claws at the arms that
 // have them. What each grab looks like is in grapplemoves.js. Cosmetic: only reads the simulation.
 import { grabReach } from './combat.js';
-import { layoutOf } from './figure.js';
+import { layoutOf, looksLike } from './figure.js';
 import { grappleAt } from './grapplemoves.js';
 import { Ragdoll3 } from './ragdoll3.js';
 
@@ -73,7 +73,7 @@ export class Grapple {
     this.facing = f.facing;
 
     const holder = f.state === 'grabbed' && f.grabbedBy ? game.fighters.find((o) => o.id === f.grabbedBy) : null;
-    const g = holder && grappleAt(of?.(holder.id)?.key ?? holder.p.art ?? 'brawler', holder);
+    const g = holder && grappleAt(of?.(holder.id)?.key ?? looksLike(holder.p), holder);
     this.fight(f, holder, mine);
     if (mine.some((e) => e.type === 'throw')) this.thrown = true;
     else if (f.state !== 'hitstun') this.thrown = false;

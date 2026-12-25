@@ -72,9 +72,10 @@ export class Game {
     items = null,
     itemSeed = cpuSeed,
     mutator = null,
+    seats = 4,
   } = {}) {
     if (lineup) {
-      if (!Array.isArray(lineup) || lineup.length < 1 || lineup.length > 4) throw new RangeError('lineup must list 1 to 4 slots');
+      if (!Array.isArray(lineup) || lineup.length < 1 || lineup.length > seats) throw new RangeError(`lineup must list 1 to ${seats} slots`);
       players = lineup.filter((e) => e.kind === 'player').length;
       opponent = null;
     } else {

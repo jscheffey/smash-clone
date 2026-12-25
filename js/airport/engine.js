@@ -6,6 +6,7 @@
 // it: it bangs, coughs fire and stops.
 //
 // off → warn → pull → down → off. State: game.site.engine.
+import { GADGETS } from '../config.js';
 import { itemHit } from '../items.js';
 import { PROPS } from '../demolition/props.js';
 import { GATE, paneRect, settled } from './gate.js';
@@ -90,6 +91,7 @@ export function stepEngine(game, st, live, events, kit) {
     pullBodies(st, live, events);
     pullProps(game, st, live, events);
     blowBehind(st, live, kit);
+    pullGadgets(game, st);
   }
   for (const f of game.fighters) if (f.swallowed) passThrough(game, f, events);
 }
@@ -165,6 +167,19 @@ function pullProps(game, st, live, events) {
     }
     stop(game, st, events);
     return;
+  }
+}
+
+/** Napoleon's hat goes in at the front and out of the back; his cannon only rolls. */
+function pullGadgets(game, st) {
+  const { left, right, top } = GATE.engine;
+  for (const g of game.gadgets ?? []) {
+    if (GADGETS[g.kind].life) continue; // holes and slow time stay where they are
+    const feet = g.y + g.h / 2;
+    const light = g.kind === 'hat';
+    if (light && g.x > left && g.x < right && g.y > top) g.x -= ENGINE.near;
+    else g.x -= (pullAt(st, g.x, feet) + blastAt(st, g.x, feet)) * (light ? 1 : ENGINE.drags);
+    if (!light && g.y > top && g.x > left) g.x = Math.max(g.x, right + g.w / 2);
   }
 }
 

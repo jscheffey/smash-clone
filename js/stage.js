@@ -100,12 +100,12 @@ function finish(stage) {
 }
 
 /**
- * Where n fighters start (free-for-all): 1 the spawn, 2 the duel spawns, 3–4 spread along the
+ * Where n fighters start (free-for-all): 1 the spawn, 2 the duel spawns, 3 or more spread along the
  * main platform, each facing the centre.
  */
 export function spawnsFor(stage, n) {
   if (n <= 1) return [stage.spawn];
   if (n === 2) return stage.duelSpawns;
-  const xs = stage.crowdSpawns?.[n] ?? (n === 3 ? [-220, 0, 220] : [-250, -85, 85, 250]);
+  const xs = stage.crowdSpawns?.[n] ?? ({ 3: [-220, 0, 220], 4: [-250, -85, 85, 250] }[n] ?? Array.from({ length: n }, (_, i) => -250 + Math.round((500 * i) / (n - 1))));
   return xs.map((x, i) => ({ x, groundId: 'main', facing: x < 0 || (x === 0 && i === 0) ? 1 : -1 }));
 }
