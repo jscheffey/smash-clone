@@ -1,7 +1,7 @@
 // The portable toilet as it looks (loo.js has the rules): lowered on a hook and four slings, rocking on
 // its skids and its door swinging when it is hit, and bursting into its panels, a sheet of blue water and
 // a flutter of paper. Whoever is close goes blue for a while (fighters.js). Cosmetic: reads the game.
-import { box, mesh } from './geo.js';
+import { box, fuse, mesh } from './geo.js';
 import { LOO } from './loo.js';
 import { seeded } from './textures.js';
 
@@ -151,6 +151,7 @@ export class Cabin {
     this.body = new THREE.Group();
     // (It rocks about the edge it stands on: everything is hung from its middle, moved in draw().)
     for (const p of Object.values(this.parts)) {
+      fuse(THREE, p.o);
       p.o.position.set(...p.at);
       this.body.add(p.o);
     }
@@ -222,6 +223,7 @@ export class Cabin {
     }
     this.squash.step();
     for (const s of this.sheets) {
+      Object.assign(s, { wx: s.x, wy: s.y, wz: s.z, wa: s.a });
       s.age++;
       s.vx = s.vx * 0.94 + Math.sin(s.age * 0.13 + s.phase) * 0.22;
       s.vy = s.landed ? 0 : Math.max(-1.7, s.vy * 0.95 - 0.16);
@@ -355,9 +357,11 @@ export class Cabin {
     this.paper.count = this.sheets.length;
     this.sheets.forEach((s, i) => {
       const flat = s.landed ? 1 : 0;
-      o.position.set(s.x, s.y + (flat ? 0.8 : 0), s.z);
-      o.rotation.set(flat ? -Math.PI / 2 : Math.sin(s.age * 0.11 + s.phase) * 1.2, flat ? 0 : s.tilt, flat ? s.a : s.a * 0.6);
-      o.scale.setScalar(clamp((s.life - s.age) / 24, 0, 1));
+      const age = s.age - 1 + alpha;
+      const a = lerp(s.wa ?? s.a, s.a, alpha);
+      o.position.set(lerp(s.wx ?? s.x, s.x, alpha), lerp(s.wy ?? s.y, s.y, alpha) + (flat ? 0.8 : 0), lerp(s.wz ?? s.z, s.z, alpha));
+      o.rotation.set(flat ? -Math.PI / 2 : Math.sin(age * 0.11 + s.phase) * 1.2, flat ? 0 : s.tilt, flat ? a : a * 0.6);
+      o.scale.setScalar(clamp((s.life - age) / 24, 0, 1));
       o.updateMatrix();
       this.paper.setMatrixAt(i, o.matrix);
     });

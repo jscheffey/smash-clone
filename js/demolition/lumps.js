@@ -2,7 +2,7 @@
 // steel beam, and how they and the fuel drums hang from somebody's hands, lag, spin through the air
 // and come to rest. Follows game.site; cosmetic only.
 import { looksLike } from '../figure.js';
-import { box, boxBatch, mesh } from './geo.js';
+import { box, boxBatch, fuse, mesh } from './geo.js';
 import { prism } from './pieces.js';
 import { PROPS, allProps, inReach } from './props.js';
 import { ORDER } from './standout.js';
@@ -141,7 +141,7 @@ export class Lumps {
       add(w - 1, h - 6, 4, mats.steelRed, 0, 0, 0);
       for (const x of [-w / 2 + 10, w / 2 - 10]) add(3, h - 6, 17, mats.steelRed, x, 0, 0);
     }
-    this.scene.add(group);
+    this.scene.add(fuse(THREE, group));
     return group;
   }
 
@@ -256,7 +256,7 @@ export class Lumps {
         const { THREE } = this;
         ring = new THREE.Mesh(
           new THREE.RingGeometry(0.86, 1, 48),
-          new THREE.MeshBasicMaterial({ color: colors[f.slot % colors.length], transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }),
+          new THREE.MeshBasicMaterial({ color: colors[f.slot % colors.length], transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }),
         );
         ring.rotation.x = -PI / 2;
         ring.renderOrder = 3;

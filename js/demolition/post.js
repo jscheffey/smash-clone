@@ -65,6 +65,7 @@ const occlusion = `
   ${PLACE}
   uniform vec2 texel;
   uniform float reach, limit;
+  uniform int taps;
   varying vec2 vUv;
   void main() {
     float d = away(vUv);
@@ -77,8 +78,8 @@ const occlusion = `
     vec2 size = reach / d / lens * 0.5;
     float turn = dither(gl_FragCoord.xy) * 6.2832;
     float sum = 0.0;
-    for (int i = 0; i < TAPS; i++) {
-      float k = (float(i) + 0.5) / float(TAPS);
+    for (int i = 0; i < taps; i++) {
+      float k = (float(i) + 0.5) / float(taps);
       float a = turn + float(i) * 2.39996;
       vec2 at = vUv + vec2(cos(a), sin(a)) * size * k;
       vec3 v = place(at, away(at)) - p;
@@ -86,7 +87,7 @@ const occlusion = `
       float fall = max(0.0, 1.0 - vv / (reach * reach));
       sum += fall * fall * max(0.0, dot(v, n) - 0.5 - d * 0.0008) / (sqrt(vv) + 0.5);
     }
-    gl_FragColor = vec4(clamp(1.0 - sum / float(TAPS) * 9.0, 0.12, 1.0), d, 0.0, 1.0);
+    gl_FragColor = vec4(clamp(1.0 - sum / float(taps) * 9.0, 0.12, 1.0), d, 0.0, 1.0);
   }`;
 
 const smooth4 = `
@@ -113,6 +114,8 @@ const mirror = `
   ${PLACE}
   uniform sampler2D scene;
   uniform mat4 toWorld;
+  uniform int taps;
+  uniform float grow; // each stride this much longer than the last
   varying vec2 vUv;
   float ripple(vec2 p) { return sin(p.x * 0.09 + sin(p.y * 0.13) * 1.7) * sin(p.y * 0.17 + sin(p.x * 0.05) * 2.3); }
   void main() {
@@ -128,7 +131,7 @@ const mirror = `
     float t = 3.0, step = 5.0, before = 0.0;
     vec2 at = vUv;
     float seen = 0.0;
-    for (int i = 0; i < TAPS; i++) {
+    for (int i = 0; i < taps; i++) {
       vec3 q = p + r * t;
       if (q.z > -near) break;
       vec2 uv = q.xy / -q.z / lens * 0.5 + 0.5;
@@ -148,7 +151,7 @@ const mirror = `
         break;
       }
       before = t;
-      step *= GROW;
+      step *= grow;
       t += step;
     }
     vec2 edge = smoothstep(vec2(0.0), vec2(0.06, 0.1), min(at, 1.0 - at));
@@ -274,9 +277,9 @@ export class Post {
     });
     // What the passes that work from depth share.
     this.eye = { depth: { value: null }, lens: { value: new THREE.Vector2() }, near: { value: 10 }, far: { value: 20000 } };
-    this.occlusion = material(occlusion, { ...this.eye, texel: { value: new THREE.Vector2() }, reach: { value: 34 }, limit: { value: 2200 } }, { defines: { TAPS: 12 } });
+    this.occlusion = material(occlusion, { ...this.eye, texel: { value: new THREE.Vector2() }, reach: { value: 34 }, limit: { value: 2200 }, taps: { value: 12 } });
     this.smooth = material(smooth4, { map: { value: null }, texel: { value: new THREE.Vector2() } });
-    this.mirror = material(mirror, { ...this.eye, scene: { value: null }, toWorld: { value: null } }, { defines: { TAPS: 26, GROW: '1.22' } });
+    this.mirror = material(mirror, { ...this.eye, scene: { value: null }, toWorld: { value: null }, taps: { value: 26 }, grow: { value: 1.22 } });
     this.sunlit = material(sunlit, { ...this.eye, scene: { value: null }, sun: { value: new THREE.Vector2() }, aspect: { value: 1 } });
     this.smear = material(smear, { map: { value: null }, sun: { value: new THREE.Vector2() }, reach: { value: 0.55 } }, { defines: { TAPS: 14 } });
     this.sun = new THREE.Vector3();
@@ -290,12 +293,10 @@ export class Post {
     this.samples = samples;
     this.levels = levels;
     this.detail = detail;
-    const taps = (m, n, more = {}) => {
-      Object.assign(m.defines, { TAPS: n }, more);
-      m.needsUpdate = true;
-    };
-    taps(this.occlusion, detail > 1 ? 12 : 8);
-    taps(this.mirror, detail > 1 ? 26 : 16, { GROW: detail > 1 ? '1.22' : '1.42' });
+    // (Numbers the shaders are given, not built into them: changing them costs nothing mid-fight.)
+    this.occlusion.uniforms.taps.value = detail > 1 ? 12 : 8;
+    this.mirror.uniforms.taps.value = detail > 1 ? 26 : 16;
+    this.mirror.uniforms.grow.value = detail > 1 ? 1.22 : 1.42;
     this.composite.uniforms.dof.value = dof;
     if (this.width) this.resize(this.width, this.height, true);
   }
@@ -325,6 +326,7 @@ export class Post {
     const small = () => new THREE.WebGLRenderTarget(qw, qh, options);
     const deep = this.detail ? { shade: half.clone(), shadeRaw: half.clone(), glass: half.clone(), rays: small(), raysRaw: small() } : null;
     this.targets = { main, chain, half, soft, deep };
+    for (const t of [main, ...chain, half, soft, ...Object.values(deep ?? {})]) this.renderer.initRenderTarget(t);
     this.composite.uniforms.aspect.value = width / height;
   }
 
@@ -342,6 +344,13 @@ export class Post {
     this.renderer.autoClear = clear;
     this.renderer.render(this.quad, this.camera);
     this.renderer.autoClear = auto;
+  }
+
+  /** Every pass once, wanted now or not (warm.js). */
+  warm() {
+    const { half } = this.targets;
+    for (const m of [this.down, this.up, this.occlusion, this.smooth, this.mirror, this.sunlit, this.smear]) this.pass(m, half);
+    this.pass(this.composite, null);
   }
 
   blit(from, to, threshold = 0) {

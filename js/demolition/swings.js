@@ -281,6 +281,7 @@ export class Swings {
     this.mesh.visible = false;
     scene.add(this.mesh);
     this.glintMap = glintTexture(THREE);
+    this.spare = this.glintSprite(0xffffff); // never shown: it keeps the glints' program (warm.js)
   }
 
   reset() {
@@ -401,19 +402,23 @@ export class Swings {
     }
   }
 
-  glint(f, rig, s) {
+  glintSprite(color) {
     const { THREE } = this;
-    const name = tipsFor(f)[0];
-    if (!name) return;
-    const look = this.lookOf(f, rig);
     const material = new THREE.SpriteMaterial({
-      map: this.glintMap, color: look.edge, transparent: true, depthWrite: false, depthTest: false, fog: false,
+      map: this.glintMap, color, transparent: true, depthWrite: false, depthTest: false, fog: false,
       // Light on top of the picture; its alpha marks the wet floor (post.js), so leave that alone.
       blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     });
     const sprite = new THREE.Sprite(material);
     sprite.renderOrder = 7;
     sprite.visible = false;
+    return sprite;
+  }
+
+  glint(f, rig, s) {
+    const name = tipsFor(f)[0];
+    if (!name) return;
+    const sprite = this.glintSprite(this.lookOf(f, rig).edge);
     this.scene.add(sprite);
     s.glint = { sprite, name, age: 0, size: 50 * rig.scale };
   }

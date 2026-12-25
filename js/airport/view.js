@@ -160,7 +160,7 @@ export class GateView extends DemolitionView {
   slipstream(game, roll) {
     const p = this.particles;
     const { v } = roll;
-    for (const sheet of [p.smoke, p.fire, p.spark]) for (const o of sheet.list) o.x -= v * 0.72;
+    for (const sheet of [p.smoke, p.fire, p.spark]) sheet.shove -= v * 0.72;
     const fast = clamp((v - 6) / 18, 0, 1);
     if (roll.up < 60) {
       if (fast > 0 && Math.random() < 0.5 * fast) p.emit(p.smoke, { x: rand(200, 250), y: -GATE.apron.top + 6, z: rand(20, 90), vx: 0, vy: rand(0.2, 1.6), from: 12, to: rand(40, 80), life: 34, alpha: 0.32, color: this.haze, drag: 1 });

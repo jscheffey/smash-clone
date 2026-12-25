@@ -245,7 +245,7 @@ export class Reeling extends Grapple {
   }
 
   /** The floppy body over the posed model, which is first asked where it would have the joints. */
-  drawBody() {
+  drawBody(alpha = 1) {
     const { body } = this;
     if (!body.active) return;
     if (this.reels) {
@@ -253,6 +253,6 @@ export class Reeling extends Grapple {
       body.read(this.goal);
       for (const name of NAMES) this.goal[name].sub(this.root.position);
     }
-    super.drawBody();
+    super.drawBody(alpha);
   }
 }

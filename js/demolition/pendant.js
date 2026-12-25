@@ -2,7 +2,7 @@
 // with a lamp, and an arrow to each side. The lit arrow points where the ball will come through. It swings
 // when it is hit, and falls with the crane. Cosmetic: reads the game.
 import { CONTROLS } from './controls.js';
-import { box, mesh } from './geo.js';
+import { box, fuse, mesh } from './geo.js';
 
 const H = CONTROLS.bottom - CONTROLS.top;
 const W = CONTROLS.halfW * 2;
@@ -55,7 +55,7 @@ export class Pendant {
       const arrow = mesh(THREE, new THREE.ExtrudeGeometry(shape, { depth: 1.6, bevelEnabled: false }), this.arrows[i], side * 1.2, -11, D / 2 + 1.2, { cast: false });
       body.add(arrow);
     });
-    this.body = body;
+    this.body = fuse(THREE, body);
     this.cable = mesh(THREE, new THREE.CylinderGeometry(1.5, 1.5, 1, 6), mats.black);
     this.group = new THREE.Group();
     this.group.add(body, this.cable);

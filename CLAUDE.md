@@ -139,6 +139,8 @@ js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
 js/demolition/alive.js  what fighters notice: looking, ducking, teetering, slumping, windmilling (cosmetic)
 js/demolition/marks.js  soot, dust, blue and scuffs on the fighters (cosmetic)
+js/demolition/steady.js how good a picture this machine can keep up with (pure, cosmetic)
+js/demolition/warm.js  draws everything once on the loading screen, so that nothing is built mid-fight
 js/demolition/passing.js two who cross go round each other in the picture (pure, cosmetic)
 js/demolition/daylight.js its evening, sunset to floodlit night by the match clock (pure, cosmetic)
 js/demolition/framing.js what its camera frames: close on the fight, stragglers left to an arrow (pure, cosmetic)
@@ -153,6 +155,7 @@ js/airport/*.js        its view (view, jet, chute, pier, world, morning, luggage
 js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
 js/bobble.js   bobblehead art: every roster character as a caricature bobblehead (the Slugger's bat and syringe, the Looksmaxxer's phone, stick and ring light too), drawn from figure.js's pose
+js/fuse.js     fuse: many still parts drawn as one mesh per material (every 3D page)
 js/handreach.js HandReach: closes a model's fist round a handle wherever the poses put it (two-bone reach); sluggerprops.js, napoleonprops.js and professorprops.js extend it
 js/napoleonanim.js NapoleonAnimator: his stance, hand in his waistcoat, and the tantrum (pure, cosmetic)
 js/napoleonmoves.js Napoleon's hand-set key poses per move, with where his right fist is and what it holds points (pure)

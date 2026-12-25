@@ -7,8 +7,8 @@ It waits on John's verdict before any of it moves into the main game.
 ## Running it
 
 `python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|slugger|napoleon|professor|2p|watch|practice`
-(skip the menu; `&who=slugger` for practice), `?pace=slower|original` (slower otherwise), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it starts high on
-desktop, medium on touch, and steps down if frames run slow), `?seed=N` (the CPU's seed), `?mute`,
+(skip the menu; `&who=slugger` for practice), `?pace=slower|original` (slower otherwise), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it finds
+its own: see Smooth running), `?seed=N` (the CPU's seed), `?mute`,
 `?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button), `?room=CODE` (a friend's
 room), `?server=…` and `?rtc=0` as for the main game. For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
 It needs WebGL 2 and no fallback: without it the page says it couldn't start.
@@ -264,7 +264,8 @@ chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabi
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice ·
 `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `audio.js` ·
-`textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js`.
+`textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js` ·
+`warm.js` and `steady.js` smooth running.
 
 **The camera** (`Framing`, framing.js) would sooner stay close to the fight than show everybody. With
 three or four in, once the shot is wider than `FRAMING.soft`, whoever is adrift (sent flying, limp,
@@ -308,7 +309,7 @@ the way it goes, in the colours of whoever threw it, and only the one struck bli
 
 **The finish:** as a blow lands on somebody's last life, `findFinisher` (view.js) flies a copy of
 them (`koForecast`, render.js). If they will not come back, the page steps the fight at a third of
-the speed while they fly, the camera closes on them, black bars slide in, the light drops, a low
+the speed while they fly, the camera closes on them and stays level (`FLY`, view.js: it aims ahead of their flight and may look past the stage's edges), names and arrows go, black bars slide in, the light drops, a low
 sting plays, and the hit flash is cut short (held that long it looked washed out). The knockout itself then plays at half speed for a second. Only the page's step
 loop is slowed; the simulation is untouched. A knockout anywhere throws a geyser in the loser's
 colour back the way they left (`plume`, particles.js).
@@ -418,11 +419,42 @@ scuffs wear off in 6 to 10 s, a hit knocks some of the dust out in a cloud, and 
 keeps to clothes and limbs: faces stay clear on purpose, so leave `faceFrom` alone. Over 60 CPU matches a
 fighter is sooty 5% of the time and dusty 4%.
 
-**Cost:** still scenery is merged by material (`mergeStatic`, geo.js) and only rubble slots in use
-are drawn: with four fighters about 250–395 draw calls and 160–290k triangles a frame with shadows,
-falling as the site comes down. The evening, city and depth passes added about six draw calls and no
-measurable time in software rendering. Fill rate (post chain, three point lights, shadows) is
-unmeasured on real hardware.
+## Smooth running (both breakable stages)
+
+**Few draw calls:** `fuse(THREE, root, keep)` (js/fuse.js) draws every mesh under `root` that shares a
+material as one; what still moves on its own goes in `keep`. Use it on anything built of parts, props
+on the fighters too. The deck's chunks (pieces.js, `chunkMesh`) are one skinned mesh with a bone to a
+chunk. Over a whole four-fighter match (seed 65) that took the draw calls from 505 to 254 in the usual
+frame and from 755 to 298 in the worst, shadows and passes included, and the page's own work per frame
+from 5.2 to 4 ms; the picture is the same. About 480k triangles.
+
+**Nothing built mid-fight:** `warm()` (warm.js, `view.warm`) draws everything there is once on the
+loading screen, into an 8 × 8 corner, so that no program is built and no texture sent over later; it
+also puts the rubble engine through a second of falling blocks, whose first step is a slow one.
+Before, a first shield or a first knockout could hold the picture up. What breaks this, so don't:
+- a light shown or hidden (the number of lights is part of every program: set its intensity to 0);
+- a material made mid-fight of a kind that isn't on the stage at the start (give `warm` a spare);
+- `defines` that change (the depth passes take their number of samples as uniforms).
+
+**Drawn between steps:** everything that moves is drawn `alpha` of the way through the last step, the
+rubble, smoke, floppy bodies and ropes included, so that it glides on a 120 Hz screen and in the slow
+finish, where a step lasts three frames. Anything new that `step()` moves has to keep where it was.
+
+The camera's shake (`wobble`, view.js) is a smooth sway by the same clock, not a new jolt every frame: that was
+harsher the faster the screen, and three times as long in the slow finish.
+
+**A steady frame rate** (`Steady`, steady.js, pure): six steps of picture (`STEPS`: pixels,
+antialiasing, the depth passes), the best at the start on a desktop and the third on touch. A second
+with a quarter of the frames over 25 ms goes down a step, very slow ones two; four seconds of a little
+stutter also one. After a clean fight the next one tries a step up, but never one that was too much
+before. If three steps down make no difference (a screen that shows 30 a second) it goes back and stays.
+The step is kept in localStorage (`smash3d.picture`). `?quality=` turns all this off.
+
+**After a match** its fighters' shapes and skeletons are freed (`FighterView.dispose`), but not their
+materials: with the last of a kind goes its program, to be built again.
+
+Real graphics cards and phones are unmeasured: `?fps=1` shows frames a second, the slowest frame, the
+page's own work and the size of the picture.
 
 ## Not checked or not built
 

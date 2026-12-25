@@ -1,7 +1,7 @@
 // The escape slide as it looks (slide.js has the rules): the red box on the hood, and the slide itself,
 // fat tubes stacked two to a side with a grey run between them, bent afresh every frame: it whips out, wobbles,
 // dents and springs back where it is landed on, and at the end sags to the ground. Cosmetic only.
-import { box, mesh } from '../demolition/geo.js';
+import { box, fuse, mesh } from '../demolition/geo.js';
 import { GATE } from './gate.js';
 import { SLIDE } from './slide.js';
 
@@ -80,6 +80,7 @@ export class Chute {
     this.lever.position.set(-w / 2 - 1, h - 14, 2);
     this.lever.add(box(THREE, 3, 20, 4, pale, -2, 8, 0), mesh(THREE, new THREE.SphereGeometry(4, 12, 10), dark, -2, 19, 0));
     g.add(this.lever);
+    fuse(THREE, g, [this.lever]);
     jet.add(g);
     this.p = new THREE.Vector3();
     this.reset();

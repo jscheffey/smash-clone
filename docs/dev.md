@@ -70,6 +70,8 @@ tests/demolition-controls.test.js  its crane controls: what presses them, when t
 tests/demolition-loo.test.js  its portable toilet: when and where it comes, walking into it, through it and under it, its bowl, CPUs, rollback
 tests/demolition-front.test.js  the front page's line-up on both breakable stages, and the results' places and numbers
 tests/demolition-marks.test.js  soot, dust and scuffs on the fighters: who gets them, how they wear off
+tests/steady.test.js  how the breakable stages keep their frame rate: when the picture is turned down, up, or left
+tests/fuse.test.js  drawing many parts as one: same place, moving parts left alone, mirrored ones the right way out
 tests/demolition-room.test.js  fighters easing each other apart on both breakable stages, and passing round each other in the picture
 tests/demolition-framing.test.js  what its camera frames: a straggler left out of a crowd, never the person's own fighter or a duel
 tests/demolition-swings.test.js  its attack trails: every attack knows what it hits with, blades and wakes

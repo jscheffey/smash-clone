@@ -1,7 +1,7 @@
 // The jet you fight on, and its cousins parked across the apron: a small three-engined airliner of
 // our own, with the middle engine on top of the tail facing along the roof. Built about the same
 // coordinates as gate.js's GATE (scene: +y up), nose to the right. Cosmetic only.
-import { box, mergeStatic, mesh } from '../demolition/geo.js';
+import { box, fuse, mergeStatic, mesh } from '../demolition/geo.js';
 import { canvas } from '../demolition/textures.js';
 import { GATE } from './gate.js';
 
@@ -183,10 +183,25 @@ export const LIVERIES = {
   rust: { colors: ['#efe9dc', '#a3432c', '#2c3c5a'], name: 'BRISKET' },
 };
 
+/** What engines are made of: one set for them all, so that they can be drawn together. */
+let made = null;
+function metals(THREE) {
+  const metal = (color, metalness, roughness, side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ color, metalness, roughness, side });
+  made ??= {
+    blade: metal(0xaab4c0, 0.9, 0.3, THREE.DoubleSide),
+    cone: metal(0x2a2f3a, 0.5, 0.4),
+    mark: new THREE.MeshBasicMaterial({ color: 0xf4f6f8 }),
+    steel: metal(0xd8dee6, 0.9, 0.22),
+    inside: metal(0x252b36, 0.4, 0.6, THREE.BackSide),
+    pipe: metal(0x6a645e, 0.9, 0.35, THREE.DoubleSide),
+  };
+  return made;
+}
+
 /** An engine's fan: blades round a spinner, facing +x. */
 function fan(THREE, r) {
+  const { blade, cone: grey, mark: white } = metals(THREE);
   const group = new THREE.Group();
-  const blade = new THREE.MeshStandardMaterial({ color: 0xaab4c0, metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide });
   const n = 16;
   const blades = new THREE.InstancedMesh(new THREE.PlaneGeometry(r * 0.3, r * 0.82), blade, n);
   const o = new THREE.Object3D();
@@ -198,10 +213,10 @@ function fan(THREE, r) {
     o.updateMatrix();
     blades.setMatrixAt(i, o.matrix);
   }
-  const cone = mesh(THREE, new THREE.ConeGeometry(r * 0.22, r * 0.42, 20), new THREE.MeshStandardMaterial({ color: 0x2a2f3a, metalness: 0.5, roughness: 0.4 }), r * 0.14, 0, 0, { cast: false });
+  const cone = mesh(THREE, new THREE.ConeGeometry(r * 0.22, r * 0.42, 20), grey, r * 0.14, 0, 0, { cast: false });
   cone.rotation.z = -PI / 2;
   // A white comma on the spinner: how you see it turn.
-  const mark = mesh(THREE, new THREE.TorusGeometry(r * 0.12, r * 0.025, 6, 16, PI * 1.2), new THREE.MeshBasicMaterial({ color: 0xf4f6f8 }), r * 0.2, 0, 0, { cast: false, receive: false });
+  const mark = mesh(THREE, new THREE.TorusGeometry(r * 0.12, r * 0.025, 6, 16, PI * 1.2), white, r * 0.2, 0, 0, { cast: false, receive: false });
   mark.rotation.y = PI / 2;
   group.add(blades, cone, mark);
   return group;
@@ -213,16 +228,15 @@ function engine(THREE, back, front, r, material, dark) {
   const len = front - back;
   const ring = (k, s) => [back + len * k, r * s, -r * s, r * s];
   group.add(mesh(THREE, loft(THREE, [ring(0, 0.62), ring(0.12, 0.76), ring(0.4, 0.96), ring(0.72, 1), ring(0.93, 0.97), ring(0.985, 0.92)], { n: 2 }), material));
-  const steel = new THREE.MeshStandardMaterial({ color: 0xd8dee6, metalness: 0.9, roughness: 0.22 });
+  const { steel, inside, pipe: burnt } = metals(THREE);
   const lip = mesh(THREE, new THREE.TorusGeometry(r * 0.875, r * 0.095, 12, 48), steel, front - r * 0.05, 0, 0);
   lip.rotation.y = PI / 2;
   // Down the throat, and the jet pipe behind.
-  const inside = new THREE.MeshStandardMaterial({ color: 0x252b36, roughness: 0.6, metalness: 0.4, side: THREE.BackSide });
   const throat = mesh(THREE, new THREE.CylinderGeometry(r * 0.86, r * 0.8, len * 0.34, 36, 1, true), inside, front - len * 0.17, 0, 0, { cast: false });
   throat.rotation.z = -PI / 2;
   const wall = mesh(THREE, new THREE.CircleGeometry(r * 0.84, 36), dark, front - len * 0.33, 0, 0, { cast: false });
   wall.rotation.y = PI / 2;
-  const pipe = mesh(THREE, new THREE.CylinderGeometry(r * 0.6, r * 0.52, len * 0.14, 30, 1, true), new THREE.MeshStandardMaterial({ color: 0x6a645e, metalness: 0.9, roughness: 0.35, side: THREE.DoubleSide }), back - len * 0.05, 0, 0);
+  const pipe = mesh(THREE, new THREE.CylinderGeometry(r * 0.6, r * 0.52, len * 0.14, 30, 1, true), burnt, back - len * 0.05, 0, 0);
   pipe.rotation.z = -PI / 2;
   const plug = mesh(THREE, new THREE.ConeGeometry(r * 0.32, len * 0.26, 24), dark, back - len * 0.03, 0, 0, { cast: false });
   plug.rotation.z = PI / 2;
@@ -287,17 +301,20 @@ export function buildJet(THREE, mats, look = LIVERIES.home, simple = false) {
 
   const r = -pod.top / 2;
   const tail = engine(THREE, pod.left, pod.right, r, teal, dark);
+  tail.lip.material = tail.lip.material.clone(); // (this one glows)
   // Toed out toward the camera, so that its mouth and fan can be seen from the side.
   tail.group.rotation.y = -0.34;
   tail.group.position.set(5, r - 1, -8);
   // Only the big one swallows people; the two at its sides are for show, below the roof.
+  const pair = new THREE.Group();
   const sides = [1, -1].map((s) => {
     const m = engine(THREE, 6, 104, 27, white, dark);
     m.group.position.set(0, -54, s * 92);
     still.add(mesh(THREE, hull(THREE, [[96, -48, s * 50], [22, -48, s * 50], [22, -56, s * 50], [96, -56, s * 50]], [[90, -50, s * 70], [26, -50, s * 70], [26, -56, s * 70], [90, -56, s * 70]]), white));
-    group.add(m.group);
+    pair.add(m.group);
     return m;
   });
+  group.add(fuse(THREE, pair, sides.map((s) => s.fan)));
   group.add(tail.group);
 
   // Wheels.
@@ -309,18 +326,19 @@ export function buildJet(THREE, mats, look = LIVERIES.home, simple = false) {
   for (const [x, z] of [[236, 58], [236, -58], [452, 0]]) {
     gear.add(box(THREE, 9, 112, 9, hub, x, -168, z));
     gear.add(box(THREE, 5, 70, 5, hub, x - 14, -160, z).rotateZ(-0.42));
+    const axle = new THREE.Group();
     for (const dz of [-11, 11]) {
-      const w = new THREE.Group();
-      const t = mesh(THREE, tyre, rubber);
+      const t = mesh(THREE, tyre, rubber, 0, 0, dz);
       t.rotation.x = PI / 2;
-      const c = mesh(THREE, new THREE.CylinderGeometry(8, 8, 14, 5), hub, 0, 0, 0, { cast: false });
+      const c = mesh(THREE, new THREE.CylinderGeometry(8, 8, 14, 5), hub, 0, 0, dz, { cast: false });
       c.rotation.x = PI / 2;
-      w.add(t, c);
-      w.position.set(x, -GATE.apron.top + 17, z + dz);
-      gear.add(w);
-      wheels.push(w);
+      axle.add(t, c);
     }
+    axle.position.set(x, -GATE.apron.top + 17, z);
+    gear.add(fuse(THREE, axle));
+    wheels.push(axle);
   }
+  fuse(THREE, gear, wheels);
   group.add(gear);
 
   // Lights: the beacon under the belly and on the crest behind the hood, one on each wing tip.

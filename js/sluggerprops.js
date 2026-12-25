@@ -2,6 +2,7 @@
 // back, the syringe for the Juice, the fungo ball, the dreads tied back under his cap, both hands
 // on the bat, and his colour while juiced or crashed. Everything is
 // built here from primitives, in model units. Cosmetic: it only reads the fighter.
+import { fuse } from './fuse.js';
 import { HandReach, STRETCH } from './handreach.js';
 import { carry } from './sluggeranim.js';
 import { SluggerRage } from './sluggerrage.js';
@@ -113,6 +114,7 @@ export class SluggerProps extends HandReach {
     mesh(cyl(0.012, 0.28, 0.76), steel, this.syringe).name = 'needle';
     this.label = null;
     if (typeof document !== 'undefined') this.label = this.makeLabel(this.syringe);
+    fuse(THREE, this.syringe);
     this.syringe.scale.setScalar(0.85);
     this.syringe.visible = false;
     bones.handR.add(this.syringe);
@@ -126,7 +128,7 @@ export class SluggerProps extends HandReach {
       ring.position.z = turn * 0.085;
       ring.rotation.y = turn * 0.4;
     }
-    this.ball.visible = false;
+    fuse(THREE, this.ball).visible = false;
     model.mesh.add(this.ball);
     this.leftHand = new THREE.Vector3();
 
@@ -225,12 +227,13 @@ export class SluggerProps extends HandReach {
     this.tail.position.copy(tie).sub(head);
     model.bones.head.add(this.tail);
     // [sideways, how far down, how far back]
-    const bunch = [[-0.16, 0.19, 0.075], [-0.105, 0.25, 0.1], [-0.05, 0.22, 0.135], [0.005, 0.27, 0.11], [0.058, 0.21, 0.14],
+    const hanging = [[-0.16, 0.19, 0.075], [-0.105, 0.25, 0.1], [-0.05, 0.22, 0.135], [0.005, 0.27, 0.11], [0.058, 0.21, 0.14],
       [0.11, 0.25, 0.095], [0.165, 0.185, 0.075], [-0.07, 0.15, 0.15], [0.075, 0.145, 0.155]];
-    for (const [dx, down, back] of bunch) {
+    for (const [dx, down, back] of hanging) {
       dread([tie, tie.clone().add(at(dx * 0.45, -0.005, -back * 0.62)), tie.clone().add(at(dx * 0.85, -down * 0.45, -back)),
         tie.clone().add(at(dx, -down, -back * 0.88))], 0.031, 0.024, this.tail, tie);
     }
+    for (const bunch of [roots, this.tail]) fuse(THREE, bunch);
   }
 
   /** The mesh's colours as painted, flushed (juiced) and washed out (crashed). */

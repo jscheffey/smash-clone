@@ -66,6 +66,7 @@ class Sheet {
     scene.add(this.mesh);
     this.size = size;
     this.list = [];
+    this.shove = 0; // everything in the air moves this much further along x next step (the Airport's wind)
   }
 
   add(p) {
@@ -77,6 +78,10 @@ class Sheet {
   step() {
     let n = 0;
     for (const p of this.list) {
+      p.wx = p.x;
+      p.wy = p.y;
+      p.wz = p.z;
+      p.x += this.shove;
       if (++p.age >= p.life) continue;
       p.vx *= p.drag;
       p.vy = p.vy * p.drag - p.gravity;
@@ -93,20 +98,27 @@ class Sheet {
       this.list[n++] = p;
     }
     this.list.length = n;
+    this.shove = 0;
   }
 
-  draw() {
+  /** `alpha` of the way through the last step (which put each where it is from `wx`, `wy`, `wz`). */
+  draw(alpha = 1) {
+    this.mesh.visible = this.list.length > 0;
+    if (!this.mesh.visible) return;
+    const left = 1 - alpha;
     const { pos, shape, color } = this;
     const between = (a, b, t, i, alpha) => color.setXYZW(i, a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, alpha);
     this.list.forEach((p, i) => {
-      const k = p.age / p.life;
+      const age = Math.max(0, p.age - left);
+      const k = age / p.life;
       const grown = p.from + (p.to - p.from) * (1 - (1 - k) * (1 - k));
-      pos.setXYZ(i, p.x, p.y, p.z);
+      const { wx = p.x, wy = p.y, wz = p.z } = p;
+      pos.setXYZ(i, p.x + (wx - p.x) * left, p.y + (wy - p.y) * left, p.z + (wz - p.z) * left);
       if (p.stretch) {
         const speed = Math.hypot(p.vx, p.vy);
         shape.setXYZ(i, grown + speed * p.stretch, grown, Math.atan2(p.vy, p.vx));
-      } else shape.setXYZ(i, grown, grown, p.rot);
-      const fade = Math.min(1, p.age / p.rise) * (1 - k) ** p.fade;
+      } else shape.setXYZ(i, grown, grown, p.rot - p.spin * left);
+      const fade = Math.min(1, age / p.rise) * (1 - k) ** p.fade;
       if (p.ramp) {
         // Through several colours in turn: [age share, colour] stops.
         let j = 1;
@@ -161,6 +173,7 @@ export class Particles {
     this.lamp = new THREE.PointLight(0xffa040, 0, 700, 1);
     scene.add(this.lamp);
     this.ringGeo = new THREE.RingGeometry(0.93, 1, 48);
+    this.spare = new THREE.Mesh(this.ringGeo, this.ringMaterial(0xffffff, 0)); // never shown: it keeps the rings' program (warm.js)
   }
 
   reset() {
@@ -257,10 +270,22 @@ export class Particles {
     this.emit(this.light, { x, y, z, from: size * 0.5, to: size, life, color, alpha: 0.85, rise: 0.5, fade: 1.6, spin: 0 });
   }
 
+  /** Set ring `r` to how it is `age` steps after it went off. */
+  size(r, age) {
+    const k = Math.max(0, age) / r.life;
+    r.mesh.scale.setScalar(r.from + (r.to - r.from) * (1 - (1 - k) * (1 - k) * (1 - k)));
+    r.mesh.material.opacity = r.opacity * (1 - k) * (1 - k);
+  }
+
+  ringMaterial(color, opacity) {
+    const THREE = this.THREE;
+    return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  }
+
   /** A thin expanding ring. */
   ring(x, y, from, to, life, color = 0xffffff, opacity = 0.8, flat = false) {
     const THREE = this.THREE;
-    const mesh = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const mesh = new THREE.Mesh(this.ringGeo, this.ringMaterial(color, opacity));
     mesh.position.set(x, y, 28);
     if (flat) mesh.rotation.x = -Math.PI / 2 + 0.12;
     mesh.scale.setScalar(from);
@@ -435,9 +460,6 @@ export class Particles {
         this.rings.splice(i, 1);
         continue;
       }
-      const k = r.age / r.life;
-      r.mesh.scale.setScalar(r.from + (r.to - r.from) * (1 - (1 - k) * (1 - k) * (1 - k)));
-      r.mesh.material.opacity = r.opacity * (1 - k) * (1 - k);
     }
     this.lamp.intensity *= 0.86;
     if (this.lamp.intensity < 1) this.lamp.intensity = 0;
@@ -446,7 +468,8 @@ export class Particles {
     if (fire) this.lampAt(fire.x, fire.y + 40, 90 * Math.min(1, fire.left / 120) * (0.8 + Math.random() * 0.4));
   }
 
-  draw() {
-    for (const sheet of this.sheets()) sheet.draw();
+  draw(alpha = 1) {
+    for (const sheet of this.sheets()) sheet.draw(alpha);
+    for (const r of this.rings) this.size(r, r.age - 1 + alpha);
   }
 }

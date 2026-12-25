@@ -328,3 +328,8 @@ apart from the new effects.
   leading, a closed mesh with clean colour edges, and a timing bug fixed that froze his captured
   swing and roar between keys. Cosmetic only: no move's numbers changed.
 
+**Smoother breakable stages (2026-12-25):** half the draw calls for the same picture, everything built
+on the loading screen instead of mid-fight, rubble, smoke, floppy bodies and ropes drawn between steps,
+and a picture that turns itself down and up to keep the frame rate. See Smooth running in
+[demolition.md](demolition.md). Also fixed: at the Airport sooty fighters didn't smoke, and each rematch
+kept the last match's models in graphics memory. Needs a person: the frame rate on a real computer and phone.

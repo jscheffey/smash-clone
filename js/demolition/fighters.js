@@ -106,7 +106,7 @@ class FighterView {
 
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(19 * L.scale, 25 * L.scale, 40),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
     );
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 2;
@@ -181,7 +181,7 @@ class FighterView {
     this.facing.scale.x = f.facing >= 0 ? 1 : -1;
     if (this.model) {
       this.model.pose(f, this.L, alpha);
-      this.grapple.drawBody();
+      this.grapple.drawBody(alpha);
       const struck = this.struck > 0 && this.struck <= 3 && !this.calm && !throwing(f);
       this.model.flash(struck);
       // The bloom makes the usual flash too white.
@@ -218,8 +218,16 @@ class FighterView {
     }
   }
 
+  /** Off the stage, and off the graphics card: the next match makes its own. (Not the materials: with
+   *  the last of a kind goes its program, and that takes a while to build again.) */
   dispose(scene) {
     scene.remove(this.root, this.ring);
+    for (const part of [this.root, this.ring]) {
+      part.traverse((o) => {
+        o.geometry?.dispose();
+        o.skeleton?.dispose();
+      });
+    }
   }
 }
 

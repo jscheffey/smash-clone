@@ -77,7 +77,9 @@ machine), `chute.js` (the slide, bent afresh every frame, and its box), `rubble.
   from the side. The collision doesn't know.
 - A fighter in the engine is not drawn; the casing bulges as they go through.
 - Nothing is written on screen during a fight. The words on the scenery are signs.
-- Draw calls: 380 to 490 at high quality, the same as the Demolition Site.
+- Draw calls: about 310 at high quality. The engines share one set of materials (`metals`, jet.js) so that
+  they are drawn together. The lounge's lamps move with it but are never hidden: see Smooth running in
+  [demolition.md](demolition.md).
 
 ## Not checked
 

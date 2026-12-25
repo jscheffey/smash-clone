@@ -22,18 +22,28 @@ import { Pieces } from './pieces.js';
 import { Hang } from './sway.js';
 import { Post } from './post.js';
 import { SITE } from './site.js';
+import { STEPS, pixelRatio } from './steady.js';
 import { Swings } from './swings.js';
 import { createMaterials } from './textures.js';
+import { warm } from './warm.js';
 import { buildWorld } from './world.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const ease = (k) => k * k * (3 - 2 * k);
-
-export const QUALITY = {
-  high: { samples: 4, levels: 5, dof: 0.8, detail: 2, pixels: 2.8e6, ratio: 1.75, shadow: 2048 },
-  medium: { samples: 2, levels: 4, dof: 0.8, detail: 1, pixels: 1.6e6, ratio: 1.25, shadow: 2048 },
-  low: { samples: 0, levels: 3, dof: 0, detail: 0, pixels: 0.8e6, ratio: 1, shadow: 1024 },
+/** Camera shake at time `t` (steps), -0.5 to 0.5: a new way every couple of steps, and smoothly there,
+ *  so that it sways slowly in slow motion and is no harsher on a fast screen. `n`: which of several. */
+const wobble = (t, n) => {
+  const way = (i) => {
+    const s = Math.sin(i * 127.1 + n * 311.7) * 43758.5453;
+    return s - Math.floor(s) - 0.5;
+  };
+  const i = Math.floor(t / SHAKE_EVERY);
+  return way(i) + (way(i + 1) - way(i)) * ease(t / SHAKE_EVERY - i);
 };
+const SHAKE_EVERY = 1.8; // steps
+// The blow that wins: how far past the stage's edges the camera goes with whoever is flying (wu), and
+// how many steps of their flight it aims ahead (at FLY.snap of the way there a step, that keeps level).
+const FLY = { past: 260, snap: 0.3, lead: 0.7 / 0.3, back: 0.93 };
 
 // The front page's shot: at least so wide and so tall (wu), how far right of the middle they stand, and how high it looks.
 const CAST_SHOT = { width: 640, tall: 285, left: 0, y: -44 };
@@ -59,7 +69,7 @@ export class DemolitionView {
     this.gear = new Gear(THREE, this.scene); // shots, and what fighters leave on the stage
     this.v = new THREE.Vector3();
     this.sooty = new THREE.Color(0x1a1716);
-    this.quality = 'high';
+    this.level = 0; // how good a picture, 0 the best (STEPS in steady.js)
     this.size = { w: 1, h: 1, dpr: 1 };
     this.inset = 0; // CSS px of the left of the picture the page covers
     this.attract = false;
@@ -118,9 +128,10 @@ export class DemolitionView {
   /** A last touch on the camera, after everything else has placed it. */
   leanCamera() {}
 
-  setQuality(name) {
-    const q = QUALITY[name];
-    this.quality = name;
+  /** `level`: which of STEPS (steady.js) to draw at. */
+  setQuality(level) {
+    const q = STEPS[level];
+    this.level = level;
     this.post.setQuality(q);
     if (this.sun.shadow.mapSize.x !== q.shadow) {
       this.sun.shadow.mapSize.set(q.shadow, q.shadow);
@@ -132,9 +143,7 @@ export class DemolitionView {
 
   resize(w, h, dpr) {
     this.size = { w, h, dpr };
-    const q = QUALITY[this.quality];
-    const ratio = Math.min(dpr, q.ratio, Math.sqrt(q.pixels / Math.max(1, w * h)));
-    this.renderer.setPixelRatio(ratio);
+    this.renderer.setPixelRatio(pixelRatio(this.level, w, h, dpr));
     this.renderer.setSize(w, h, false);
     const buffer = this.renderer.getDrawingBufferSize(new this.THREE.Vector2());
     this.post.resize(buffer.x, buffer.y);
@@ -142,11 +151,23 @@ export class DemolitionView {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Get the graphics card ready for all there is, and for what is only made mid-fight (warm.js). */
+  async warm(game) {
+    this.draw(game, 1);
+    this.debris.warm();
+    await warm(this.THREE, this, {
+      objects: [this.particles.spare, this.swings.spare],
+      materials: [this.mats],
+      bodies: [...this.fighters.views.values()].map((v) => v.facing),
+    });
+  }
+
   resetCamera() {
     this.framing.reset();
     this.shot = null;
     this.prevShot = null;
     this.trauma = 0;
+    this.past = 0; // how far past the edges it may look just now, 0..1
     this.punch = null;
     this.waves = [];
     this.flashAmount = 0;
@@ -213,7 +234,7 @@ export class DemolitionView {
   }
 
   /** Smoke off whoever is black with soot, and the dust that a hit knocks out of them. */
-  smoulder(game) {
+  dirty(game) {
     const p = this.particles;
     for (const f of game.fighters) {
       if (f.out) continue;
@@ -524,7 +545,7 @@ export class DemolitionView {
       this.shake(e.cause === 'collapse' ? 0.16 : 0.4);
       if (e.cause === 'smash') this.zoom(x, y, 0.12, 40);
     } else if (e.kind === 'deck') {
-      this.debris.breakSlab(e, this.pieces.chunks[e.i], this.pieces.chunkMaterials);
+      this.debris.breakSlab(e, this.pieces.chunks[e.i], this.pieces.chunkMesh);
       p.crumble(x, y, 130, 40, c.concrete, 9);
       this.debris.crumbs(x, y, 0, 0, 3, 22, 'rubble', [5, 13]);
       p.sparks(x - 60, y, 6, 6);
@@ -635,7 +656,7 @@ export class DemolitionView {
       this.cast.x += ((f ? f.x : 0) - this.cast.x) * 0.06;
     }
     this.fighters.step(game, events, [...this.alarms(game.site), ...this.gear.alarms(game)], this.cast);
-    this.smoulder(game);
+    this.dirty(game);
     for (const f of game.fighters) if (!f.out) this.swings.step(f, this.fighters.of(f, game), this.particles.shed);
     this.hang.step(game, events);
     this.lumps.step(game, this.particles);
@@ -666,12 +687,19 @@ export class DemolitionView {
   stepCamera(game) {
     const aspect = this.camera.aspect;
     const view = view3d(game.stage, aspect);
+    const flying = this.finisher && game.fighters.find((o) => o.id === this.finisher.id);
+    this.past = flying ? 1 : this.past * FLY.back;
+    view.left -= FLY.past * this.past;
+    view.right += FLY.past * this.past;
+    view.top -= FLY.past * this.past;
     // After the last knockout, keep its burst in the picture for a moment.
     const burst = this.koAt && game.phase === 'over' && ++this.koAt.age < 40;
     let target = this.framing.step(game, view, aspect, this.mine, burst ? [{ x: this.koAt.x, y: this.koAt.y, pull: 1 }] : []);
     // The winning blow: close on whoever is flying.
-    const flying = this.finisher && game.fighters.find((o) => o.id === this.finisher.id);
-    if (flying) target = clampShot({ x: flying.x, y: flying.y - 50, w: CAMERA3D.punchWidth + 40 }, view, aspect);
+    if (flying) {
+      const lead = flying.hitpause > 0 ? 0 : FLY.lead;
+      target = clampShot({ x: flying.x + flying.vx * lead, y: flying.y - 50 + flying.vy * lead, w: CAMERA3D.punchWidth + 40 }, view, aspect);
+    }
     // And then the winner, close, sitting high enough to clear the results under them.
     const winner = game.phase === 'over' && game.frame - game.overFrame > 30 && game.fighters.find((o) => o.id === game.winner && !o.out);
     if (winner) {
@@ -679,7 +707,7 @@ export class DemolitionView {
       target = clampShot({ x: winner.x, y: winner.y - 0.18 * h, w: (1.46 * h + 107) * aspect }, view, aspect);
     }
     this.prevShot = this.shot ?? target;
-    this.shot = this.shot ? stepShot(this.shot, target, view, aspect, flying ? 0.3 : winner ? 0.08 : 0) : target;
+    this.shot = this.shot ? stepShot(this.shot, target, view, aspect, flying ? FLY.snap : winner ? 0.08 : 0) : target;
     if (this.punch && ++this.punch.age >= this.punch.life) this.punch = null;
   }
 
@@ -730,11 +758,11 @@ export class DemolitionView {
     const dist = Math.hypot(dx, dz);
     const heading = Math.atan2(dx, dz) + yaw;
     const trauma = this.trauma * this.trauma;
-    const jx = (Math.random() - 0.5) * 44 * trauma;
-    const jy = (Math.random() - 0.5) * 44 * trauma;
+    const jx = wobble(t, 1) * 44 * trauma;
+    const jy = wobble(t, 2) * 44 * trauma;
     this.camera.position.set(tx + Math.sin(heading) * dist + jx, ty + dy + pitch * dist + jy, tz + Math.cos(heading) * dist);
     this.camera.lookAt(tx + jx * 0.6, ty + jy * 0.6, tz);
-    this.camera.rotateZ((Math.random() - 0.5) * 0.02 * trauma);
+    this.camera.rotateZ(wobble(t, 3) * 0.02 * trauma);
     this.leanCamera(game, alpha);
     this.camera.updateMatrixWorld();
     this.post.composite.uniforms.focus.value = Math.hypot(dist, dy);
@@ -763,8 +791,8 @@ export class DemolitionView {
     this.lumps.draw(game, alpha, this.mine, SLOT_COLORS);
     this.fighters.drawHands(game, this.lumps);
     this.gear.draw(game, alpha, t);
-    this.debris.draw();
-    this.particles.draw();
+    this.debris.draw(alpha);
+    this.particles.draw(alpha);
     this.drawStage(game, alpha, t);
     this.fighters.light(this.world.night);
     this.placeCamera(game, alpha, this.clock + alpha);
