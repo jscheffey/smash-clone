@@ -30,6 +30,7 @@ const nearestTurn = (a, target) => a - TAU * Math.round((a - target) / TAU);
 /** Spring settings [stiffness, damping] per 1/60 s step. Lower damping overshoots more. */
 export const SPRINGS = {
   snap: [0.62, 1.05], // a strike: there in two steps, a touch past it
+  feet: [0.8, 1], // a running foot: gait() has no jerks in it to smooth, and lagging behind it a foot skates
   quick: [0.3, 0.72],
   loose: [0.13, 0.42], // settling back, walking about
   lazy: [0.07, 0.3], // head, wrists
@@ -85,7 +86,7 @@ export function gait(p, stride, stance = 0.4) {
  */
 export function runCycle(speed, over, leg) {
   const k = Math.min(1, speed);
-  const stride = leg * (0.24 + 0.3 * k);
+  const stride = leg * (0.24 + 0.33 * k);
   const stance = lerp(0.44, 0.27, k);
   const rate = clamp((over * stance * RUN.slip) / (2 * stride), RUN.rate[0], RUN.rate[1]);
   // Legs too short for the speed don't whirl: they bound, each foot down for less of the cycle.
@@ -340,7 +341,7 @@ export class Animator {
                   : body;
       springs[k] = this.springs[name];
     }
-    if (running) for (const k of ['footNx', 'footNy', 'footFx', 'footFy', 'hipY']) springs[k] = this.springs.snap;
+    if (running) for (const k of ['footNx', 'footNy', 'footFx', 'footFy', 'hipY']) springs[k] = this.springs.feet;
     return { target: T, springs };
   }
 

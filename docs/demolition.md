@@ -467,7 +467,7 @@ back at a third of the Slugger's speed, half of Napoleon's and 0.7 of Chud's, so
 quicker legs and longer steps for the two who run by motion capture (Chud and the Slugger). The others' run cycle
 (`runCycle` and `gait`, js/anim3d.js) works its step length and rate out from the speed, so their feet match by
 themselves, and it has no corners in it: a foot is set down and picked up without a jerk. A new fighter with a
-captured run (a planted foot now goes back at 0.8 to 1.1 of the speed for all five): measure the foot's speed at a full run and add it to `FOOT_SPEED`.
+captured run (in whole CPU matches a planted foot goes back at 0.83 to 1.05 of the speed for all five; its springs, `feet` in anim3d.js, are stiff because a foot that lags its target skates): measure the foot's speed at a full run and add it to `FOOT_SPEED`.
 
 Over four CPU matches (73,000 poses): joints that jump more than 0.22 of a height in one step went from
 685 to 111, and those left are blows and strikes. A finer measure since (a joint whose speed changes by more than 0.09 of
