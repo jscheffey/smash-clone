@@ -457,3 +457,85 @@ test('a Demolition Site page and a main-game page do not play each other', () =>
   assert.equal(env.host.state, 'pick', 'the room stays open for another guest');
   assert.equal(env.host.people.length, 1);
 });
+
+test('nobody waits for someone who has wandered off: the host starts without them, now and for the rematch', () => {
+  const env = room({ guests: 2 });
+  env.host.setRules({ cpus: 3 });
+  env.host.setPick('pip', true);
+  env.s[1].setPick('brawler', true);
+  env.run(300);
+  assert.equal(env.host.start(), false, 'seat 2 has not answered');
+  assert.equal(env.host.canSkip, true);
+  assert.equal(env.host.startWithout(), true);
+  env.run(300);
+  assert.deepEqual(env.host.spec.players.map((p) => p.seat), [0, 1, null, null], 'a CPU has their place');
+  assert.equal(env.s[1].state, 'match');
+  assert.equal(env.s[2].state, 'pick');
+  assert.equal(env.s[2].playing, true);
+  playOut(env, [0, 1]);
+  for (const i of [0, 1]) env.s[i].showResults();
+  env.host.again();
+  env.s[1].again();
+  env.run(300);
+  assert.equal(env.host.state, 'match', 'the rematch does not wait for them either');
+  // Back from the kitchen: ready again, they are in the next one, and waited for again.
+  env.s[2].setPick('kettle', true);
+  env.run(300);
+  assert.equal(env.host.people[2].away, false);
+  playOut(env, [0, 1]);
+  for (const i of [0, 1]) env.s[i].showResults();
+  env.host.again();
+  env.s[1].again();
+  env.run(300);
+  assert.deepEqual(env.host.spec.players.map((p) => p.seat), [0, 1, 2, null]);
+  assert.equal(env.s[2].state, 'match');
+});
+
+test('someone still on the results when the others start again goes back to the pick', () => {
+  const env = room({ guests: 2 });
+  begin(env);
+  playOut(env);
+  for (const i of env.present) env.s[i].showResults();
+  env.host.again();
+  env.s[1].again();
+  env.run(300);
+  assert.equal(env.host.state, 'results');
+  assert.equal(env.host.startWithout(), true);
+  env.run(300);
+  assert.equal(env.s[1].state, 'match');
+  assert.equal(env.s[2].state, 'pick');
+  assert.equal(env.s[2].playing, true);
+});
+
+test('the host can put someone out of the room, even mid-match', () => {
+  const env = room({ guests: 2 });
+  begin(env);
+  env.run(1000, 'cpu');
+  env.s[1].remove(2);
+  assert.equal(env.s[1].people.length, 3, 'a guest cannot');
+  env.host.remove(2);
+  env.run(500, 'cpu');
+  assert.equal(env.s[2].state, 'lost');
+  assert.equal(env.s[2].reason, 'removed');
+  assert.ok(env.notes[0].includes('kick'));
+  assert.equal(env.host.state, 'match');
+  env.present.delete(2);
+  playOut(env);
+});
+
+test('guests are told when the host has gone quiet, and play goes on when they are back', () => {
+  const env = room({ guests: 2, jitter: 0, loss: 0 });
+  begin(env);
+  env.run(1000, 'cpu');
+  assert.equal(env.s[1].heldUp, null);
+  env.frozen.add(0);
+  env.run(3000, 'cpu');
+  assert.equal(env.s[1].heldUp, 'others');
+  env.run(6000, 'cpu');
+  assert.equal(env.s[1].heldUp, 'host');
+  assert.equal(env.s[1].state, 'match');
+  env.frozen.delete(0);
+  env.run(1000, 'cpu');
+  assert.equal(env.s[1].heldUp, null);
+  playOut(env);
+});

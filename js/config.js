@@ -50,7 +50,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 8,
+  protocol: 9,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -61,6 +61,7 @@ export const ONLINE = {
   // Host: a guest whose inputs have held the match up for this many of the host's own steps (5 s)
   // is left out of it, and a CPU plays their fighter so the others can carry on.
   dropAfter: 300,
+  heldAfter: 120, // guest: say that the match is waiting once the host's inputs have stood still this many steps
   rtcTimeout: 8000, // the direct (WebRTC) channel didn't open in this long: relay through the server
   relayBatch: 3, // through the server, game messages go out every this many steps (saves requests)
   // The server says a page left but its channels still look open: gone if this long passes with
@@ -174,6 +175,9 @@ export const COMBAT = {
   grabEscapePush: 5,
   grabEscapeHop: 4,
   grabEscapeLag: 16,
+  // Thrown or wriggled free, nobody can catch it again until it has been out of hitstun this many
+  // frames: without it a down throw could be regrabbed for ever (tests/regrab.test.js).
+  grabGuard: 45,
   // Where the victim hangs: in front of the grabber's hurtbox, overlapping it by grabHoldOverlap,
   // feet grabHoldLift off the ground (a character may set its own `grabHold: { x, lift }`).
   grabHoldOverlap: 8,

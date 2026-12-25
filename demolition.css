@@ -376,6 +376,8 @@ body.touch .d-keys { display: none; }
 .d-seats li:nth-child(2) { --slot: #3da5ff; }
 .d-seats li:nth-child(3) { --slot: #ffc93c; }
 .d-seats li:nth-child(4) { --slot: #4be07a; }
+.d-seats li button { padding: 0 9px; font-size: 0.8em; border-width: 1px; border-radius: 6px; }
+.d-seats li:has(button) { grid-template-columns: 4.5em 1fr auto auto; }
 .d-seats li.me { background: rgba(70, 46, 40, 0.92); }
 .d-seats li.empty { opacity: 0.5; }
 .d-seats .who { font-weight: 800; }

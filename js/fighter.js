@@ -147,6 +147,7 @@ export class Fighter {
     this.holding = null; // id of the fighter this one holds (state `grabbing`, or a pummel/throw)
     this.grabbedBy = null; // id of the fighter holding this one (state `grabbed`)
     this.grabTimer = 0; // while grabbed: frames left until it wriggles free (mashing cuts it)
+    this.grabGuard = 0; // frames before anyone can catch it again (counted out of hitstun)
     this.pullX = 0; // just grabbed: how much of the way into the holder's hands is left (wu)
     this.pullY = 0;
     this.prevDirX = 0; // the previous unfrozen step's held direction: new directions mash and throw
@@ -273,7 +274,7 @@ export class Fighter {
     this.hitIds.length = 0;
     this.resetLedge();
     this.holding = this.grabbedBy = null; // Game's syncGrabs lets the other one go
-    this.grabTimer = 0;
+    this.grabTimer = this.grabGuard = 0;
     this.bodyHit = null;
     this.resetRally();
     this.splat = 0;
@@ -342,6 +343,7 @@ export class Fighter {
     if (this.hatOff > 0) this.hatOff++;
     if (this.warpLock > 0) this.warpLock--;
     if (this.floating > 0) this.floating--;
+    if (this.grabGuard > 0 && this.state !== 'hitstun') this.grabGuard--;
     // Wriggle free: a shield press in the middle of a combo (rally 2+), once per stock.
     if (this.shieldBuffer > 0 && this.canEscape) this.wriggleFree();
     // Stuck to a wall or ceiling: hold there (the hitstun clock waits), then peel off.

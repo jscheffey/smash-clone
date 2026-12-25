@@ -37,13 +37,33 @@ export class FixedStepper {
 }
 
 /**
+ * A clock for a hidden tab: calls `tick()` about sixty times a second. The page's own timers slow to
+ * one a second there; a worker's don't. Returns a function that stops it.
+ */
+function hiddenClock(tick) {
+  try {
+    const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 16)'], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    worker.onmessage = tick;
+    return () => worker.terminate();
+  } catch {
+    const id = setInterval(tick, 16);
+    return () => clearInterval(id);
+  }
+}
+
+/**
  * Drive `step()` at a fixed 60 Hz from requestAnimationFrame and call `render(alpha, now)` once
  * per display frame, whatever the display's refresh rate (60, 120, or 30 in iOS Low Power Mode).
+ * A hidden tab stands still, unless `whileHidden()` says to go on stepping without drawing: an online
+ * match has other people in it, who would all wait for this page.
  */
-export function startLoop({ step, render, stepper = new FixedStepper() }) {
+export function startLoop({ step, render, whileHidden = () => false, stepper = new FixedStepper() }) {
   const stats = { frames: 0, steps: 0 };
   let last = null;
   let raf = 0;
+  let stopHidden = null;
 
   const frame = (now) => {
     raf = requestAnimationFrame(frame);
@@ -56,10 +76,21 @@ export function startLoop({ step, render, stepper = new FixedStepper() }) {
   };
 
   // Hidden tabs get no rAF. On return, start timing afresh rather than catching up.
+  const unseen = () => {
+    const now = performance.now();
+    const steps = whileHidden() ? stepper.advance(now - last) : 0;
+    last = now;
+    for (let i = 0; i < steps; i++) step();
+    stats.steps += steps;
+  };
   const onVisibility = () => {
+    stopHidden?.();
+    stopHidden = null;
     if (document.hidden) {
       cancelAnimationFrame(raf);
       raf = 0;
+      last = performance.now();
+      stopHidden = hiddenClock(unseen);
     } else if (!raf) {
       last = null;
       stepper.reset();
@@ -75,6 +106,8 @@ export function startLoop({ step, render, stepper = new FixedStepper() }) {
     stop() {
       cancelAnimationFrame(raf);
       raf = 0;
+      stopHidden?.();
+      stopHidden = null;
       document.removeEventListener('visibilitychange', onVisibility);
     },
   };

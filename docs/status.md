@@ -375,3 +375,8 @@ no longer washes out whoever is in front of it (post.js: glare and bloom near th
 pose, and on a ledge one hand held on to nothing and the climb was a lift. Now (js/evade.js) Chud and the Professor
 tuck and roll, Juice Boy tumbles, the Slugger slides feet first and Napoleon turns on his toes; a dodge curls up and
 spins; and they hang from both hands and climb knee first. Only the picture: timings and hurtboxes are as they were.
+
+**A safe night with friends (2026-12-25):** from a review by six agents (plan: "Smash Clone: next steps"). No more
+regrab loops ([grabs.md](grabs.md)); an online match goes on while someone's tab is in the background; the host can
+start without whoever wandered off, or remove them; guests are told when the match is waiting; and all five fighters
+can be picked in the breakable stages' rooms. `ONLINE.protocol` 9. See [online.md](online.md).

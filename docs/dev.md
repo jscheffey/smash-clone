@@ -6,6 +6,7 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
 
 - Serve: `python3 -m http.server 8000` and open http://localhost:8000. ES modules don't load from `file://`.
 - Test: `npm test` (runs `node --test`, Node 20+). Tests live in `tests/` and cover the pure modules.
+  GitHub runs them on every pull request and on main (.github/workflows/test.yml).
 - `?debug` or the backquote key opens the debug overlay: render fps, sim steps/s (should read 60),
   each fighter's state, percent, hit-pause, position and velocity, the player's buffers, and the
   collision boxes, surfaces and camera box drawn over the game.

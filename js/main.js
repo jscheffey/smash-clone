@@ -361,7 +361,8 @@ app.showMenu = showMenu;
 function rematch() {
   if (app.mode !== 'online') return startMatch();
   if (!app.online || app.online.over) return;
-  app.online.again();
+  if (app.online.me.again && app.online.canSkip) app.online.startWithout();
+  else app.online.again();
   pump();
   screens.updateRematch();
 }
@@ -392,6 +393,7 @@ const ERRORS = {
   closed: 'Connection lost.',
   left: 'Your opponent left.',
   hostLeft: 'The host left, so the room has closed.',
+  removed: 'The host took you out of the room.',
   version: 'You and your friend have different versions of the game. Both reload the page, then make a new room.',
 };
 
@@ -563,7 +565,7 @@ function showNetinfo() {
   const st = s.stats;
   if (st && debug.enabled) parts.push(`rollbacks ${st.rollbacks}`, `stalls ${st.stalls}`, `desyncs ${st.desyncs}`);
   // A note gets its own line, to stay clear of the HUD cards.
-  netinfoEl.textContent = parts.join(' · ') + (netNote ? `\n${netNote.text}` : '');
+  netinfoEl.textContent = parts.join(' · ') + (netNote ? `\n${netNote.text}` : '') + (s.heldUp ? `\n${s.heldUp === 'host' ? 'THE HOST HAS GONE QUIET' : 'WAITING FOR THE OTHERS'}` : '');
   netinfoEl.classList.toggle('slow', s.rtt !== null && s.rtt > 150);
 }
 
@@ -617,7 +619,12 @@ app.onlineCpuPick = (i, character) => {
   pump();
 };
 app.onlineStart = () => {
-  app.online?.start();
+  if (app.online?.canSkip) app.online.startWithout();
+  else app.online?.start();
+  pump();
+};
+app.onlineRemove = (seat) => {
+  app.online?.remove(seat);
   pump();
 };
 
@@ -818,6 +825,8 @@ const loop = startLoop({
     sound.playEvents([...renderer.takeCues(), ...events], game.frame); // a KO hit's boom first
     debug.onStep(frames);
   },
+  // Online the others play on, so this page does too; a replay or a menu can wait.
+  whileHidden: () => app.mode === 'online' && !!app.online && (app.screen === 'match' || app.screen === 'results'),
   render(alpha, now) {
     if (app.game) renderer.draw(app.game, alpha);
     if (clips.recording) clips.frame(clipFrom);

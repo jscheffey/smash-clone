@@ -293,6 +293,7 @@ function results() {
   }));
   $('to-lobby').hidden = !online;
   $('other-pace').hidden = online; // (online the host picks it, in the room)
+  $('without').hidden = true;
   $('to-menu').querySelector('b').textContent = online ? 'Leave' : 'Menu';
   $('rematch').hidden = !online;
   $('rematch').textContent = '';
@@ -306,6 +307,7 @@ function rematchStatus(session) {
   const others = session.people.filter((p) => !p.me);
   const ready = others.filter((p) => p.in).length;
   $('again').disabled = session.me.again;
+  $('without').hidden = !session.canSkip;
   $('rematch').textContent = session.me.again
     ? `Waiting for the others (${ready} of ${others.length} ready)`
     : ready ? `${ready} of ${others.length} want another` : '';
@@ -314,6 +316,7 @@ function rematchStatus(session) {
 const lobby = new Lobby($('rooms'), $('net'), params, {
   level: () => level,
   pace: () => pace,
+  fighter: () => learner,
   show() {
     if (screen === 'online') return;
     backdrop();
@@ -462,6 +465,9 @@ document.addEventListener('click', (e) => {
     lobby.session?.again();
     lobby.tick(); // the host's press may start the next one at once
     if (screen === 'results' && lobby.session) rematchStatus(lobby.session);
+  } else if (b.id === 'without') {
+    lobby.session?.startWithout();
+    lobby.tick();
   } else if (b.id === 'to-lobby') {
     lobby.session?.back();
     lobby.tick();
@@ -596,6 +602,7 @@ async function boot() {
       meter.work += performance.now() - began;
     },
     render,
+    whileHidden: () => !!lobby.session && game === lobby.session.game,
   });
   // For screenshots and checks: __demo.loop.stop(), then __demo.advance(frames) and __demo.draw().
   window.__demo = {

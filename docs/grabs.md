@@ -25,6 +25,9 @@ Grab input, grab boxes, holding, mashing, pummels, the four throws, thrown-body 
     mash (a fresh attack/jump/special/shield press or a new direction) takes `grabMashFrames` (5)
     off. At 0 it escapes (not mid-throw): `grabescape`, the victim hops away, the grabber is in
     `landing` for `grabEscapeLag`.
+  - **No regrabs:** thrown or wriggled free, nobody can catch a fighter again until `grabGuard` (45) frames after
+    its hitstun ends. Before this, a well-timed down throw could be regrabbed until the KO (Pip on Juice Boy, 9 to 60 times).
+    CPUs never down-throw, so no bot match showed it; tests/regrab.test.js tries every pairing.
   - **While holding:** attack → `pummel` (`pummelAt` frame: `damage`, `pummelHitpause`, no launch,
     event `pummel`; back to `grabbing` after). A *new* direction throws (▲ `uthrow`, ▼ `dthrow`,
     toward facing `fthrow`, away `bthrow`); a direction already held when the grab caught counts

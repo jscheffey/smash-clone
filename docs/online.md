@@ -44,7 +44,11 @@ over the fight.
 | What happens | What the others see |
 |---|---|
 | A guest leaves mid-match (menu, closed tab) | A CPU takes their fighter (`P3 LEFT · A CPU PLAYS ON`, tagged CPU) and the match goes on. A closed tab says `bye`; one that just vanishes is noticed `ONLINE.goneAfter` (1.5 s) after the room server says so, with the others frozen until then |
-| A guest's page stops sending inputs (frozen or backgrounded tab) | After `ONLINE.dropAfter` of the host's steps (5 s) the host drops them the same way. They stay in the room and are in the next match |
+| Someone's tab is in the background | Nothing: startLoop's `whileHidden` keeps it stepping without drawing, off a worker's timer (a page's own slow to one a second there). Their fighter stands still |
+| A guest's page stops sending inputs (frozen, asleep) | After `ONLINE.dropAfter` of the host's steps (5 s) the host drops them the same way. They stay in the room and are in the next match |
+| The host's page stops | The guests' readout says they are waiting (`heldUp`: 'others' after 2 s, 'host' after 7 s). It carries on when the host comes back |
+| Someone doesn't press Ready or Rematch | The host can **START WITHOUT THEM** (`canSkip`, `startWithout`): they sit it out and are marked away, and nobody waits for them until they press something. A guest dropped for stalling is away too |
+| The host presses **REMOVE** by a name | "The host took you out of the room." The link still lets them back in |
 | Nothing at all heard for `ONLINE.lostAfter` (5 s) | As if they left |
 | Every guest leaves mid-match | The host goes back to the select with the room still open |
 | The host leaves or vanishes | The room is over: "The host left, so the room has closed." |
