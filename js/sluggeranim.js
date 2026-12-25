@@ -6,8 +6,6 @@ import { through } from './curve.js';
 import { GUARD, SLUGGER_MOVES } from './sluggermoves.js';
 
 const PI = Math.PI;
-const DOWN = PI / 2;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** His legs, measured off the model (assets/slugger.glb). */
 export const SLUGGER_BODY = {
