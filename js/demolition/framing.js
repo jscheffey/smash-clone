@@ -32,7 +32,7 @@ export const FRAMING = {
 };
 
 // How quickly the camera answers, per step: moving, pulling back and closing in.
-export const GLIDE = { move: 0.24, out: 0.3, in: 0.09 };
+export const GLIDE = { move: 0.24, out: 0.3, in: 0.09, most: 0.05 }; // (`most`: of the picture's width, the furthest it pulls back in a step)
 
 /**
  * One step of the camera from `shot` toward `target`, `last` being where it was a step before. It
@@ -44,7 +44,8 @@ export function glide(shot, last, target, view, aspect) {
     const v = (shot[k] - last[k] + w * w * (target[k] - shot[k])) / (1 + 2 * w + w * w);
     return shot[k] + v;
   };
-  return clampShot({ x: go('x', GLIDE.move), y: go('y', GLIDE.move), w: go('w', target.w > shot.w ? GLIDE.out : GLIDE.in) }, view, aspect);
+  const w = Math.min(go('w', target.w > shot.w ? GLIDE.out : GLIDE.in), shot.w * (1 + GLIDE.most));
+  return clampShot({ x: go('x', GLIDE.move), y: go('y', GLIDE.move), w }, view, aspect);
 }
 
 /** Which floor `f` is at: 0 the deck, 1 the base below it, or null: flying, out wide or way up. */

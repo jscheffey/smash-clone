@@ -228,7 +228,7 @@ function keyHelp(kind) {
   const page = [['Esc', kind === 'online' ? 'leave' : 'menu'], ...(kind === 'online' ? [] : [['R', 'restart'], ['P', 'other pace']])];
   if (kind === 'watch') return group(page, '', 'page');
   if (kind === 'practice') return group([['← →', 'run'], ['↑', 'jump, twice for a second one'], ...page]);
-  const tip = venue.tip ? `<div class="tip">${venue.tip}</div>` : '';
+  const tip = `${venue.tip ? `<div class="tip">${venue.tip}</div>` : ''}<div class="tip">Knocked limp? When your marker flashes, press any button to come round</div>`;
   if (kind === '2p') {
     return group([['A D', 'run'], ['W', 'jump'], ['F', 'attack'], ['E', 'special'], ['G', 'shield'], ['G + F', 'grab or lift']], 'P1')
       + group([['← →', 'run'], ['↑', 'jump'], ['/', 'attack'], [';', 'special'], [',', 'shield'], [', + /', 'grab or lift']], 'P2') + tip;

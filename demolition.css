@@ -132,6 +132,9 @@ body.demolition { background: #14111f; font-family: var(--font); }
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 #hud .tag { filter: drop-shadow(0 0 1.5px rgba(8, 6, 16, 0.95)); }
+/* Knocked limp and falling: any button now. */
+#hud .tag.ready::after { width: 27px; height: 18px; animation: ready 0.2s steps(2, jump-none) infinite alternate; }
+@keyframes ready { from { background: var(--slot); } to { background: #fff; } }
 
 /* Whoever is off the screen: their face at its edge, pointing their way. */
 #hud .away { position: absolute; top: 0; left: 0; width: 52px; height: 52px; filter: drop-shadow(0 2px 5px rgba(8, 6, 16, 0.7)); }
