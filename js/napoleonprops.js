@@ -114,7 +114,8 @@ export class NapoleonProps extends HandReach {
   sabre() {
     const { THREE, std, solid } = this;
     const g = new THREE.Group();
-    const steel = std(0xe4eaf4, { metalness: 0.75, roughness: 0.22 });
+    // Broad and bright: a true sabre's width and steel vanish against a sky.
+    const steel = std(0xf2f6ff, { metalness: 0.25, roughness: 0.3, emissive: 0x6d7688 });
     const brass = std(GOLD, { metalness: 0.45, roughness: 0.3 });
     // The blade curves up to its point.
     const long = 1.34;
@@ -123,12 +124,12 @@ export class NapoleonProps extends HandReach {
     const edge = [];
     for (let i = 0; i <= 16; i++) {
       const u = i / 16;
-      const w = u < 0.8 ? 0.062 - 0.012 * u : 0.052 * Math.sqrt(Math.max(0, (1 - u) / 0.2));
-      back.push([0.12 + long * u, curve(u) + 0.03]);
-      edge.push([0.12 + long * u, curve(u) + 0.03 - w]);
+      const w = u < 0.8 ? 0.115 - 0.02 * u : 0.099 * Math.sqrt(Math.max(0, (1 - u) / 0.2));
+      back.push([0.12 + long * u, curve(u) + 0.05]);
+      edge.push([0.12 + long * u, curve(u) + 0.05 - w]);
     }
     const shape = new THREE.Shape([...back, ...edge.reverse()].map(([x, y]) => new THREE.Vector2(x, y)));
-    solid(new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.006, bevelSegments: 1 }), steel, g, [0, 0, -0.006]);
+    solid(new THREE.ExtrudeGeometry(shape, { depth: 0.016, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.012, bevelSegments: 1 }), steel, g, [0, 0, -0.006]);
     const grip = solid(new THREE.CylinderGeometry(0.03, 0.034, 0.26, 12), std(0x23222e, { roughness: 0.8 }), g, [-0.01, 0, 0]);
     grip.rotation.z = Math.PI / 2;
     const cross = solid(new THREE.CapsuleGeometry(0.02, 0.18, 6, 10), brass, g, [0.125, -0.01, 0]);

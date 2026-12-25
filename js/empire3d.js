@@ -241,7 +241,22 @@ export function buildGadget(THREE, kind) {
     add(g, new THREE.TorusGeometry(10, 2, 8, 22), wood, 0, -6, z);
     for (let i = 0; i < 3; i++) add(g, new THREE.BoxGeometry(20, 1.8, 1.8), wood, 0, -6, z).rotation.z = (i * PI) / 3;
   }
-  const spark = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffb03a }));
+  // The fuse: a cord out of the touch hole, and a white-hot star spitting at the end of it.
+  const cord = new THREE.CatmullRomCurve3([[-17, y0 + 6], [-17.5, y0 + 10], [-20, y0 + 14]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
+  add(g, new THREE.TubeGeometry(cord, 8, 0.8, 6), mat(0xd9c9a0, 0.9), 0, 0, 0);
+  const spark = new THREE.Group();
+  const star = (points, long, wide, color, z) => {
+    const s = new THREE.Shape();
+    for (let i = 0; i < points * 2; i++) {
+      const [a, r] = [(i * PI) / points, i % 2 ? wide : long * (i % 4 ? 0.7 : 1)];
+      s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    m.position.z = z;
+    spark.add(m);
+  };
+  star(8, 8, 2.6, 0xff8a1e, 0);
+  star(6, 5, 2, 0xfff3c4, 0.4);
   spark.position.set(-20, y0 + 14, 0);
   g.add(spark);
   g.userData.spark = spark;
@@ -257,5 +272,8 @@ export function poseGadget(m, g, t) {
   }
   m.rotation.y = g.facing > 0 ? 0 : PI;
   m.userData.spark.visible = !g.fired;
-  m.userData.spark.scale.setScalar(1 + 0.4 * Math.sin(t * 1.3) + Math.max(0, 1 - g.fuse / 45));
+  // It jumps about from step to step, and spits harder as it runs out.
+  const n = Math.floor(t);
+  m.userData.spark.children.forEach((s, i) => (s.rotation.z = (n + i) * 2.4));
+  m.userData.spark.scale.setScalar(0.85 + 0.35 * Math.abs(Math.sin(n * 1.7)) + 0.8 * Math.max(0, 1 - g.fuse / 45));
 }

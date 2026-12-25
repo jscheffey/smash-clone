@@ -293,7 +293,10 @@ export class FighterModel {
     d.normalize();
     const over = clamp(d.y, 0, 1);
     const z = S === 'R' ? 1 : -1;
-    const pole = new THREE.Vector3(-0.35 + over * 0.9, -1 + over * 0.7, z * (0.55 + over * 0.6));
+    // Elbows go down and out to the side; overhead, out along the line of the shoulders, however far he
+    // has turned to the camera.
+    const line = mesh.worldToLocal(bones[S === 'R' ? 'upperArmL' : 'upperArmR'].getWorldPosition(new THREE.Vector3())).sub(shoulder).negate().setY(0).normalize();
+    const pole = new THREE.Vector3(-0.35 + over * 0.9, -1 + over * 0.7, 0).addScaledVector(new THREE.Vector3(0, 0, z).lerp(line, over), 0.55 + over * 0.6);
     pole.addScaledVector(d, -pole.dot(d)).normalize();
     const cos = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
     const elbow = d.clone().multiplyScalar(a * cos).addScaledVector(pole, a * Math.sqrt(1 - cos * cos));
