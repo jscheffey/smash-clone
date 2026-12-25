@@ -232,7 +232,7 @@ export function createScreens(app) {
     const bars = Object.entries(c.stats ?? {})
       .map(([k, v]) => `<div class="stat"><span>${STAT_NAMES[k] ?? k}</span><i>${'<b></b>'.repeat(v)}${'<em></em>'.repeat(5 - v)}</i></div>`)
       .join('');
-    card.innerHTML = `<div class="badges"></div><canvas class="portrait"></canvas><b class="name">${c.name}</b><div class="stats">${bars}</div><small class="blurb">${c.blurb ?? ''}</small>`;
+    card.innerHTML = `<div class="badges"></div><canvas class="portrait"></canvas><b class="name${c.name.length > 11 ? ' long' : ''}">${c.name}</b><div class="stats">${bars}</div><small class="blurb">${c.blurb ?? ''}</small>`;
     card.addEventListener('click', () => {
       // A click or tap picks for the first person who hasn't confirmed yet (online: always this
       // person, who may still change their mind).

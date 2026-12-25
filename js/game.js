@@ -9,6 +9,7 @@ import { mutateCharacter, mutateCombat, mutateMechanics } from './mutators.js';
 import { NO_INPUT } from './input.js';
 import { Projectile } from './projectile.js';
 import { restoreGame, snapshotGame } from './snapshot.js';
+import { stepSpacetime } from './spacetime.js';
 import { createStage, spawnsFor } from './stage.js';
 
 /**
@@ -313,7 +314,10 @@ export class Game {
     }
 
     // The cannon and the hat: they land, get knocked about, go off and are picked up.
-    if (this.gadgets) stepGadgets(this, live, this.events);
+    if (this.gadgets) {
+      stepGadgets(this, live, this.events);
+      stepSpacetime(this, live, this.events); // the Professor's pull, slow time and wormholes
+    }
 
     // Items drop, move, and do their thing to whoever touches (or whacks) them.
     if (this.items) this.items.step(this, this.events);

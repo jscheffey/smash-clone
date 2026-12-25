@@ -8,6 +8,7 @@
 import { bodyLayout } from './body.js';
 import { bobbleKey, drawBobble, drawBobbleRagdoll } from './bobble.js';
 import { drawEmperor, drawHeld, drawMount } from './empire.js';
+import { drawAround, drawMoustache, drawSage, drawTool } from './sage.js';
 
 // Which art draws the fighters: 'bobble' (bobble.js, for characters that have it) or 'classic'
 // (the rig drawing below, for everyone). main.js sets it from ?art=classic.
@@ -111,6 +112,7 @@ export function poseFigure(f, L, t, alpha = 0, extra = null) {
     pose.bl = [DOWN + spreadBack, reach(L.hipBack) / Math.cos(spreadBack)];
   };
   pose.hatless = f.hatOff > 0; // Napoleon's (empire.js)
+  pose.charge = f.hair?.length ?? 0; // the Professor's hair (sage.js)
   const blink = (t + f.slot * 70) % 190 < 5;
   const grounded = f.grounded;
   const state = f.state;
@@ -813,13 +815,16 @@ export function drawFigure(ctx, f, L, pose, look, t) {
   limb(ctx, L.shoulderBack[0], L.shoulderBack[1], pose.ba, b.armW, pal.shade, null, pose.palms ? (x, y, a) => drawHand(ctx, x, y, a, b, pal, true, true) : null);
   drawTorso(ctx, L, pal, look.rim, pose.eye, t, pose);
   const armed = b.hat === 'bicorne' && f.move?.prop;
+  const tooled = b.hat === 'mane' && f.state === 'attack' && f.move?.prop;
   const front = (x, y, a) => {
+    if (tooled) drawTool(ctx, f.move, f.stateFrame, { x, y, a });
     if (armed) drawHeld(ctx, f.move, f.stateFrame, { x, y, a: a + bladeSwing(f) });
     fist(x, y, a);
   };
   limb(ctx, L.shoulderFront[0], L.shoulderFront[1], pose.fa, b.armW, pal.body, pal.outline, front);
   ctx.restore();
   if (armed) drawMount(ctx, f.move, f.stateFrame, t, pose);
+  if (tooled) drawAround(ctx, L, f.move, f.stateFrame, t);
 
   if (pose.fx) drawFx(ctx, L, pose, t);
   ctx.restore();
@@ -927,7 +932,9 @@ export function drawTorso(ctx, L, pal, rim, eye, t, pose = null) {
     ctx.fill();
     ctx.stroke();
   }
+  if (b.hat === 'mane') drawSage(ctx, L, pose?.charge ?? 0, t);
   if (b.hat !== 'bicorne') drawFace(ctx, L, pal, eye, t);
+  if (b.hat === 'mane') drawMoustache(ctx, L);
   if (b.hat === 'lid') drawLid(ctx, L, pal);
   if (b.hat === 'sprout') drawSprout(ctx, L, pal, t, pose);
   if (b.hat === 'bicorne') {
@@ -1253,7 +1260,7 @@ export function drawRagdollFigure(ctx, f, L, rp, look, t = 0) {
   ctx.rotate(theta);
   ctx.scale(facing * s, s);
   ctx.translate(0, -L.centreY / s);
-  drawTorso(ctx, L, pal, look.rim, 'x', 0, { hatless: f.hatOff > 0 });
+  drawTorso(ctx, L, pal, look.rim, 'x', 0, { hatless: f.hatOff > 0, charge: f.hair?.length });
   ctx.restore();
 
   seg(limbs.frontArm, pal.body, b.armW * s, pal.outline);

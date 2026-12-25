@@ -2,6 +2,7 @@
 // primitives (no image assets). Positions are interpolated between the last two simulation
 // steps (alpha), so motion stays smooth whatever the display's refresh rate.
 import { drawGadget, drawIronBall } from './empire.js';
+import { drawRipple, drawSageShot } from './sage.js';
 import { bodyLayout } from './body.js';
 import { MECHANICS, MUTATORS, PROJECTILES } from './config.js';
 import { drawFigure, drawRagdollFigure, layoutOf, poseFigure } from './figure.js';
@@ -130,6 +131,11 @@ export const EFFECTS = {
   counter: { frames: 14, front: true },
   cannonfire: { frames: 26, front: true },
   cannonball: { frames: 26 },
+  // The Professor: through a wormhole or his shortcut, a full head of charge, Critical Mass going off.
+  warp: { frames: 18, front: true },
+  shortcut: { frames: 18, front: true },
+  hairfull: { frames: 22, front: true },
+  collapse: { frames: 20, front: true },
 };
 
 // No words pop up during a fight (John, twice): hits, combos, power-ups, hazards and KOs speak
@@ -869,6 +875,8 @@ export class Renderer {
         this.addShake(10, frame);
       } else if (e.type === 'cannonfire' || e.type === 'cannonball') {
         this.addShake(7, frame);
+      } else if (e.type === 'collapse') {
+        this.addShake(12, frame);
       } else if (e.type === 'batted' || e.type === 'counter') {
         this.addShake(5, frame);
       } else if (e.type === 'overflow' || e.type === 'gush') {
@@ -1550,6 +1558,7 @@ function drawProjectiles(ctx, game, alpha) {
       drawLeaf(ctx, pr, x, y, r, color, alpha);
       continue;
     }
+    if (drawSageShot(ctx, pr, def, x, y, game.frame + alpha)) continue;
     if (def.look === 'cannonball') {
       drawIronBall(ctx, x, y, r);
       continue;
@@ -2283,6 +2292,17 @@ export function drawEffect(ctx, e, age, stage) {
       }
       break;
     }
+    case 'warp':
+    case 'shortcut':
+      drawRipple(ctx, e.x, e.y, k, '#b9a2ff');
+      drawRipple(ctx, e.toX, e.toY, k, '#b9a2ff');
+      break;
+    case 'hairfull':
+      drawRipple(ctx, e.x, e.y - (e.size?.h ?? 80), k, '#9fd8ff');
+      break;
+    case 'collapse':
+      drawRipple(ctx, e.x, e.y, k, '#ffffff');
+      break;
     case 'counter':
     case 'batted': {
       // A hard white star where the bat met it, or where a blow met Napoleon's palm.

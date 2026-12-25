@@ -12,7 +12,7 @@
 //   armLen, armW, fistR      shoulder to wrist at rest, thickness, fist radius
 //   shoulderX   where the front arm hangs from, as a share of torsoW forward of the centre
 //   eye         'visor' | 'dots' | 'big'
-//   hat         null | 'lid' | 'sprout' | 'bicorne'
+//   hat         null | 'lid' | 'sprout' | 'bicorne' | 'mane'
 //   scarf, belt, belly, cheeks, feet   optional features (booleans)
 //   palette     { body, shade, accent, outline, eye, legs?, fist?, skin?, trim? }: body fill, back
 //               limbs, scarf/hat trim, ink outline, eye glint; a head and hands of another colour
@@ -82,7 +82,7 @@ export function bodyLayout(body = BASE_BODY) {
     height, // world units, feet to the top of the head
     // World units, feet to the top of anything drawn above the head (a lid, a sprout): tags go
     // above this. Hats are cosmetic: the hurtbox is `height`.
-    drawnHeight: (-top + (b.hat === 'lid' ? 22 : b.hat === 'sprout' ? 20 : b.hat === 'bicorne' ? 16 : 0)) * s,
+    drawnHeight: (-top + (b.hat === 'lid' ? 22 : b.hat === 'sprout' ? 20 : b.hat === 'bicorne' ? 16 : b.hat === 'mane' ? 8 : 0)) * s,
     width: Math.max(b.torsoW, b.headR * 2) * s,
     centreY: -Math.round(height * 0.54), // body centre above the feet (world): spins and effects
   };

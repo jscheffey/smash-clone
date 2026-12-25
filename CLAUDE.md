@@ -14,7 +14,7 @@ Hard rules:
 - **Original content only.** Characters, stages, names, art and sound must be our own. Don't copy or
   imitate another game's characters, stages, logos, music or look. All art is currently drawn
   from canvas primitives; there are no image assets. The exception is the 3D models of Chud, Juice
-  Boy, the Slugger and Napoleon (`assets/chud.glb`, `juiceboy.glb`, `slugger.glb`, `napoleon.glb`, only for `?render=3d`), made
+  Boy, the Slugger, Napoleon and the Professor (`assets/chud.glb`, `juiceboy.glb`, `slugger.glb`, `napoleon.glb`, `professor.glb`, only for `?render=3d`), made
   with Meshy under CC BY 4.0: keep their credit (CREDITS.md). The interface's typeface is Barlow Condensed (SIL OFL,
   `assets/fonts/`).
 
@@ -58,7 +58,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Gauntlet: `node tools/gauntlet.js [runs] [seed] [pilot]` (clear rate and run length).
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss] [people]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
-  `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`, `napoleon`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
+  `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`, `napoleon`, `professor`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
   `?gauntlet` (`=6`: from the boss), `?fallback=0` (3D never hands over to 2D), `?netsim=120` (VS CPU as an online match over a fake 120 ms link), `?server=http://127.0.0.1:8787` (a local room server), `?room=CODE`, `?rtc=0`.
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
@@ -84,7 +84,8 @@ js/combat.js   normaliseMove, hit resolution: hitboxes and projectiles vs hurtbo
 js/retime.js   retimeMove: a move with a longer wind-up and recovery around the same hit; writtenFrame for art set to fixed frames (pure)
 js/curve.js    smooth curves through keys: a throw's path and the 3D key poses (pure)
 js/projectile.js  Projectile: flight, gravity, bounces off the stage, lifetime, boomerang return/catch, hit data (pure)
-js/gadgets.js  what a fighter leaves on the stage: Napoleon's hat and field cannon (`GADGETS`), only in matches with him (pure)
+js/gadgets.js  what a fighter leaves on the stage: Napoleon's hat and field cannon (`GADGETS`), only in matches with him (pure); and the Professor's holes and bubble
+js/spacetime.js  the Professor's gravity well, wormhole, slow-time bubble and Critical Mass's collapse (pure)
 js/body.js     body rigs: BASE_BODY, bodyLayout (where everything sits), deriveBoxes / withBodyBoxes (pure)
 js/cpu.js      CpuController: rule-based CPU that outputs an InputFrame per step (pure)
 js/game.js     Game: stage + fighters (player + CPU or dummy, or 2 players), step, stocks/KO/respawn, countdown, winner, hits, events (pure)
@@ -99,7 +100,7 @@ js/fx3d.js     Fx3D: the 3D renderer's smear trails on attacks and dust puffs (s
 js/hud3d.js    Hud3D: countdown, clock, name tags, power-up words and rings, combo counter, KO flash and replay frame over the 3D view, by render.js's own drawing code; render3d.js only
 js/fallback.js FrameWatch: when ?render=3d is too slow to play, and what the player is told when main.js switches to 2D (pure)
 js/models3d.js  MODELS_3D: the fighters that have a skinned 3D model, and what each needs (loadModels)
-js/model3d.js  FighterModel: loads a skinned, vertex-coloured .glb (assets/chud.glb, juiceboy.glb, slugger.glb, napoleon.glb) and poses it; render3d.js only
+js/model3d.js  FighterModel: loads a skinned, vertex-coloured .glb (assets/chud.glb, juiceboy.glb, slugger.glb, napoleon.glb, professor.glb) and poses it; render3d.js only
 js/chudclips.js  ChudClips: guard, run, jog, jab, sweep and ground-pound clips (assets/chud-clips.json, CC0 and Mixamo) blended over the procedural pose (pure, cosmetic)
 js/chudmoves.js  Chud's hand-set key poses per move (wind-up, strike, follow-through, recovery), placed on the move's frame data (pure)
 js/anim3d.js   Animator: turns figure.js's poses (or the Ragdoll) into motion: joint springs, run cycle, foot placement, movePose (pure, cosmetic)
@@ -151,11 +152,16 @@ js/airport/*.js        its view (view, jet, chute, pier, world, morning, luggage
 js/vendor/rapier.mjs   Rapier 0.21 physics (Apache-2.0, WASM inlined), vendored; only for the test page's rubble
 js/site.js     the Construction Site's art: dusk backdrop, crane, wrecking ball, girders, scaffold, seesaw
 js/bobble.js   bobblehead art: every roster character as a caricature bobblehead (the Slugger's bat and syringe, the Looksmaxxer's phone, stick and ring light too), drawn from figure.js's pose
-js/handreach.js HandReach: closes a model's fist round a handle wherever the poses put it (two-bone reach); sluggerprops.js and napoleonprops.js extend it
+js/handreach.js HandReach: closes a model's fist round a handle wherever the poses put it (two-bone reach); sluggerprops.js, napoleonprops.js and professorprops.js extend it
 js/napoleonanim.js NapoleonAnimator: his stance, hand in his waistcoat, and the tantrum (pure, cosmetic)
 js/napoleonmoves.js Napoleon's hand-set key poses per move, with where his right fist is and what it holds points (pure)
 js/napoleonprops.js NapoleonProps: hat, sabre, glove, standard, coat tails, mounts, the Portrait's frame, his angry face; models3d.js only
 js/empire.js   Napoleon's stand-in 2D art: coat, face, hat, props, the loose hat and cannon; js/empire3d.js the hat, cannon, horse, barrel and ball in 3D, and a body for when his model fails to load
+js/professoranim.js ProfessorAnimator: his stance, talking hand, and charged-up tiptoe (pure, cosmetic)
+js/professormoves.js the Professor's hand-set key poses per move, with where both fists are (pure)
+js/professorprops.js ProfessorProps: his hair as it charges, erasers, pendulum, bulb, moons, bow, violin, papers, books, sparks; models3d.js only
+js/professor3d.js the well, Critical Mass, note, holes and bubble in 3D, and a body for when his model fails to load
+js/sage.js     the Professor's stand-in 2D art, props, shots, holes and bubble
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
 js/music.js    Music + TRACKS: a synthesised loop per stage and the menus, faster in overtime (notesAt, trackFor, musicPace are pure)
@@ -179,7 +185,7 @@ tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-C
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, gadgets, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, propscpu, placings and match, airport/gate, engine, buggy, roll, slide, gatecpu and match, retime, curve, grapplemoves)
+**Pure modules** (stage, hazards, fighter, combat, projectile, gadgets, spacetime, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, propscpu, placings and match, airport/gate, engine, buggy, roll, slide, gatecpu and match, retime, curve, grapplemoves)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.
@@ -205,8 +211,8 @@ rollback netcode possible later. Rendering reads simulation state and never writ
 ## Status
 
 Built and merged to main: movement, combat, slapstick bounces and ragdolls, two players, the CPU
-(three levels), six characters (Chud the stuntman, Juice Boy the heavy jug of juice, Pip the small, the Slugger with his
-Juice, the Looksmaxxer with his glass face, Napoleon with his hat and cannon, still a stand-in body in 2D), two stages (Hover Deck and
+(three levels), seven characters (Chud the stuntman, Juice Boy the heavy jug of juice, Pip the small, the Slugger with his
+Juice, the Looksmaxxer with his glass face, Napoleon with his hat and cannon, the Professor with his hair, wormhole and slow time, both still stand-in bodies in 2D), two stages (Hover Deck and
 the Construction Site with a wrecking ball, seesaw and girder walls), stocks and the match
 loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle,
 overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, a

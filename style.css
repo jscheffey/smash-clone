@@ -540,8 +540,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Six across: on a narrow screen they share its width. */
-  width: min(clamp(102px, 27vmin, 200px), calc((100vw - 90px) / 6));
+  /* Seven across: on a narrow screen they share its width. */
+  width: min(clamp(90px, 25vmin, 190px), calc((100vw - 90px) / 7));
   padding: clamp(4px, 1.4vmin, 10px) clamp(4px, 1.6vmin, 14px) clamp(8px, 1.8vmin, 14px);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -573,6 +573,14 @@ body {
   line-height: 1;
   letter-spacing: 0.03em;
   text-transform: uppercase;
+}
+
+/* A name of more than one word on one line, in the same height as the rest. */
+.card .name.long {
+  font-size: calc(clamp(17px, 4.6vmin, 28px) * 0.8);
+  line-height: 1.25;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
 .card .stats {
@@ -1057,10 +1065,13 @@ kbd {
 }
 
 /* Safari can't lock orientation, so ask instead. Touch devices only: a narrow desktop window plays fine. */
-/* Six cards across a small phone: narrower names and stat bars. */
+/* Seven cards across a small phone: narrower names and stat bars. */
 @media (max-width: 700px) {
   .card .name {
     font-size: 13px;
+  }
+  .card .name.long {
+    font-size: 11px;
   }
   .stat {
     letter-spacing: 0;
@@ -1351,5 +1362,14 @@ body.on-screen #gauntlet-hud {
 @media (max-height: 660px) {
   #select .invite:not([hidden]) ~ .keys {
     display: none;
+  }
+}
+@media (max-width: 600px) {
+  .stat {
+    gap: 3px;
+  }
+  .stat i b,
+  .stat i em {
+    width: 4px;
   }
 }

@@ -117,6 +117,8 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
   horse, barrel), the loose hat and the cannon. Bareheaded he is red in the face and steaming. In 3D
   he has a sculpted model (below); js/empire3d.js builds his hat, cannon and mounts, and a plain body
   for when the model fails to load.
+- **The Professor** is the same: js/sage.js draws his hair (bigger with the charge), moustache, props, shots,
+  holes and bubble over figure.js's rig, and js/professor3d.js the shots, holes, bubble and a plain body in 3D.
 
 ## Game feel (render.js, sound.js; cosmetic)
 
@@ -175,7 +177,7 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   `resize`, `hud`, `followCam`, `showBoxes`, `allowHold`, …). `hud` is the boolean screens.js sets;
   the percent/stock cards are an HTML overlay (`hudEl`) because the canvas holds a WebGL context.
 - **Rigs:** one per fighter, built in `buildFighterRig` (key from `rigKey`). Fighters with a model of
-  their own (`MODELS_3D`, js/models3d.js: Chud, Juice Boy, the Slugger and Napoleon) are skinned meshes; the rest are still
+  their own (`MODELS_3D`, js/models3d.js: Chud, Juice Boy, the Slugger, Napoleon and the Professor) are skinned meshes; the rest are still
   built from primitives, posed from figure.js's `poseFigure` (body rot/lean/squash and the four limb
   angles only: no elbows, knees, ragdoll or grab grips). If a model file doesn't load, its fighter falls
   back to the primitives.
@@ -265,6 +267,13 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   - His far arm must never just hang: he's wide and turned to the camera, so it vanishes behind him and he
     looks one-armed (John noticed). It is on his hip (`hip`), out in front, or holding his hat on as he runs.
   - Pipeline: `/mnt/project-files/napoleon/model/pipeline/` in the project's files.
+- **The Professor** (`assets/professor.glb`, ~1.3 MB, 39k triangles): John's sculpt, painted to his picture.
+  - The skeleton has one joint more, `hair` (child of `head`): js/professorprops.js scales it with
+    `fighter.hair.length` on a spring, and sparks fly off it when it is full.
+  - Both fists go where the key poses say (`gx gy gz`, `az el`, `ik` for the right; `hx hy hz`, `haz hel`, `hk` for
+    the left; js/professormoves.js), so he can hold a violin. Standing, the far hand is out in front
+    explaining something and the near one on his lapel: like Napoleon's, that far arm must never just hang.
+  - Pipeline: `/mnt/project-files/professor/model/pipeline/` in the project's files.
 - **Stages:** both, with the seesaw tilt and the wrecking ball and chain following `game.hazards`.
 - **Camera** (js/camera3d.js, `CAMERA3D`, pure): the 2D camera's framing (`frameFighters`) and easing,
   but closer (`minWidth` 560 wu against 760, tighter padding) so the models read at a decent size. It

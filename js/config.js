@@ -50,7 +50,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 7,
+  protocol: 8,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -2629,8 +2629,336 @@ CHARACTERS.napoleon = withBodyBoxes({
   },
 });
 
+/**
+ * The Professor: a rumpled genius with a shock of white hair, of our own making. Chud's height, a
+ * little lighter, slow on his feet and floating more than anyone. Landing three different attacks
+ * in a row charges his `hair`, and the next neutral special is Critical Mass (a repeat starts the
+ * count again). His specials bend space: a ball everything falls toward, a hole through the air
+ * anyone can use, and a bubble of slow time (js/spacetime.js).
+ */
+CHARACTERS.professor = withBodyBoxes({
+  ...BASE_STATS,
+  name: 'The Professor',
+  body: {
+    scale: 1,
+    torsoW: 34,
+    torsoH: 36,
+    torsoR: 13,
+    headR: 16,
+    legLen: 24,
+    legW: 10,
+    armLen: 16,
+    armW: 9,
+    fistR: 6,
+    eye: 'dots',
+    hat: 'mane',
+    scarf: false,
+    belt: true,
+    feet: true,
+    palette: { body: '#7f8d52', shade: '#5d6a3a', accent: '#d9a441', outline: '#1d1a33', eye: '#1d1a33', legs: '#7a5a41', fist: '#f2c4a0', skin: '#f2c4a0', trim: '#f4ecd8' },
+    altPalette: { body: '#5f7f9c', shade: '#435c75', accent: '#c9563f', outline: '#1d1a33', eye: '#1d1a33', legs: '#4c4a57', fist: '#f2c4a0', skin: '#f2c4a0', trim: '#f4ecd8' },
+  },
+  hair: { need: 3 }, // different attacks landed in a row that charge it
+  koThrow: 'bthrow',
+  stats: { weight: 2, speed: 2, power: 4 },
+  blurb: 'Absent-minded genius. Mix attacks to charge his hair.',
+  weight: 100,
+  runSpeed: 7.1,
+  runAccel: 1.15,
+  turnAccel: 2.1,
+  gravity: 0.35,
+  maxFallSpeed: 6.8,
+  fastFallSpeed: 12,
+  airSpeed: 6.1,
+  airAccel: 0.62,
+  jumpsquatFrames: 4,
+  fullHopVelocity: 11.8,
+  shortHopVelocity: 7.6,
+  doubleJumpVelocity: 10.8,
+  doubleJumpDriftSpeed: 4.8,
+  landFrames: 2,
+  helplessLandFrames: 14,
+  shieldMax: 50,
+  rollFrames: 26,
+  rollIntangible: [3, 16],
+  rollSpeed: 8,
+  airDodgeFrames: 27,
+  airDodgeIntangible: [3, 18],
+  landSquashFrames: 6,
+  moveset: { ...FULL_MOVESET },
+  moves: {
+    // Eraser Clap: two board erasers. The chalk cloud hangs about and still hits.
+    jab: {
+      damage: 4,
+      baseKnockback: 3.6,
+      knockbackGrowth: 0.02,
+      angle: 50,
+      launchDir: 'facing',
+      hitstunMul: 1.6,
+      hitboxes: [
+        { x: 30, y: -48, w: 34, h: 32, frames: [4, 7] },
+        { x: 40, y: -48, w: 50, h: 44, frames: [7, 16], damage: 3, baseKnockback: 3, knockbackGrowth: 0.012 },
+      ],
+      frames: 19,
+      prop: 'erasers',
+      pose: 'punch',
+    },
+    // Pendulum: a brass bob on a chain, out in front and through behind him.
+    side: {
+      damage: 15,
+      baseKnockback: 6,
+      knockbackGrowth: 0.128,
+      angle: 40,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 46, y: -36, w: 58, h: 40, frames: [12, 16] },
+        { x: -42, y: -34, w: 48, h: 36, frames: [18, 22], damage: 9, knockbackGrowth: 0.085, launchDir: 'back' },
+      ],
+      frames: 38,
+      charge: { at: 7, max: 60, mul: 1.25 },
+      prop: 'pendulum',
+      pose: 'punch',
+    },
+    // Bright Idea: the bulb over his head bursts.
+    up: {
+      damage: 12,
+      baseKnockback: 6.4,
+      knockbackGrowth: 0.118,
+      angle: 86,
+      launchDir: 'facing',
+      hitboxes: [{ x: 0, y: -100, w: 90, h: 54, frames: [9, 14] }],
+      frames: 34,
+      charge: { at: 5, max: 60, mul: 1.25 },
+      prop: 'bulb',
+      pose: 'uppercut',
+    },
+    // Static Shuffle: scuffs his soles and lets it go into the floor. A longer hold reaches wider.
+    down: {
+      damage: 10,
+      baseKnockback: 5.7,
+      knockbackGrowth: 0.108,
+      angle: 48,
+      launchDir: 'away',
+      hitboxes: [
+        { x: 30, y: -14, w: 58, h: 30, frames: [8, 12], chargeW: 44 },
+        { x: -30, y: -14, w: 58, h: 30, frames: [8, 12], chargeW: 44 },
+      ],
+      frames: 28,
+      charge: { at: 4, max: 60, mul: 1.25 },
+      prop: 'static',
+      pose: 'stomp',
+    },
+    // Orbit: two little moons go round him.
+    nair: {
+      damage: 4,
+      baseKnockback: 2.8,
+      knockbackGrowth: 0,
+      angle: 60,
+      launchDir: 'away',
+      hitstunMul: 1.6,
+      hitboxes: [
+        { x: 0, y: -40, w: 92, h: 62, frames: [5, 9], group: 0 },
+        { x: 0, y: -40, w: 96, h: 66, frames: [12, 17], group: 1, damage: 6, baseKnockback: 5, knockbackGrowth: 0.07, angle: 48, hitstunMul: 1 },
+      ],
+      frames: 26,
+      landingLag: 5,
+      prop: 'moons',
+      pose: 'spin',
+    },
+    // Violin Bow: a long thin thrust.
+    fair: {
+      damage: 9,
+      baseKnockback: 5,
+      knockbackGrowth: 0.08,
+      angle: 34,
+      launchDir: 'facing',
+      hitboxes: [{ x: 48, y: -46, w: 78, h: 22, frames: [7, 11] }],
+      frames: 24,
+      landingLag: 7,
+      prop: 'bow',
+      pose: 'punch',
+    },
+    // Elbow Patch: short, straight back, and it hurts.
+    bair: {
+      damage: 12,
+      baseKnockback: 6,
+      knockbackGrowth: 0.115,
+      angle: 36,
+      launchDir: 'back',
+      hitboxes: [{ x: -28, y: -44, w: 40, h: 34, frames: [7, 11] }],
+      frames: 27,
+      landingLag: 10,
+      pose: 'kick',
+    },
+    // Loose Papers: thrown up in the air. Very wide, not very hard.
+    uair: {
+      damage: 6,
+      baseKnockback: 5.4,
+      knockbackGrowth: 0.035,
+      angle: 84,
+      launchDir: 'facing',
+      hitstunMul: 1.25,
+      hitboxes: [{ x: 0, y: -94, w: 106, h: 44, frames: [5, 13] }],
+      frames: 24,
+      landingLag: 7,
+      prop: 'papers',
+      pose: 'butt',
+    },
+    // Falling Elevator: weightless for half a second, then not.
+    dair: {
+      damage: 13,
+      baseKnockback: 5,
+      knockbackGrowth: 0.088,
+      angle: -70,
+      launchDir: 'facing',
+      hitboxes: [
+        { x: 0, y: 0, w: 42, h: 30, frames: [31, 37] },
+        { x: 0, y: 0, w: 42, h: 30, frames: [37, 72], damage: 9, baseKnockback: 5, knockbackGrowth: 0.07, angle: 55 },
+      ],
+      frames: 76,
+      motion: [
+        { frame: 1, vx: 0, vy: -0.6 },
+        { frame: 30, vy: 14 },
+      ],
+      noGravity: [1, 72],
+      landingLag: 18,
+      pose: 'slam',
+    },
+    // Gravity Well: a heavy little ball that hangs in the air and everything falls toward.
+    nspecial: {
+      frames: 34,
+      cooldown: 200,
+      spawn: [{ frame: 13, projectile: 'well', x: 30, y: -56, vx: 11, vy: -1.5 }],
+      landingLag: 8,
+      pose: 'shoot',
+    },
+    // Critical Mass: with the hair charged. It draws everyone in and goes off, him included.
+    nspecialFull: {
+      frames: 40,
+      armor: [2, 14],
+      armorMax: 14,
+      spawn: [{ frame: 11, projectile: 'mass', x: 30, y: -56, vx: 13, vy: -1.5 }],
+      landingLag: 14,
+      pose: 'shoot',
+    },
+    // Sour Note: a scrape on the violin that shoves people away and stops shots.
+    sspecial: {
+      frames: 34,
+      cooldown: 45,
+      spawn: [{ frame: 13, projectile: 'note', x: 38, y: -44, vx: 7 }],
+      landingLag: 8,
+      prop: 'violin',
+      pose: 'shoot',
+    },
+    // Wormhole: gone, and back a jump away the way he points. Both ends stay open for a while, for
+    // anyone. Helpless afterwards.
+    uspecial: {
+      groundCooldown: 150,
+      frames: 30,
+      warp: { frame: 11, distance: 225 },
+      intangible: [9, 19],
+      noGravity: [1, 17],
+      motion: [{ frame: 1, vx: 0 }, { frame: 2, vy: 0 }],
+      noDrift: true,
+      helpless: true,
+      landingLag: 14,
+      pose: 'launch',
+    },
+    // Slow Time: a bubble in which everyone but him, and their shots, run at half speed.
+    dspecial: {
+      frames: 36,
+      cooldown: 720,
+      deploy: { frame: 15, kind: 'bubble', x: 40, y: 82 },
+      landingLag: 10,
+      pose: 'flex',
+    },
+    // Ledge getup attack: a shoe over the edge, and the rest of him after it.
+    ledgeAttack: {
+      damage: 6,
+      baseKnockback: 5,
+      knockbackGrowth: 0.05,
+      angle: 35,
+      launchDir: 'facing',
+      hitboxes: [{ x: 32, y: -16, w: 52, h: 28, frames: [11, 14] }],
+      frames: 30,
+      intangible: [0, 13],
+      pose: 'kick',
+    },
+    // Absent-minded Hug: slow, short, and he means it kindly. The worst grab there is.
+    grab: {
+      grabbox: { x: 26, y: -42, w: 34, h: 36, frames: [8, 10] },
+      frames: 33,
+      pose: 'grab',
+    },
+    // Chalk Tap.
+    pummel: {
+      damage: 1,
+      pummelAt: 5,
+      frames: 13,
+      prop: 'chalk',
+      pose: 'pummel',
+    },
+    // Shortcut: into a hole, and out of another one high up in front.
+    fthrow: {
+      damage: 7,
+      baseKnockback: 6,
+      knockbackGrowth: 0.05,
+      angle: -55,
+      launchDir: 'facing',
+      release: 20,
+      frames: 38,
+      through: { x: 130, y: -170 },
+      swing: [[0, 1, 0], [8, 0.85, -6], [20, 1.35, -14]],
+      pose: 'throw',
+    },
+    // Equal and Opposite: both of them fly apart. His knockout throw.
+    bthrow: {
+      damage: 11,
+      baseKnockback: 6.5,
+      knockbackGrowth: 0.088,
+      angle: 40,
+      launchDir: 'facing',
+      turn: 12,
+      release: 20,
+      frames: 44,
+      motion: [{ frame: 21, vx: -6.5, vy: -6 }],
+      swing: [[0, 1, 0], [7, 0.8, -8], [13, -0.2, -30], [20, -1.15, -16]],
+      pose: 'throw',
+    },
+    // Zero Gravity: let go of, gently, upward.
+    uthrow: {
+      damage: 4,
+      baseKnockback: 6.4,
+      knockbackGrowth: 0.012,
+      angle: 88,
+      launchDir: 'facing',
+      hitstunMul: 1.35,
+      release: 18,
+      frames: 30,
+      float: 50,
+      swing: [[0, 1, 0], [9, 0.95, -10], [18, 0.9, -44]],
+      pose: 'throw',
+    },
+    // Heavy Reading: on the floor, and the collected works on top.
+    dthrow: {
+      damage: 7,
+      baseKnockback: 6.4,
+      knockbackGrowth: 0.022,
+      angle: 74,
+      floorBounce: true,
+      launchDir: 'facing',
+      hitstunMul: 1.2,
+      release: 22,
+      frames: 36,
+      swing: [[0, 1, 0], [6, 0.95, -10], [13, 1.05, 4], [22, 1.05, 4]],
+      prop: 'books',
+      pose: 'throw',
+    },
+  },
+});
+
 /** Character select order. */
-export const ROSTER = ['brawler', 'kettle', 'pip', 'slugger', 'looks', 'napoleon'];
+export const ROSTER = ['brawler', 'kettle', 'pip', 'slugger', 'looks', 'napoleon', 'professor'];
 
 export const DEFAULT_CHARACTER = 'brawler';
 
@@ -2651,6 +2979,11 @@ export const DEFAULT_CHARACTER = 'brawler';
  *                 owner's hurtbox catches it (event 'catch', gone). No owner: it fizzles.
  *   drag          share of speed kept per frame (default 1)
  *   limit         at most this many of this kind per owner; a throw over it does nothing
+ *   tough         survives a clank (the other shot is stopped) and a shield
+ *   harmless      hits nobody; fixed: can't be batted; hitsOwner: hits its thrower too
+ *   pull          { from, radius, accel, max }: from this age on, fighters and shots within radius are
+ *                 drawn toward it (js/spacetime.js), gaining accel a frame up to max
+ *   collapse      { at, into }: at this age it becomes that kind, on the spot
  *   radius, color, look ('ball' | 'seed' | 'leaf') for render.js
  */
 export const PROJECTILES = {
@@ -2757,6 +3090,78 @@ export const PROJECTILES = {
     color: '#3a3f4c',
     look: 'cannonball',
   },
+  // The Professor's Gravity Well: tossed, comes to rest in the air and hangs there.
+  well: {
+    w: 26,
+    h: 26,
+    lifetime: 108,
+    drag: 0.9,
+    solid: false,
+    pierce: true,
+    tough: true,
+    limit: 1,
+    pull: { from: 14, radius: 165, accel: 1.05, max: 4 },
+    damage: 3,
+    baseKnockback: 3,
+    knockbackGrowth: 0.01,
+    angle: 80,
+    launchDir: 'away',
+    hitstunMul: 1.3,
+    radius: 13,
+    color: '#2b2340',
+    look: 'well',
+  },
+  // Critical Mass: the same ball with his charged hair behind it, until it collapses into `flash`.
+  mass: {
+    w: 30,
+    h: 30,
+    lifetime: 90,
+    drag: 0.9,
+    solid: false,
+    tough: true,
+    harmless: true,
+    pull: { from: 8, radius: 240, accel: 1.3, max: 6.5 },
+    collapse: { at: 38, into: 'flash' },
+    radius: 15,
+    color: '#2b2340',
+    look: 'mass',
+  },
+  flash: {
+    w: 230,
+    h: 220,
+    lifetime: 5,
+    solid: false,
+    pierce: true,
+    tough: true,
+    fixed: true,
+    hitsOwner: true,
+    damage: 20,
+    baseKnockback: 7.5,
+    knockbackGrowth: 0.14,
+    angle: 48,
+    launchDir: 'away',
+    radius: 115,
+    color: '#ffffff',
+    look: 'flash',
+  },
+  // Sour Note: a wall of bad music. Stops shots and shoves; it never knocks anyone out.
+  note: {
+    w: 40,
+    h: 66,
+    lifetime: 27,
+    solid: false,
+    pierce: true,
+    tough: true,
+    damage: 4,
+    baseKnockback: 7.4,
+    knockbackGrowth: 0.012,
+    angle: 22,
+    hitstunMul: 0.85,
+    launchDir: 'velocity',
+    radius: 30,
+    color: '#ffd27a',
+    look: 'note',
+  },
 };
 
 /**
@@ -2767,6 +3172,10 @@ export const PROJECTILES = {
  *   cannon  goes off after `fuse` frames, firing `projectile` at `speed` from its muzzle, rolls
  *           back at `recoil` and is gone `linger` frames later. An attack also turns it to point
  *           the way it was hit, its shot now the hitter's, and leaves at least minFuse on the fuse.
+ *   bubble  the Professor's slow time, `life` frames of it: whoever has their middle in the circle
+ *           (radius w / 2), except him, and their shots, take every other step only (spacetime.js).
+ *   hole    one end of his wormhole. A fighter or a shot whose middle enters comes out of the other
+ *           one at the same speed, and can't go through another for `lock` frames.
  */
 export const GADGETS = {
   hat: { w: 46, h: 22, gravity: 0.25, maxFall: 3, drag: 0.985, friction: 0.35, popVx: 3, popVy: 8, whackSpeed: 9, whackAngle: 45, over: 14, grace: 40 },
@@ -2774,6 +3183,8 @@ export const GADGETS = {
     w: 48, h: 34, gravity: 0.6, maxFall: 12, drag: 1, friction: 0.35, whackSpeed: 3, whackAngle: 30, over: 30,
     fuse: 90, minFuse: 24, linger: 40, recoil: 4.5, projectile: 'cannonball', speed: 13, muzzleX: 30, muzzleY: -6,
   },
+  bubble: { w: 250, h: 250, life: 150 },
+  hole: { w: 40, h: 72, life: 120, lock: 40 },
 };
 
 /**
@@ -2928,6 +3339,13 @@ export const CPU = {
   cannonChance: 0.6,
   dismount: 110,
   rideChance: 0.4, // a dash that is a ride (the stick horse), instead of dashChance
+  // The Professor: puts the bubble up on a target this close with bubbleChance per decision, sets off
+  // Critical Mass on one massMin..massMax away with massChance. Anyone gets clear of a Critical Mass.
+  bubbleRange: 150,
+  bubbleChance: 0.35,
+  massMin: 60,
+  massMax: 260,
+  massChance: 0.6,
   gushLate: 40, // Juice Boy pours the Gusher this many steps before his full jug would overflow, in reach or not
   // armored moves (Kettle's strongs and steam burst) as soon as they reach, with this chance;
   armorChance: 0.6,

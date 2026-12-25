@@ -7,6 +7,7 @@
 // `?render=3d` is set, so the default Canvas 2D page never downloads either.
 import { bobbleKey } from './bobble.js';
 import { armEmperor, buildEmperor, buildGadget, ironBall, poseEmperor, poseGadget } from './empire3d.js';
+import { buildSage, buildShot, poseShot } from './professor3d.js';
 import { CAMERA3D, cameraPose, edgeMarker, mixShot, shot3d, stepShot, view3d } from './camera3d.js';
 import { layoutOf, poseFigure } from './figure.js';
 import { FighterModel } from './model3d.js';
@@ -392,10 +393,14 @@ function buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras) 
   };
 }
 
+/** Sparks that aren't the usual amber. */
+const SPARKS = { batted: 0xffffff, collapse: 0xffffff, warp: 0xb9a2ff, hairfull: 0x9fd8ff };
+
 /** Which rig draws a fighter. The boss has no art of its own: it is the jug at twice the size. */
 export function rigKey(f) {
   if (f.kind === 'dummy') return 'dummy';
   if (f.p?.bicorne) return 'napoleon';
+  if (f.p?.hair) return 'professor';
   return bobbleKey(f) ?? (f.p?.jug ? 'kettle' : (f.p?.art ?? 'brawler'));
 }
 
@@ -475,6 +480,8 @@ function buildFighterRig(THREE, fighter, models = {}) {
     limbStyle = buildChudHero(THREE, s, alt, torsoGroup, headGroup, flashMats, extras);
   } else if (key === 'napoleon') {
     limbStyle = buildEmperor(THREE, s, alt, torsoGroup, headGroup, bodyPivot, flashMats, extras);
+  } else if (key === 'professor') {
+    limbStyle = buildSage(THREE, s, alt, torsoGroup, headGroup, flashMats);
   } else {
     const skinColor = key === 'pip' ? 0x62d94e : 0xffbd86;
     const bodyColor = key === 'kettle'
@@ -1085,6 +1092,14 @@ export class Renderer3D {
       } else if (e.type === 'batted' || e.type === 'counter') {
         this.shake = Math.min(22, this.shake + 5);
         this.addImpact({ type: 'batted', x: e.x, y: e.y, strength: 11 });
+      } else if (e.type === 'collapse') {
+        this.shake = Math.min(22, this.shake + 14);
+        this.addImpact({ type: 'collapse', x: e.x, y: e.y, strength: 20 });
+      } else if (e.type === 'warp' || e.type === 'shortcut') {
+        for (const [x, y] of [[e.x, e.y], [e.toX, e.toY]]) this.addImpact({ type: 'warp', x, y, strength: 11 });
+      } else if (e.type === 'hairfull') {
+        const f = game?.fighters.find((g) => g.id === e.id);
+        if (f) this.addImpact({ type: 'hairfull', x: f.x, y: f.y - layoutOf(f).height, strength: 11 });
       }
     }
   }
@@ -1098,7 +1113,7 @@ export class Renderer3D {
     const isKo = e.type === 'ko';
     const blocked = e.type === 'shieldhit';
     const strength = isKo || e.type === 'explode' ? 20 : clamp(e.strength ?? 6, 3, 20);
-    const color = blocked ? 0x7fe7ff : isKo ? 0xff8a4d : e.type === 'roar' ? 0xff3a1c : e.type === 'batted' ? 0xffffff : 0xffc24a;
+    const color = blocked ? 0x7fe7ff : isKo ? 0xff8a4d : e.type === 'roar' ? 0xff3a1c : SPARKS[e.type] ?? 0xffc24a;
     const x = e.x ?? 0;
     const y = toY(e.y ?? -40);
     const glow = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false };
@@ -1509,11 +1524,12 @@ export class Renderer3D {
       projIds.add(pr.id);
       let m = this.projectiles.get(pr.id);
       if (!m) {
-        m = pr.kind === 'cannonball' ? ironBall(THREE, pr.w / 2) : makeSphere(THREE, Math.max(8, (pr.w + pr.h) * 0.28), toyMat(THREE, 0xffe066, { roughness: 0.18, emissive: 0xff9f1c, emissiveIntensity: 0.45 }));
+        m = pr.kind === 'cannonball' ? ironBall(THREE, pr.w / 2) : buildShot(THREE, pr.kind) ?? makeSphere(THREE, Math.max(8, (pr.w + pr.h) * 0.28), toyMat(THREE, 0xffe066, { roughness: 0.18, emissive: 0xff9f1c, emissiveIntensity: 0.45 }));
         this.projectiles.set(pr.id, m);
         this.scene.add(m);
       }
       m.position.set(pr.x, toY(pr.y), 0);
+      if (m.userData.look) poseShot(m, pr, t);
     }
     for (const [id, m] of this.projectiles) {
       if (!projIds.has(id)) {

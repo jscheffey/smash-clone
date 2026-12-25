@@ -44,7 +44,7 @@ function fakeContext() {
 test('every roster character has bobblehead art, but for those waiting for a 3D model', () => {
   for (const character of ROSTER) {
     // Napoleon: no new 2D art is being made, so his rig is drawn with empire.js until he is sculpted.
-    if (character === 'napoleon') continue;
+    if (character === 'napoleon' || character === 'professor') continue;
     const game = new Game({ characters: [character, 'brawler'] });
     assert.ok(bobbleKey(game.fighters[0]), `${character} has art`);
   }

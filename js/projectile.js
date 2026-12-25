@@ -6,7 +6,7 @@ import { PROJECTILES } from './config.js';
 export class Projectile {
   /**
    * `kind` is a key of PROJECTILES (or pass `def`, a kind object). `owner` is the throwing
-   * fighter's id: it is never hit by its own projectile. `facing` is the thrower's facing.
+   * fighter's id: it is never hit by its own projectile (but for one that `hitsOwner`). `facing` is the thrower's facing.
    */
   constructor({ id, kind, owner, move = null, stale = 1, x, y, vx = 0, vy = 0, facing = 1, mul = 1, def = PROJECTILES[kind] }) {
     if (!def) throw new RangeError(`unknown projectile ${kind}`);
@@ -44,6 +44,12 @@ export class Projectile {
     this.launchDir = def.launchDir ?? 'velocity';
     this.hitstunMul = def.hitstunMul ?? 1;
     this.group = 0;
+    this.tough = !!def.tough; // survives clanks and shields
+    this.harmless = !!def.harmless;
+    this.fixed = !!def.fixed; // can't be batted
+    this.hitsOwner = !!def.hitsOwner;
+    this.slowed = 0; // steps spent in someone else's slow time, and frames before another wormhole
+    this.warpLock = 0;
     this.mul = mul; // damage and launch × this (a charged throw)
     this.move = move; // the owner's move that fired it: its stale-queue entry when it lands
     this.stale = stale; // the stale-move multiplier when it was fired (damage and launch × this)
@@ -65,7 +71,9 @@ export class Projectile {
   step(stage, events, fighters = []) {
     this.prevX = this.x;
     this.prevY = this.y;
+    if (this.slowed % 2 === 1) return; // slow time: every other step (spacetime.js)
     this.age++;
+    if (this.warpLock > 0) this.warpLock--;
     if (--this.life <= 0) return this.fizzle(events);
     if (this.drag !== 1) {
       this.vx *= this.drag;

@@ -1,6 +1,6 @@
 // How a grab looks in 3D: where the held body is and which way up, and where the holder's hands have
 // hold of it, through every hold, pummel and throw. The holder's own key poses are in chudmoves.js,
-// juicemoves.js, sluggermoves.js and napoleonmoves.js; the path the held body's middle takes is the simulation's
+// juicemoves.js, sluggermoves.js, napoleonmoves.js and professormoves.js; the path the held body's middle takes is the simulation's
 // (`swing` in config.js), and this turns the body round it. grapple3d.js plays it. Pure data and
 // lookups, cosmetic.
 //
@@ -143,6 +143,35 @@ export const GRAPPLES = {
       firm: 'chest',
       keys: [[0, {}], [0.3, { tip: -0.4, loose: 1 }], [0.6, { tip: -PI / 2, ny: -36 }], [1, { tip: -PI / 2 - 0.04, ny: -42 }]],
       hands: [[0, COLLAR], [0.6, { N: [0.75, 0.9, 0.4], F: [0.15, 0.9, -0.4] }]],
+    },
+  },
+  professor: {
+    // An absent-minded hug.
+    hold: { hands: HUG },
+    pummel: { hands: { N: null, F: [0.42, -0.75, -0.4] } }, // the near hand has the chalk
+    // Steered to the door.
+    fthrow: {
+      firm: 'chest',
+      keys: [[0, {}], [0.45, { tip: 0.1, nx: -3, loose: 0.4 }], [1, { tip: 1.1, nx: 2, loose: 1 }]],
+      hands: [[0, HUG], [0.4, COLLAR]],
+    },
+    // Swung round by the lapels.
+    bthrow: {
+      firm: 'chest',
+      keys: [[0, {}], [0.3, { tip: -0.25, loose: 0.8 }], [0.62, { tip: -0.9, ny: 5, loose: 1 }], [1, { tip: -1.2 }]],
+      hands: [[0, COLLAR]],
+    },
+    // Up on both palms, and it turns out they weigh nothing.
+    uthrow: {
+      firm: 'hips',
+      keys: [[0, {}], [0.45, { loose: 0.6 }], [0.75, { tip: -0.8, loose: 1 }], [1, { tip: -1.4 }]],
+      hands: [[0, HUG], [0.2, WAIST], [0.6, UNDER]],
+    },
+    // Laid out flat, ready for the reading.
+    dthrow: {
+      firm: 'chest',
+      keys: [[0, {}], [0.3, { tip: -0.4, ny: 4, loose: 1 }], [0.55, { tip: -PI / 2, ny: -36 }], [1, { tip: -PI / 2 - 0.04, ny: -42 }]],
+      hands: [[0, COLLAR], [0.6, { N: null, F: null }]],
     },
   },
 };
