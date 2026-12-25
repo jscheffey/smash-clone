@@ -42,15 +42,6 @@ export function saveSettings(settings) {
   }
 }
 
-const TUTORIAL_KEY = 'platform-fighter-tutorial-done';
-export const tutorialDone = () => {
-  try {
-    return localStorage.getItem(TUTORIAL_KEY) === '1';
-  } catch {
-    return true;
-  }
-};
-
 // ---- Modes ----------------------------------------------------------------------
 // Each mode's slots: 'player' (a person here: keyboard/touch for P1, gamepads for every slot),
 // 'cpu' or 'dummy'. Party mode lets each of P2–P4 be a person, a CPU or empty ('off'; empties
@@ -109,9 +100,8 @@ export function createScreens(app) {
     document.body.classList.toggle('online', app.mode === 'online' && name !== 'menu');
     const el = { menu: menuEl, results: resultsEl, online: onlineEl, gauntlet: gauntletEl }[name] ?? null;
     // Focus the first button for the keyboard, but not on touch screens (no focus ring to show).
-    if (el && !touchUI()) el.querySelector('button:not([hidden]):not(:disabled)')?.focus();
+    if (el && !touchUI()) el.querySelector('a.stage, button:not([hidden]):not(:disabled)')?.focus();
     else document.activeElement?.blur?.();
-    if (name === 'menu') menuEl.querySelector('[data-start="tutorial"]').classList.toggle('new', !tutorialDone());
   }
 
   /** The live slots: P2–P4 can be empty in a party; anything after an empty slot is empty too. */
@@ -185,13 +175,6 @@ export function createScreens(app) {
     lessonStep.textContent = lesson.finished ? 'DONE!' : `${pr.n} / ${pr.of}${pr.ok ? ' ✓' : ''}`;
     lessonEl.classList.toggle('ok', pr.ok);
     lessonEnd.hidden = !lesson.finished;
-    if (lesson.finished) {
-      try {
-        localStorage.setItem(TUTORIAL_KEY, '1');
-      } catch {
-        // Not remembered; fine.
-      }
-    }
   }
 
   // ---- Character select ------------------------------------------------------
@@ -574,7 +557,7 @@ export function createScreens(app) {
   // ---- Gamepads in menus ----------------------------------------------------------
   /** Move the focus through a screen's visible buttons. */
   function focusStep(el, dir) {
-    const buttons = [...el.querySelectorAll('button')].filter((b) => b.offsetParent && !b.disabled);
+    const buttons = [...el.querySelectorAll('button, a.stage, a.way')].filter((b) => b.offsetParent && !b.disabled);
     const i = buttons.indexOf(document.activeElement);
     buttons[(i + dir + buttons.length) % buttons.length]?.focus();
   }
@@ -588,7 +571,7 @@ export function createScreens(app) {
         const el = { menu: menuEl, online: onlineEl, gauntlet: gauntletEl }[screen];
         if (e.left || e.up) focusStep(el, -1);
         else if (e.right || e.down) focusStep(el, 1);
-        else if (e.attack || e.start) (document.activeElement?.closest(`#${el.id} button`) ?? el.querySelector('button:not([hidden])'))?.click();
+        else if (e.attack || e.start) (document.activeElement?.closest(`#${el.id} button, #${el.id} a`) ?? el.querySelector('button:not([hidden])'))?.click();
         else if (screen !== 'menu' && (e.back || e.special)) app.showMenu();
       } else if (screen === 'select') {
         // Online, pad 1 drives this person's slot.

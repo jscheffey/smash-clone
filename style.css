@@ -459,20 +459,151 @@ body {
   transform: translateY(1px);
 }
 
-/* The title's seven modes: rows of four (three on a narrow screen), every plate the same size. */
+/* The title: the two 3D stages lead, with ways into them under that, and the 2D game's seven modes in a small row. */
+#menu {
+  overflow: auto;
+}
+
+#menu .panel {
+  width: min(max(720px, 128vh), 100%);
+}
+
+#menu .logo {
+  margin-bottom: clamp(8px, 2.8vmin, 22px);
+  font-size: clamp(30px, 11vmin, 92px);
+}
+
+#menu .logo span {
+  display: inline;
+}
+
+.stages,
+.ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 2vmin, 16px);
+}
+
+.ways {
+  margin-top: clamp(8px, 2vmin, 16px);
+}
+
+.stage,
+.way {
+  display: block;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+  letter-spacing: 0.04em;
+}
+
+.stage {
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+}
+
+.stage img {
+  display: block;
+  width: 100%;
+  height: clamp(96px, 30vh, 380px);
+  object-fit: cover;
+}
+
+.stage b {
+  position: absolute;
+  left: 16px;
+  bottom: clamp(20px, 5vmin, 34px);
+  font-size: clamp(20px, 5.6vmin, 38px);
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.stage small {
+  position: absolute;
+  left: 16px;
+  bottom: clamp(6px, 1.6vmin, 12px);
+  font-size: clamp(11px, 2.5vmin, 16px);
+}
+
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 40% 0 0;
+  background: linear-gradient(to top, rgba(11, 14, 23, 0.92), rgba(11, 14, 23, 0));
+}
+
+.stage b,
+.stage small {
+  z-index: 1;
+}
+
+.way {
+  padding: clamp(5px, 1.5vmin, 11px) 16px;
+}
+
+.way b {
+  display: block;
+  font-size: clamp(16px, 3.8vmin, 24px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.way small {
+  font-size: clamp(11px, 2.4vmin, 15px);
+  color: var(--muted);
+}
+
+.stage:hover,
+.stage:focus-visible,
+.way:hover,
+.way:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.stage:hover b,
+.stage:focus-visible b,
+.way:hover b,
+.way:focus-visible b {
+  color: var(--accent);
+}
+
+.classic {
+  margin: clamp(8px, 3.2vmin, 26px) 0 clamp(4px, 1.2vmin, 8px);
+  font-size: clamp(11px, 2.2vmin, 14px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
 #menu .choices {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 196px));
-  justify-content: center;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
 }
 
 #menu .choices button {
   min-width: 0;
+  min-height: 40px;
+  padding: 5px 4px;
 }
 
-@media (max-width: 860px) {
-  #menu .choices {
-    grid-template-columns: repeat(3, minmax(0, 196px));
+#menu .choices button b {
+  font-size: clamp(12px, 2.7vmin, 17px);
+}
+
+#menu .choices button small {
+  font-size: 11px;
+}
+
+@media (max-height: 480px), (max-width: 860px) {
+  #menu .choices button small {
+    display: none;
   }
 }
 
@@ -673,26 +804,6 @@ body {
 
 #select .keys {
   margin-top: clamp(4px, 2vmin, 14px);
-}
-
-/* First visit: the tutorial button asks to be pressed. */
-.choices button.new {
-  position: relative;
-  border-color: var(--accent);
-}
-
-.choices button.new::after {
-  content: 'NEW? START HERE';
-  position: absolute;
-  top: -8px;
-  right: 8px;
-  padding: 0 6px;
-  border-radius: 2px;
-  background: var(--accent);
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
 }
 
 @keyframes nudge {

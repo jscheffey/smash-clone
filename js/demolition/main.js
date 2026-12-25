@@ -1,4 +1,4 @@
-// demolition.html: the destructible 3D showpiece, a test version on its own page. Two or four
+// demolition.html: the destructible 3D stage, on its own page. Two or four
 // fighters on a construction site that comes apart. The fight is the game's own simulation on the
 // breakable stage (site.js); everything else here is the page around it. The other pages of the game
 // don't load any of this.
@@ -632,6 +632,10 @@ async function boot() {
     backdrop();
     screen = 'menu';
     lobby.open(params.get('room'));
+  } else if (params.has('online')) {
+    backdrop();
+    screen = 'menu';
+    lobby.open();
   } else if (MODES[params.get('mode')] && (params.get('mode') !== 'practice' || venue.practice)) {
     screen = 'menu';
     startMatch(params.get('mode'));
@@ -682,5 +686,9 @@ async function boot() {
 boot().catch((err) => {
   console.error(err);
   $('loading').hidden = false;
-  $('loading').textContent = `This test version couldn't start: ${err.message}. It needs WebGL 2.`;
+  $('loading').textContent = `This stage couldn't start: ${err.message}. It needs WebGL 2.`;
+  const back = document.createElement('a');
+  back.href = './';
+  back.textContent = 'Main menu';
+  $('loading').append(back);
 });

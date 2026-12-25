@@ -328,7 +328,9 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 
 .d-how { font-size: clamp(11px, 1.9vmin, 15px); color: #e8d8c8; max-width: 52ch; }
 .d-note, .d-credit { font-size: clamp(10px, 1.7vmin, 13px); color: #b9aec6; max-width: 46ch; }
-.d-note a { color: #ffd08a; }
+.d-note a { color: #ffd08a; margin-right: 12px; }
+#loading { align-content: center; gap: 14px; }
+#loading a { color: #ffd08a; }
 
 /* The keys, for the first seconds: along the bottom, under the deck, and with three or four fighters above the cards there. */
 body.demolition #hint {

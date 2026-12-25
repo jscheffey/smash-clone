@@ -388,3 +388,8 @@ Airport's 8. Needs a person: whether it reads as funny or as being hit by nothin
 **Picking people up (2026-12-25):** a fighter who is knocked out on the breakable stages can be lifted overhead,
 carried about and thrown (js/demolition/lug.js). `SITE_PROTOCOL` 16, the Airport's 9. Needs a person: whether there is
 time to get to them, and whether being carried is funny or annoying.
+
+**One front door (2026-12-25):** John: "Yes, and put 3D up front". The title leads with the Demolition Site and the
+Airport, a room link for friends and practice; the 2D game's modes are a small row under "Classic 2D". The 3D pages no
+longer call themselves tests, link back, and every page has a picture when its link is pasted in a chat. Old links and
+flags work as before. Also: match reports to copy and "Test this computer" ([demolition.md](demolition.md)).

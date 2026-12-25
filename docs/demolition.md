@@ -1,15 +1,13 @@
-# The Demolition Site (test page)
+# The Demolition Site
 
-`demolition.html` is a separate test version: a 3D match, four fighters (or a duel) of Chud,
+`demolition.html` is a page of its own, one of the two that lead the title screen: a 3D match, four fighters (or a duel) of Chud,
 Juice Boy, the Slugger, Napoleon and the Professor, on a construction site that breaks apart, offline or online. Nothing else loads it: the game, `?render=3d` and the main game's online play are unchanged.
-It waits on John's verdict before any of it moves into the main game.
-
 ## Running it
 
 `python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|slugger|napoleon|professor|2p|watch|practice`
 (skip the menu; `&who=slugger` for practice), `?pace=slower|original` (slower otherwise), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it finds
 its own: see Smooth running), `?seed=N` (the CPU's seed), `?mute`,
-`?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button), `?room=CODE` (a friend's
+`?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button), `?online=1` (the room screen), `?room=CODE` (a friend's
 room), `?server=…` and `?rtc=0` as for the main game. For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
 It needs WebGL 2 and no fallback: without it the page says it couldn't start.
 
