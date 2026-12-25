@@ -140,6 +140,7 @@ js/demolition/lug.js   picking up, carrying and throwing a knocked-out fighter (
 js/demolition/propscpu.js CPUs fetching and throwing them (pure)
 js/demolition/practice.js its practice mode: move lists, the dummy, mending the site (pure); panel.js draws it
 js/demolition/placings.js the results' places, knockouts and damage (pure)
+js/demolition/report.js the match report and machine test as text (pure); reports.js their buttons and box
 js/demolition/gear.js  shots, and what fighters set down there (hat, cannon, holes, bubble), pooled (cosmetic)
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)

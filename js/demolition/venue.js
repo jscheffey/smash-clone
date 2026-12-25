@@ -5,6 +5,7 @@ import { SITE_BUILD, SITE_ROSTER, onlineSiteGame, siteCast, siteGame } from './m
 import { DemolitionView } from './view.js';
 
 export const venue = {
+  name: 'Demolition Site',
   View: DemolitionView,
   Audio: SiteAudio,
   makeGame: siteGame,

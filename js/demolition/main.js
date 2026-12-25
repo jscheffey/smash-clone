@@ -18,6 +18,7 @@ import { PACES } from './pace.js';
 import { PracticePanel } from './panel.js';
 import { Placings } from './placings.js';
 import { Practice, Tried, practiceGame } from './practice.js';
+import { Reports, TEST } from './reports.js';
 import { STEPS, Steady, stepNamed } from './steady.js';
 
 // Which stage this page is: airport.html runs on this same page code, with a venue of its own.
@@ -196,6 +197,8 @@ function backdrop() {
 
 /** To the menu (leaving an online room, if in one). */
 function attract() {
+  reports.log = null;
+  if (reports.stopTest()) endTest();
   lobby.leave();
   lineUp();
   show('menu');
@@ -212,6 +215,7 @@ function startMatch(key) {
   overFor = 0;
   view.reset(game, game.fighters.slice(0, MODES[key].players).map((f) => f.id));
   hud.reset(game, labelsFor(key, game.fighters.length), faceOf);
+  if (key !== 'practice') reports.begin(game, { mode: { '2p': 'two players', watch: 'CPUs only' }[key] ?? 'one player', pace, level, labels: labelsFor(key, game.fighters.length) });
   practice = key === 'practice' ? { tidy: new Practice(game, panel.damage), tried: new Tried(learner) } : null;
   if (practice) {
     panel.show(learner);
@@ -278,6 +282,7 @@ const onlineLabels = (session) => session.spec.players.map((p, i) => (p.seat ===
 function results() {
   const online = mode === 'online';
   const labels = online ? onlineLabels(lobby.session) : labelsFor(mode, game.fighters.length);
+  reports.end(game, online ? $('net').textContent : null);
   const winner = game.fighters.find((f) => f.id === game.winner);
   $('winner').textContent = winner ? `${winner.p.name} wins` : 'Draw';
   $('winner-sub').textContent = [winner && `${winner.stocks} ${winner.stocks === 1 ? 'life' : 'lives'} left`, venue.tally(game)].filter(Boolean).join(' · ');
@@ -329,6 +334,7 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
     overFor = 0;
     view.reset(game, game.fighters.filter((_, i) => session.spec.players[i].seat === session.seat).map((f) => f.id));
     hud.reset(game, onlineLabels(session), faceOf);
+    reports.begin(game, { mode: 'online', pace: session.spec.pace ?? pace, level: session.spec.level ?? level, labels: onlineLabels(session) });
     document.body.classList.remove('finisher');
     remind('online');
     document.activeElement?.blur?.(); // Space and Enter are the fighter's now, not a button's
@@ -349,9 +355,31 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
   },
 }, venue);
 
+const reports = new Reports({ venue, remembered, remember, view: () => view, size: () => `${$('game').width}×${$('game').height}` });
+
+/** "Test this computer": the same fight by four CPUs for everybody, at each picture quality in turn. */
+function startTest() {
+  const kept = { count, pace, level, matches };
+  [count, pace, level, matches] = [4, 'slower', 'normal', TEST.seed];
+  startMatch('watch');
+  ({ count, pace, level, matches } = kept);
+  $('hint').hidden = true;
+  reports.startTest();
+}
+
+/** The picture as it was before the test. */
+function endTest() {
+  view.setQuality(steady.level);
+  steady.pause();
+  setMeter(meterOn);
+}
+
 /** Show what one step of `game` did (its `events`), in picture and sound. */
 function present(events) {
-  if (screen === 'match') placings.step(game, events);
+  if (screen === 'match') {
+    placings.step(game, events);
+    reports.step(game, events);
+  }
   view.step(game, events);
   document.body.classList.toggle('finisher', view.finishing || (view.finished && overFor < MATCH.slowMoFrames));
   siteAudio.play(events, game.frame);
@@ -433,6 +461,10 @@ function moveFocus(dx, dy) {
 }
 
 function menuPads(edges) {
+  if (reports.open) {
+    if (edges.some((e) => e.attack || e.start || e.back)) reports.close();
+    return;
+  }
   for (const e of edges) {
     if (screen === 'menu' || screen === 'online' || screen === 'results') {
       if (e.left) moveFocus(-1, 0);
@@ -446,9 +478,10 @@ function menuPads(edges) {
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b || b.closest('#rooms')) return; // the room screen's buttons are online.js's
+  if (!b || b.closest('#rooms, .d-report')) return; // the room screen's buttons are online.js's
   if (b.dataset.start === 'online') lobby.open();
   else if (b.dataset.start) startMatch(b.dataset.start);
+  else if (b.dataset.test !== undefined) startTest();
   else if (b.dataset.fps !== undefined) setMeter(!meterOn);
   else if (b.dataset.count) {
     count = Number(b.dataset.count);
@@ -471,11 +504,16 @@ document.addEventListener('click', (e) => {
   } else if (b.id === 'to-lobby') {
     lobby.session?.back();
     lobby.tick();
-  } else if (b.id === 'to-menu') attract();
+  } else if (b.id === 'copy-report') reports.showMatches();
+  else if (b.id === 'to-menu') attract();
 });
 
 window.addEventListener('keydown', (e) => {
   if (screen === 'loading' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (reports.open) {
+    if (e.code === 'Escape') reports.close();
+    return;
+  }
   if (UI_KEYS.mute.includes(e.code)) sound.setMuted(!sound.muted);
   else if (UI_KEYS.music.includes(e.code)) music.setEnabled(!music.enabled);
   else if (UI_KEYS.debug.includes(e.code)) setMeter(!meterOn);
@@ -500,6 +538,7 @@ const asked = stepNamed(params.get('quality'));
 const lastTime = Number(remembered(PICTURE_KEY) ?? NaN);
 const steady = new Steady(asked ?? (STEPS[lastTime] ? lastTime : null) ?? (touch ? stepNamed('medium') : 0));
 let lastAt = null;
+let stepWork = 0; // ms spent on the steps since the last frame
 
 /** Turn the picture to `level` (null: leave it), and remember it for next time. */
 function turnTo(level) {
@@ -512,7 +551,7 @@ function turnTo(level) {
 function watchSpeed(now) {
   const dt = lastAt === null ? 0 : now - lastAt;
   lastAt = now;
-  if (asked === null && dt > 0) turnTo(steady.frame(dt));
+  if (asked === null && dt > 0 && !reports.test) turnTo(steady.frame(dt));
 }
 
 // The frame-rate readout (the ` key, the menu button or ?fps=1), to report how it runs.
@@ -527,8 +566,9 @@ function setMeter(on) {
 }
 
 function readMeter(now) {
-  $('fps').hidden = !meterOn || document.hidden;
-  if (!meterOn) return;
+  $('fps').hidden = !(meterOn || reports.test) || document.hidden;
+  if (reports.test) $('fps').textContent = reports.progress;
+  if (!meterOn || reports.test) return;
   if (meter.last === null) {
     meter.since = now;
     meter.frames = meter.worst = meter.work = 0;
@@ -556,7 +596,15 @@ function render(alpha, now) {
   view.draw(game, half ? (alpha + (halfParity ? 1 : 0)) / 2 : paced && view.finishing ? (alpha + slowThird) / 3 : slowed ? (alpha + (slowParity ? 1 : 0)) / 2 : alpha);
   if (screen === 'menu') placeCast();
   else if (screen !== 'online') hud.draw(game, view.toScreen, alpha);
-  meter.work += performance.now() - began;
+  const took = performance.now() - began;
+  meter.work += took;
+  if (screen === 'match' && !practice && reports.frame(now, took + stepWork)) {
+    const done = reports.stopTest();
+    endTest();
+    attract();
+    reports.showTest(done);
+  }
+  stepWork = 0;
 }
 
 function resize() {
@@ -599,7 +647,9 @@ async function boot() {
     step() {
       const began = performance.now();
       step();
-      meter.work += performance.now() - began;
+      const took = performance.now() - began;
+      meter.work += took;
+      stepWork += took;
     },
     render,
     whileHidden: () => !!lobby.session && game === lobby.session.game,

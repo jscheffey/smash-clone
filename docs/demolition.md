@@ -286,6 +286,15 @@ which any breakable stage can use.
 Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with `smash`),
 `stage.createState/sync/step`, `stage.inputs` (game.js), `stage.groundFor/adjustCpu` (cpu.js), `fighter.burden`.
 
+## Reports to copy (js/demolition/report.js, pure; reports.js its buttons and box)
+
+Both breakable stages. **Copy match report** on the results: the last 20 matches kept in this browser
+(`smash3d.matches`) as text: who won, how each life ended and by what, how much of the match each fighter
+was out of their player's hands and for how long at most, counts (hits, body hits, grabs, people picked up...),
+frame rate, picture quality and, online, the connection line. **Test this computer** on the front page: the
+same fight by four CPUs for 5 s each at high, medium and low, then browser, graphics card, screen and how it
+ran at each. Nothing is sent: a person presses Copy and pastes it. No typed names in either.
+
 ## Another stage on the same page code
 
 `main.js`, `online.js` and `view.js` are not tied to this stage. `<body data-venue="…">` picks a venue
