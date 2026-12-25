@@ -27,6 +27,9 @@ const UP = -PI / 2;
 /** The layout of a fighter's character (body.js), cached per body. */
 export const layoutOf = (f) => bodyLayout(f.p.body);
 
+/** Whose model, moves' poses and trails a fighter has: its bobblehead art, or its own mark (the key in MODELS_3D). */
+export const looksLike = (p) => p.art ?? (p.bicorne ? 'napoleon' : p.hair ? 'professor' : 'brawler');
+
 /** startup / active / recovery used for drawing; hitless moves time off their spawn frame. */
 export function timingOf(move) {
   if (move.grabbox) {

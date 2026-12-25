@@ -9,10 +9,13 @@ const U = -PI / 2;
 /** The other foot forward: some of them stand with the far one leading. */
 const swapFeet = (c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [k.replace(/^foot([NF])/, (_, s) => `foot${s === 'N' ? 'F' : 'N'}`), v]));
 
+/** Channels that put a hand somewhere of the fighter's own. */
+const OWN = ['ik', 'two', 'hk', 'hip', 'tuck'];
+
 /** `guard`: the pose he comes out of it in; `h`: the height of his hips standing. */
 export function heaveTracks(guard, h, farLeads = false) {
-  // The Slugger's bat is on his back meanwhile (sluggeranim.js).
-  const own = 'ik' in guard ? { ik: 0, two: 0 } : {};
+  // The Slugger's bat is on his back meanwhile (sluggeranim.js); hands come out of waistcoats and off hips.
+  const own = Object.fromEntries(OWN.filter((k) => k in guard).map((k) => [k, 0]));
   const both = (arm, bend, out = 0.3) => ({ armN: arm, armF: arm, bendN: bend, bendF: bend, outN: out, outF: out, growN: 1, growF: 1, fist: 0.35 });
   const over = { ...both(U, 0.35, 0.35), hipY: h * 0.92, lean: -0.1, twist: 0, hipTwist: 0, hipX: -0.02, nod: 0.05, footNx: 0.24, footNy: 0, footNp: 0, footFx: -0.26, footFy: 0, footFp: 0, ...own };
   const done = { ...(farLeads ? swapFeet(guard) : guard), ...own };
@@ -81,7 +84,7 @@ export function teachHeaving(anim) {
     const rock = Math.sin(at * 0.13) * 0.6 + Math.sin(at * 0.31) * 0.4;
     const moving = Math.min(1, Math.abs(f.vx) / f.p.runSpeed);
     Object.assign(T, { armN: U, armF: U, bendN: 0.3, bendF: 0.3, outN: 0.35, outF: 0.35, growN: 1, growF: 1, fist: 0.35 });
-    if ('ik' in guard) T.ik = T.two = 0;
+    for (const k of OWN) if (k in guard) T[k] = 0;
     T.lean = -0.12 + 0.2 * moving + rock * 0.07 * strain - sway * 0.5;
     T.twist *= 0.3;
     T.hipX += rock * 0.045 * strain + sway * 0.12;

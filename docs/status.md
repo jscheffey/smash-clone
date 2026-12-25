@@ -280,10 +280,19 @@ moves. See [presentation.md](presentation.md).
   incredibly smooth and fun and cool. Steroids should make him have visible rage. His moveset is
   kinda boring. IMO most of his moves should be with two hands on the bat, including his idle."
 
+**Napoleon and the Professor on the Demolition Site and the Airport (2026-12-25):** all five fighters with a
+model can be played on both, offline and online, with everything they set down (gear.js).
+- CPU vs CPU at the slower pace (400 matches a setting, 25% or 50% is even): four fighters on the site Chud 18,
+  Juice Boy 26, the Slugger 36, Napoleon 20, the Professor 26%, median 80.7 s; on the Airport 24 / 22 / 28 /
+  18 / 33%, 75.9 s. Duels 39 / 47 / 58 / 51 / 56% (75.5 s) and 47 / 53 / 48 / 46 / 56% (65.0 s). The Slugger led
+  the site before they came.
+- Needs a human playtest: whether the cannon and the holes are readable among everything else that moves.
+  Phone frame rate and Safari are unchecked.
+
 **The Professor (2026-12-25):** a seventh fighter (key `professor`), in 3D as John's sculpt (the fifth skinned
 model) and in 2D a stand-in body. Three different attacks landed in a row charge his hair, and his gravity
 well becomes Critical Mass; also a wormhole anyone can use, a bubble of slow time and a violin nobody
-wants to hear. See [characters.md](characters.md). Not on the Demolition Site or the Airport.
+wants to hear. See [characters.md](characters.md).
 - Changed from the design for balance: weight 100 (not 94), a faster run and faster attacks; as designed he won
   7.5% of CPU matches.
 - CPU vs CPU (200 each): he wins 50% vs Chud, 54% vs Juice Boy, 39% vs Pip, 40% vs the Slugger, 69% vs
@@ -295,7 +304,7 @@ wants to hear. See [characters.md](characters.md). Not on the Demolition Site or
 **Napoleon (2026-12-24):** a sixth fighter (key `napoleon`), in 3D as John's sculpt (the fourth skinned
 model, [presentation.md](presentation.md)) and in 2D still a stand-in body. His hat comes off in a big hit and he is in a tantrum until he has it back;
 a field cannon anyone can turn round; a stick horse; an aimed barrel recovery; a counter. See
-[characters.md](characters.md). Not on the Demolition Site or the Airport.
+[characters.md](characters.md).
 - CPU vs CPU (200 each): he wins 49% vs Chud, 59% vs Juice Boy, 50% vs Pip, 37% vs the Slugger, 61% vs
   the Looksmaxxer; 51% overall. Bareheaded a third of the time. Pace with six (`matchlength 10 1 roster`):
   Hover Deck mean 54.0 s, p90 61.6, 55% of KOs before overtime; Construction Site 54.4 s, 62.6, 53%.

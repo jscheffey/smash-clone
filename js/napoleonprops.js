@@ -174,6 +174,9 @@ export class NapoleonProps extends HandReach {
     const brass = std(GOLD, { metalness: 0.45, roughness: 0.3 });
     solid(new THREE.SphereGeometry(0.06, 14, 12), brass, g, [1.58, 0, 0]);
     solid(new THREE.ConeGeometry(0.04, 0.16, 10), brass, g, [1.7, 0, 0]).rotation.z = -Math.PI / 2;
+    this.top = new THREE.Object3D(); // for the trail (demolition/swings.js)
+    this.top.position.set(1.6, 0, 0);
+    g.add(this.top);
     this.cloth = [];
     // Blue at the pole, then white, then red: x along the pole, y out from it.
     for (const [i, color] of [0x24408e, 0xf7f4ec, 0xd0202c].entries()) {
@@ -268,7 +271,7 @@ export class NapoleonProps extends HandReach {
     const { THREE, model } = this;
     const { bones } = model;
     const v = (x, y, z) => new THREE.Vector3(x, y, z);
-    const own = 1 - clamp(c.loose ?? 0, 0, 1); // `loose`: demolition/alive.js has his arms
+    const own = 1 - clamp(c.free ?? 0, 0, 1); // `free`: demolition/alive.js has his arms
     const ik = clamp(c.ik, 0, 1) * own;
     const hip = clamp(c.hip, 0, 1) * own;
     const tuck = clamp(c.tuck, 0, 1);

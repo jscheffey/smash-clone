@@ -12,10 +12,12 @@ const scaled = (n, k) => (n > 0 ? Math.max(1, Math.round(n * k)) : 0);
  */
 export function retimeMove(raw, { windup = 1, recover = 1 } = {}) {
   const m = normaliseMove(raw);
-  const end = m.startup + m.active;
-  const startup = scaled(m.startup, windup);
+  // Nothing hits, but something is set down or a guard goes up: that is what it winds up to.
+  const cue = m.startup || (m.deploy?.frame ?? m.counter?.frames[0] ?? 0);
+  const end = cue + m.active;
+  const startup = scaled(cue, windup);
   const recovery = scaled(m.frames - end, recover);
-  const was = { startup: m.startup, end, frames: m.frames };
+  const was = { startup: cue, end, frames: m.frames };
   const now = { startup, end: startup + m.active, frames: startup + m.active + recovery };
   const at = (fr) => Math.round(between(fr, was, now));
   const span = (s) => s && [at(s[0]), at(s[1])];
@@ -24,6 +26,10 @@ export function retimeMove(raw, { windup = 1, recover = 1 } = {}) {
   if (m.charge) out.charge = { ...m.charge, at: at(m.charge.at) };
   if (m.motion) out.motion = m.motion.map((s) => ({ ...s, frame: at(s.frame) }));
   if (m.spawn) out.spawn = m.spawn.map((s) => ({ ...s, frame: at(s.frame) }));
+  for (const k of ['deploy', 'warp', 'aim']) if (m[k]) out[k] = { ...m[k], frame: at(m[k].frame) };
+  if (m.ride) out.ride = { ...m.ride, frames: span(m.ride.frames) };
+  // A guard that answers blows is up for as long as it was.
+  if (m.counter) out.counter = { ...m.counter, frames: [at(m.counter.frames[0]), at(m.counter.frames[0]) + m.counter.frames[1] - m.counter.frames[0]] };
   for (const k of ['noGravity', 'intangible']) if (m[k]) out[k] = span(m[k]);
   // Armor lasts as long as it did, up to the same point: a slower move isn't a tougher one.
   if (m.armor) out.armor = [at(m.armor[1]) - (m.armor[1] - m.armor[0]), at(m.armor[1])];

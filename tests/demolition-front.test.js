@@ -1,6 +1,7 @@
 // The front page's line-up (siteCast, airportCast) and the results' numbers (placings.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { looksLike } from '../js/figure.js';
 import { NO_INPUT } from '../js/input.js';
 import { ROSTER, airportCast } from '../js/airport/match.js';
 import { SITE_ROSTER, siteCast, siteGame } from '../js/demolition/match.js';
@@ -9,7 +10,7 @@ import { Placings } from '../js/demolition/placings.js';
 for (const [name, cast, roster] of [['the Demolition Site', siteCast, SITE_ROSTER], ['the Airport', airportCast, ROSTER]]) {
   test(`${name}: everybody stands there to be picked, for as long as it takes`, () => {
     const game = cast('slower');
-    assert.deepEqual(game.fighters.map((f) => f.p.art ?? 'brawler'), roster);
+    assert.deepEqual(game.fighters.map((f) => looksLike(f.p)), roster);
     assert.equal(new Set(game.fighters.map((f) => f.id)).size, roster.length);
     const at = game.fighters.map((f) => f.x);
     for (let i = 0; i < 60 * 120; i++) {

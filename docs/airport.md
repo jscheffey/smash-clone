@@ -8,6 +8,11 @@ signs and the names are our own: nothing in it is taken from another game's airp
 It is the same page code (`js/demolition/main.js`) with `<body data-venue="airport">`; what is this
 stage's own is `js/airport/venue.js`. Paces, carrying, limp bodies, characters, menu, HUD and online
 play are the Demolition Site's: see [demolition.md](demolition.md). There is no practice mode here.
+
+Napoleon's hat and cannon belong to the place they stand on: on the pier they leave with it at the
+take-off (roll.js). The engine takes the hat in at the front and blows it out of the back; the cannon only
+rolls toward it (`pullGadgets`, engine.js). Holes and slow time hang in the air and stay, and nobody inside
+the engine goes through a hole.
 URL flags are the same (`?mode=chud|kettle|slugger|2p|watch`, `&seed=`, `&pace=original`, `&quality=`).
 
 ## The simulation (js/airport/, pure)

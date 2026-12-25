@@ -12,6 +12,7 @@ import { Debris } from './debris.js';
 import { siteAlarms } from './alive.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
 import { Framing } from './framing.js';
+import { Gear } from './gear.js';
 import { Lumps } from './lumps.js';
 import { PROPS } from './props.js';
 import { box, mesh } from './geo.js';
@@ -35,7 +36,7 @@ export const QUALITY = {
 };
 
 // The front page's shot: at least so wide and so tall (wu), how far right of the middle they stand, and how high it looks.
-const CAST_SHOT = { width: 500, tall: 268, left: 0.06, y: -36 };
+const CAST_SHOT = { width: 640, tall: 285, left: 0, y: -44 };
 
 export class DemolitionView {
   constructor(THREE, RAPIER, canvas, models) {
@@ -55,10 +56,7 @@ export class DemolitionView {
     this.particles = new Particles(THREE, this.scene, this.mats);
     this.swings = new Swings(THREE, this.scene);
     this.post = new Post(THREE, renderer);
-    this.projectiles = new Map();
-    this.ballGeo = new THREE.SphereGeometry(1, 20, 14);
-    this.ballMat = new THREE.MeshStandardMaterial({ color: 0xd8362a, roughness: 0.3, metalness: 0.1, emissive: 0x340805 });
-    this.baseballMat = new THREE.MeshStandardMaterial({ color: 0xf4efe2, roughness: 0.55, emissive: 0x2a2620 });
+    this.gear = new Gear(THREE, this.scene); // shots, and what fighters leave on the stage
     this.v = new THREE.Vector3();
     this.sooty = new THREE.Color(0x1a1716);
     this.quality = 'high';
@@ -205,8 +203,7 @@ export class DemolitionView {
     this.swings.reset();
     this.fighters.reset();
     this.resetStage(game);
-    for (const m of this.projectiles.values()) this.scene.remove(m);
-    this.projectiles.clear();
+    this.gear.reset();
     this.hang.reset();
     this.lumps.reset();
     this.pieces.sync(game.site, 0);
@@ -505,6 +502,7 @@ export class DemolitionView {
         this.knockout(e, game);
         break;
       default:
+        this.gear.handle(e, this, game);
     }
   }
 
@@ -636,12 +634,13 @@ export class DemolitionView {
       const f = game.fighters.find((o) => o.id === this.cast.id);
       this.cast.x += ((f ? f.x : 0) - this.cast.x) * 0.06;
     }
-    this.fighters.step(game, events, this.alarms(game.site), this.cast);
+    this.fighters.step(game, events, [...this.alarms(game.site), ...this.gear.alarms(game)], this.cast);
     this.smoulder(game);
     for (const f of game.fighters) if (!f.out) this.swings.step(f, this.fighters.of(f, game), this.particles.shed);
     this.hang.step(game, events);
     this.lumps.step(game, this.particles);
     for (const e of events) this.handle(e, game);
+    this.gear.step(game, this.particles);
 
     this.debris.setFighters(game.fighters.map((f) => ({ id: f.id, x: f.x, y: f.out ? 2000 : -f.y, vx: f.vx, vy: -f.vy, halfW: f.p.ecbWidth / 2, height: f.p.ecbHeight })));
     this.stepStage(game);
@@ -747,29 +746,6 @@ export class DemolitionView {
     return { x: ((this.v.x + 1) / 2) * this.size.w, y: ((1 - this.v.y) / 2) * this.size.h };
   };
 
-  drawProjectiles(game, alpha) {
-    const seen = new Set();
-    for (const pr of game.projectiles) {
-      if (pr.dead) continue;
-      seen.add(pr.id);
-      let m = this.projectiles.get(pr.id);
-      if (!m) {
-        m = new this.THREE.Mesh(this.ballGeo, pr.kind === 'baseball' ? this.baseballMat : this.ballMat);
-        m.scale.setScalar(pr.w / 2);
-        m.castShadow = true;
-        this.projectiles.set(pr.id, m);
-        this.scene.add(m);
-      }
-      m.position.set(pr.prevX + (pr.x - pr.prevX) * alpha, -(pr.prevY + (pr.y - pr.prevY) * alpha), 0);
-      m.rotation.z -= pr.vx * 0.02;
-    }
-    for (const [id, m] of this.projectiles) {
-      if (seen.has(id)) continue;
-      this.scene.remove(m);
-      this.projectiles.delete(id);
-    }
-  }
-
   /** Draw the game `alpha` of the way between its last two steps. */
   draw(game, alpha) {
     if (!this.shot) this.stepCamera(game);
@@ -786,7 +762,7 @@ export class DemolitionView {
     this.swings.draw();
     this.lumps.draw(game, alpha, this.mine, SLOT_COLORS);
     this.fighters.drawHands(game, this.lumps);
-    this.drawProjectiles(game, alpha);
+    this.gear.draw(game, alpha, t);
     this.debris.draw();
     this.particles.draw();
     this.drawStage(game, alpha, t);

@@ -1,6 +1,7 @@
 // The Demolition Site's two paces: `original`, the game as it plays everywhere else, and `slower`,
 // which leaves the launches, the limp bodies and the finale alone and puts more time around them.
 // Pure: plain numbers, and functions that return changed copies; config.js is never touched.
+import { normaliseMove } from '../combat.js';
 import { CHARACTERS, makeCharacter } from '../config.js';
 import { retimeMove } from '../retime.js';
 
@@ -17,6 +18,7 @@ export const PACES = {
       side: [1.5, 1.3],
       up: [1.5, 1.3],
       down: [1.5, 1.3],
+      stamps: [1.5, 1.3], // (Napoleon's, bareheaded)
       fair: [1.35, 1.2],
       bair: [1.35, 1.2],
       dair: [1.35, 1.2],
@@ -28,6 +30,8 @@ export const PACES = {
       dspecialLand: [1, 1.4],
       grab: [1.35, 1.15],
     },
+    // ... and these wind up for at least so many frames, however quick they were.
+    least: { side: 14, up: 14, down: 14, stamps: 14 },
     // The CPU: slower to swing again, readier to block, and less keen on chasing, hopping in and
     // dashing.
     cpu: {
@@ -85,7 +89,10 @@ export function pacedCharacter(character, pace) {
     const stats = {};
     for (const [k, f] of Object.entries(pace.stats)) stats[k] = base[k] * f;
     const moves = {};
-    for (const [id, [windup, recover]] of Object.entries(pace.moves)) if (base.moves[id]) moves[id] = retimeMove(base.moves[id], { windup, recover });
+    for (const [id, [windup, recover]] of Object.entries(pace.moves)) {
+      const move = base.moves[id];
+      if (move) moves[id] = retimeMove(move, { windup: Math.max(windup, (pace.least[id] ?? 0) / Math.max(1, normaliseMove(move).startup)), recover });
+    }
     copies.set(base, makeCharacter(base, { ...stats, moves }));
   }
   return copies.get(base);

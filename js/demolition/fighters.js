@@ -1,12 +1,13 @@
 // The fighters: their skinned models posed as ?render=3d poses them (model3d.js), with a floppy
 // body (reeling.js) taking over while one is struck, held, thrown or limp, a shield bubble, a player-colour ring on the
 // floor below and the smear trails off their attacks. Cosmetic only: reads the game.
-import { layoutOf } from '../figure.js';
+import { layoutOf, looksLike } from '../figure.js';
 import { CHEER_RATE } from '../anim3d.js';
 import { throwing } from '../grapple3d.js';
 import { FighterModel, MODEL_HEIGHT } from '../model3d.js';
 import { ledgeCorner } from '../render.js';
 import { Alive } from './alive.js';
+import { keepAlpha } from './gear.js';
 import { teachHeaving } from './heaves.js';
 import { Marks, addMarks, paint } from './marks.js';
 import { PASSING, asides } from './passing.js';
@@ -73,7 +74,7 @@ class FighterView {
     this.id = f.id;
     this.cheer = null; // steps into the win dance
     this.struck = 0; // steps of being struck, during its freeze
-    this.key = f.p.art ?? 'brawler';
+    this.key = looksLike(f.p);
     this.alt = alt; // in the other colours
     const L = layoutOf(f);
     this.L = L;
@@ -90,6 +91,7 @@ class FighterView {
       teachHeaving(this.model.anim);
       this.alive = new Alive(THREE, this.model, this.key);
       addEdge(this.model.object, edge);
+      if (this.key === 'napoleon' || this.key === 'professor') keepAlpha(THREE, this.model.object); // (steam, sparks, a shining bulb)
       this.painted = addMarks(THREE, this.model.material, MODEL_HEIGHT, this.key === 'kettle' ? 0.36 : 0.78); // (Juice Boy's face is on his body)
       this.hidden = hiddenPart(THREE, this.model.mesh, color);
       this.load = { key: null, k: 0 }; // the prop its hands are on (lumps.js), and how firmly
@@ -239,7 +241,7 @@ export class Fighters {
     let v = this.views.get(f.id);
     if (!v) {
       // A mirror match: the second of the same character wears the other colours.
-      const alt = game.fighters.some((o) => o.slot < f.slot && o.p.art === f.p.art);
+      const alt = game.fighters.some((o) => o.slot < f.slot && looksLike(o.p) === looksLike(f.p));
       this.views.set(f.id, (v = new FighterView(this.THREE, this.models, f, this.scene, alt, this.edge)));
     }
     return v;

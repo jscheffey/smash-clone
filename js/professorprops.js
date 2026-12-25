@@ -2,6 +2,7 @@
 // what he fights with (erasers, a pendulum, a light bulb, moons, a violin and its bow, papers, chalk
 // and a pile of books) and his hair, which has a joint of its own and grows and crackles as it charges.
 // In model units, unless it says otherwise. Cosmetic: it only reads the fighter.
+import { writtenFrame } from './retime.js';
 import { HandReach, STRETCH } from './handreach.js';
 import { steamTexture } from './napoleonprops.js';
 
@@ -216,7 +217,7 @@ export class ProfessorProps extends HandReach {
   /** After the Animator has posed him (models3d.js `finish`): his fists to what the poses say. */
   finish(world, c) {
     const { THREE, model } = this;
-    const own = 1 - clamp(c.loose ?? 0, 0, 1);
+    const own = 1 - clamp((c.free ?? 0) * 2, 0, 1); // (demolition/alive.js has his arms: his fists let go early in it, or a wrist flips over)
     const chest = this.chestAt(world);
     for (const [S, k, at, az, el, z] of [['R', c.ik, [c.gx, c.gy, c.gz], c.az, c.el, 1], ['L', c.hk, [c.hx, c.hy, c.hz], c.haz, c.hel, -1]]) {
       const shoulder = chest.clone().add(this.offset(`upperArm${S}`, world.chest));
@@ -301,6 +302,7 @@ export class ProfessorProps extends HandReach {
   pendulum(f, move, frame) {
     this.bobOn.visible = true;
     this.bobOn.position.copy(this.fist.R);
+    frame = writtenFrame(move, frame);
     let i = 0;
     while (i < SWING.length - 2 && SWING[i + 1][0] <= frame) i++;
     const [[a, u], [b, v]] = [SWING[i], SWING[i + 1]];

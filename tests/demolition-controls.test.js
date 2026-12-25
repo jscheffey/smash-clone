@@ -93,7 +93,7 @@ test('at the slower pace they work after a quiet start, never with something els
   const { site } = PACES.slower;
   let lit = 0;
   for (const seed of [2, 9, 14]) {
-    const game = siteGame({ seed, pace: 'slower', lineup: SITE_ROSTER.concat('kettle').map((character) => ({ kind: 'cpu', character, level: 'normal' })) });
+    const game = siteGame({ seed, pace: 'slower', lineup: [0, 1, 2, 3].map((i) => ({ kind: 'cpu', character: SITE_ROSTER[(i + seed) % SITE_ROSTER.length], level: 'normal' })) });
     while (game.phase !== 'over' && game.frame < 60 * 150) {
       // (A drum lit on this very step puts the lamp out on the next.)
       const burning = game.site.barrels.some((b) => b.state === 'fused' || b.state === 'thrown');
@@ -144,7 +144,7 @@ test('a CPU goes for them when somebody stands where the ball will come through,
 });
 
 test('the box takes no part in a rollback: the same steps give the same match', () => {
-  const game = siteGame({ pace: 'slower', seed: 5, lineup: SITE_ROSTER.map((character) => ({ kind: 'cpu', character, level: 'hard' })) });
+  const game = siteGame({ pace: 'slower', seed: 5, lineup: ['napoleon', 'professor', 'slugger'].map((character) => ({ kind: 'cpu', character, level: 'hard' })) });
   for (let i = 0; i < 700; i++) game.step([]);
   const snap = game.snapshot();
   const run = () => {
@@ -159,7 +159,7 @@ test('the box takes no part in a rollback: the same steps give the same match', 
 
 test('it hangs over everybody but Juice Boy, clear of the planks and under the hung beams', () => {
   const box = controlsRect();
-  const game = siteGame({ pace: 'slower', seed: 1, lineup: SITE_ROSTER.map((character) => ({ kind: 'cpu', character, level: 'easy' })) });
+  const game = siteGame({ pace: 'slower', seed: 1, seats: SITE_ROSTER.length, lineup: SITE_ROSTER.map((character) => ({ kind: 'cpu', character, level: 'easy' })) });
   for (const f of game.fighters) if (f.p.key !== 'kettle' && f.p.art !== 'kettle') assert.ok(-f.p.ecbHeight > box.bottom, f.p.name);
   for (const s of game.stage.platforms) assert.ok(s.right <= box.left || s.left >= box.right || s.bottom < box.top, s.id);
 });

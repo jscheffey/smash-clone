@@ -36,7 +36,8 @@ for (const character of SITE_ROSTER) {
         }
       };
       run(5);
-      if (row.id === 'nspecialFull') me.jug = me.p.jug.max;
+      if (row.id === 'nspecialFull' && me.p.jug) me.jug = me.p.jug.max;
+      if (row.id === 'nspecialFull' && me.p.hair) me.hair = ['jab', 'side', 'up'];
       if (AIR.includes(row.id)) {
         run(4, { ...NO_INPUT, jump: true, jumpPressed: true });
         run(12);

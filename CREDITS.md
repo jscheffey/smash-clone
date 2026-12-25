@@ -12,11 +12,11 @@
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 36k triangles, coloured, given eyes, new gloved hands, a skeleton
   and a slightly bigger head. His bat, syringe and extra dreads are built by the game.
-- **Napoleon's 3D model** (`assets/napoleon.glb`, used by `?render=3d`): sculpt made with
+- **Napoleon's 3D model** (`assets/napoleon.glb`, used by `?render=3d` and the 3D test pages): sculpt made with
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 34k triangles, coloured, given eyes, two faces, new hands,
   buttons and a skeleton. His hat, coat tails and props are built by the game.
-- **The Professor's 3D model** (`assets/professor.glb`, used by `?render=3d`): sculpt made with
+- **The Professor's 3D model** (`assets/professor.glb`, used by `?render=3d` and the 3D test pages): sculpt made with
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 39k triangles, coloured, given eyes, a mouth, new hands, buttons,
   a tie and a skeleton. What he fights with is built by the game.

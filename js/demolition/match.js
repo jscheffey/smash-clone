@@ -28,7 +28,7 @@ export const RULES = {
 export const QUIET = { firstWait: 1e9, ready: [60, 60], loo: [1e9, 1e9], jib: 1e9, drums: [0, 1e9, 1e9], respawn: 420, settle: 0 };
 
 /** The fighters this page has a 3D model for. */
-export const SITE_ROSTER = ['brawler', 'kettle', 'slugger'];
+export const SITE_ROSTER = ['brawler', 'kettle', 'slugger', 'napoleon', 'professor'];
 
 /**
  * A new match on a fresh site. `lineup` as Game takes it; `pace` is a key of PACES (pace.js);
@@ -48,7 +48,7 @@ export function siteGame({ lineup, seed, pace: name = 'original', times = null, 
   return game;
 }
 
-export const CAST = { apart: 132, rules: { stocks: null, countdownFrames: 0, squeezeStart: null } };
+export const CAST = { apart: 108, rules: { seats: SITE_ROSTER.length, stocks: null, countdownFrames: 0, squeezeStart: null } };
 
 /** For the front page: one of each fighter side by side, `at` along `floor`, with nothing going on. */
 export function standCast(game, at, floor) {
@@ -78,7 +78,7 @@ export function onlineSiteGame(spec) {
 
 // Bump when the site's rules change in code, so an old open tab is turned away instead of
 // desyncing. (Changes to the numbers are caught by the hash below.)
-const SITE_PROTOCOL = 9;
+const SITE_PROTOCOL = 10;
 
 /** This page's build stamp: it only plays with the same version of itself, never with the main game. */
 export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, RULES, ELBOW, SITE, PROPS, CARRY, FETCH, BALL, CONTROLS, JIB, PACES });

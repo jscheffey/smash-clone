@@ -4,7 +4,7 @@
 //
 // The limb is posed several times within each simulation step, so a fist that crosses a third of the
 // screen in one step still leaves its true curve, at any refresh rate. Everything shares one mesh.
-import { layoutOf } from '../figure.js';
+import { layoutOf, looksLike } from '../figure.js';
 import { swingWindow } from '../fx3d.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -24,6 +24,17 @@ export const TIPS = {
   head: ['chest', 'head'],
   body: ['hips', 'chest'],
   bat: ['handR', 'bat'],
+  sabre: ['handR', 'sabre'],
+  flag: ['handR', 'flag'],
+  bow: ['handR', 'bow'],
+  bob: ['handR', 'bob'],
+  moon: ['hips', 'moon'],
+  otherMoon: ['hips', 'otherMoon'],
+};
+/** Ends that are no joint of the model but part of something it holds (`model.extra`). */
+const HELD = {
+  bat: (x) => x.tip, sabre: (x) => x.tip, bow: (x) => x.tip, flag: (x) => x.top, bob: (x) => x.bob,
+  moon: (x) => x.balls?.[0], otherMoon: (x) => x.balls?.[1],
 };
 
 /** What each attack hits with. A `body` leaves its streak through the world, not off a limb. */
@@ -77,6 +88,32 @@ export const HITS_WITH = {
     uthrow: ['bat'],
     dthrow: ['bat'],
   },
+  napoleon: {
+    jab: ['handR'],
+    side: ['sabre'],
+    up: ['flag'],
+    down: ['footR'],
+    stamps: ['footR', 'footL'],
+    nair: ['handR', 'handL', 'footR', 'footL'],
+    fair: ['sabre'],
+    bair: ['footR'],
+    uair: ['head'],
+    headbutt: ['head'],
+    dair: ['body'],
+    sspecial: ['body'],
+    uspecial: ['body'],
+    riposte: ['handR'],
+    ledgeAttack: ['sabre'],
+  },
+  professor: {
+    jab: ['handR', 'handL'],
+    side: ['bob'],
+    nair: ['moon', 'otherMoon'],
+    fair: ['bow'],
+    bair: ['handL'],
+    dair: ['body'],
+    ledgeAttack: ['footR'],
+  },
 };
 
 /** Trail colours: the hot edge, the body, and the thin end; `wet` ones hold together like liquid. */
@@ -87,6 +124,10 @@ const LOOKS = {
   kettleAlt: { edge: 0xffb0e4, body: 0xe0329a, tail: 0x7a1fb0, wet: 1 },
   slugger: { edge: 0xffcf4a, body: 0x7a3df0, tail: 0x41189c, wet: 0 },
   sluggerAlt: { edge: 0xd2f0ff, body: 0x2f8fff, tail: 0x123f9c, wet: 0 },
+  napoleon: { edge: 0xffe9a8, body: 0x3f6fe0, tail: 0x1d2f86, wet: 0 },
+  napoleonAlt: { edge: 0xffe9a8, body: 0xd8324a, tail: 0x7a1226, wet: 0 },
+  professor: { edge: 0xf4eeff, body: 0x9a7bff, tail: 0x3c2a9c, wet: 0 },
+  professorAlt: { edge: 0xe8fbff, body: 0x35b4e8, tail: 0x155a9c, wet: 0 },
   juiced: { edge: 0xffb060, body: 0xff2a1c, tail: 0x8c0a14, wet: 0 }, // the Slugger on the Juice
 };
 
@@ -153,7 +194,7 @@ const fragment = `
 
 /** Which ends of `f` to follow in the move it is doing: names from TIPS. */
 export function tipsFor(f) {
-  const table = HITS_WITH[f.p.art ?? 'brawler'] ?? HITS_WITH.brawler;
+  const table = HITS_WITH[looksLike(f.p)] ?? HITS_WITH.brawler;
   return table[f.moveId] ?? [];
 }
 
@@ -254,7 +295,7 @@ export class Swings {
   }
 
   lookOf(f, rig) {
-    const art = f.p.art ?? 'brawler';
+    const art = looksLike(f.p);
     if (f.juiceFrames > 0) return this.looks.juiced;
     return this.looks[rig.alt ? `${art}Alt` : art] ?? this.looks.brawler;
   }
@@ -263,7 +304,7 @@ export class Swings {
   tip(rig, name) {
     const { bones, extra } = rig.model;
     const [from, to] = TIPS[name];
-    const end = to === 'bat' ? extra?.tip : bones[to];
+    const end = HELD[to] ? extra && HELD[to](extra) : bones[to];
     if (!end) return null;
     const p = end.getWorldPosition(this.v);
     const at = { x: p.x, y: p.y, z: p.z };
@@ -331,7 +372,7 @@ export class Swings {
 
   open(f, rig, name, heavy) {
     const scale = rig.scale;
-    const base = name === 'bat' ? 34 : name === 'body' ? 46 : name === 'head' ? 54 : 21;
+    const base = name === 'bat' ? 34 : name === 'sabre' || name === 'bob' ? 28 : name === 'bow' ? 16 : name === 'body' ? 46 : name === 'head' ? 54 : 21;
     return {
       name,
       heavy,
