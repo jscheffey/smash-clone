@@ -1,7 +1,7 @@
 // How a Demolition Site match is set up, offline and online: the page's rules, the characters it
 // can show, and what the online session needs (js/session.js): a game built from a 'start' message
 // and a build stamp. Pure, so the tests play it over a fake network.
-import { MATCH } from '../config.js';
+import { CHARACTERS, MATCH, makeCharacter } from '../config.js';
 import { Game } from '../game.js';
 import { BUILD } from '../session.js';
 import { checksum } from '../snapshot.js';
@@ -30,6 +30,20 @@ export const QUIET = { firstWait: 1e9, ready: [60, 60], loo: [1e9, 1e9], jib: 1e
 /** The fighters this page has a 3D model for. */
 export const SITE_ROSTER = ['brawler', 'kettle', 'slugger', 'napoleon', 'professor'];
 
+/** What is different about a fighter on this stage, at any pace but the original: { character: { stat: value } }. */
+export const HERE = {
+  slugger: { weight: 110 }, // (125 elsewhere) he won too often here: hits send him a little further
+};
+const locals = new Map(); // a character as it is elsewhere → as it is here
+function local(character, pace) {
+  if (!pace.stats) return character;
+  const base = typeof character === 'string' ? CHARACTERS[character] : character;
+  const changes = HERE[base?.art];
+  if (!changes) return character;
+  if (!locals.has(base)) locals.set(base, makeCharacter(base, changes));
+  return locals.get(base);
+}
+
 /**
  * A new match on a fresh site. `lineup` as Game takes it; `pace` is a key of PACES (pace.js);
  * `times` overrides the site's timetable (practice.js) and `extra` the rules.
@@ -41,7 +55,7 @@ export function siteGame({ lineup, seed, pace: name = 'original', times = null, 
     ...pace.rules,
     ...extra,
     stage: createSiteStage(times ? { ...pace, site: { ...pace.site, ...times } } : pace),
-    lineup: lineup.map((e) => ({ ...e, character: heaver(pacedCharacter(e.character, pace)) })),
+    lineup: lineup.map((e) => ({ ...e, character: heaver(pacedCharacter(local(e.character, pace), pace)) })),
     cpuSeed: seed,
   });
   for (const brain of game.cpus.values()) brain.p = pacedCpu(brain.p, pace);
@@ -78,7 +92,7 @@ export function onlineSiteGame(spec) {
 
 // Bump when the site's rules change in code, so an old open tab is turned away instead of
 // desyncing. (Changes to the numbers are caught by the hash below.)
-const SITE_PROTOCOL = 13;
+const SITE_PROTOCOL = 14;
 
 /** This page's build stamp: it only plays with the same version of itself, never with the main game. */
-export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, RULES, ELBOW, SITE, PROPS, CARRY, FETCH, BALL, CONTROLS, JIB, PACES });
+export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, HERE, RULES, ELBOW, SITE, PROPS, CARRY, FETCH, BALL, CONTROLS, JIB, PACES });
