@@ -218,6 +218,9 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   - Attacks are hand-set key poses per move id (`movePose`: phases 'w'/'a'/'r' of the move's own
     startup/active/recovery, so the strike lands with the hitbox). Change a move's feel in its `TRACKS`
     (js/chudmoves.js, js/juicemoves.js). Moves without a track use the generic poses.
+    A key after the hit that sets nothing holds the blow, but not still: the body gives on the way it was
+    going (`giving`, `GIVE` in anim3d.js), the feet stay. Where that would go wrong (the bat on the floor)
+    the hold has keys of its own. Outside falls and rides nobody stands still for 8 steps after a blow.
   - **Adding a fighter:** an entry in `MODELS_3D` (file, leg measurements, animator, moves, second-slot
     colours, and `attach` for anything a skinned mesh can't do) and the model file.
     tests/model3d.test.js runs every entry.
