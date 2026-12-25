@@ -166,6 +166,6 @@ test("a runner's planted foot stays about where it is", () => {
   assert.ok(after > 0.7 && after < 1.35, `${after.toFixed(2)} of how fast he goes`);
   for (const key of ['brawler', 'kettle', 'napoleon', 'professor']) {
     const each = slip(key);
-    assert.ok(each > 0.7 && each < 1.35, `${key}: ${each.toFixed(2)}`);
+    assert.ok(each > 0.85 && each < 1.35, `${key}: ${each.toFixed(2)}`);
   }
 });
