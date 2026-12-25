@@ -16,6 +16,7 @@ const ERRORS = {
   origin: "This page isn't allowed to use the room server.",
   quiet: 'Connection lost.',
   closed: 'Connection lost.',
+  removed: 'The host took you out of the room.',
   left: 'The connection to your friend ended.',
   hostLeft: 'The host left, so the room has closed.',
   version: 'That room runs a different version (or the regular game). Both reload this page, then make a new room.',
@@ -28,7 +29,7 @@ export class Lobby {
    * `root` is #rooms, `readout` the ping line. `hooks`: level() and pace(), chosen on the menu;
    * show() the room screen; start(session) a match; back() out of a match to the room; left() the
    * room; gone(slot) a CPU has someone's fighter; results(session) who wants a rematch changed.
-   * `venue`: which stage this page is (venue.js).
+   * fighter() picked on the menu. `venue`: which stage this page is (venue.js).
    */
   constructor(root, readout, params, hooks, venue) {
     this.venue = venue;
@@ -46,6 +47,14 @@ export class Lobby {
     this.message = null; // { text, until }: a line about someone leaving and the like
     this.view = 'home';
     this.attempt = 0; // a room still being made when this page has moved on is dropped
+
+    for (const key of venue.roster) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.fighter = key;
+      b.textContent = CHARACTERS[key].name;
+      this.q('.d-roster').append(b);
+    }
 
     root.addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -83,6 +92,7 @@ export class Lobby {
   /** From the menu, or a link with ?room=CODE (`roomParam` as it was in the address). */
   open(roomParam = null) {
     this.leave();
+    this.fighter = this.hooks.fighter();
     const code = roomParam === null ? null : cleanCode(roomParam);
     if (!this.server) this.part('error', "Online play isn't switched on yet.");
     else if (roomParam !== null && !code) this.part('error', ERRORS['not-found']);
@@ -109,7 +119,9 @@ export class Lobby {
         s.setPick(s.me.character, true);
         s.start();
       } else s.setPick(s.me.character, !s.me.ready);
-    } else if (b.dataset.fighter && s) {
+    } else if (what === 'without' && s) s.startWithout();
+    else if (b.dataset.remove && s) s.remove(Number(b.dataset.remove));
+    else if (b.dataset.fighter && s) {
       this.fighter = b.dataset.fighter;
       s.setPick(this.fighter, s.me.ready);
     } else if (b.dataset.fill !== undefined && s) {
@@ -289,6 +301,7 @@ export class Lobby {
       const route = { direct: 'direct', turn: 'via relay', relay: 'via server' }[this.link.path] ?? '';
       lines.push([`Ping ${s.rtt === null ? '…' : `${Math.round(s.rtt)} ms`}`, route].filter(Boolean).join(' · '));
     }
+    if (s?.heldUp) lines.push(s.heldUp === 'host' ? 'The host has gone quiet. Waiting for them (Esc leaves).' : 'Waiting for the others…');
     if (this.message) lines.push(this.message.text);
     this.readout.textContent = lines.join('\n');
     this.readout.hidden = !lines.length;
@@ -311,7 +324,7 @@ export class Lobby {
       let state = 'send the link';
       if (p) {
         who = p.seat === null ? 'CPU' : p.me ? 'You' : `P${i + 1}`;
-        state = p.seat === null ? cap(s.rules.level) : p.seat === 0 ? 'Host' : p.ready || p.in ? 'Ready' : 'Choosing';
+        state = p.seat === null ? cap(s.rules.level) : p.seat === 0 ? 'Host' : p.ready || p.in ? 'Ready' : p.away ? 'Away' : 'Choosing';
       }
       row.classList.toggle('me', !!p?.me);
       row.classList.toggle('empty', !p);
@@ -320,6 +333,14 @@ export class Lobby {
         cell.className = cls;
         cell.textContent = text;
         row.appendChild(cell);
+      }
+      if (s.host && p && p.seat) {
+        const out = document.createElement('button');
+        out.type = 'button';
+        out.dataset.remove = p.seat;
+        out.textContent = 'Remove';
+        out.setAttribute('aria-label', `Remove ${who} from the room`);
+        row.appendChild(out);
       }
       list.appendChild(row);
     }
@@ -331,14 +352,17 @@ export class Lobby {
     const go = this.q('[data-online="go"]');
     const others = people.some((p) => p.seat !== null && !p.me);
     let wait = '';
+    this.q('[data-online="without"]').hidden = !s.canSkip;
     if (s.host) {
       go.querySelector('b').textContent = 'Start';
       go.disabled = !s.canStart;
+      go.hidden = s.canSkip; // (Start without them has its place)
       if (!others) wait = 'Send the link to a friend. You can start once they press Ready.';
       else if (!s.canStart) wait = 'Waiting for everyone to press Ready.';
     } else {
       go.querySelector('b').textContent = s.me.ready ? 'Not ready' : 'Ready';
       go.disabled = s.playing;
+      go.hidden = false;
       if (s.playing) wait = "A match is on. You're in the next one.";
       else wait = s.me.ready ? 'Waiting for the host to start.' : 'Pick a fighter and press Ready.';
       if (s.rules.pace) wait += ` Pace: ${paceOf(s.rules.pace).label.toLowerCase()}.`;

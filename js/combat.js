@@ -632,7 +632,7 @@ export function startGrabHold(grabber, victim, events = [], c = COMBAT) {
 /**
  * Grab boxes against hurtboxes, after this frame's hits are applied (so a hit beats a grab: a
  * grabber that was hit is in hitstun, and so is a victim that was launched). A grab catches a
- * hittable target that isn't launched (hitstun), already held or on a ledge, shielding or not. Each grabber
+ * hittable target that isn't launched (hitstun), just thrown (grabGuard), already held or on a ledge, shielding or not. Each grabber
  * catches the nearest target it overlaps. Two grabbers catching each other, or two grabbing one
  * target from the same distance, both whiff.
  */
@@ -644,7 +644,7 @@ function resolveGrabCatches(fighters, events, c) {
     if (!box) continue;
     let best = null;
     for (const v of fighters) {
-      if (v === g || !hittable(v) || allies(g, v) || v.state === 'hitstun' || v.state === 'grabbed') continue;
+      if (v === g || !hittable(v) || allies(g, v) || v.state === 'hitstun' || v.state === 'grabbed' || v.grabGuard > 0) continue;
       if (v.state === 'ledge' || v.state === 'ledgeclimb') continue; // hanging off the stage: out of reach
       if (!overlaps(box, v.hurtboxRect())) continue;
       const d = Math.abs(v.x - g.x);
@@ -727,6 +727,7 @@ function escapeGrab(g, v, events, c) {
   g.holding = null;
   v.grabbedBy = null;
   v.grabTimer = 0;
+  v.grabGuard = c.grabGuard;
   v.setState('air');
   v.vx = dir * c.grabEscapePush;
   v.vy = -c.grabEscapeHop;
@@ -744,6 +745,7 @@ function escapeGrab(g, v, events, c) {
 export function applyThrow(g, v, move, events = [], c = COMBAT) {
   g.holding = null;
   v.grabbedBy = null;
+  v.grabGuard = c.grabGuard;
   v.percent += move.damage ?? 0;
   v.fillJug(move.damage ?? 0, false);
   g.fillJug(move.damage ?? 0, true);

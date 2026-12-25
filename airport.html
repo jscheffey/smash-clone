@@ -81,13 +81,13 @@
       <div class="d-link"><span>Room <b class="d-roomcode"></b></span><button type="button" data-online="copy">Copy link</button></div>
       <p class="d-url"></p>
       <ol class="d-seats"></ol>
-      <div class="d-levels"><span>You play</span><button type="button" data-fighter="brawler">Chud</button><button type="button" data-fighter="kettle">Juice Boy</button><button type="button" data-fighter="slugger">Slugger</button></div>
+      <div class="d-levels d-roster"><span>You play</span></div>
       <div class="d-levels d-rules">
         <span>Empty places</span><button type="button" data-fill="1">CPUs</button><button type="button" data-fill="0">Nobody</button>
         <span>CPU</span><button type="button" data-cpu="easy">Easy</button><button type="button" data-cpu="normal">Normal</button><button type="button" data-cpu="hard">Hard</button>
       </div>
       <div class="d-levels d-rules"><span>Pace</span><button type="button" data-tempo="slower">Slower</button><button type="button" data-tempo="original">Original</button></div>
-      <div class="d-choices"><button type="button" data-online="go"><b>Ready</b></button></div>
+      <div class="d-choices"><button type="button" data-online="go"><b>Ready</b></button><button type="button" data-online="without" hidden><b>Start without them</b></button></div>
       <p class="d-wait"></p>
     </section>
     <p class="d-note d-ip">Online play connects each player's browser straight to the browser of whoever made the room, so <b>you and they can see each other's IP address</b> (roughly where you are and who your internet provider is). Only play with people you trust. If a direct connection fails, the game goes through our server instead.</p>
@@ -100,6 +100,7 @@
     <ol id="places"></ol>
     <div class="d-choices">
       <button type="button" id="again"><b>Again</b></button>
+      <button type="button" id="without" hidden><b>Start without them</b></button>
       <button type="button" id="other-pace"><b></b></button>
       <button type="button" id="to-lobby" hidden><b>Change fighter</b></button>
       <button type="button" id="to-menu"><b>Menu</b></button>

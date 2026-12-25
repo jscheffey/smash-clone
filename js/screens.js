@@ -160,7 +160,8 @@ export function createScreens(app) {
     if (o?.me.again) sub = `${asked + 1} of ${people.length} ready`;
     else if (asked) sub = people.length === 2 ? 'they want one!' : `${asked} of the others want one!`;
     againBtn.innerHTML = `<b>${label}</b>${sub ? `<small>${sub}</small>` : ''}`;
-    againBtn.disabled = !!o && o.me.again;
+    if (o?.canSkip && o.me.again) againBtn.innerHTML = `<b>START WITHOUT THEM</b><small>${asked + 1} of ${people.length} ready</small>`;
+    againBtn.disabled = !!o && o.me.again && !o.canSkip;
     againBtn.classList.toggle('asked', !!asked && !o.me.again);
   }
 
@@ -320,8 +321,8 @@ export function createScreens(app) {
     const panels = line.map((p, i) => {
       const name = CHARACTERS[p.character].name;
       if (p.seat === null) return `<div class="slot cpu" style="--slot:${SLOT_HEX[i]}"><span class="who">${label(p, i)}</span><span class="pick">${o.host ? arrowsFor(i, name) : `<b>${name}</b>`}</span></div>`;
-      const state = p.ready ? 'READY' : 'CHOOSING';
-      return `<div class="slot player" style="--slot:${SLOT_HEX[i]}"><span class="who">${label(p, i)}</span><span class="pick"><b>${name}</b></span><span class="kind">${state}</span></div>`;
+      const state = p.ready ? 'READY' : p.away ? 'AWAY' : 'CHOOSING';
+      return `<div class="slot player" style="--slot:${SLOT_HEX[i]}"><span class="who">${label(p, i)}</span><span class="pick"><b>${name}</b></span><span class="kind">${state}</span>${o.host && p.seat ? `<button type="button" class="kind" data-remove="${p.seat}">REMOVE</button>` : ''}</div>`;
     });
     const open = Math.min(SLOT_HEX.length - line.length, o.capacity - people.length);
     for (let k = 0; k < open; k++) panels.push(`<div class="slot off" style="--slot:${SLOT_HEX[line.length + k]}"><span class="who">P${line.length + k + 1}</span><span class="kind">OPEN</span></div>`);
@@ -348,7 +349,9 @@ export function createScreens(app) {
     const go = o.host && o.me.ready && o.canStart;
     statusEl.classList.toggle('go', go);
     startBtn.hidden = !o.host;
-    startBtn.disabled = !go;
+    const skip = o.host && o.me.ready && o.canSkip;
+    startBtn.disabled = !go && !skip;
+    startBtn.firstElementChild.textContent = skip ? 'START WITHOUT THEM' : 'START';
 
     inviteEl.hidden = !app.room;
     if (app.room) {
@@ -450,6 +453,8 @@ export function createScreens(app) {
   }
 
   slotsEl.addEventListener('click', (e) => {
+    const gone = e.target.closest('button[data-remove]');
+    if (gone) return app.onlineRemove(Number(gone.dataset.remove));
     const b = e.target.closest('button[data-slot]');
     if (!b) return;
     const i = Number(b.dataset.slot);

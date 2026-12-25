@@ -116,10 +116,11 @@ export class OnlineSession {
     // 'hello' (waiting to be in the room) → 'pick' → 'match' → 'results' → 'match' (rematch) or
     // 'pick'. Ends in 'lost' (gone quiet or left) or 'mismatch' (different versions).
     this.state = 'hello';
-    this.reason = null; // why it ended: 'quiet', 'left', 'closed', 'version'
+    this.reason = null; // why it ended: 'quiet', 'left', 'removed' (by the host), 'closed', 'version'
     this.me = { character: this.clean(character) ?? roster[0], ready: false, again: false };
     this.rules = cleanRules(rules); // the host's; a guest's copy follows the host's messages
-    // Host: everyone who has said hello, by seat: { character, ready, in (wants the next match) }.
+    // Host: everyone who has said hello, by seat: { character, ready, in (wants the next match),
+    // away (a match started without them: nobody waits for them until they press something) }.
     this.members = new Map();
     this.cpuPicks = Array.from({ length: SEATS - 1 }, (_, i) => roster[(i + 1) % roster.length]); // host's CPUs
     // Guest: the host's latest list.
@@ -147,7 +148,7 @@ export class OnlineSession {
   /** Everyone in the room, by seat: [{ seat, character, ready, in, me }]. */
   get people() {
     const list = this.host
-      ? [...this.members].map(([seat, m]) => ({ seat, character: m.character, ready: m.ready, in: m.in }))
+      ? [...this.members].map(([seat, m]) => ({ seat, character: m.character, ready: m.ready, in: m.in, away: !!m.away }))
       : this.others.slice();
     const own = { seat: this.seat, character: this.me.character, ready: this.me.ready, in: this.wantsNext };
     const i = list.findIndex((p) => p.seat === this.seat);
@@ -174,11 +175,24 @@ export class OnlineSession {
     return Math.max(0, list.findIndex((p) => p.seat === this.seat));
   }
 
-  /** Host: can a match start now? (Someone else is here and everyone else wants it.) */
+  /** Host: can a match start now? (Someone else wants it, and so does everyone who isn't away.) */
   get canStart() {
     if (!this.host || this.over || this.state === 'hello') return false;
     const others = [...this.members].filter(([seat]) => seat !== this.seat);
-    return others.length > 0 && others.every(([, m]) => m.in);
+    return others.some(([, m]) => m.in) && others.every(([, m]) => m.in || m.away);
+  }
+
+  /** Host: could a match start if whoever hasn't answered sat it out? */
+  get canSkip() {
+    if (!this.host || this.over || (this.state !== 'pick' && this.state !== 'results') || this.canStart) return false;
+    return [...this.members].some(([seat, m]) => seat !== this.seat && m.in);
+  }
+
+  /** Guest: how the match is being held up: null, 'others' (a moment ago) or 'host' (for a while). */
+  get heldUp() {
+    if (this.host || this.state !== 'match' || this.game.phase === 'over') return null;
+    if (this.stalled.steps < ONLINE.heldAfter) return null;
+    return this.stalled.steps < ONLINE.heldAfter + ONLINE.dropAfter ? 'others' : 'host';
   }
 
   /** Smoothed round trip in ms: to the host, or (for the host) the slowest guest's. */
@@ -348,6 +362,23 @@ export class OnlineSession {
     this.tellLobby();
   }
 
+  /** Host: start the next match with whoever is ready; the others are in the one after, if they answer. */
+  startWithout() {
+    if (!this.canSkip) return false;
+    if (this.state === 'pick') this.me.ready = true;
+    else this.me.again = true;
+    this.startNext();
+    return true;
+  }
+
+  /** Host: put the person in `seat` out of the room. */
+  remove(seat) {
+    if (!this.host || this.over || seat === this.seat || !this.members.has(seat)) return;
+    this.send(seat, 'ctl', { t: 'removed' });
+    this.note('kick', { seat });
+    this.gone(seat, 'left');
+  }
+
   /** Host: START, from the pick. */
   start() {
     if (this.state !== 'pick' || !this.me.ready || !this.canStart) return false;
@@ -399,6 +430,13 @@ export class OnlineSession {
 
   // ---- The match --------------------------------------------------------------------
 
+  /** The next match's slots: the host and everyone who asked for it, then CPUs in what is left. */
+  nextPlayers() {
+    const people = this.people.filter((p) => p.me || p.in);
+    const cpus = this.cpuPicks.slice(0, Math.min(this.rules.cpus, SEATS - people.length)).map((character) => ({ seat: null, character }));
+    return [...people, ...cpus].map(({ seat, character }) => ({ seat, character }));
+  }
+
   startNext() {
     const n = this.n + 1;
     const stage = this.rules.stage === 'random' ? STAGE_KEYS[n % STAGE_KEYS.length] : this.rules.stage;
@@ -406,14 +444,17 @@ export class OnlineSession {
       t: 'start',
       n,
       seed: n,
-      players: this.lineup().map((p) => ({ seat: p.seat, character: p.character })),
+      players: this.nextPlayers(),
       stage,
       items: this.rules.items,
       mutator: pickMutator(this.rules.mutator, n),
       level: this.rules.level,
       ...paceRule(this.rules.pace),
     };
-    for (const m of this.members.values()) m.in = false;
+    for (const [seat, m] of this.members) {
+      m.away = seat !== this.seat && !m.in;
+      m.in = false;
+    }
     this.broadcast(spec);
     this.startMatch(spec);
     this.tellLobby();
@@ -474,10 +515,17 @@ export class OnlineSession {
       const seat = this.spec.players[slot].seat;
       this.send(seat, 'ctl', { t: 'dropped' });
       const m = this.members.get(seat);
-      if (m) Object.assign(m, { ready: false, in: false });
+      if (m) Object.assign(m, { ready: false, in: false, away: true });
       this.leaveOut(seat);
       this.tellLobby();
     }
+  }
+
+  /** Guest: count the steps since the host's inputs last moved on (heldUp). */
+  watchHost() {
+    const frame = this.peer.confirmed[0];
+    if (frame !== this.stalled.frame) this.stalled = { frame, steps: 0 };
+    else this.stalled.steps++;
   }
 
   /** One real step of the match: this person's InputFrame in, { stepped, rolledBack, events } out. */
@@ -489,6 +537,7 @@ export class OnlineSession {
       if (this.links.has(seat)) this.send(seat, 'net', { t: 'net', m: this.n, d: msg });
     }
     if (this.host && this.state === 'match') this.watchStall();
+    else if (!this.host) this.watchHost();
     return out;
   }
 
@@ -555,12 +604,14 @@ export class OnlineSession {
         if (c) m.character = c;
         m.ready = !!msg.ready && !!c;
         m.in = m.ready;
+        m.away = false;
         this.tellLobby();
         this.maybeRematch();
         return;
       }
       case 'again':
         m.in = true;
+        m.away = false;
         this.tellLobby();
         this.maybeRematch();
         return;
@@ -592,7 +643,7 @@ export class OnlineSession {
         const people = Array.isArray(msg.people) ? msg.people : [];
         this.others = people
           .filter((p) => p && isSeat(p.seat))
-          .map((p) => ({ seat: p.seat, character: this.clean(p.character) ?? this.roster[0], ready: !!p.ready, in: !!p.in }));
+          .map((p) => ({ seat: p.seat, character: this.clean(p.character) ?? this.roster[0], ready: !!p.ready, in: !!p.in, away: !!p.away }));
         this.lobbyCpus = (Array.isArray(msg.cpus) ? msg.cpus : []).map((c) => this.clean(c)).filter(Boolean).slice(0, SEATS - 2);
         this.rules = cleanRules(msg.rules ?? {});
         this.playing = !!msg.playing && this.state === 'pick';
@@ -610,6 +661,8 @@ export class OnlineSession {
         if (!seats.every(isSeat) || players.slice(0, seats.length).some((p) => p.seat === null)) return;
         const mine = players.find((p) => p.seat === this.seat);
         if (!mine) {
+          if (this.state !== 'pick') this.toPick(); // (still on the last one's results)
+          this.me.ready = false;
           this.playing = true; // it started without us: we're in the next one
           this.note('lobby');
           return;
@@ -639,6 +692,9 @@ export class OnlineSession {
         this.toPick();
         this.playing = this.dropped = true;
         this.note('dropped');
+        return;
+      case 'removed':
+        this.end('removed');
         return;
       case 'bye':
         this.end('left');
