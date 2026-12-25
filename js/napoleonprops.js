@@ -8,15 +8,48 @@ import { HandReach, STRETCH } from './handreach.js';
 const GOLD = 0xd8a63a;
 const NAVY = 0x1f3160;
 const CREAM = 0xf3eee2;
-/** The hat's brim from his head joint, over his eyebrows and his forelock's root. */
-const HAT_AT = [0, 0.475, 0.035];
+/** The hat's brim from his head joint: down round his brow, its front just clear of his eyebrows. */
+const HAT_AT = [0, 0.385, 0.03];
+const HAT_TIP = -0.1; // its back lower than its front
 /** Where his hand goes into his waistcoat, from his chest joint, as his chest turns. */
 const TUCK = [-0.01, -0.045, 0.2];
 /** Top of a coat tail: beside the middle of his back, at the coat's hem (model space). */
 const TAIL = [0.125, -0.155, -0.235];
 const TAIL_LONG = 0.4;
-const PUFFS = 6;
+const PUFFS = 18;
+const PUFF_LIFE = 30;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** A billow of steam: soft-edged lobes run together, lit from above. Built by hand, so it needs no canvas. */
+function steamTexture(THREE) {
+  const n = 64;
+  const lobes = [[0, -0.05, 0.42], [-0.36, -0.14, 0.3], [0.38, -0.1, 0.32], [-0.18, 0.28, 0.34], [0.24, 0.27, 0.3], [0.05, -0.36, 0.28]];
+  const data = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) / n) * 2 - 1;
+    const y = ((j + 0.5) / n) * 2 - 1;
+    let thick = 0;
+    let light = 0;
+    for (const [cx, cy, r] of lobes) {
+      const d = ((x - cx) ** 2 + (y - cy) ** 2) / (r * r * 1.7);
+      if (d >= 1) continue;
+      const w = (1 - d) ** 2;
+      thick += w;
+      light += w * (y - cy) / r;
+    }
+    const shade = thick ? clamp(0.86 + 0.22 * (light / thick) + 0.1 * y, 0.68, 1) : 1;
+    const at = (j * n + i) * 4;
+    data[at] = 255 * shade;
+    data[at + 1] = 252 * shade;
+    data[at + 2] = 255 * Math.min(1, shade + 0.05);
+    data[at + 3] = 255 * clamp(thick * 1.25, 0, 1);
+  }
+  const tex = new THREE.DataTexture(data, n, n);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 export class NapoleonProps extends HandReach {
   constructor(THREE, model, { alt = false, json, accessor }) {
@@ -47,7 +80,7 @@ export class NapoleonProps extends HandReach {
 
     this.hat = bicorne(THREE, HAT / unit);
     this.hat.position.set(...HAT_AT);
-    this.hat.rotation.x = -0.04;
+    this.hat.rotation.x = HAT_TIP;
     bones.head.add(this.hat);
     this.hat.traverse((o) => o.material && !this.mats.includes(o.material) && this.mats.push(o.material));
 
@@ -201,9 +234,9 @@ export class NapoleonProps extends HandReach {
   /** Steam out of his ears. */
   steam() {
     const { THREE, model } = this;
-    const geo = new THREE.IcosahedronGeometry(0.075, 1);
+    const map = steamTexture(THREE);
     this.puffs = Array.from({ length: PUFFS }, (_, i) => {
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xf4efff, transparent: true, opacity: 0, depthWrite: false }));
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
       m.visible = false;
       m.userData.side = i % 2 ? 1 : -1;
       model.bones.head.add(m);
@@ -273,16 +306,22 @@ export class NapoleonProps extends HandReach {
     // Pulled down over his eyes behind his shield.
     this.pull += ((f.shielding ? 1 : 0) - this.pull) * 0.35;
     this.hat.position.y = HAT_AT[1] - 0.1 * this.pull;
+    this.hat.rotation.x = HAT_TIP * (1 - this.pull);
     const geo = model.mesh.geometry;
     geo.setDrawRange(...(bare ? this.faces.angry : this.faces.calm));
     const paint = bare ? this.cross : this.calm;
     if (geo.getAttribute('color') !== paint) geo.setAttribute('color', paint);
     for (const [i, m] of this.puffs.entries()) {
-      const k = (t / 34 + i / PUFFS) % 1;
+      const age = t / PUFF_LIFE + i / PUFFS;
+      const k = age % 1;
+      const odd = Math.sin(i * 12.9 + Math.floor(age) * 4.1); // no two alike
+      // A jet straight out of the ear, that slows, swells and curls upward.
+      const out = 1 - (1 - k) * (1 - k);
       m.visible = bare;
-      m.position.set(m.userData.side * (0.27 + k * 0.3), 0.27 + k * 0.42, -0.06 - k * 0.1);
-      m.scale.setScalar(0.45 + k * 1.1);
-      m.material.opacity = 0.75 * Math.sin(Math.PI * Math.sqrt(k));
+      m.position.set(m.userData.side * (0.26 + out * (0.3 + 0.05 * odd)), 0.2 + 0.04 * out + k * k * (0.42 + 0.1 * odd), -0.02 - k * 0.08);
+      m.scale.setScalar(0.09 + 0.3 * out + 0.05 * odd * k);
+      m.material.rotation = odd * 3 + m.userData.side * k * 0.9;
+      m.material.opacity = 0.9 * Math.min(1, k * 9) * (1 - k) ** 0.8;
     }
 
     // In his fist.

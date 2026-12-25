@@ -34,7 +34,7 @@ function flap(u, v, front) {
   const a = Math.abs(u);
   const low = -1.5 - 3.5 * a * a;
   const high = 22 - 9 * a - 12 * a ** 5;
-  const depth = 13.5 * (1 - a ** 2.4) * (1 - 0.42 * v * v);
+  const depth = 16 * (1 - a ** 2.6) * (1 - 0.5 * v * v);
   return [31 * u, low + (high - low) * v, front * (depth + 0.6)];
 }
 
@@ -75,7 +75,7 @@ export function bicorne(THREE, s) {
   }
   // The crown between them, down over the top of his head.
   const crown = add(g, new THREE.SphereGeometry(1, 22, 14, 0, PI * 2, 0, PI * 0.55), felt, 0, 0, 0);
-  crown.scale.set(14, 15.5, 12.6);
+  crown.scale.set(15, 15.5, 14.4);
   // The cockade, and the gold loop that holds it on.
   const [x, y, z] = flap(0.2, 0.6, 1);
   const badge = new THREE.Group();
