@@ -5,6 +5,7 @@ import { AIRPORT_BUILD, ROSTER, airportCast, airportGame, onlineAirportGame } fr
 import { GateView } from './view.js';
 
 export const venue = {
+  name: 'Airport',
   View: GateView,
   Audio: GateAudio,
   makeGame: airportGame,

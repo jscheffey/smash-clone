@@ -3,13 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="description" content="A browser platform fighter built with vanilla JavaScript and Canvas.">
+  <meta name="description" content="A slapstick fighting game for up to four, in the browser. Break the building, miss the plane.">
   <meta name="theme-color" content="#12142b">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Platform Fighter">
   <title>Platform Fighter</title>
+  <!-- What a chat shows for a link to here. These have to be whole addresses. -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Platform Fighter">
+  <meta property="og:description" content="A slapstick fighting game for up to four, in the browser. Nothing to install.">
+  <meta property="og:url" content="https://jscheffey.github.io/smash-clone/">
+  <meta property="og:image" content="https://jscheffey.github.io/smash-clone/assets/shots/preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="./js/main.js"></script>
@@ -91,12 +100,21 @@
   <!-- Title screen, character select and winner screen. main.js shows one at a time; buttons say what they start. -->
   <div id="menu" class="screen" hidden>
     <div class="panel">
-      <h1 class="logo"><span>PLATFORM</span><span>FIGHTER</span></h1>
-      <p class="tagline">Two lives each. Big launches. Last one standing wins.</p>
+      <h1 class="logo"><span>PLATFORM</span> <span>FIGHTER</span></h1>
+      <!-- The 3D stages are pages of their own (js/demolition/). -->
+      <div class="stages">
+        <a class="stage" href="./demolition.html"><img src="./assets/shots/demolition.jpg" width="800" height="400" alt=""><b>DEMOLITION SITE</b><small>The building comes down around you</small></a>
+        <a class="stage" href="./airport.html"><img src="./assets/shots/airport.jpg" width="800" height="400" alt=""><b>AIRPORT</b><small>The jet leaves at sunrise, with or without you</small></a>
+      </div>
+      <div class="ways">
+        <a class="way" href="./demolition.html?online=1"><b>PLAY WITH FRIENDS</b><small>up to four, by link</small></a>
+        <a class="way" href="./demolition.html?mode=practice"><b>LEARN THE MOVES</b><small>practice, with the keys on screen</small></a>
+      </div>
+      <p class="classic">CLASSIC 2D</p>
       <div class="choices">
         <button type="button" data-start="cpu"><b>VS CPU</b><small>easy · normal · hard</small></button>
         <button type="button" data-start="gauntlet" class="gauntlet-btn"><b>GAUNTLET</b><small>six fights, one run</small></button>
-        <button type="button" data-start="online"><b>ONLINE</b><small>send friends a link</small></button>
+        <button type="button" data-start="online"><b>ONLINE</b><small>send a link</small></button>
         <button type="button" data-start="party"><b>PARTY</b><small>up to 4, gamepads, items</small></button>
         <button type="button" data-start="2p" class="keyboard-only"><b>2 PLAYERS</b><small>one keyboard</small></button>
         <button type="button" data-start="training"><b>TRAINING</b><small>endless, vs the dummy</small></button>

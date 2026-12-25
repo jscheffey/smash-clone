@@ -41,8 +41,7 @@ Free-for-all lineups, items, mutators, the tutorial and the character select scr
 
 ## Tutorial
 
-TUTORIAL on the title (`?tutorial`; highlighted "NEW? START HERE" until finished once,
-`localStorage`). A training game (brawler vs the dummy) with one prompt at a time in `#lesson`
+TUTORIAL in the title's Classic row (`?tutorial`). A training game (brawler vs the dummy) with one prompt at a time in `#lesson`
 (main.js fills it from js/tutorial.js; wording for keys, touch or gamepad by what was used last):
 run, double jump, hit the dummy, a strong, a special, grab + throw, knock it off (it is set to
 150%), and wriggle free (it fakes a combo on the player every few seconds until the player

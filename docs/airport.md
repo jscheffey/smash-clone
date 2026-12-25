@@ -1,4 +1,4 @@
-# The Airport (test page)
+# The Airport
 
 `airport.html`: a second 3D stage on the Demolition Site's engine, on its own page. Four fighters (or
 two) in a departure lounge, on a jet bridge and on the back of a small three-engined jet, before dawn.

@@ -13,7 +13,7 @@ Hard rules:
 - **Keep `.nojekyll`**: it makes Pages serve the files as-is.
 - **Original content only.** Characters, stages, names, art and sound must be our own. Don't copy or
   imitate another game's characters, stages, logos, music or look. All art is currently drawn
-  from canvas primitives; there are no image assets. The exception is the 3D models of Chud, Juice
+  from canvas primitives; the only pictures are shots of the game itself (`assets/shots/`: the title's two cards and the link previews). The exception is the 3D models of Chud, Juice
   Boy, the Slugger, Napoleon and the Professor (`assets/chud.glb`, `juiceboy.glb`, `slugger.glb`, `napoleon.glb`, `professor.glb`, only for `?render=3d`), made
   with Meshy under CC BY 4.0: keep their credit (CREDITS.md). The interface's typeface is Barlow Condensed (SIL OFL,
   `assets/fonts/`).
@@ -41,8 +41,8 @@ before you change it, and keep it up to date in the same commit when behaviour o
 | [docs/presentation.md](docs/presentation.md) | anything cosmetic: ragdoll, comic effects, bobblehead art, particles, poses, sound |
 | [docs/party.md](docs/party.md) | free-for-all lineups, items, mutators, the tutorial, the character select |
 | [docs/gauntlet.md](docs/gauntlet.md) | the Gauntlet solo run (gauntlet.js, `GAUNTLET`), lineup teams, the Big Kettle boss, tools/gauntlet.js |
-| [docs/demolition.md](docs/demolition.md) | the destructible 3D test page (`demolition.html`, js/demolition/): breaking, limp ragdolls, rubble, its renderer |
-| [docs/airport.md](docs/airport.md) | the Airport 3D test page (`airport.html`, js/airport/): the engine, the buggy, the take-off, its scenery; on the demolition page's engine |
+| [docs/demolition.md](docs/demolition.md) | the Demolition Site, the destructible 3D stage (`demolition.html`, js/demolition/): breaking, limp ragdolls, rubble, its renderer |
+| [docs/airport.md](docs/airport.md) | the Airport 3D stage (`airport.html`, js/airport/): the engine, the buggy, the take-off, its scenery; on the demolition page's engine |
 | [docs/stages.md](docs/stages.md) | stages, the stage pick, tilted platforms, the Construction Site's wrecking ball, seesaw and girders (stage.js, hazards.js, site.js, `HAZARDS`) |
 | [docs/input.md](docs/input.md) | actions, key bindings, gamepads, touch controls, iPhone |
 | [docs/netplay.md](docs/netplay.md) | snapshots (`game.snapshot/restore`), rollback netcode, checksums/resync, the fake network, `?netsim`, cross-browser determinism (snapshot.js, netplay.js, fakenet.js) |
@@ -68,7 +68,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
 ## Layout
 
 ```
-index.html            canvas, touch-control DOM, title, character select, online room and winner screens, keyboard hint, debug readout, rotate prompt
+index.html            canvas, touch-control DOM, title (links to the two 3D stages, then the 2D game's modes), character select, online room and winner screens, keyboard hint, debug readout, rotate prompt
 style.css             full-screen layout, touch buttons (sizes/positions), safe-area insets
 manifest.webmanifest  Add to Home Screen: fullscreen, landscape
 js/main.js     entry point: starting matches, the step loop, online glue (room → session → link), resize/DPR, URL flags, view keys, window.__game
@@ -124,7 +124,7 @@ js/sluggerprops.js SluggerProps: his bat, syringe, fungo ball and dreads, the tw
 js/vendor/three.module.js  Three.js r170 (MIT), vendored as one file: no CDN, no build step; loaded only by render3d.js
 js/figure.js   drawing a fighter from its rig: poseFigure (every pose as limb angles, incl. ledge hang/climb and
                grab/hold/pummel/throw via its `extra` { hand, grip }), drawFigure, drawRagdollFigure
-demolition.html, demolition.css  the destructible 3D test page (docs/demolition.md); nothing else loads js/demolition/
+demolition.html, demolition.css  the Demolition Site's page (docs/demolition.md); nothing else loads js/demolition/
 js/demolition/site.js  the breakable stage: the simulation side (pure)
 js/demolition/ball.js  its wrecking ball on a crane: pendulum physics (pure)
 js/demolition/controls.js the box over the deck that calls that ball when hit (pure); pendant.js draws it
@@ -140,6 +140,7 @@ js/demolition/lug.js   picking up, carrying and throwing a knocked-out fighter (
 js/demolition/propscpu.js CPUs fetching and throwing them (pure)
 js/demolition/practice.js its practice mode: move lists, the dummy, mending the site (pure); panel.js draws it
 js/demolition/placings.js the results' places, knockouts and damage (pure)
+js/demolition/report.js the match report and machine test as text (pure); reports.js their buttons and box
 js/demolition/gear.js  shots, and what fighters set down there (hat, cannon, holes, bubble), pooled (cosmetic)
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
@@ -154,7 +155,7 @@ js/demolition/portraits.js the fighters' faces for the score cards, badges and r
 js/demolition/city.js  its sky and city, by their own shaders
 js/demolition/online.js its online room screen and connections (session.js + online.js glue)
 js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, fighters, standout, swings, particles, post, hud, audio, textures, geo, sway)
-airport.html           the Airport 3D test page (docs/airport.md): demolition/main.js with js/airport/venue.js
+airport.html           the Airport's page (docs/airport.md): demolition/main.js with js/airport/venue.js
 js/airport/gate.js     its layout, timetable, surfaces and breaking (pure)
 js/airport/engine.js, buggy.js, roll.js, slide.js  its shows: the engine that swallows people, the runaway buggy, the take-off, the escape slide (pure)
 js/airport/gatecpu.js, match.js  its CPUs; how its matches are set up, offline and online (pure)
