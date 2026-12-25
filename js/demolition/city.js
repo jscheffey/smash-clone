@@ -136,10 +136,12 @@ function walls(THREE, uniforms, maps, { group, glass }) {
         vec3 seen = mix(horizon * 0.55, top, smoothstep(-0.05, 0.45, r.y));
         c = mix(c, seen, (1.0 - pane) * glass * (0.25 + 0.75 * pow(1.0 - abs(dot(n, eye)), 3.0)));
         c += glow * pow(max(dot(r, sunDir), 0.0), 26.0) * (1.0 - pane) * citySun * 5.0;
-        // Every window has its own time to come on.
+        // Every window has its own time to come on. The lower floors, which are what the fighters are
+        // seen against, stay dimmer as it gets dark, so that nobody is lost among the lights.
+        float calm = mix(1.0, smoothstep(-420.0, 420.0, vW.y) * 0.7 + 0.3, smoothstep(0.2, 0.42, lit));
         vec2 cell = floor(vUv * vec2(${FACADE.cols}.0, ${FACADE.rows}.0));
         float when = hash(vec2(floor(cell.x / group), cell.y) + 0.17) * 0.75 + hash(cell + 3.1) * 0.25;
-        c += lamp * smoothstep(when - 0.02, when + 0.02, lit) * windowsPower * (0.35 + 0.65 * hash(cell + 7.7));
+        c += lamp * smoothstep(when - 0.02, when + 0.02, lit) * windowsPower * calm * (0.35 + 0.65 * hash(cell + 7.7));
         gl_FragColor = vec4(hazed(c, vW), 1.0);
       }`,
   });

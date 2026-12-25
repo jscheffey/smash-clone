@@ -300,12 +300,12 @@ export class Cabin {
     m.quaternion.setFromUnitVectors(this.up, run.normalize());
   }
 
-  /** `night`: 0..1, its roof light shows as it gets dark. */
+  /** `night`: 0..1, its roof light shows as it gets dark, until it is knocked over. */
   draw(game, alpha, t, night = 0) {
     const l = game.site.loo;
     const up = l.state !== 'gone';
     this.body.visible = up;
-    this.roofing.emissiveIntensity = 0.08 + 0.75 * night;
+    this.roofing.emissiveIntensity = up ? 0.08 + 0.34 * night : 0;
     const hung = l.state === 'lowering';
     this.rig.visible = this.mark.visible = hung;
     if (up) {

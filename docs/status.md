@@ -333,3 +333,11 @@ on the loading screen instead of mid-fight, rubble, smoke, floppy bodies and rop
 and a picture that turns itself down and up to keep the frame rate. See Smooth running in
 [demolition.md](demolition.md). Also fixed: at the Airport sooty fighters didn't smoke, and each rematch
 kept the last match's models in graphics memory. Needs a person: the frame rate on a real computer and phone.
+
+**Breakable stages, looked at closely (2026-12-25):** 418 stills of two matches and 100 matches without
+pictures, for what looks wrong. Score cards with the fighters' faces instead of see-through boxes; a face
+badge for whoever is off the screen or behind the cards; no "CPU" over every head; the keys out of the
+middle of the picture; no grey fog on a night knockout; dimmer city windows behind the fighters at night;
+work lamps with lamps in them; the toilet's roof dark once it is off; every fighter and the crane's move
+visible in the practice panel; two and two in a phone's results. And CPUs coming up through a hole pick a
+side and stick to it (two of them once hopped past each other for 19 seconds; `SITE_PROTOCOL` 11).

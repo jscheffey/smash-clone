@@ -36,13 +36,13 @@ const MOMENTS = [
     at: 0.62, // blue hour
     top: 0x0a1138, mid: 0x2c3170, horizon: 0xb0567a, glow: 0xd0605a, sunY: -0.05, disc: 0, stars: 0.45,
     key: 0xb4b2ff, keyPower: 1.6, sky: 0x8490e8, ground: 0x4a3c58, ambient: 1.15, back: 0xb0607c, backPower: 0.9, rim: 0x6c88ff, rimPower: 1.3,
-    hazeWarm: 0x944a70, hazeCool: 0x2e2f62, haze: 0.95, cityLight: 0x343a72, citySun: 0.1, lit: 0.4, windows: 1.5, env: 0.34, shafts: 0,
+    hazeWarm: 0x944a70, hazeCool: 0x2e2f62, haze: 0.95, cityLight: 0x343a72, citySun: 0.1, lit: 0.38, windows: 1.3, env: 0.34, shafts: 0,
   },
   {
     at: 1, // night
     top: 0x040718, mid: 0x0e1536, horizon: 0x4a3558, glow: 0x5c3c50, sunY: -0.12, disc: 0, stars: 1,
     key: 0x8090e8, keyPower: 0.7, sky: 0x4c5cb0, ground: 0x2a2438, ambient: 0.78, back: 0x5060a0, backPower: 0.5, rim: 0x6480ff, rimPower: 1.3,
-    hazeWarm: 0x54355c, hazeCool: 0x191d44, haze: 0.9, cityLight: 0x1c2148, citySun: 0, lit: 0.46, windows: 1.5, env: 0.3, shafts: 0,
+    hazeWarm: 0x54355c, hazeCool: 0x191d44, haze: 0.9, cityLight: 0x1c2148, citySun: 0, lit: 0.44, windows: 1.15, env: 0.3, shafts: 0,
   },
 ];
 const COLOURS = ['top', 'mid', 'horizon', 'glow', 'key', 'sky', 'ground', 'back', 'rim', 'hazeWarm', 'hazeCool', 'cityLight'];

@@ -362,9 +362,10 @@ function climbAir(brain, self, target, want) {
     want.jump = self.vy > -2 && self.airJumpsLeft > 0;
     return;
   }
-  // Clear of the floor: over to the side that has some, their side if both do.
+  // Clear of the floor: over to the side that has some, their side if both do. And it sticks to that:
+  // following someone about who is in the same hole, it would only drop back down it.
   const theirs = target && target.x < self.x ? -1 : 1;
-  const side = (theirs < 0 ? c.onLeft : c.onRight) ? theirs : c.onLeft ? -1 : 1;
+  const side = (c.side ??= (theirs < 0 ? c.onLeft : c.onRight) ? theirs : c.onLeft ? -1 : 1);
   want.jump = want.holdJump = false;
   // Far enough over it: that is the climb done, and drifting on would carry it off the far end.
   if (side < 0 ? self.x < c.left - 30 : self.x > c.right + 30) brain.climb = null;
