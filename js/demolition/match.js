@@ -6,7 +6,7 @@ import { Game } from '../game.js';
 import { BUILD } from '../session.js';
 import { checksum } from '../snapshot.js';
 import { BALL } from './ball.js';
-import { ELBOW } from './bodies.js';
+import { BOWL, ELBOW } from './bodies.js';
 import { CONTROLS } from './controls.js';
 import { JIB } from './jib.js';
 import { PACES, pacedCharacter, pacedCpu, paceOf } from './pace.js';
@@ -92,7 +92,7 @@ export function onlineSiteGame(spec) {
 
 // Bump when the site's rules change in code, so an old open tab is turned away instead of
 // desyncing. (Changes to the numbers are caught by the hash below.)
-const SITE_PROTOCOL = 14;
+const SITE_PROTOCOL = 15;
 
 /** This page's build stamp: it only plays with the same version of itself, never with the main game. */
-export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, HERE, RULES, ELBOW, SITE, PROPS, CARRY, FETCH, BALL, CONTROLS, JIB, PACES });
+export const SITE_BUILD = checksum({ page: 'demolition', protocol: SITE_PROTOCOL, game: BUILD, SITE_ROSTER, HERE, RULES, ELBOW, BOWL, SITE, PROPS, CARRY, FETCH, BALL, CONTROLS, JIB, PACES });

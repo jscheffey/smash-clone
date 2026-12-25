@@ -472,6 +472,11 @@ export class DemolitionView {
         this.debris.crumbs(x, y, 0, (e.vx ?? 0) * 0.4, 4, 3, 'rubble', [3, 7]);
         this.shake(0.1);
         break;
+      case 'propshove': // somebody flew into it
+        p.dust(x, y, 5, 2.4, 14, { alpha: 0.45 });
+        this.debris.crumbs(x, y, 0, 0, 3, 2, 'rubble', [3, 6]);
+        this.shake(0.06);
+        break;
       case 'propland': {
         const k = clamp(e.strength / 13, 0.15, 1.2);
         const steel = e.kind === 'beam';

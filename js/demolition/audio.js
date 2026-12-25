@@ -119,6 +119,10 @@ const SITE_SOUNDS = {
     if (e.kind === 'drum') s.tone({ type: 'triangle', f0: 170, f1: 110, dur: 0.24, gain: 0.1 });
   },
   propbat: (s, e) => (e.kind === 'beam' ? CLANG(s, 0.8) : s.noise({ filter: 'bandpass', f0: 1700, f1: 700, q: 1.5, dur: 0.09, gain: 0.32 })),
+  propshove: (s, e) => {
+    s.tone({ f0: 130, f1: 60, dur: 0.12, gain: 0.22 });
+    s.noise({ filter: 'bandpass', f0: e.kind === 'beam' ? 1500 : 700, f1: 260, q: 1.1, dur: 0.16, gain: 0.2 });
+  },
   propland: (s, e) => {
     const k = clamp((e.strength ?? 6) / 13, 0.2, 1);
     if (e.kind === 'beam') return CLANG(s, k);

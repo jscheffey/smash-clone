@@ -42,7 +42,8 @@ Grab input, grab boxes, holding, mashing, pummels, the four throws, thrown-body 
     `bodyHitFrames` (30) while flying ≥ `bodyHitMinSpeed` (7): its hurtbox hits other fighters
     (never itself or its thrower) once, damage `round(speed × 0.6)`, launch the way it flies,
     credited `by` the thrower (`hit` event has `body`). Then it bonks (keeps `bodyHitRecoil` of
-    its vx) and stops being one. Shields block it. Generic: any code may set `fighter.bodyHit`.
+    its vx) and stops being one. Shields block it. Generic: any code may set `fighter.bodyHit`,
+    with `soft` numbers of its own (the breakable stages do, for launched fighters: [demolition.md](demolition.md), Bowling).
   - **Releases:** any hit on either fighter, a KO, respawn, `out`, or the grabber leaving the
     ground drops the link; `syncGrabs` frees the other (victim → `air`, grabber → `idle`/`air`).
     Links are ids, so `JSON.stringify(game)` works.
