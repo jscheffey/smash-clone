@@ -112,6 +112,16 @@ test('the run plants each foot in turn and lifts it on the way forward', () => {
   assert.equal(gait(0.1, 0.4)[1], 0);
   assert.ok(gait(0.1, 0.4)[0] > gait(0.3, 0.4)[0], 'a planted foot travels back');
   assert.ok(gait(0.7, 0.4)[1] > 0.1, 'a swinging foot is off the floor');
+  // Nothing about it sets off or stops with a jerk, round the whole cycle.
+  for (const stance of [0.33, 0.4]) {
+    const at = (p) => gait(((p % 1) + 1) % 1, 0.4, stance);
+    for (let p = 0; p < 1; p += 0.01) {
+      for (const k of [0, 1]) {
+        const jerk = at(p + 0.01)[k] - 2 * at(p)[k] + at(p - 0.01)[k];
+        assert.ok(Math.abs(jerk) < 0.018, `${stance} ${p.toFixed(2)}: ${jerk.toFixed(3)}`);
+      }
+    }
+  }
 });
 
 test('movement flows: no joint channel jumps from idle into a run, a punch or a turn', () => {

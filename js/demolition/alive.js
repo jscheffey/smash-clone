@@ -4,6 +4,7 @@
 // long way down. Cosmetic only: reads the simulation, and nothing reads it back.
 //
 // Angles are the model's "facing" space (model3d.js): +x the way they face, +z to the camera.
+import { Legs } from '../stride.js';
 import { allProps } from './props.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -131,10 +132,9 @@ const FOLLOW = {
 };
 const MIRRORED = ['yaw', 'lean'];
 
-export class Alive {
+export class Alive extends Legs {
   constructor(THREE, model, key) {
-    this.THREE = THREE;
-    this.model = model;
+    super(THREE, model);
     this.key = key;
     this.jug = key === 'kettle'; // his face is on his chest: he looks with all of it
     model.mood = (world, hips, c, f, alpha) => this.pose(world, hips, c, f, alpha);
@@ -382,46 +382,6 @@ export class Alive {
     const to = from.lerp(unit(a, out), k);
     to.z += side * 1.6 * k * (1 - k);
     world[name] = aimed(to.normalize()).multiply(roll.slerp(new THREE.Quaternion(), k));
-  }
-
-  /** Where the ankles are, as posed. */
-  ankles(world, hips) {
-    const out = {};
-    for (const S of ['R', 'L']) {
-      const { hip, knee, ankle } = this.leg(S, world, hips);
-      out[S] = ankle.add(knee).add(hip);
-    }
-    return out;
-  }
-
-  /** One leg as posed: the hip joint, and from it to the knee, and from that to the ankle. */
-  leg(S, world, hips) {
-    const { bones } = this.model;
-    const grown = bones[`thigh${S}`].scale.x;
-    return {
-      hip: bones[`thigh${S}`].position.clone().applyQuaternion(world.hips).add(hips),
-      knee: bones[`shin${S}`].position.clone().multiplyScalar(grown).applyQuaternion(world[`thigh${S}`]),
-      ankle: bones[`foot${S}`].position.clone().multiplyScalar(grown * bones[`shin${S}`].scale.x).applyQuaternion(world[`shin${S}`]),
-    };
-  }
-
-  /** Bend a leg so its ankle is at `to`, the knee on the side it already is. */
-  plant(S, world, hips, to) {
-    const { THREE } = this;
-    const { hip, knee, ankle } = this.leg(S, world, hips);
-    const [a, b] = [knee.length(), ankle.length()];
-    const d = to.clone().sub(hip);
-    const len = clamp(d.length(), Math.abs(a - b) + 0.02, (a + b) * 0.998);
-    d.normalize();
-    const pole = knee.clone().addScaledVector(d, -knee.dot(d));
-    if (pole.lengthSq() < 1e-5) pole.set(-d.y, d.x, 0);
-    pole.normalize();
-    const cos = clamp((a * a + len * len - b * b) / (2 * a * len), -1, 1);
-    const bent = d.clone().multiplyScalar(a * cos).addScaledVector(pole, a * Math.sqrt(1 - cos * cos));
-    const rest = d.multiplyScalar(len).sub(bent);
-    const turn = (from, onto) => new THREE.Quaternion().setFromUnitVectors(from.normalize(), onto.normalize());
-    world[`thigh${S}`].premultiply(turn(knee, bent));
-    world[`shin${S}`].premultiply(turn(ankle, rest));
   }
 
   /** Turn the head `k` of the way to `yaw` (0 the camera, π/2 the way they face) and `el` up. `shy`: how far they cower from it. */

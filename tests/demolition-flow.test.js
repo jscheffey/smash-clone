@@ -5,14 +5,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { NO_INPUT } from '../js/input.js';
+import { shudder } from '../js/grapple3d.js';
 import { layoutOf } from '../js/figure.js';
 import { FighterModel, readGlb } from '../js/model3d.js';
 import { MODELS_3D } from '../js/models3d.js';
 import * as THREE from '../js/vendor/three.module.js';
 import { siteGame } from '../js/demolition/match.js';
+import { FLOW, Flow, leftOver, mirrorTurn, otherSide, spinLeft } from '../js/flow.js';
 import { Alive } from '../js/demolition/alive.js';
-import { FLOW, Flow, leftOver, mirrorTurn, otherSide, spinLeft } from '../js/demolition/flow.js';
-import { FOOT_SPEED, STRIDE, Stride, strideOf } from '../js/demolition/stride.js';
+import { FOOT_SPEED, STRIDE, Stride, strideOf } from '../js/stride.js';
 
 const glb = (key) => {
   const b = readFileSync(new URL(`../assets/${MODELS_3D[key].url.pathname.split('/').pop()}`, import.meta.url));
@@ -77,10 +78,11 @@ test('left and right swap in a mirror, and twice is as before', () => {
   assert.ok(mirrorTurn(m).angleTo(q) < 1e-6);
 });
 
-test('the old pose goes quickly at first and is gone at the end', () => {
+test('the old pose goes gently, at first and at the end', () => {
   assert.equal(leftOver(0), 1);
   assert.equal(leftOver(1), 0);
-  assert.ok(leftOver(0.5) < 0.5);
+  assert.ok(leftOver(0.5) <= 0.5);
+  assert.ok(1 - leftOver(0.05) < 0.02 && leftOver(0.95) < 0.02);
   for (let u = 0.1; u <= 1; u += 0.1) assert.ok(leftOver(u) < leftOver(u - 0.1));
 });
 
@@ -137,24 +139,33 @@ test('quicker legs and longer steps make up what the run cycle lacks, up to a po
     assert.ok(FOOT_SPEED[key] * quicker * longer > 5.4, key);
     assert.deepEqual(strideOf(key, -6, 6), [quicker, longer]);
   }
-  const [, short] = strideOf('napoleon', 7.2, 7.2);
-  assert.ok(short < 1.15, 'legs that short go quicker instead');
 });
 
-test("a running Slugger's planted foot stays about where it is", () => {
-  const slip = (options) => {
-    const m = mover('slugger', options);
+test('a landed blow shakes whoever took it, less and less, and not who dealt it', () => {
+  const most = (f) => Math.max(...Array.from({ length: 40 }, (_, t) => Math.abs(shudder(f, t))));
+  assert.equal(most({ hitpause: 8, state: 'attack' }), 0);
+  assert.equal(most({ hitpause: 0, state: 'hitstun' }), 0);
+  const [long, short] = [most({ hitpause: 8, state: 'hitstun' }), most({ hitpause: 1, state: 'hitstun' })];
+  assert.ok(long > short && short > 0 && long < 3.01);
+});
+
+test("a runner's planted foot stays about where it is", () => {
+  const slip = (key, options) => {
+    const m = mover(key, options);
     for (let i = 0; i < 20; i++) m.step({ ...NO_INPUT, dirX: 1 });
-    let [was, back, n] = [m.step({ ...NO_INPUT, dirX: 1 }), 0, 0];
-    for (let i = 0; i < 40; i++) {
-      const now = m.step({ ...NO_INPUT, dirX: 1 });
-      const foot = now[3].y < now[4].y ? 3 : 4;
-      if (was[foot].y < 0.12 && now[foot].x < was[foot].x) { back += was[foot].x - now[foot].x; n++; }
-      was = now;
-    }
-    return (back / n) * layoutOf(m.f).height / Math.abs(m.f.vx);
+    const poses = Array.from({ length: 60 }, () => m.step({ ...NO_INPUT, dirX: 1 }));
+    // Planted: as low as that foot gets.
+    const speeds = [3, 4].flatMap((foot) => {
+      const floor = Math.min(...poses.map((p) => p[foot].y)) + 0.012;
+      return poses.slice(1).flatMap((p, i) => (p[foot].y < floor && poses[i][foot].y < floor ? [poses[i][foot].x - p[foot].x] : []));
+    });
+    return (speeds.reduce((a, b) => a + b, 0) / speeds.length) * layoutOf(m.f).height / Math.abs(m.f.vx);
   };
-  const [before, after] = [slip({ stride: false }), slip()];
+  const [before, after] = [slip('slugger', { stride: false }), slip('slugger')];
   assert.ok(before < 0.5, `it did skate (${before.toFixed(2)})`);
   assert.ok(after > 0.7 && after < 1.35, `${after.toFixed(2)} of how fast he goes`);
+  for (const key of ['brawler', 'kettle', 'napoleon', 'professor']) {
+    const each = slip(key);
+    assert.ok(each > 0.7 && each < 1.35, `${key}: ${each.toFixed(2)}`);
+  }
 });

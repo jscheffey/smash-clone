@@ -3,18 +3,18 @@
 // floor below and the smear trails off their attacks. Cosmetic only: reads the game.
 import { layoutOf, looksLike } from '../figure.js';
 import { CHEER_RATE } from '../anim3d.js';
-import { throwing } from '../grapple3d.js';
+import { shudder, throwing } from '../grapple3d.js';
 import { FighterModel, MODEL_HEIGHT } from '../model3d.js';
 import { ledgeCorner } from '../render.js';
 import { Alive } from './alive.js';
 import { keepAlpha } from './gear.js';
-import { Flow } from './flow.js';
+import { Flow } from '../flow.js';
 import { teachHeaving } from './heaves.js';
 import { Marks, addMarks, paint } from './marks.js';
 import { PASSING, asides } from './passing.js';
 import { Reeling, composed } from './reeling.js';
 import { addEdge, edgeLight, hiddenPart } from './standout.js';
-import { Stride } from './stride.js';
+import { Stride } from '../stride.js';
 
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
 // On the front page: how far whoever is picked steps forward, how long they show off, and how often.
@@ -183,7 +183,7 @@ class FighterView {
     if (f.out) return;
     const x = lerp(f.prevX ?? f.x, f.x, alpha);
     const y = lerp(f.prevY ?? f.y, f.y, alpha);
-    const jitter = f.hitpause > 0 ? Math.sin(t * 2.9) * 3.5 : 0;
+    const jitter = shudder(f, t);
     const hop = this.cheer === null ? 0 : Math.max(0, Math.sin((this.cheer + alpha - 1) * CHEER_RATE)) * 24;
     // Ride whatever they stand on, easing off it once they leave so nothing snaps.
     const give = f.grounded ? hang.under(f.groundId, x, alpha) : null;

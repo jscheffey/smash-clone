@@ -34,6 +34,7 @@ export const REEL = {
   early: 12, // steps before the simulation gives them back control that they start to come round
   stir: 24, // ...or, knocked out cold, before they get up off the floor
   right: { air: 0.33, floor: 0.13 }, // radians a frame they can turn to get upright, at most
+  grip: 0.4, // ...and the share of the way there their turning gets a step
   rise: { act: 1 / 9, air: 1 / 13, floor: 1 / 28 }, // share of the way back up per step: doing something, in the air, off the floor
 };
 
@@ -205,13 +206,14 @@ export class Reeling extends Grapple {
       // Off the floor it is feet under them first, and then up.
       this.upright(this.floored ? 0.5 * smooth(0.12, 0.6, wake) : 0.05 + 0.4 * lift, REEL.right[this.floored && !f.move ? 'floor' : 'air']);
       guide = {};
+      const going = [f.x - (f.prevX ?? f.x), (f.prevY ?? f.y) - f.y];
       const pull = 0.02 + 0.45 * wake * wake + 0.07 * steady;
       for (const name of NAMES) {
         const foot = f.grounded && (name === 'ftR' || name === 'ftL');
         const at = goal[name].clone();
         at.x += f.x;
         at.y -= f.y;
-        guide[name] = [at, foot ? Math.max(pull, 0.6 * smooth(0, 0.4, wake), 0.5 * smooth(0.5, 1, steady)) : pull];
+        guide[name] = [at, foot ? Math.max(pull, 0.6 * smooth(0, 0.4, wake), 0.5 * smooth(0.5, 1, steady)) : pull, going];
       }
     }
     body.step(pin, !f.grounded || wake > 0 || this.height > LYING + 2, solids, platforms, guide);
@@ -230,17 +232,16 @@ export class Reeling extends Grapple {
       else if (Math.abs(left) > 2 && this.turn && Math.sign(left) !== this.turn) left += this.turn * TAU;
     }
     this.left = left;
-    const a = clamp(left * k, -most, most);
-    this.left -= a;
-    const [cos, sin] = [Math.cos(a), Math.sin(a)];
-    const { x, y } = p.hips;
-    for (const set of [p, prev]) {
-      for (const name of NAMES) {
-        const v = set[name];
-        const [rx, ry] = [v.x - x, v.y - y];
-        v.x = x + rx * cos - ry * sin;
-        v.y = y + rx * sin + ry * cos;
-      }
+    // They turn as fast as brings them round and no faster: what was left of the spin the hit gave them
+    // doesn't carry them past it, and nothing starts or stops with a jerk.
+    const c = prev.neck;
+    const [ux, uy] = [p.neck.x - p.hips.x, p.neck.y - p.hips.y];
+    const now = (ux * (p.neck.y - c.y - p.hips.y + prev.hips.y) - uy * (p.neck.x - c.x - p.hips.x + prev.hips.x)) / Math.max(1, ux * ux + uy * uy); // radians a half step
+    const more = (clamp(left * k, -most, most) / 2 - now) * REEL.grip;
+    for (const name of NAMES) {
+      const [rx, ry] = [p[name].x - p.hips.x, p[name].y - p.hips.y];
+      prev[name].x += more * ry;
+      prev[name].y -= more * rx;
     }
   }
 
