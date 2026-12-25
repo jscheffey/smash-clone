@@ -5,7 +5,7 @@
 // same game state and seed always give the same frames.
 import { CPU, MECHANICS } from './config.js';
 import { staleMultiplier } from './combat.js';
-import { attackSlot, specialSlot } from './fighter.js';
+import { attackSlot, specialSlot, warpVector } from './fighter.js';
 import { ballAhead } from './hazards.js';
 
 /**
@@ -217,6 +217,9 @@ export class CpuController {
     // Stage hazards: don't stand under the wrecking ball when it comes through.
     const dodge = this.dodgeBall(self, stage, want);
     if (dodge) return dodge;
+    // Nor near a Critical Mass about to go off (the Professor's own included).
+    const clear = this.clearOfMass(self, main, want);
+    if (clear) return clear;
 
     if (!target) {
       this.shieldHold = 0;
@@ -286,6 +289,11 @@ export class CpuController {
     const risky = !self.grounded && self.airJumpsLeft === 0 && (self.x < main.left || self.x > main.right);
     // Juice Boy's full jug: the Gusher as soon as it reaches, or anyway just before it overflows.
     if (this.cooldown === 0 && !risky && this.gushNow(self, target, dir)) {
+      want.special = true;
+      return want;
+    }
+    // The Professor's hair is charged: Critical Mass on someone near enough to be drawn in.
+    if (this.cooldown === 0 && !risky && this.massNow(self, target, dir)) {
       want.special = true;
       return want;
     }
@@ -637,7 +645,7 @@ export class CpuController {
     // Projectiles from range.
     if (level && dx >= p.projectileMin && dx <= p.projectileMax) {
       const shots = [];
-      if ((ns?.spawn || ns?.deploy) && self.facing === dir) shots.push({ dirX: 0, dirY: 0 });
+      if ((ns?.spawn || ns?.deploy) && self.facing === dir && !self.hairFull) shots.push({ dirX: 0, dirY: 0 });
       if (ss?.spawn) shots.push({ dirX: dir, dirY: 0 });
       if (shots.length && r() < p.projectileChance) {
         this.specialCooldown = p.projectileCooldown;
@@ -645,6 +653,11 @@ export class CpuController {
       }
     }
     if (!self.grounded) return null;
+    // Slow Time: a target about to be in the bubble (it goes up in front of him).
+    if (ds?.deploy?.kind === 'bubble' && self.facing === dir && dx <= p.bubbleRange && level && r() < p.bubbleChance) {
+      this.specialCooldown = p.projectileCooldown;
+      return { dirX: 0, dirY: 1 };
+    }
     // Ring Light (the Looksmaxxer's stun flash): a close target in the cone that isn't shielding.
     if (ns?.ringLight && self.facing === dir && !target.shielding && target.state !== 'hitstun' && this.inReach(self, ns, dir, target) && r() < p.ringChance) {
       this.specialCooldown = p.projectileCooldown;
@@ -677,7 +690,7 @@ export class CpuController {
     }
     // A rare slam on a close target, well inside the stage (not the Juice: that waits, above).
     const inside = !main || (self.x > main.left + p.edgeMargin * 4 && self.x < main.right - p.edgeMargin * 4);
-    if (ds && !ds.counter && ds.juice === undefined && ds.glowup === undefined && inside && level && dx <= p.slamRange && r() < p.slamChance) {
+    if (ds && !ds.counter && !ds.deploy && ds.juice === undefined && ds.glowup === undefined && inside && level && dx <= p.slamRange && r() < p.slamChance) {
       this.specialCooldown = p.projectileCooldown;
       return { dirX: 0, dirY: 1 };
     }
@@ -699,12 +712,53 @@ export class CpuController {
       want.dirX = out > 40 ? -side : 0;
       want.dirY = out > 220 && self.y < main.top + 60 ? 0 : -1; // far out and not far down: low across
     }
+    if (move.warp && self.stateFrame <= move.warp.frame) {
+      const way = this.wayOut(self, move.warp, main);
+      want.dirX = way.dirX;
+      want.dirY = way.dirY;
+    }
     if (move.ride && self.stateFrame >= move.ride.frames[0]) {
       const dir = self.facing;
       const room = dir > 0 ? main.right - self.x : self.x - main.left;
       if (room < p.dismount) want.special = true;
       else if (target && self.grounded && (target.x - self.x) * dir < -90) want.dirX = -dir; // ridden past: turn round
     }
+  }
+
+  /** The way to hold for a wormhole home: the one that comes out nearest to just above the ledge. */
+  wayOut(self, warp, main) {
+    const side = self.x < (main.left + main.right) / 2 ? -1 : 1;
+    const toX = side < 0 ? main.left + 20 : main.right - 20;
+    const toY = main.top - 40;
+    let best = null;
+    for (const [dirX, dirY] of [[0, -1], [-side, -1], [-side, 0], [-side, 1]]) {
+      const [ux, uy] = warpVector(dirX, dirY);
+      const x = self.x + ux * warp.distance;
+      const y = self.y + uy * warp.distance;
+      // Under the floor again is no good: count that as much further.
+      const d = vecLen(x - toX, y - toY) + (y > main.top ? 200 : 0);
+      if (!best || d < best.d) best = { d, dirX, dirY };
+    }
+    return best;
+  }
+
+  /** The Professor, hair charged, facing a level target close enough to be caught by Critical Mass. */
+  massNow(self, target, dir) {
+    const p = this.p;
+    if (!self.hairFull || !self.moves.nspecialFull || self.facing !== dir || this.tick % p.thinkEvery !== 0) return false;
+    const dx = Math.abs(target.x - self.x);
+    if (dx < p.massMin || dx > p.massMax || Math.abs(target.y - self.y) > 120) return false;
+    return this.random('specialRngState') < p.massChance;
+  }
+
+  /** A Critical Mass nearby (anyone's: it spares nobody): walk away from it. Null when there is none. */
+  clearOfMass(self, main, want) {
+    const pr = this.world?.projectiles?.find((o) => o.kind === 'mass' && !o.dead && Math.abs(o.x - self.x) < 170 && Math.abs(o.y - self.y) < 200);
+    if (!pr || !self.grounded || (self.state !== 'idle' && self.state !== 'run')) return null;
+    const away = Math.sign(self.x - pr.x) || 1;
+    want.dirX = keepOnGround(self.x, away, main, this.p.edgeMargin);
+    if (want.dirX === 0) want.shield = true; // nowhere to go
+    return want;
   }
 
   /** The way to walk to pick its own hat up, or 0: hurt enough to want it, and nobody in the way. */

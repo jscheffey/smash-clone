@@ -2,6 +2,7 @@
 // bicorne (worn, or loose on the stage), what he fights with (a move's `prop`), and the field
 // cannon and its ball. Cosmetic: reads the simulation, never writes it.
 import { GADGETS } from './config.js';
+import { drawSpacetime } from './sage.js';
 
 const PI = Math.PI;
 const INK = '#1d1a33';
@@ -278,6 +279,11 @@ export function drawIronBall(ctx, x, y, r) {
 export function drawGadget(ctx, g, x, y, t) {
   ctx.save();
   ctx.translate(x, y);
+  if (GADGETS[g.kind].life) {
+    drawSpacetime(ctx, g, t); // the Professor's
+    ctx.restore();
+    return;
+  }
   if (g.kind === 'hat') {
     ctx.translate(0, g.h / 2 - 2);
     if (!g.groundId) ctx.rotate(Math.sin(g.age * 0.13) * 0.35); // it floats down like a leaf

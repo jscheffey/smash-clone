@@ -51,7 +51,7 @@ test('every character is well-formed: its moves are complete and its moveset nam
       assert.ok(m.startup >= 0 && m.active >= 0 && m.recovery >= 0 && m.frames > 0, `${name}.${id} frame data`);
       const grabby = m.grabbox || m.pummelAt !== undefined || m.release !== undefined;
       const buff = m.juice !== undefined && !!ch.juice && m.juice < m.frames; // a self-buff (the Juice)
-      const other = GADGETS[m.deploy?.kind] || ch.moves[m.counter?.into]; // leaves a gadget, or answers a blow
+      const other = GADGETS[m.deploy?.kind] || ch.moves[m.counter?.into] || m.warp; // leaves a gadget, answers a blow, or goes somewhere else
       assert.ok(m.hitboxes.length > 0 || m.spawn?.length > 0 || grabby || buff || other, `${name}.${id} hits, grabs, throws or buffs`);
       if (m.grabbox) assert.ok(m.grabbox.frames[1] <= m.frames, `${name}.${id} grab frames`);
       if (m.release !== undefined) {

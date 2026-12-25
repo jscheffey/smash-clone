@@ -10,11 +10,11 @@ import { surfaceTop } from './stage.js';
 const round6 = (v) => Math.round(v * 1e6) / 1e6;
 
 /** Whether a fighter can leave anything on the stage. */
-export const hasGadgets = (f) => !!f.p.bicorne || Object.values(f.moves).some((m) => m.deploy);
+export const hasGadgets = (f) => !!f.p.bicorne || Object.values(f.moves).some((m) => m.deploy || m.warp);
 
 const rectOf = (g) => ({ left: g.x - g.w / 2, right: g.x + g.w / 2, top: g.y - g.h / 2, bottom: g.y + g.h / 2 });
 
-function add(game, kind, fields) {
+export function addGadget(game, kind, fields) {
   const { w, h } = GADGETS[kind];
   const g = { id: `gadget${game.gadgetCount++}`, kind, w, h, vx: 0, vy: 0, age: 0, groundId: null, struck: null, dead: false, ...fields };
   g.prevX = g.x;
@@ -29,7 +29,7 @@ export function stepGadgets(game, live, events) {
     if (f.deploying) {
       const { kind, x, y, facing, move, stale } = f.deploying;
       f.deploying = null;
-      const g = add(game, kind, { owner: f.id, aimedBy: f.id, x, y: y - GADGETS[kind].h / 2, facing, move, stale, fuse: GADGETS[kind].fuse });
+      const g = addGadget(game, kind, { owner: f.id, aimedBy: f.id, x, y: y - GADGETS[kind].h / 2, facing, move, stale, fuse: GADGETS[kind].fuse });
       events.push({ type: 'deploy', id: g.id, kind, owner: f.id, x: g.x, y: g.y });
     }
     if (f.p.bicorne && f.hatOff > 0 && !game.gadgets.some((g) => g.kind === 'hat' && g.owner === f.id)) dropHat(game, f, events);
@@ -38,6 +38,12 @@ export function stepGadgets(game, live, events) {
     g.prevX = g.x;
     g.prevY = g.y;
     g.age++;
+    const { life } = GADGETS[g.kind];
+    if (life) {
+      // The Professor's bubble and holes: they hang there until they are over (spacetime.js).
+      if (g.age >= life) g.dead = true;
+      continue;
+    }
     fall(g, game.stage);
     strike(g, live, events);
     if (g.kind === 'hat') stepHat(g, live);
@@ -54,11 +60,11 @@ function dropHat(game, f, events) {
   if (f.hatOff <= 2) {
     const top = f.hurtboxRect().top;
     // It pops up and trails after him, so it comes down short of where he does.
-    add(game, 'hat', { owner: f.id, x: f.x, y: top, vx: round6(Math.sign(f.vx) * d.popVx), vy: -d.popVy });
+    addGadget(game, 'hat', { owner: f.id, x: f.x, y: top, vx: round6(Math.sign(f.vx) * d.popVx), vy: -d.popVy });
   } else if (f.hatOff >= f.p.bicorne.returnFrames) {
     const main = game.stage.solids[0];
     const x = Math.max(main.left + 60, Math.min(main.right - 60, f.x));
-    const g = add(game, 'hat', { owner: f.id, x, y: game.stage.camera.top - 40 });
+    const g = addGadget(game, 'hat', { owner: f.id, x, y: game.stage.camera.top - 40 });
     events.push({ type: 'newhat', id: g.id, owner: f.id, x, y: g.y });
   }
 }

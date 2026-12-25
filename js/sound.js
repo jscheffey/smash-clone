@@ -161,6 +161,18 @@ function cannon(s, k) {
   s.tone({ type: 'sine', f0: 170, f1: 38, dur: 0.35, gain: 0.45 * k });
 }
 
+/** The Professor's violin: two strings nearly a semitone apart, scraped. */
+function sourNote(s) {
+  for (const [f0, f1] of [[659, 640], [694, 672]]) s.tone({ type: 'sawtooth', f0, f1, dur: 0.42, gain: 0.05, vibrato: 14, vibratoRate: 7 });
+  s.noise({ filter: 'bandpass', f0: 2600, f1: 2000, q: 3, dur: 0.35, gain: 0.06 });
+}
+
+/** Slow Time: a clock running down. */
+function slowTick(s) {
+  [0, 0.12, 0.3, 0.56].forEach((delay, i) => s.tone({ type: 'square', f0: 1500 - i * 260, f1: 1100 - i * 220, dur: 0.035, gain: 0.05, delay }));
+  s.tone({ type: 'sine', f0: 520, f1: 90, dur: 0.8, gain: 0.12 });
+}
+
 /** One function per simulation event type. Cartoon sounds: boings, bonks, whistles. */
 const SOUNDS = {
   jump: (s) => s.tone({ type: 'square', f0: 260, f1: 620, dur: 0.1, gain: 0.05 }),
@@ -228,7 +240,7 @@ const SOUNDS = {
   squeeze: (s) => s.tone({ type: 'sawtooth', f0: 220, f1: 880, dur: 0.6, gain: 0.07, vibrato: 30, vibratoRate: 8 }),
   fastfall: (s) => s.tone({ type: 'triangle', f0: 700, f1: 260, dur: 0.08, gain: 0.04 }),
   chargestart: (s) => s.tone({ type: 'sawtooth', f0: 180, f1: 420, dur: 0.5, gain: 0.04, vibrato: 12, vibratoRate: 18 }),
-  projectile: (s) => s.tone({ type: 'square', f0: 420, f1: 260, dur: 0.09, gain: 0.05 }),
+  projectile: (s, e) => (e.kind === 'note' ? sourNote(s) : e.kind === 'well' || e.kind === 'mass' ? s.tone({ type: 'sine', f0: 210, f1: 48, dur: 0.6, gain: 0.22, vibrato: 12, vibratoRate: 9 }) : s.tone({ type: 'square', f0: 420, f1: 260, dur: 0.09, gain: 0.05 })),
   projbounce: (s) => s.tone({ type: 'sine', f0: 240, f1: 420, dur: 0.1, gain: 0.06 }),
   clank: (s) => s.tone({ type: 'triangle', f0: 2200, f1: 1900, dur: 0.12, gain: 0.08 }),
   fizzle: (s) => s.noise({ filter: 'highpass', f0: 3000, f1: 1500, dur: 0.12, gain: 0.04 }),
@@ -313,7 +325,8 @@ const SOUNDS = {
   // cannon set down and going off, the slap that answers a blow, the horse stopping without him.
   hatoff: (s) => s.tone({ type: 'sine', f0: 1300, f1: 420, dur: 0.35, gain: 0.09, vibrato: 30, vibratoRate: 12 }),
   haton: (s) => [523, 659, 784].forEach((f, i) => s.tone({ type: 'square', f0: f, dur: 0.09, gain: 0.04, delay: i * 0.07 })),
-  deploy: (s) => {
+  deploy: (s, e) => {
+    if (e.kind === 'bubble') return slowTick(s);
     s.tone({ type: 'sine', f0: 160, f1: 80, dur: 0.12, gain: 0.25 });
     s.noise({ filter: 'highpass', f0: 3500, f1: 5000, dur: 0.5, gain: 0.05 });
   },
@@ -325,6 +338,21 @@ const SOUNDS = {
   },
   bucked: (s) => s.tone({ type: 'sawtooth', f0: 900, f1: 380, dur: 0.4, gain: 0.07, vibrato: 60, vibratoRate: 16 }),
   gadgethit: (s) => s.tone({ type: 'triangle', f0: 420, f1: 260, dur: 0.08, gain: 0.12 }),
+  // The Professor: static building in his hair, then all of it; Critical Mass as it leaves his hands
+  // and as it goes; into the wormhole, and anyone through it.
+  hair: (s, e) => s.noise({ filter: 'highpass', f0: 3000 + e.count * 900, f1: 6000, dur: 0.08, gain: 0.08 }),
+  hairfull: (s) => {
+    s.noise({ filter: 'highpass', f0: 2500, f1: 8000, dur: 0.3, gain: 0.14 });
+    s.tone({ type: 'sawtooth', f0: 110, f1: 880, dur: 0.28, gain: 0.06, vibrato: 40, vibratoRate: 45 });
+  },
+  critical: (s) => s.tone({ type: 'sawtooth', f0: 70, f1: 520, dur: 0.75, gain: 0.07, vibrato: 20, vibratoRate: 18 }),
+  collapse: (s) => {
+    s.noise({ filter: 'lowpass', f0: 5000, f1: 60, dur: 0.8, gain: 0.55 });
+    s.tone({ type: 'sine', f0: 120, f1: 26, dur: 0.75, gain: 0.55 });
+  },
+  wormhole: (s) => s.tone({ type: 'sine', f0: 300, f1: 1500, dur: 0.16, gain: 0.12, vibrato: 90, vibratoRate: 32 }),
+  warp: (s) => s.tone({ type: 'sine', f0: 1300, f1: 260, dur: 0.22, gain: 0.1, vibrato: 90, vibratoRate: 32 }),
+  shortcut: (s) => s.tone({ type: 'sine', f0: 1300, f1: 260, dur: 0.22, gain: 0.1, vibrato: 90, vibratoRate: 32 }),
   // Juice Boy's jug: a rising glug-glug when it fills; the Gusher and the overflow are a pop and a gush.
   jugfull: (s) => [220, 294, 392].forEach((f, i) => s.tone({ type: 'sine', f0: f, f1: f * 1.4, dur: 0.09, gain: 0.09, delay: i * 0.08 })),
   gush: (s) => {

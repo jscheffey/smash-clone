@@ -142,7 +142,8 @@ export const allies = (a, b) => !!a && !!b && a.team != null && a.team === b.tea
 const fighterById = (fighters, id) => fighters.find((f) => f.id === id);
 
 /**
- * Two projectiles of different owners that touch cancel each other out ('clank' event).
+ * Two projectiles of different owners that touch cancel each other out ('clank' event), except that
+ * a `tough` one carries on.
  */
 export function resolveClanks(projectiles, events) {
   for (let i = 0; i < projectiles.length; i++) {
@@ -154,9 +155,12 @@ export function resolveClanks(projectiles, events) {
       const ra = a.hitboxRect();
       const rb = b.hitboxRect();
       if (!overlaps(ra, rb)) continue;
-      a.dead = b.dead = true;
+      // A tough one flies on, and only the other is stopped; two of those pass each other.
+      if (a.tough && b.tough) continue;
+      a.dead = !a.tough;
+      b.dead = !b.tough;
       events.push({ type: 'clank', id: a.id, other: b.id, ...overlapCentre(ra, rb) });
-      break;
+      if (a.dead) break;
     }
   }
 }
@@ -215,11 +219,11 @@ function resolveStrikes(fighters, events, c, projectiles) {
   }
   const swung = resolveBats(fighters, projectiles, events, c);
   for (const proj of projectiles) {
-    if (proj.dead) continue;
+    if (proj.dead || proj.harmless) continue;
     const rect = proj.hitboxRect();
     for (const victim of fighters) {
-      if (victim.id === proj.owner || !hittable(victim) || proj.hitIds.includes(victim.id)) continue;
-      if (victim.team != null && allies(fighterById(fighters, proj.owner), victim)) continue;
+      if ((victim.id === proj.owner && !proj.hitsOwner) || !hittable(victim) || proj.hitIds.includes(victim.id)) continue;
+      if (victim.team != null && victim.id !== proj.owner && allies(fighterById(fighters, proj.owner), victim)) continue;
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
       const stale = proj.stale ?? 1;
@@ -262,7 +266,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
   const blocked = hits.filter((h) => h.victim.shielding);
   for (const h of blocked) {
     mark(h);
-    if (h.projectile) h.projectile.dead = true; // a shield always stops a projectile
+    if (h.projectile && !h.projectile.tough) h.projectile.dead = true; // a shield stops all but a tough one
     applyShieldHit(h, events, c);
   }
   if (blocked.length) hits = hits.filter((h) => !blocked.includes(h));
@@ -274,7 +278,13 @@ function resolveStrikes(fighters, events, c, projectiles) {
     h.victim.percent += damage;
     // Juice Boy's jug fills with damage dealt and taken (fillJug ignores everyone else).
     h.victim.fillJug?.(damage, false);
-    fighterById(fighters, h.by)?.fillJug?.(damage, true);
+    const by = fighterById(fighters, h.by);
+    by?.fillJug?.(damage, true);
+    // The Professor's hair charges with different attacks landed (not on himself, not Critical Mass).
+    if (by?.p.hair && by !== h.victim && !h.body) {
+      const id = h.projectile ? h.projectile.move : by.moveId;
+      if (id !== 'nspecialFull') by.chargeHair(id, h.projectile ? h.projectile.id : `${by.id}:${by.attackSeq}`);
+    }
   }
 
   for (const h of hits) if (h.body) h.body.vx *= c.bodyHitRecoil; // the thrown body bonks off
@@ -376,7 +386,7 @@ export function resolveBats(fighters, projectiles, events, c = COMBAT) {
     const boxes = attacker.activeHitboxes();
     if (!boxes.length || !attacker.move?.bat) continue;
     for (const proj of projectiles) {
-      if (proj.dead || attacker.hitIds.includes(proj.id)) continue;
+      if (proj.dead || proj.fixed || attacker.hitIds.includes(proj.id)) continue;
       const rect = proj.hitboxRect();
       const box = boxes.find((b) => overlaps(b.rect, rect));
       if (!box) continue;
@@ -737,6 +747,7 @@ export function applyThrow(g, v, move, events = [], c = COMBAT) {
   v.percent += move.damage ?? 0;
   v.fillJug(move.damage ?? 0, false);
   g.fillJug(move.damage ?? 0, true);
+  g.chargeHair(g.moveId, `${g.id}:${g.attackSeq}`);
   const baseSpeed = launchSpeed(move, v.percent, { weight: v.p.weight ?? c.weightRef, c });
   // A throw joins the victim's rally like any attack (rally multiplier, no momentum bonus: the
   // thrower stands still). Hitstun comes from the throw's own launch.
@@ -754,6 +765,14 @@ export function applyThrow(g, v, move, events = [], c = COMBAT) {
     v.rallyFree = 0;
   }
   v.bodyHit = { owner: g.id, key: rallyKey, frames: move.bodyHitFrames ?? c.bodyHitFrames, hitIds: [] };
+  // Zero Gravity: hardly any weight for a while. Shortcut: out of a hole somewhere else.
+  if (move.float) v.floating = move.float;
+  if (move.through) {
+    events.push({ type: 'shortcut', id: v.id, by: g.id, x: v.x, y: v.y - 40, toX: v.x + dir * move.through.x, toY: v.y - 40 + move.through.y, facing: dir });
+    v.x = v.prevX = v.x + dir * move.through.x;
+    v.y = v.prevY = v.y + move.through.y;
+    v.groundId = null;
+  }
   const pause = move.hitpause ?? hitpauseFrames(speed, c);
   g.freeze(pause);
   v.freeze(pause);

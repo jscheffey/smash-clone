@@ -120,6 +120,26 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     - **Gadgets** (js/gadgets.js, `GADGETS` in config.js): the loose hat and the cannon are plain objects
       in `game.gadgets`, which exists only in a match with someone who has them. They fall, land on
       floors and platforms, pass through walls, and any attack knocks them along (`gadgethit`).
+  - **The Professor** (key `professor`): an absent-minded physicist, stooped, with enormous white hair.
+    Weight 100, run 7.1, one air jump, floaty (gravity 0.35). A stand-in body in 2D (`hat: 'mane'`, js/sage.js);
+    a sculpted model in 3D. Moves: jab Eraser Clap (a cloud with reach); `side` Pendulum (~82%, 53% full;
+    comes round behind him too); `up` Bright Idea (a bulb bursts overhead); `down` Static Shuffle (both sides,
+    wider the longer it is held: a hitbox's `chargeW`); `nair` Orbit (two hits); `fair` Violin Bow; `bair`
+    Elbow Patch (~92%); `uair` Loose Papers; `dair` Falling Elevator (hangs, then drops). Throws: Shortcut
+    (`through`: out of a hole up and ahead), Equal and Opposite (his KO throw, ~123%; flings him the other way),
+    Zero Gravity (`float`: they drift, `fighter.floating`), Heavy Reading (floor bounce).
+    - **The hair** (character `hair: { need }`): each different attack that lands in a row adds one
+      (`fighter.hair`, move ids; `chargeHair`), a repeat starts again from one, a KO empties it. At 3
+      (`hairFull`) the neutral special is Critical Mass, which spends it. Throws count, shields don't.
+    - `nspecial` **Gravity Well** (`well`): a slow ball that draws in fighters, items and other people's shots
+      (`pull`), harmless until it touches. `nspecialFull` **Critical Mass** (`mass`): draws in harder, and after
+      38 frames `collapse`s into `flash`: 20%, 230 wu wide, and it hits him too if he is in it.
+    - `sspecial` **Sour Note** (`note`): a wall of sound that wipes out shots and shoves, never a KO.
+    - `uspecial` **Wormhole** (`warp`): gone, and out again the way he pointed; helpless after. Both
+      ends stay open 120 frames and anyone, or any shot, can go through (`warpLock` 40 frames between goes).
+    - `dspecial` **Slow Time** (`deploy` kind `bubble`): 250 wu across for 150 frames; everyone else and their
+      shots run at half speed in it (`slowed`). The bubble and the ball are never out together.
+    - All of that is js/spacetime.js; the holes and the bubble are gadgets with a `life`, which nothing hits.
   - **Glass face** (character `face: { x, y, w, h, launchMul, hitstunAdd }`, relative to the
     feet, x mirrored by facing): `fighter.faceRect()` (null while lying flat). A hit whose spark
     point (the centre of the hitbox's overlap with the hurtbox) is inside it launches × `launchMul`

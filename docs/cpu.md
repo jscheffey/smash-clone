@@ -63,6 +63,8 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     off `dismount` from an edge; the Portrait instead of a shield (`counterChance` 0.4); taps on
     through a slap that lands (`slapChance`); walks to his hat once past `hatPercent` (40) if nobody is
     in the way (`hatAhead`). Anyone hits a cannon that points at them if it is in reach (`turnCannon`, `cannonChance`).
+    The Professor: the ball like any shot; Critical Mass with someone `massMin`..`massMax` away (`massChance`);
+    the bubble with someone within `bubbleRange` (`bubbleChance`). Anyone runs out of a bubble and away from a Critical Mass.
     `koThrow` on a character names its KO throw when that isn't the back throw.
     Recovery works for every character (Pip uses both air jumps; Kettle's short
     rise is its weak spot: from deep below the stage with no jump left it doesn't make it).

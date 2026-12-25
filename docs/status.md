@@ -280,6 +280,18 @@ moves. See [presentation.md](presentation.md).
   incredibly smooth and fun and cool. Steroids should make him have visible rage. His moveset is
   kinda boring. IMO most of his moves should be with two hands on the bat, including his idle."
 
+**The Professor (2026-12-25):** a seventh fighter (key `professor`), in 3D as John's sculpt (the fifth skinned
+model) and in 2D a stand-in body. Three different attacks landed in a row charge his hair, and his gravity
+well becomes Critical Mass; also a wormhole anyone can use, a bubble of slow time and a violin nobody
+wants to hear. See [characters.md](characters.md). Not on the Demolition Site or the Airport.
+- Changed from the design for balance: weight 100 (not 94), a faster run and faster attacks; as designed he won
+  7.5% of CPU matches.
+- CPU vs CPU (200 each): he wins 50% vs Chud, 54% vs Juice Boy, 39% vs Pip, 40% vs the Slugger, 69% vs
+  the Looksmaxxer, 36% vs Napoleon; 48% overall. Pace with seven (`matchlength 10 1 roster`): Hover Deck
+  mean 53.9 s, p90 61.1, 55% of KOs before overtime; Construction Site 54.4 s, 60.8, 55%.
+- Needs a human playtest: whether mixing attacks for the charge is fun or fiddly, whether half speed in the
+  bubble is annoying to be in, whether people use his holes against him. Sounds have not been heard by anyone.
+
 **Napoleon (2026-12-24):** a sixth fighter (key `napoleon`), in 3D as John's sculpt (the fourth skinned
 model, [presentation.md](presentation.md)) and in 2D still a stand-in body. His hat comes off in a big hit and he is in a tantrum until he has it back;
 a field cannon anyone can turn round; a stick horse; an aimed barrel recovery; a counter. See

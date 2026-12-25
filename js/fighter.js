@@ -1,4 +1,4 @@
-import { angleVector, boxRect, moveFrames, normaliseMoves, staleMultiplier } from './combat.js';
+import { angleVector, boxRect, moveFrames, normaliseMoves, round6, staleMultiplier } from './combat.js';
 import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, MECHANICS } from './config.js';
 import { surfaceTop } from './stage.js';
 
@@ -38,6 +38,7 @@ const SLOT_FALLBACK = {
   uthrow: 'fthrow',
   dthrow: 'fthrow',
 };
+const FLOAT_GRAVITY = 0.4; // the share of gravity on a fighter let go of by a throw with `float`
 const LEGACY_SLOT = { jab: 'ground', nair: 'air' };
 // States a full jug can overflow in: free, not mid-hit, held, hanging or tumbling already.
 const SPILL_STATES = new Set(['idle', 'run', 'jumpsquat', 'air', 'landing', 'shield']);
@@ -49,6 +50,13 @@ export function attackSlot(grounded, facing, dirX, dirY) {
   if (dirY > 0) return 'dair';
   if (dirX !== 0) return dirX === facing ? 'fair' : 'bair';
   return 'nair';
+}
+
+/** The way a wormhole goes for a held direction, as a unit vector (+y down): up, or as held. */
+export function warpVector(dirX, dirY) {
+  if (dirX === 0 && dirY <= 0) return [0, -1];
+  const [ux, uy] = angleVector(dirX === 0 ? -90 : dirY < 0 ? 50 : dirY > 0 ? -40 : 12);
+  return [dirX * ux, -uy];
 }
 
 /** The input slot a special press picks; in the air the `...Air` slot (falling back to the same). */
@@ -189,6 +197,16 @@ export class Fighter {
     // Juice Boy's jug (a character with `jug`): how full (0..jug.max), and frames it has been full.
     this.jug = 0;
     this.jugFull = 0;
+    // The Professor's hair (a character with `hair`): the different attacks landed in a row, by move
+    // id, at most hair.need; and the last attack that counted, so one use counts once.
+    this.hair = [];
+    this.hairUse = null;
+    this.warped = null; // the two ends of the wormhole he just went through, for spacetime.js to open
+    // Slow time and wormholes, whoever they are (js/spacetime.js): steps spent in a bubble of slow
+    // time (0 outside), frames before it can go through a hole again, and of floating off (a throw).
+    this.slowed = 0;
+    this.warpLock = 0;
+    this.floating = 0;
     // Who hit it last and whether they were juiced then (a KO it causes gets an asterisk), and
     // the KOs this fighter scored juiced.
     this.lastHitBy = null;
@@ -269,6 +287,9 @@ export class Fighter {
     this.hatOff = 0;
     this.deploying = null;
     this.jug = this.jugFull = 0;
+    this.hair = [];
+    this.hairUse = this.warped = null;
+    this.slowed = this.warpLock = this.floating = 0;
     this.lastHitBy = null;
     this.lastHitJuiced = false;
     this.cooldowns = {};
@@ -294,6 +315,12 @@ export class Fighter {
     if (input.specialPressed) this.specialBuffer = p.inputBufferFrames;
     if (input.shieldPressed) this.shieldBuffer = p.inputBufferFrames;
 
+    // In a bubble of slow time every other step passes it by.
+    if (this.slowed % 2 === 1) {
+      this.frozen = true;
+      return;
+    }
+
     // Hit-pause: frozen where the hit happened. Presses still buffer (above), and the buffers
     // don't run down, so a press during the freeze is kept for when it ends.
     this.frozen = this.hitpause > 0;
@@ -313,6 +340,8 @@ export class Fighter {
     if (this.glowFrames > 0) this.glowFrames--;
     if (this.p.jug) this.updateJug();
     if (this.hatOff > 0) this.hatOff++;
+    if (this.warpLock > 0) this.warpLock--;
+    if (this.floating > 0) this.floating--;
     // Wriggle free: a shield press in the middle of a combo (rally 2+), once per stock.
     if (this.shieldBuffer > 0 && this.canEscape) this.wriggleFree();
     // Stuck to a wall or ceiling: hold there (the hitstun clock waits), then peel off.
@@ -354,7 +383,7 @@ export class Fighter {
         this.updateAir(input);
         break;
       case 'attack':
-        this.updateAttack(input);
+        this.updateAttack(input, stage);
         break;
       case 'landing':
         this.vx = approach(this.vx, 0, p.groundFriction);
@@ -653,7 +682,7 @@ export class Fighter {
     this.emit('shieldbreak');
   }
 
-  updateAttack(input) {
+  updateAttack(input, stage) {
     const move = this.move;
     // Charge: paused on charge.at while the button that started the move is held. The frame is
     // rewound so the move resumes from charge.at once released (or fully charged).
@@ -714,6 +743,7 @@ export class Fighter {
       }
     }
     if (move.aim?.frame === this.stateFrame) this.launchAimed(input, move.aim);
+    if (move.warp?.frame === this.stateFrame) this.goThrough(input, move.warp, stage);
     if (move.deploy?.frame === this.stateFrame) {
       const d = move.deploy;
       this.deploying = { kind: d.kind, x: this.x + this.facing * d.x, y: this.y + d.y, facing: this.facing, move: this.moveId, stale: this.moveStale };
@@ -800,9 +830,33 @@ export class Fighter {
     this.emit('cannonball');
   }
 
+  /**
+   * `warp: { frame, distance }`: gone, and out again `distance` away the way held now, or as far
+   * that way as there is room for him.
+   */
+  goThrough(input, warp, stage) {
+    if (input.dirX !== 0) this.facing = input.dirX;
+    const [dx, dy] = warpVector(input.dirX, dirYOf(input));
+    const from = { x: this.x, y: this.y };
+    for (let k = 10; k >= 0; k--) {
+      this.x = from.x + round6((dx * warp.distance * k) / 10);
+      this.y = from.y + round6((dy * warp.distance * k) / 10);
+      if (!stage.solids.some((s) => this.overlaps(s))) break;
+    }
+    this.prevX = this.x; // he isn't anywhere in between
+    this.prevY = this.y;
+    this.vx = 0;
+    this.vy = -2;
+    this.groundId = null;
+    this.attackAerial = true;
+    this.fastFalling = false;
+    this.warped = { fromX: from.x, fromY: from.y, toX: this.x, toY: this.y };
+    this.emit('wormhole', { fromX: from.x, fromY: from.y });
+  }
+
   /** Posing with a hand in the coat (a move's `counter` window): the next blow is answered. */
   get countering() {
-    return this.state === 'attack' && !this.frozen && inWindow(this.stateFrame, this.move.counter?.frames);
+    return this.state === 'attack' && (!this.frozen || this.slowed > 0) && inWindow(this.stateFrame, this.move.counter?.frames);
   }
 
   /** A blow of `damage` from `from` met the pose: into the answering move, turned to face it. */
@@ -930,6 +984,24 @@ export class Fighter {
   /** The jug is full: the neutral special is the Gusher. */
   get jugFullNow() {
     return !!this.p.jug && this.jug >= this.p.jug.max;
+  }
+
+  /**
+   * The Professor's hair: his attack `moveId` landed (`use` names this one use of it). A different
+   * one each time charges it; a repeat starts the count again from itself.
+   */
+  chargeHair(moveId, use) {
+    const h = this.p.hair;
+    if (!h || !moveId || this.hairFull || use === this.hairUse) return;
+    this.hairUse = use;
+    if (this.hair.includes(moveId)) this.hair = [];
+    this.hair = [...this.hair, moveId];
+    this.emit(this.hairFull ? 'hairfull' : 'hair', { count: this.hair.length });
+  }
+
+  /** The hair is charged: the neutral special is Critical Mass. */
+  get hairFull() {
+    return !!this.p.hair && this.hair.length >= this.p.hair.need;
   }
 
   /** The Juice can start: one left this stock, and not juiced or crashed now. */
@@ -1137,9 +1209,12 @@ export class Fighter {
     else this.attackBuffer = 0;
     let id = this.moveIdFor(slot === 'ground' ? 'jab' : slot === 'air' ? 'nair' : slot);
     if (!id) return false;
-    // A full jug turns the neutral special into the Gusher, and pouring it empties the jug.
-    const gush = id === this.moveIdFor('nspecial') && this.jugFullNow && this.moves.nspecialFull;
-    if (gush) id = 'nspecialFull';
+    // A full jug turns the neutral special into the Gusher, and pouring it empties the jug. The
+    // Professor's charged hair turns it into Critical Mass the same way.
+    const full = id === this.moveIdFor('nspecial') && this.moves.nspecialFull;
+    const gush = full && this.jugFullNow;
+    const critical = full && this.hairFull;
+    if (gush || critical) id = 'nspecialFull';
     // Bareheaded, a move may have a wilder form (or, for the hat's own butt, a smaller one).
     if (this.hatOff > 0 && this.moves[id].hatless) id = this.moves[id].hatless;
     if (this.moves[id].juice !== undefined && !this.canJuice) return false; // none left: the press is eaten
@@ -1152,6 +1227,10 @@ export class Fighter {
     if (gush) {
       this.jug = this.jugFull = 0;
       this.emit('gush');
+    }
+    if (critical) {
+      this.hair = [];
+      this.emit('critical');
     }
     return true;
   }
@@ -1379,6 +1458,7 @@ export class Fighter {
     this.bodyHit = null;
     this.splat = 0; // knocked off the wall
     this.flailSum.x = this.flailSum.y = 0;
+    this.floating = 0;
     // An upward launch leaves the ground. A flat or downward one on the ground skids along it.
     if (vy < 0) this.groundId = null;
     else if (this.grounded) this.vy = 0;
@@ -1408,7 +1488,7 @@ export class Fighter {
   applyGravity() {
     const p = this.p;
     const cap = this.fastFalling ? p.fastFallSpeed ?? p.maxFallSpeed : p.maxFallSpeed;
-    this.vy = Math.min(this.vy + p.gravity, cap);
+    this.vy = Math.min(this.vy + (this.floating > 0 ? p.gravity * FLOAT_GRAVITY : p.gravity), cap);
   }
 
   drift(dir) {
@@ -1614,9 +1694,16 @@ export class Fighter {
     if (!move || this.charging) return [];
     const out = [];
     for (const hb of move.hitboxes) {
-      if (inWindow(this.stateFrame, hb.frames)) out.push({ rect: boxRect(this.x, this.y, this.facing, hb), data: hb });
+      if (!inWindow(this.stateFrame, hb.frames)) continue;
+      out.push({ rect: boxRect(this.x, this.y, this.facing, hb.chargeW && this.charge ? this.widened(hb) : hb), data: hb });
     }
     return out;
+  }
+
+  /** A hitbox with `chargeW`: that much wider at a full charge, all of it on the far side. */
+  widened(hb) {
+    const add = round6((hb.chargeW * this.charge) / this.move.charge.max);
+    return { x: hb.x + (Math.sign(hb.x) * add) / 2, y: hb.y, w: hb.w + add, h: hb.h };
   }
 
   /** The first active hitbox in world coordinates, or null (handy for tests and the CPU). */

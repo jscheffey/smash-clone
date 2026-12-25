@@ -24,7 +24,7 @@ const PUFF_LIFE = 30;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** A billow of steam: soft-edged lobes run together, lit from above. Built by hand, so it needs no canvas. */
-function steamTexture(THREE) {
+export function steamTexture(THREE) {
   const n = 64;
   const lobes = [[0, -0.05, 0.42], [-0.36, -0.14, 0.3], [0.38, -0.1, 0.32], [-0.18, 0.28, 0.34], [0.24, 0.27, 0.3], [0.05, -0.36, 0.28]];
   const data = new Uint8Array(n * n * 4);

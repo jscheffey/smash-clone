@@ -8,10 +8,11 @@ import { GRAPPLES, grappleAt } from '../js/grapplemoves.js';
 import { CHUD_MOVES } from '../js/chudmoves.js';
 import { JUICE_MOVES } from '../js/juicemoves.js';
 import { NAPOLEON_MOVES } from '../js/napoleonmoves.js';
+import { PROFESSOR_MOVES } from '../js/professormoves.js';
 import { SLUGGER_MOVES } from '../js/sluggermoves.js';
 
 const THROWS = ['fthrow', 'bthrow', 'uthrow', 'dthrow'];
-const POSES = { brawler: CHUD_MOVES, kettle: JUICE_MOVES, slugger: SLUGGER_MOVES, napoleon: NAPOLEON_MOVES };
+const POSES = { brawler: CHUD_MOVES, kettle: JUICE_MOVES, slugger: SLUGGER_MOVES, napoleon: NAPOLEON_MOVES, professor: PROFESSOR_MOVES };
 const CHANNELS = ['tip', 'nx', 'ny', 'orbit', 'loose'];
 
 const holder = (key, moveId, stateFrame) => ({ state: 'attack', moveId, move: CHARACTERS[key].moves[moveId], stateFrame });

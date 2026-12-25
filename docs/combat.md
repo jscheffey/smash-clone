@@ -54,6 +54,7 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
     | looks → brawler | 71 | 40 | 123 | >300 | 121 | 85 | 154 | 58 |
     | brawler → looks | 68 | 42 | 62 | 74 | 87 | 62 | 111 | 54 |
     | napoleon → brawler | 80 | 46 | 107 | 116 | 114 | 80 | 260 | 66 |
+    | professor → brawler | 82 | 53 | 104 | 121 | 145 | 92 | 123 | – |
     | brawler → napoleon | 67 | 41 | 85 | 73 | 78 | 61 | 109 | 53 |
 
     The heavy dies ~35% later and the small one ~16% earlier than the brawler; Kettle hits ~30%
@@ -141,6 +142,12 @@ shields. Every hit or projectile that lands on a poser in the window is spent (t
 destroyed, the attacker frozen for `counterFreeze`), and the poser starts `into`, whose damage and
 launch are × `fighter.counterMul` (damage answered × mul ÷ its own damage, from 1 to maxMul). Event
 `counter { id, by, x, y }`. Throws and grabs go through.
+
+## Shots with more to them
+
+`PROJECTILES` fields the Professor's use: `pull { from, radius, accel, max }` (draws things in, js/spacetime.js),
+`collapse { at, into }` (becomes another kind at that age), `tough` (survives meeting other shots, and
+wipes them out), `harmless` (never hits), `fixed` (nothing moves it), `hitsOwner`.
 
 ## Signature mechanics
 

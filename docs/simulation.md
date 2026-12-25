@@ -20,7 +20,7 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
   blast-zone check (`ko` event, then respawn) → `resolveHits` (combat.js) → `game.events` →
   `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
   Within `game.step`: fighters step → existing projectiles step → new projectiles from
-  `fighter.spawns` → gadgets (js/gadgets.js: Napoleon's hat and cannon, only if someone has them) → items → `resolveGrabs` (escapes, pummels, held fighters placed, throws released) →
+  `fighter.spawns` → gadgets (js/gadgets.js: Napoleon's hat and cannon, only if someone has them; then js/spacetime.js: the Professor's holes, slow time, pulls and collapse) → items → `resolveGrabs` (escapes, pummels, held fighters placed, throws released) →
   `stepHazards` (stage hazards, [stages.md](stages.md)) → blast zone → `resolveHits(fighters, events, combat, projectiles)` (then grab catches and
   `syncGrabs`) → dead projectiles removed.
 - **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `landing`, `helpless`,

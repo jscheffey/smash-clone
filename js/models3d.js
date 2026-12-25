@@ -10,6 +10,8 @@ import { JuiceGauge } from './juicegauge.js';
 import { loadGlb } from './model3d.js';
 import { NapoleonAnimator } from './napoleonanim.js';
 import { NapoleonProps } from './napoleonprops.js';
+import { ProfessorAnimator } from './professoranim.js';
+import { ProfessorProps } from './professorprops.js';
 import { SluggerAnimator } from './sluggeranim.js';
 import { SLUGGER_CLIPS_URL, SluggerClips } from './sluggerclips.js';
 import { SluggerProps } from './sluggerprops.js';
@@ -68,6 +70,17 @@ export const MODELS_3D = {
     stance: 1.25,
     tuck: 0.3,
     alt: { coat: 0x7e2433, cuff: 0x92303f, collar: 0x6b1c2a, sash: 0x2b55a8 }, // a red coat
+  },
+  professor: {
+    name: 'The Professor',
+    credit: 'The Professor model made with Meshy (CC BY 4.0), modified',
+    url: new URL('../assets/professor.glb', import.meta.url),
+    animator: () => new ProfessorAnimator(),
+    attach: (THREE, model, opts) => new ProfessorProps(THREE, model, opts), // his hair, and what he fights with
+    finish: (model, world, c) => model.extra.finish(world, c), // both fists to what they hold
+    stance: 1.25,
+    tuck: 0.3,
+    alt: { cardigan: 0x4f7a9c, rib: 0x3b5f7d, tie: 0xb8443a, knot: 0x9a352d, trousers: 0x55535f, belt: 0x3c3a45, turnup: 0x4a4853 }, // a blue cardigan
   },
 };
 
