@@ -356,11 +356,13 @@ export class Lobby {
     if (s.host) {
       go.querySelector('b').textContent = 'Start';
       go.disabled = !s.canStart;
+      go.hidden = s.canSkip; // (Start without them has its place)
       if (!others) wait = 'Send the link to a friend. You can start once they press Ready.';
       else if (!s.canStart) wait = 'Waiting for everyone to press Ready.';
     } else {
       go.querySelector('b').textContent = s.me.ready ? 'Not ready' : 'Ready';
       go.disabled = s.playing;
+      go.hidden = false;
       if (s.playing) wait = "A match is on. You're in the next one.";
       else wait = s.me.ready ? 'Waiting for the host to start.' : 'Pick a fighter and press Ready.';
       if (s.rules.pace) wait += ` Pace: ${paceOf(s.rules.pace).label.toLowerCase()}.`;
