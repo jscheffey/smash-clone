@@ -38,7 +38,9 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     the old position carried on along the old velocity for `predict` (1) of the delay (a grounded
     target only sideways). A launched target (state `hitstun`) is seen only `comboReactionFrames`
     (6) late. In the air it only picks an aerial whose first hitbox comes out before it would land
-    (`fallRoom`; a ▼ aerial counts the fast-fall), so it no longer wastes dairs on the floor. Every `thinkEvery` steps a seeded
+    (`fallRoom`; a ▼ aerial counts the fast-fall), so it no longer wastes dairs on the floor. A full hop it
+    means keeps jump held for `tapFrames` after leaving the ground (let go sooner, it would be a short one), and one
+    over the wrecking ball until it lands: held, it comes down slower, behind the ball (`overBall`). Every `thinkEvery` steps a seeded
     coin flip may make it hold back for a moment or short hop in with the aerial. The seed is
     `new Game({ cpuSeed })`; no `Math.random`, so it stays deterministic.
   - Grabs: grabs a shielding target in grab reach, and a standing one with `grabChance` per

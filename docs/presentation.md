@@ -43,7 +43,7 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
   whole box in view as before. State: `renderer.cam` / `prevCam` ({ x, y, w }), reset per match.
 - **Big hits** (`PUNCH`; John's playtest: make big hits, KOs and match winners feel big without
   disrupting play). The hit-stop itself is the simulation's hit-pause, already scaled to the
-  hit's strength (2 frames for a jab, ~8–14 for a KO-strength strong, at most 16; `COMBAT.hitpause*`).
+  hit's damage and strength (4 frames for a jab, ~12–18 for a KO-strength strong, at most 18; `COMBAT.hitpause*`).
   On top of that, cosmetic only:
   - every hit: shake (`SHAKE`), spark, debris; a hit or throw of launch speed ≥ `kickMin` (12)
     also kicks the camera `kickBig` (9 px) along the launch, springing back over `kickFrames`.
@@ -74,7 +74,7 @@ The Construction Site's art, words and sounds are in "Look" in [stages.md](stage
 - **KO clips** (js/clip.js, `CLIP`): while the instant replay plays, main.js copies each drawn
   frame (scaled to at most 1280 px wide, with a small "PLATFORM FIGHTER" corner tag) onto a
   canvas that `MediaRecorder` records, with the game's audio from `sound.stream()` (a
-  MediaStream tap after the compressor, so effects and music; silent if muted). WebM (VP9/VP8)
+  MediaStream tap after the soft ceiling, so effects and music; silent if muted). WebM (VP9/VP8)
   where the browser has it, else MP4 (Safari). The results screen then shows SAVE KO CLIP (or P):
   a download of `ko-clip.webm`/`.mp4` on desktop, the share sheet on touch devices that can share
   files. A replay skipped within 0.8 s makes no clip. Nothing is recorded during play. The
@@ -147,12 +147,20 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
   behind a bubble sized to the body that shrinks with `shieldHp`, a roll is a cartwheel, a dodge
   is see-through with afterimages, a charge trembles inside a glow ring.
 - **Sound** (js/sound.js): one synthesised sound per event type (`SOUNDS`): jump blips, landing
-  thuds, whooshes, a bonk that deepens with hit strength plus a slide whistle on big launches,
-  boings on bounces, a KO boom, shield tinks and a glassy shield break; a heavy `smash` boom under
+  thuds, whooshes, boings on bounces, a KO boom, shield tinks and a glassy shield break; a heavy `smash` boom under
   a KO hit (longer for the match winner) and a dud click (`cooldown`) for a special still cooling
-  down. No audio files. The
-  AudioContext starts on the first key, click or touch (browser rule); the iPhone silent switch
-  also mutes it. At most 4 sounds per step.
+  down. No audio files.
+  - **Blows** (js/impact.js, pure): `heft({ damage, strength })` is how heavy one is, 0 to 1, and `blow(weight, rate, seed)`
+    works one out sample by sample, as layers of an impact: a snap at once, a slap, flesh giving, a thump that drops in pitch, a sub
+    under the heavy ones, and the room answering. A jab is a slap; the heavier, the longer, the louder and the more
+    of it is low. Six weights, three takes of each, are worked out just after the first key press (`workOut`, 5 to 9 ms each, one
+    every 40 ms), and `Sound.blow` never plays the same take twice running, nor at quite the same pitch. A hard launch
+    adds the rush of air as they leave (`flight`, after the freeze). It was a sine bonk and, on big launches, a slide whistle.
+  - The two 3D stages have a body coming down thud (js/demolition/audio.js); here it still boings.
+  - A heavy blow has the music step back for a moment (`Music.duck`, `MUSIC.duck`).
+  - After the compressor a soft ceiling (`softly`) rounds off what is left over: three heavy blows in one step crackled.
+  - The AudioContext starts on the first key, click or touch (browser rule); the iPhone silent switch
+    also mutes it. At most 4 sounds per step.
 - **Music** (js/music.js, `TRACKS`, `MUSIC`): a synthesised loop per stage (`arena` bright and
   driving at 132 bpm, `construction` a clanky groove at 120) and one for the menus (`menu`, 108),
   each a tempo, one chord per bar and 16-step patterns (bass, square arpeggio, kick, snare, hats).

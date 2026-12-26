@@ -47,8 +47,8 @@ test('a tilted plank: its top slopes about the pivot, fighters land on it and wa
   assert.ok(surfaceTop(plank, plank.right) < surfaceTop(plank, plank.left));
   const [a, b] = g.fighters;
   park(g, b);
-  a.respawn(100, -110); // over the low half, dropping in gently
-  const events = run(g, 60);
+  a.respawn(100, -110); // over the low half, floating down gently (jump held)
+  const events = run(g, 60, { ...NO_INPUT, jump: true });
   const land = events.find((e) => e.type === 'land' && e.id === a.id);
   assert.equal(land.surfaceId, 'seesaw');
   assert.ok(land.speed > 0 && land.speed < S.slamSpeed, 'a gentle drop, not a slam');
@@ -162,20 +162,28 @@ test('ballAhead predicts the swing exactly: where the ball will be is where it i
   assert.ok(Math.abs(p.x - g.hazards.ball.x) < 1e-6 && Math.abs(p.y - g.hazards.ball.y) < 1e-6);
 });
 
-test('the CPU gets out of the ball’s way: far fewer ball hits than a CPU that ignores it', () => {
+test('the CPU gets out of the ball’s way: it is never caught by it while free to dodge', () => {
   const ballHits = (cpu) => {
-    let n = 0;
+    let all = 0;
+    let standing = 0; // hits on somebody who was on their feet with nothing else going on
     for (let seed = 1; seed <= 8; seed++) {
       const g = new Game({ stage: 'construction', players: 0, cpuSeed: seed, cpu, stocks: 2 });
       g.hazards.ball.timer = 60;
       for (let i = 0; i < 60 * 40 && g.phase !== 'over'; i++) {
+        const before = new Map(g.fighters.map((f) => [f.id, f.state]));
         g.step([]);
-        n += g.events.filter((e) => e.type === 'hit' && e.item === 'wreckingball').length;
+        for (const e of g.events) {
+          if (e.type !== 'hit' || e.item !== 'wreckingball') continue;
+          all++;
+          if (['idle', 'run', 'shield'].includes(before.get(e.id))) standing++;
+        }
       }
     }
-    return n;
+    return { all, standing };
   };
   const dodging = ballHits(cpuParams('normal'));
   const ignoring = ballHits({ ...cpuParams('normal'), ballDodgeChance: 0 });
-  assert.ok(dodging <= ignoring / 2, `dodging ${dodging} hits, ignoring ${ignoring}`);
+  assert.equal(dodging.standing, 0);
+  assert.ok(ignoring.standing > 0, 'one that ignores it is');
+  assert.ok(dodging.all < ignoring.all, `dodging ${dodging.all} hits, ignoring ${ignoring.all}`);
 });

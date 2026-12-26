@@ -52,6 +52,7 @@ URL flags, debug views, `window.__game`, the test files and tools, and how to ve
 - `?mute` starts with sound off; M (or the speaker toggle on touch) mutes and unmutes, remembered in
   `localStorage`. `?music=0` starts with the music off; N toggles just the music (remembered).
   `__game.music` (track, pace) and `__game.clips` (the KO clip recorder: `recording`, `clip`).
+- `?rumble=0` keeps a controller still (every page; see [input.md](input.md)).
 - `window.__game` is `{ game, input, inputs, renderer, sound, loop, debug, gamepads, settings, setBoxes, setPlayers, setMuted, startMatch, showMenu, showSelect, picks, lesson, slots }` (`input`
   is player 1's `InputState`, `inputs` has one per slot, 4). `__game.loop.stop()` freezes
   the loop so you can call `game.step(frame)` by hand and then `renderer.draw(game, 1)`, which is
@@ -119,6 +120,8 @@ tests/gamepad.test.js  standard mapping, pad → player, menu edges
 tests/tutorial.test.js the lesson played through step by step
 tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright and ragdoll) without touching the game
 tests/response.test.js press-to-response through InputState for every character, coyote time, jump + attack short-hop aerial, run-start burst, remembered directions, late grabs
+tests/feel.test.js     how moving and hitting feel, in numbers, for every fighter: how soon a run stops and turns, steering in the air, taps and holds of jump, fast-falls, freezes, the snap a hard launch starts with
+tests/impact.test.js   how a blow shows, sounds and shakes the pad: its weight, the camera's knock and zoom, smoke behind a body in flight, dust off feet, the sound's samples, rumble
 tests/heft.test.js     on the breakable stages: loose things slide, topple and never sink; weight in body hits; the engine's roof; no life lost after the end
 tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim prediction, no aerials that land before they hit
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs

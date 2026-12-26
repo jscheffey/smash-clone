@@ -111,6 +111,10 @@ export class Fighter {
     this.airJumpsLeft = params.airJumps;
     this.jumpBuffer = 0; // frames a jump press stays usable
     this.coyote = 0; // frames left after walking off an edge in which a jump is still a ground jump
+    this.tapFrames = 0; // steps left after take-off in which letting go of jump makes it a short hop
+    this.downBuffer = 0; // a ▼ press on the way up waits for the top of the jump
+    this.launched = false; // sent flying: not in charge of its own fall until it lands or jumps
+    this.pulled = false; // something drags at its feet this step (spacetime.js): it can't dig in
     this.hopAttack = false; // jump + attack pressed together: a short hop straight into the aerial
     this.attackBuffer = 0;
     this.aimX = this.aimY = 0; // the direction held when attack or special was last pressed
@@ -132,6 +136,7 @@ export class Fighter {
     this.hitpause = 0; // frames left frozen by a hit (attacker and victim alike)
     this.frozen = false; // the latest step was spent frozen in hit-pause
     this.hitstunFrames = 0; // length of the current hitstun
+    this.snap = 0; // steps left of a hard launch's start, which go by two at a time (flyOn)
     this.invincible = 0; // frames left of respawn invincibility: attacks pass through the hurtbox
     this.stocks = null; // lives left in a stock match (game.js sets it); null = endless
     // Ledges: the one held (state 'ledge'), its side (-1 left, 1 right), frames before another grab
@@ -250,6 +255,7 @@ export class Fighter {
     this.frozen = false;
     this.airDodgeUsed = false;
     this.fastFalling = false;
+    this.launched = this.pulled = false;
     this.resetLedge();
     this.splat = 0;
     this.setState('idle');
@@ -266,6 +272,8 @@ export class Fighter {
     this.doubleJumpTimer = 0;
     this.airDodgeUsed = false;
     this.fastFalling = false;
+    this.launched = this.pulled = false;
+    this.tapFrames = this.downBuffer = 0;
     this.charge = 0;
     this.charging = false;
     this.spawns.length = 0;
@@ -317,6 +325,7 @@ export class Fighter {
     if (input.attackPressed) this.attackBuffer = p.inputBufferFrames;
     if (input.specialPressed) this.specialBuffer = p.inputBufferFrames;
     if (input.shieldPressed) this.shieldBuffer = p.inputBufferFrames;
+    if (input.downPressed && !this.grounded) this.downBuffer = p.inputBufferFrames;
     if (input.attackPressed || input.specialPressed) {
       this.aimX = input.dirX;
       this.aimY = dirYOf(input);
@@ -388,13 +397,15 @@ export class Fighter {
         this.updateJumpsquat(input);
         break;
       case 'air':
-        this.updateAir(input);
+        this.updateAir(input, stage);
         break;
       case 'attack':
         this.updateAttack(input, stage);
         break;
       case 'landing':
-        this.vx = approach(this.vx, 0, p.groundFriction);
+        // A plain landing runs straight on, or stops, as the way held says; an aerial's lag skids.
+        if (this.landingFrames <= (p.landFrames ?? 0)) this.walk(input.dirX);
+        else this.vx = approach(this.vx, 0, p.groundFriction);
         break;
       case 'helpless':
         this.updateHelpless(input);
@@ -428,6 +439,7 @@ export class Fighter {
     // Hanging and climbing follow their own path, not physics; a held fighter goes where its
     // holder puts it (combat.resolveGrabs).
     if (this.state !== 'ledge' && this.state !== 'ledgeclimb' && this.state !== 'grabbed') this.moveAndCollide(stage);
+    if (this.snap > 0) this.flyOn(input, stage);
     if (this.ledgeRegrab > 0) this.ledgeRegrab--;
     if (this.grounded) this.ledgeFresh = true;
     this.checkLedgeGrab(stage, ledgesTaken);
@@ -443,6 +455,9 @@ export class Fighter {
       if (this.shieldBuffer > 0) this.shieldBuffer--;
       if (this.specialBuffer > 0) this.specialBuffer--;
     }
+    if (this.downBuffer > 0) this.downBuffer--;
+    if (this.tapFrames > 0) this.tapFrames--;
+    this.pulled = false;
     if (this.landTimer > 0) this.landTimer--;
     if (this.doubleJumpTimer > 0) this.doubleJumpTimer--;
     if (this.respawnTimer > 0) this.respawnTimer--;
@@ -501,21 +516,30 @@ export class Fighter {
       this.dropThrough();
       return;
     }
-    if (dir !== 0) {
-      this.facing = dir;
-      const accel = this.vx * dir < 0 ? p.turnAccel : p.runAccel;
-      this.vx = approach(this.vx, dir * this.runSpeed, accel);
-      if (this.state !== 'run') {
-        // Run-start burst: the first run frame jumps straight to a share of the run speed, so a
-        // tap of a direction moves at once instead of ramping up over several frames.
-        const burst = dir * this.runSpeed * (p.runBurst ?? 0);
-        if (this.vx * dir < Math.abs(burst)) this.vx = burst;
-        this.setState('run');
-      }
-    } else {
-      this.vx = approach(this.vx, 0, p.groundFriction);
-      if (this.state !== 'idle') this.setState('idle');
+    this.walk(dir);
+    if (dir !== 0) this.facing = dir;
+    const state = dir !== 0 ? 'run' : 'idle';
+    if (this.state !== state) this.setState(state);
+  }
+
+  /**
+   * The feet, one step, for the way held (`dir`, 0 for none). Setting off jumps straight to runBurst
+   * of the run speed, so that a tap moves at once instead of ramping up. Turning round brakes at
+   * turnAccel and sets off the other way with turnBurst. With nothing held it digs in and stops
+   * (stopFriction), unless something is dragging at it.
+   */
+  walk(dir) {
+    const p = this.p;
+    if (dir === 0) {
+      this.vx = approach(this.vx, 0, this.pulled ? p.groundFriction : p.stopFriction ?? p.groundFriction);
+      return;
     }
+    const top = this.runSpeed;
+    const going = this.vx * dir; // its speed the way held
+    let v = going < 0 ? Math.min(going + p.turnAccel, top) : approach(going, top, p.runAccel);
+    if (going < 0 && v >= 0) v = Math.max(v, top * (p.turnBurst ?? 0));
+    else if (going >= 0 && this.state !== 'run') v = Math.max(v, top * (p.runBurst ?? 0));
+    this.vx = dir * v;
   }
 
   updateJumpsquat(input) {
@@ -536,6 +560,7 @@ export class Fighter {
     );
     this.groundId = null;
     this.setState('air');
+    this.tapFrames = full ? (p.tapFrames ?? 0) + 1 : 0;
     this.emit(full ? 'jump' : 'shorthop');
     // The aerial comes out on the takeoff frame, aimed by the direction held now.
     if (hopAttack) {
@@ -544,12 +569,19 @@ export class Fighter {
     }
   }
 
-  updateAir(input) {
+  updateAir(input, stage) {
     const p = this.p;
     const [aimX, dirY] = this.aim(input);
     this.checkFastFall(input);
-    this.applyGravity();
-    this.drift(input.dirX);
+    // A quick tap that let go just too late is the short hop it was meant to be.
+    if (this.tapFrames > 0 && !input.jump) {
+      const risen = (p.tapFrames ?? 0) - this.tapFrames; // steps of gravity since take-off
+      this.vy = Math.max(this.vy, p.gravity * risen - this.jumpSpeed(p.shortHopVelocity));
+      this.tapFrames = 0;
+    }
+    if (this.comingDown(input, stage)) this.fallQuickly();
+    else this.applyGravity();
+    this.drift(input.dirX, !this.launched);
     // Tap-jump: up + attack/special is the up move, not a double jump.
     if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove(aimX)) return;
     // Coyote time: just walked off an edge, a jump is still the ground jump (a full hop that keeps
@@ -568,7 +600,7 @@ export class Fighter {
       this.jumpBuffer = 0;
       this.airJumpsLeft--;
       this.vy = -this.jumpSpeed(p.doubleJumpVelocity);
-      this.fastFalling = false;
+      this.fastFalling = this.launched = false;
       if (input.dirX !== 0) this.vx = input.dirX * p.doubleJumpDriftSpeed;
       this.doubleJumpTimer = p.doubleJumpSpinFrames;
       this.emit('doublejump');
@@ -583,6 +615,18 @@ export class Fighter {
     }
   }
 
+  /**
+   * On the way down from a jump of its own with the button let go: it falls quicker. Holding jump
+   * floats down, and so does whoever was sent flying or has no floor below to come down on, so that
+   * getting back to the stage is never harder for it.
+   */
+  comingDown(input, stage) {
+    if (this.vy < 0 || input.jump || this.launched || this.fastFalling || this.floating > 0) return false;
+    const hw = this.p.ecbWidth / 2;
+    const under = (s) => this.x + hw > s.left && this.x - hw < s.right && s.bottom > this.y;
+    return stage.solids.some(under) || stage.platforms.some(under);
+  }
+
   /** Falling helpless after a recovery move: drift and fast-fall only, until it lands. */
   updateHelpless(input) {
     this.jumpBuffer = this.attackBuffer = this.specialBuffer = this.shieldBuffer = 0;
@@ -591,10 +635,11 @@ export class Fighter {
     this.drift(input.dirX);
   }
 
-  /** A fresh down press at or past the peak of a jump: drop at fastFallSpeed until landing. */
+  /** A down press at or past the peak of a jump, or just before it: drop at fastFallSpeed until landing. */
   checkFastFall(input) {
-    if (!input.downPressed || this.fastFalling || this.vy < 0 || this.grounded) return;
+    if (!(input.downPressed || this.downBuffer > 0) || this.fastFalling || this.vy < 0 || this.grounded) return;
     this.fastFalling = true;
+    this.downBuffer = 0;
     this.vy = this.p.fastFallSpeed ?? this.p.maxFallSpeed;
     this.emit('fastfall');
   }
@@ -1121,6 +1166,18 @@ export class Fighter {
     }
   }
 
+  /** The start of a hard launch (`snap` steps of it) goes by two steps at a time: the same path, sooner. */
+  flyOn(input, stage) {
+    this.snap--;
+    if (this.state !== 'hitstun' || this.stateFrame + 1 >= this.hitstunFrames) {
+      this.snap = 0;
+      return;
+    }
+    this.stateFrame++;
+    this.updateHitstun(input);
+    this.moveAndCollide(stage);
+  }
+
   /**
    * Flail (replaces DI): a held direction adds flailAccel per frame to the velocity, at most
    * flailMax in total per axis since the hit. Hitstun is untouched, so it can't escape a combo.
@@ -1186,6 +1243,7 @@ export class Fighter {
   /** Splat against a surface whose normal is (nx, ny): stuck, flattened, still hittable. */
   startSplat(nx, ny) {
     const strength = Math.abs(nx !== 0 ? this.vx : this.vy);
+    this.snap = 0;
     this.splat = this.mech.splatFrames;
     this.splatNx = nx;
     this.splatNy = ny;
@@ -1232,6 +1290,7 @@ export class Fighter {
   startAttack(slot, button = 'attack') {
     if (button === 'special') this.specialBuffer = 0;
     else this.attackBuffer = 0;
+    if (slot === 'dair' || slot === 'dspecialAir') this.downBuffer = 0; // that ▼ was for the move
     let id = this.moveIdFor(slot === 'ground' ? 'jab' : slot === 'air' ? 'nair' : slot);
     if (!id) return false;
     // A full jug turns the neutral special into the Gusher, and pouring it empties the jug. The
@@ -1351,7 +1410,7 @@ export class Fighter {
     this.vx = this.vy = 0;
     this.airJumpsLeft = p.airJumps;
     this.airDodgeUsed = false;
-    this.fastFalling = false;
+    this.fastFalling = this.launched = false;
     this.doubleJumpTimer = 0;
     const fresh = this.ledgeFresh;
     this.ledgeInvuln = fresh ? this.ledgeParam('ledgeIntangible') : 0;
@@ -1464,16 +1523,18 @@ export class Fighter {
 
   /**
    * Hit by an attack (combat.js has already added the damage). Launch at (vx, vy) and lose control
-   * for `hitstun` frames, which start counting once the hit-pause ends.
+   * for `hitstun` frames, which start counting once the hit-pause ends. `snap`: see flyOn().
    */
-  applyHit({ vx, vy, hitstun, facing }) {
+  applyHit({ vx, vy, hitstun, facing, snap = 0 }) {
     this.vx = vx;
     this.vy = vy;
     this.facing = facing;
     this.hitstunFrames = hitstun;
+    this.snap = snap;
     this.jumpBuffer = this.attackBuffer = this.shieldBuffer = this.specialBuffer = 0;
     this.doubleJumpTimer = 0;
     this.fastFalling = false;
+    this.launched = true;
     this.charging = false;
     this.airDodgeUsed = false; // launched: gets its air dodge back to recover with
     this.ledgeFresh = true; // and its next ledge grab is intangible again
@@ -1507,6 +1568,7 @@ export class Fighter {
     // above a platform before the move, so this fighter falls through it.
     this.y += this.p.dropNudge;
     this.setState('air');
+    this.launched = false;
     this.emit('drop');
   }
 
@@ -1516,10 +1578,18 @@ export class Fighter {
     this.vy = Math.min(this.vy + (this.floating > 0 ? p.gravity * FLOAT_GRAVITY : p.gravity), cap);
   }
 
-  drift(dir) {
+  /** Its gravity on the way down from a jump of its own (comingDown). */
+  fallQuickly() {
+    const p = this.p;
+    this.vy = Math.min(this.vy + p.gravity * (p.dropGravity ?? 1), p.maxFallSpeed * (p.dropSpeed ?? 1));
+  }
+
+  /** Steer in the air. `own`: under its own power, so letting go of the direction pulls up (airStop). */
+  drift(dir, own = false) {
     const p = this.p;
     if (dir === 0) {
-      this.vx = approach(this.vx, 0, p.airFriction);
+      const pullsUp = own && Math.abs(this.vx) <= p.jumpMaxTakeoffSpeed;
+      this.vx = approach(this.vx, 0, pullsUp ? p.airStop ?? p.airFriction : p.airFriction);
       return;
     }
     // Faster than air speed in the held direction (e.g. after a running jump): bleed off slowly.
@@ -1628,6 +1698,7 @@ export class Fighter {
   bounce(nx, ny, surfaceId = null) {
     const c = this.combat;
     const strength = Math.abs(nx !== 0 ? this.vx : this.vy);
+    this.snap = 0;
     if (nx !== 0) {
       this.vx = -this.vx * c.bounceRestitution;
       this.vy *= c.bounceKeep;
@@ -1655,7 +1726,8 @@ export class Fighter {
     this.groundId = surface.id;
     this.airJumpsLeft = this.p.airJumps;
     this.airDodgeUsed = false;
-    this.fastFalling = false;
+    this.fastFalling = this.launched = false;
+    this.tapFrames = this.downBuffer = 0;
     const p = this.p;
     if (this.state === 'air' || this.state === 'airdodge') {
       this.startLanding(p.landFrames ?? 0);

@@ -22,12 +22,20 @@ Hit resolution, the launch formula, what the defaults give (KO percents per pair
      normal gravity and air friction take over. An upward launch lifts a grounded victim off the
      ground; a flat or downward one makes it skid.
   4. Hitstun is `floor(speed × hitstunPerSpeed × hitstunMul)` frames (hitstunPerSpeed 2.8).
-  5. Both fighters freeze for `min(hitpauseMax, floor(hitpauseBase + speed × hitpausePerSpeed))`
-     frames.
-  6. A `hit` event goes out at the centre of the overlap, with `strength` = speed, `by` (attacker
-     or projectile owner id) and `projectile` (its id, for projectile hits).
+  5. Both fighters freeze for `min(hitpauseMax, floor(hitpauseBase + damage × hitpausePerDamage + speed ×
+     hitpausePerSpeed))` frames (3, 0.4, 0.2, at most 18): the freeze is the blow's weight. A jab 4 or 5, an ordinary
+     hit 8 to 10, a charged strong 16 and up. Until 2026-12-26 it went by the launch alone, so that a
+     strong blow on a fresh rival stopped them no longer than a slap. It is the same for both, so it gives neither
+     any time, and nobody else in the match stops. A shot freezes only whoever it hits, which *is* time for its owner:
+     it keeps the old, shorter formula (`shotpauseFrames`: 2 + 0.4 × speed), like a bat's swing at a ball.
+  6. Launched at more than `snapSpeed` (12), the victim's first steps go by two at a time: `snapPerSpeed` (0.5)
+     steps for every wu/frame over it, at most `snapMax` (6) (`snapSteps`, then `flyOn` in fighter.js). Same path, same end,
+     same hitstun left when they arrive, so KO percents don't move; it only leaves the fist harder.
+  7. A `hit` event goes out at the centre of the overlap, with `strength` = speed, `damage`, `pause` (the freeze), `by`
+     (attacker or projectile owner id) and `projectile` (its id, for projectile hits). A `throw` has them too.
 
-  The knobs in steps 4 and 5 are in `COMBAT`.
+  The knobs in steps 4 to 6 are in `COMBAT`. How a blow of a given `damage` and `strength` looks, sounds and
+  shakes a pad goes by its `heft` (js/impact.js): [demolition.md](demolition.md), [presentation.md](presentation.md).
 - **What the defaults give** (`node tools/numbers.js`; victim at mid-stage, no DI, KO = leaves the
   blast zone while still in hitstun; `tests/tuning.test.js` keeps these in range):
   - Brawler vs brawler: side strong KOs at 75% uncharged, 48% fully charged (charge × 1.25). Up

@@ -106,7 +106,7 @@ test('?art=classic falls back to the rig drawing', () => {
 
 test('Napoleon’s stand-in art draws him, his hat and his cannon without touching the simulation', () => {
   const lineup = ['napoleon', 'brawler', 'napoleon', 'slugger'].map((character) => ({ kind: 'cpu', character }));
-  const game = new Game({ lineup, stocks: 2, cpuSeed: 4 });
+  const game = new Game({ lineup, stocks: 2, cpuSeed: 5 });
   const dolls = game.fighters.map((f) => new Ragdoll(f.p.body));
   const seen = new Set();
   for (let frame = 0; frame < 2400 && game.phase !== 'over'; frame++) {

@@ -57,6 +57,7 @@ export const TRACKS = {
 
 export const MUSIC = {
   gain: 0.32, // the music's share of the master volume (sound effects are 1)
+  duck: 0.7, // how much of that the heaviest blow takes away for a moment
   overtime: 1.12, // tempo × this when overtime starts...
   overtimeMax: 1.3, // ...rising to this when the blast zone has fully closed in
   lookahead: 0.12, // seconds of notes scheduled ahead of the audio clock
@@ -118,6 +119,7 @@ export class Music {
   /** `sound` is the Sound: the music plays through its output, so its mute silences both. */
   constructor(sound) {
     this.sound = sound;
+    sound.music = this;
     this.enabled = true;
     try {
       this.enabled = localStorage.getItem(STORAGE_KEY) !== '0';
@@ -163,6 +165,16 @@ export class Music {
     this.nextTime = ctx.currentTime + 0.08;
     this.timer = setInterval(() => this.schedule(), MUSIC.tick);
     this.schedule();
+  }
+
+  /** Step back for a blow and come up again behind it, further the heavier it was (`k`, 0 to 1). */
+  duck(k) {
+    if (!this.out) return;
+    const g = this.out.gain;
+    const t = this.sound.ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(MUSIC.gain * (1 - MUSIC.duck * k), t, 0.008);
+    g.setTargetAtTime(MUSIC.gain, t + 0.08 + 0.14 * k, 0.12);
   }
 
   /** Fade the playing track out and stop scheduling it. */

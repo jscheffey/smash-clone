@@ -10,6 +10,8 @@ import { Crane } from './crane.js';
 import { EVENING, lampsAt } from './daylight.js';
 import { Debris } from './debris.js';
 import { siteAlarms } from './alive.js';
+import { heft } from '../impact.js';
+import { GIVE, Give, Zoom, wakeOf } from './blows.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
 import { Framing, glide } from './framing.js';
 import { Gear } from './gear.js';
@@ -22,6 +24,7 @@ import { Pieces } from './pieces.js';
 import { Hang } from './sway.js';
 import { Portraits } from './portraits.js';
 import { Post } from './post.js';
+import { footing, scuffOf } from './scuffs.js';
 import { SITE } from './site.js';
 import { STEPS, pixelRatio } from './steady.js';
 import { Swings } from './swings.js';
@@ -42,6 +45,7 @@ const wobble = (t, n) => {
   return way(i) + (way(i + 1) - way(i)) * ease(t / SHAKE_EVERY - i);
 };
 const SHAKE_EVERY = 1.8; // steps
+const BLOWS_SHAKE = 0.62; // fists alone never rattle it more than this: a floor going, or the ball, does
 // The blow that wins: how far past the stage's edges the camera goes with whoever is flying (wu), and
 // how many steps of their flight it aims ahead (at FLY.snap of the way there a step, that keeps level).
 const FLY = { past: 260, snap: 0.3, lead: 0.7 / 0.3, back: 0.93 };
@@ -62,6 +66,7 @@ export class DemolitionView {
     this.camera = new THREE.PerspectiveCamera(CAMERA3D.fov, 16 / 9, 20, 14000);
     this.mats = createMaterials(THREE);
     this.framing = new Framing();
+    this.steadied = matchMedia('(prefers-reduced-motion: reduce)').matches; // no shakes, knocks or zooms
     this.buildStage(RAPIER);
     this.sun = this.world.sun;
     this.fighters = new Fighters(THREE, models, this.scene);
@@ -180,8 +185,10 @@ export class DemolitionView {
     this.shot = null;
     this.prevShot = null;
     this.trauma = 0;
+    this.give = new Give(); // knocked along with a blow (blows.js)
+    this.held = new Set(); // who a blow had frozen a step ago
     this.past = 0; // how far past the edges it may look just now, 0..1
-    this.punch = null;
+    this.closeUp = new Zoom(); // in on a blow for a moment
     this.waves = [];
     this.flashAmount = 0;
     this.aberration = 0;
@@ -191,6 +198,8 @@ export class DemolitionView {
     this.banks = 0; // how many banks of them are on
     this.struck = false; // one came on this step (main.js plays the sound)
     this.puffs = [];
+    this.footing = new Map(); // fighter id → how they stood a step ago (scuffs.js)
+    this.scuffed = 0; // how hard somebody played here dug their feet in this step (main.js plays the sound)
     this.finisher = null; // { id, age }: the blow that is about to win the match
     this.sting = false; // it has just landed (main.js plays the sound)
     this.finished = false; // the match ended on it: the bars stay for the knockout
@@ -260,10 +269,47 @@ export class DemolitionView {
     }
   }
 
+  /** Dust off the feet of whoever stops short, turns round at a run or sets off. */
+  scuffs(game) {
+    this.scuffed = 0;
+    for (const f of game.fighters) {
+      const scuff = f.out ? null : scuffOf(this.footing.get(f.id), f);
+      this.footing.set(f.id, footing(f));
+      if (!scuff) continue;
+      this.particles.skid(f.x + scuff.dir * f.p.ecbWidth * 0.4, -f.y, scuff.dir, scuff.k);
+      if (scuff.kind !== 'start' && this.mine.includes(f.id)) this.scuffed = Math.max(this.scuffed, scuff.k);
+    }
+  }
+
   // ---- Events ---------------------------------------------------------------------------------
 
-  shake(amount) {
-    this.trauma = Math.min(1, this.trauma + amount);
+  /** Rattle the camera, and never to more than `most` with this. */
+  shake(amount, most = 1) {
+    if (this.steadied) return;
+    this.trauma = Math.max(this.trauma, Math.min(most, this.trauma + amount));
+  }
+
+  /** Knock the camera along (dx, dy) (up is +y): `share` of the width of the picture. */
+  knock(dx, dy, share) {
+    if (!this.steadied) this.give.knock(dx, dy, share * (this.shot?.w ?? 600));
+  }
+
+  /** How much of a blow to show that `ids` have to do with: less if it is none of ours. */
+  ours(...ids) {
+    return !this.mine.length || ids.some((id) => this.mine.includes(id)) ? 1 : GIVE.others;
+  }
+
+  /** Smoke behind whoever has been sent flying, and a burst as the blow lets go of them. */
+  flights(game) {
+    const p = this.particles;
+    for (const f of game.fighters) {
+      const wake = wakeOf(f, this.held.has(f.id));
+      if (f.hitpause > 0 && f.state === 'hitstun') this.held.add(f.id);
+      else if (!f.frozen) this.held.delete(f.id);
+      if (!wake) continue;
+      if (wake.off) p.release(...wake.puffs[0], wake.dir, wake.k);
+      p.wake(wake.puffs, wake.dir, wake.k);
+    }
   }
 
   wave(x, y, strength) {
@@ -273,8 +319,7 @@ export class DemolitionView {
 
   /** Lean the camera in on (x, y) (scene) for a moment. */
   zoom(x, y, amount, life = 40) {
-    if (this.punch && this.punch.amount > amount && this.punch.age < this.punch.life / 2) return;
-    this.punch = { x, y, amount, life, age: 0 };
+    if (!this.steadied) this.closeUp.start(x, -y, amount, life);
   }
 
   handle(e, game) {
@@ -288,12 +333,20 @@ export class DemolitionView {
         const dir = Math.atan2(Math.sin(a), Math.cos(a) * (e.dir || 1));
         // Off the sweet spot of the bat: a bigger burst.
         const by = game.fighters.find((f) => f.id === e.by);
+        const w = heft(e);
+        const ours = this.ours(e.id, e.by);
         p.impact(x, y, e.sweet ? e.strength + 7 : e.strength, dir, by && this.swings.lookOf(by, this.fighters.of(by, game)));
-        this.shake(clamp((e.strength - 5) / 40, 0.04, 0.5));
+        this.knock(Math.cos(dir), Math.sin(dir), (GIVE.tap + (GIVE.heaviest - GIVE.tap) * w) * ours);
+        this.shake((0.05 + 0.4 * w) * ours, BLOWS_SHAKE);
+        if (w > 0.25) {
+          // Their feet dig in behind it, and what lies loose round about jumps.
+          if (by?.grounded && !e.projectile) p.skid(by.x - Math.cos(dir) * 14, -by.y, -Math.sign(Math.cos(dir)) || 1, 0.4 + 0.8 * w);
+          this.debris.explode(x, y - 30, 50 + 70 * w, 1.5 + 4 * w);
+        }
         if (e.strength >= 13) {
-          this.aberration = Math.max(this.aberration, 0.008);
-          this.wave(x, y, 0.012);
-          this.zoom(x, y, 0.07, 26);
+          this.aberration = Math.max(this.aberration, 0.004 + 0.008 * w);
+          this.wave(x, y, 0.006 + 0.008 * w);
+          this.zoom(x, y, 0.03 + 0.06 * w, 26);
         }
         break;
       }
@@ -360,7 +413,9 @@ export class DemolitionView {
         p.dust(x, y, Math.round(8 + 6 * k), 3 + 2 * k, 18 + 8 * k, { up: 1, z: 16 });
         this.debris.explode(x, y - 6, 110 * k, 5 + 3 * k);
         this.debris.crumbs(x, y + 6, 0, 0, 4, Math.round(2 * k), 'rubble', [3, 7]);
-        this.shake(0.12 * k);
+        const hard = clamp(((e.strength ?? 8) - 6) / 18, 0, 1) * this.ours(e.id);
+        this.shake(0.08 + 0.26 * hard, BLOWS_SHAKE);
+        this.knock(-(e.nx ?? 0), e.ny ?? -1, GIVE.floor * hard);
         break;
       }
       case 'crack':
@@ -675,6 +730,8 @@ export class DemolitionView {
     }
     this.fighters.step(game, events, [...this.alarms(game.site), ...this.gear.alarms(game)], this.cast);
     this.dirty(game);
+    this.scuffs(game);
+    this.flights(game);
     for (const f of game.fighters) if (!f.out) this.swings.step(f, this.fighters.of(f, game), this.particles.shed);
     this.hang.step(game, events);
     this.lumps.step(game, this.particles);
@@ -691,6 +748,7 @@ export class DemolitionView {
     this.stepLights(game);
     this.findFinisher(game, events);
     this.stepCamera(game);
+    this.give.step();
     this.trauma = Math.max(0, this.trauma - 0.022);
     this.flashAmount *= 0.8;
     this.aberration *= 0.9;
@@ -729,7 +787,7 @@ export class DemolitionView {
     if (!this.shot) this.shot = target;
     else if (flying || winner) this.shot = stepShot(this.shot, target, view, aspect, flying ? FLY.snap : 0.08);
     else this.shot = glide(this.shot, last, target, view, aspect);
-    if (this.punch && ++this.punch.age >= this.punch.life) this.punch = null;
+    this.closeUp.step(this.shot);
   }
 
   placeCamera(game, alpha, t) {
@@ -737,17 +795,8 @@ export class DemolitionView {
     let shot = mixShot(this.prevShot ?? this.shot, this.shot, alpha);
     let yaw = clamp(-shot.x / 640, -1, 1) * 0.1;
     let pitch = 0;
-    if (this.punch) {
-      // In quickly, out slowly.
-      const age = this.punch.age + alpha;
-      const k = age < 6 ? age / 6 : ease(clamp(1 - (age - 6) / (this.punch.life - 6), 0, 1));
-      const pull = k * this.punch.amount;
-      shot = {
-        x: shot.x + (this.punch.x - shot.x) * pull * 1.6,
-        y: shot.y + (-this.punch.y - shot.y) * pull * 1.6,
-        w: shot.w * (1 - pull),
-      };
-    }
+    const [aside, down, closer] = this.closeUp.at(alpha);
+    shot = { x: shot.x + aside, y: shot.y + down, w: shot.w * (1 - closer) };
     // The opening move: down off the city and in to the two of them.
     if (!this.attract && game.phase === 'countdown') {
       const k = 1 - ease(clamp((game.frame + alpha) / (game.countdownFrames - 20), 0, 1));
@@ -781,8 +830,9 @@ export class DemolitionView {
     const trauma = this.trauma * this.trauma;
     const jx = wobble(t, 1) * 44 * trauma;
     const jy = wobble(t, 2) * 44 * trauma;
-    this.camera.position.set(tx + Math.sin(heading) * dist + jx, ty + dy + pitch * dist + jy, tz + Math.cos(heading) * dist);
-    this.camera.lookAt(tx + jx * 0.6, ty + jy * 0.6, tz);
+    const [gx, gy] = this.give.at(alpha);
+    this.camera.position.set(tx + Math.sin(heading) * dist + jx + gx, ty + dy + pitch * dist + jy + gy, tz + Math.cos(heading) * dist);
+    this.camera.lookAt(tx + jx * 0.6 + gx, ty + jy * 0.6 + gy, tz);
     this.camera.rotateZ(wobble(t, 3) * 0.02 * trauma);
     this.leanCamera(game, alpha);
     this.camera.updateMatrixWorld();

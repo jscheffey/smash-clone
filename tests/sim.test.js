@@ -351,6 +351,72 @@ test('FixedStepper: 30 Hz runs two steps per frame, 120 Hz one every other frame
   assert.equal(new FixedStepper().advance(1000 / 120), 0);
 });
 
+/** Feed it pictures `ms(i)` apart; per picture: the steps run, and the time (in steps) the picture shows. */
+function pictures(stepper, ms, n = 400) {
+  const out = [];
+  let ran = 0;
+  for (let i = 0; i < n; i++) {
+    const steps = stepper.advance(ms(i));
+    ran += steps;
+    out.push({ steps, shows: ran - 1 + stepper.alpha, newest: ran, alpha: stepper.alpha });
+  }
+  return out;
+}
+
+test('FixedStepper: on a 60 Hz screen every picture shows the newest state', () => {
+  const clocks = {
+    'even': () => 1000 / 60,
+    'jittery': (i) => 1000 / 60 + (i % 2 ? 0.6 : -0.6),
+    '59.94 Hz': () => 1000 / 59.94,
+    'whole milliseconds (Safari)': (i) => Math.round(((i + 1) * 1000) / 60) - Math.round((i * 1000) / 60),
+  };
+  for (const [name, ms] of Object.entries(clocks)) {
+    for (const p of pictures(new FixedStepper(), ms).slice(30)) {
+      assert.equal(p.steps, 1, name);
+      assert.equal(p.shows, p.newest, name);
+    }
+  }
+});
+
+test('FixedStepper: at 120 and 240 Hz the pictures of a step are even, and the last shows the newest state', () => {
+  for (const [hz, each] of [[120, 2], [240, 4]]) {
+    const all = pictures(new FixedStepper(), () => 1000 / hz).slice(40);
+    all.slice(1).forEach((p, i) => assert.ok(Math.abs(p.shows - all[i].shows - 1 / each) < 1e-9));
+    for (const p of all) if (p.steps) assert.ok(Math.abs(p.alpha - 1 / each) < 1e-9, 'a step is on its way to the screen at once');
+  }
+});
+
+test('FixedStepper: a picture the machine missed is made up for', () => {
+  const all = pictures(new FixedStepper(), (i) => (i % 10 ? 1 : 2) * (1000 / 60)).slice(40);
+  assert.ok(all.every((p) => p.shows === p.newest));
+  assert.ok(all.some((p) => p.steps === 2));
+});
+
+test('FixedStepper: other screens, and online matches, go by the clock', () => {
+  const clocks = { 144: () => 1000 / 144, 75: () => 1000 / 75, 50: () => 20, 'anyhow': (i) => 10 + 20 * (((i * 7919) % 101) / 101) };
+  for (const [name, ms] of Object.entries(clocks)) {
+    const s = new FixedStepper();
+    const all = pictures(s, ms, 600);
+    assert.equal(s.rate, 0, name);
+    const real = all.reduce((sum, _, i) => sum + ms(i), 0) / STEP_MS;
+    assert.ok(Math.abs(all.at(-1).newest - real) < 1.1, `${name}: ${all.at(-1).newest} steps in ${real} steps' time`);
+  }
+  // 59.94 Hz: an online match runs the step a 60 Hz one would have, now and then two at once.
+  const online = new FixedStepper({ follow: false });
+  const steps = pictures(online, () => 1000 / 59.94, 6000).reduce((n, p) => n + p.steps, 0);
+  assert.ok(Math.abs(steps - 6006) <= 1, `${steps}`);
+});
+
+test('FixedStepper: from following the screen to the clock nothing jumps', () => {
+  const s = new FixedStepper();
+  const before = pictures(s, () => 1000 / 60, 60).at(-1);
+  assert.equal(s.rate, 1);
+  s.follow = false; // an online match begins
+  const after = pictures(s, () => 1000 / 60, 3);
+  assert.equal(s.rate, 0);
+  assert.ok(Math.abs(after[0].shows + before.newest - before.shows - 1) < 0.1, 'on by one step');
+});
+
 test('FixedStepper: alpha tracks the partial step; long stalls are clamped', () => {
   const s = new FixedStepper();
   s.advance(STEP_MS / 2);

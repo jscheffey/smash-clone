@@ -142,11 +142,14 @@ test('quicker legs and longer steps make up what the run cycle lacks, up to a po
 });
 
 test('a landed blow shakes whoever took it, less and less, and not who dealt it', () => {
-  const most = (f) => Math.max(...Array.from({ length: 40 }, (_, t) => Math.abs(shudder(f, t))));
+  const most = (f) => Math.max(...Array.from({ length: 40 }, (_, t) => Math.hypot(...shudder({ vx: 6, vy: -8, ...f }, t))));
   assert.equal(most({ hitpause: 8, state: 'attack' }), 0);
   assert.equal(most({ hitpause: 0, state: 'hitstun' }), 0);
-  const [long, short] = [most({ hitpause: 8, state: 'hitstun' }), most({ hitpause: 1, state: 'hitstun' })];
-  assert.ok(long > short && short > 0 && long < 3.01);
+  const [long, short] = [most({ hitpause: 14, state: 'hitstun' }), most({ hitpause: 1, state: 'hitstun' })];
+  assert.ok(long > 2 * short && short > 0 && long < 6);
+  const at = (t) => shudder({ hitpause: 8, state: 'hitstun', vx: 6, vy: -8 }, t);
+  assert.ok(Math.abs(at(4)[1] / at(4)[0] - 8 / 6) < 1e-9 && at(4)[0] > 0, 'along the way they are about to fly');
+  assert.ok(at(5)[0] < 0, 'and back again, every step');
 });
 
 test("a runner's planted foot stays about where it is", () => {

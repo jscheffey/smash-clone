@@ -320,7 +320,7 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabin.js` the toilet · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice · `../flow.js` one pose into the next · `../stride.js` running without skating ·
-`fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
+`blows.js` what a landed blow does to the picture, `scuffs.js` when feet dig in (both pure) · `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
 shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js` ·
 `warm.js` and `steady.js` smooth running.
@@ -446,12 +446,37 @@ it jump, and what has lain still for about five seconds is cleared down to 55 lu
 `LITTER`, debris.js). In the air a limp body's hips follow the simulation and the joints
 further out follow less (`CARRY` in ragdoll3.js), so limbs trail.
 
+**A blow landing** (`blows.js`, view.js `handle`; `heft` in ../impact.js says how heavy it is, 0 a jab, 0.3 an ordinary hit, 1 a
+knockout, from its damage and its launch; everything below goes by that). In order:
+
+- The freeze is the simulation's ([combat.md](combat.md)), a heavier one for more damage. In it the burst (its star lasts longer the
+  heavier it is), a flash on the body, and a shudder: whoever was hit is shaken back and forth *along the way they are
+  about to fly* (`shudder`, ../grapple3d.js: up to 5.5 wu, less and less). It is added after the floppy body is
+  placed: before, the body was put back where it belonged and the shaking never showed. Whoever hit them stands still.
+- The camera goes with it (`Give`): knocked along the blow by up to 2.4% of the picture's width, there in 3 steps and
+  home in 9, without turning. Two blows at once knock it as far as the harder one. Half as much for a blow between two
+  whom nobody here plays. A body coming down hard knocks it down a little.
+- The random shake is second to that, and fists alone never take it over `BLOWS_SHAKE`: over two watched matches the
+  picture jolts more than 5 px (at 960 wide) in 9% of steps, where it was 8%, but now the way the blow went.
+- `Zoom` closes in for a blow of 13 or faster, by its weight. It is a spring, so it starts without a jolt and goes from
+  one blow to the next without jumping back out first (it used to: up to 50 px in one step).
+- Heavy ones dig the hitter's feet in and make what lies loose round about jump.
+- Let go, the body leaves at once, at the speed the simulation snaps them away with (`snap`), out of a cloud, and trails
+  light smoke and streaks for as long as it goes faster than `WAKE.from` (11 wu a step), thicker the faster (`wakeOf`).
+- Their score card's knock goes by the damage too (`--hit`, demolition.css).
+
+With `prefers-reduced-motion` the camera neither shakes, knocks nor zooms (`view.steadied`).
+
+**Feet** (`scuffs.js`, pure): `scuffOf(was, f)` spots somebody stopping short, turning round at a run or setting off; dust comes off their
+feet (`Particles.skid`), and soles scrape, softly, for those played here (`SiteAudio.scuff`).
+
 **Being hit** (`reeling.js`, numbers in `REEL`; drawing only): the floppy body has everybody who is
 struck, not just the limp (four hits in five launch slower than that and used a canned tumble).
 
 - *Struck:* while the hit freezes, the joints near the blow give with it (`crumple`), feet planted.
-- *Sent off:* trunk first, limbs trailing, turned by where the blow landed: a hit high up sends the
-  head first, a sweep takes the feet away. `daze` is how floppy it leaves them: nothing up to a
+- *Sent off:* with the first step of the flight (they used to hang a step behind it: `launch`), trunk first, limbs trailing, turned by
+  where the blow landed: a hit high up sends the head first, a sweep takes the feet away. While a hard launch goes two steps at a
+  time, one of the two moves the body in one piece (`hurry`), or head and hands crack like whips. `daze` is how floppy it leaves them: nothing up to a
   launch of 3.5, a rag from 8. A light hit only rocks them on their feet.
 - *Coming round* (`wake`, 0 to 1): from 12 steps before the simulation gives control back, or 24
   before a limp fighter may get up. In the air they turn the rest of the way over and land on their
@@ -488,6 +513,9 @@ hips never further than 45 wu from the fighter the simulation has.
   they double over, hands on knees, the Slugger leaning on his bat.
 - *Falling:* legs pedal, arms windmill the longer it lasts, and they brace just before the floor. (The jump
   itself is js/airborne.js, docs/presentation.md.)
+- *Throwing their weight about* (`pull`, `ALIVE.heave`): every change of pace on the ground leans them, from the feet up: into a run,
+  back against a stop with a foot dug in ahead, across a turn. It is measured from the simulation's speed, so it is there the
+  step it happens.
 
 It stands aside at once for an attack, a hold, a ledge or the floppy body. A stage says what is worth
 watching in its view's `alarms(st)` (the Airport adds its buggy). In three CPU matches: 9 to 17 ducks,
@@ -501,7 +529,7 @@ So was a somersault cut short, legs that start to hang, and a strike in the air.
   a few steps (`leftOver`: gently at both ends), while the new one moves on. The old one isn't frozen for
   that: each bone runs on the way it was going and slows down (`carry`), so nothing stops dead. On a
   turn the old pose is mirrored first (`mirrorTurn`, left and right swapped), so the body comes round
-  past the camera. 15 steps for a turn, 11 for the rest, and about half of its wind-up into an attack (`windUp`): at the moment it hits the hands
+  past the camera. 10 steps for a turn, 9 for the rest, and about half of its wind-up into an attack (`windUp`): at the moment it hits the hands
   and feet are within 0.02 of a height of where they were (0.15 at most, but for the feet in a dash).
 - No arm or leg bone turns more than `limb` radians a step unless a blow is landing (`steady`). The
   Slugger's go in order: right arm, bat, left arm (`model.steady`, called by sluggerprops.js), and the bat
@@ -515,8 +543,7 @@ So was a somersault cut short, legs that start to hang, and a strike in the air.
 - Knocked cold at an edge, the hips stay on it with the head or legs hanging over (`Reeling.carry`); the drawn
   body used to slip off and sink while the fighter lay above.
 
-- Only whoever was hit shakes in a hit-pause, and less as it runs out (`shudder`, js/grapple3d.js); whoever
-  hit them stands still. Coming round from a blow the body turns upright without swinging past (`REEL.grip`).
+- Coming round from a blow the body turns upright without swinging past (`REEL.grip`).
 
 **Running** (js/stride.js; drawing only): the run cycles were made for other speeds. A planted foot went
 back at a third of the Slugger's speed, half of Napoleon's and 0.7 of Chud's, so they skated. `strideOf` makes up the difference with

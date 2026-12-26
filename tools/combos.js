@@ -27,6 +27,8 @@ function buttons([button, way], f) {
 }
 
 const JUMP = press({ jump: true, jumpPressed: true });
+// Jumps to open from: how long the button is held (a short hop, a full one) and when the attack comes.
+const HOPS = [[2, [16, 20, 24, 28, 32]], [10, [16, 26, 34]]];
 
 /** A game of the two, the opening hits there are (move → snapshots just after), and what can follow one. */
 function scan({ pace = 'slower', attacker, victim, percent = 0 }) {
@@ -46,7 +48,7 @@ function scan({ pace = 'slower', attacker, victim, percent = 0 }) {
   const openers = new Map(); // move → snapshots just after it connected
   const keep = (move) => {
     const list = openers.get(move) ?? openers.set(move, []).get(move);
-    if (list.length < 2) list.push(g.snapshot());
+    if (list.length < 3) list.push(g.snapshot());
   };
   // Opening hits: from the ground, out of a jump, and the four throws.
   for (const gap of [70, 45, 100]) {
@@ -62,14 +64,16 @@ function scan({ pace = 'slower', attacker, victim, percent = 0 }) {
       }
     }
     for (const move of AIR.slice(0, 5)) {
-      for (const wait of [16, 26, 34]) {
-        set(gap);
-        for (let i = 0; i < 70; i++) {
-          g.step([i === 0 ? JUMP : i === wait ? buttons(move, f) : i > wait ? NO_INPUT : press({ jump: i < 4, dirX: gap > 60 ? 1 : 0 }), NO_INPUT]);
-          const landed = hit();
-          if (landed) {
-            keep(f.moveId);
-            break;
+      for (const [held, waits] of HOPS) {
+        for (const wait of waits) {
+          set(gap);
+          for (let i = 0; i < 70; i++) {
+            g.step([i === 0 ? JUMP : i === wait ? buttons(move, f) : i > wait ? NO_INPUT : press({ jump: i < held, dirX: gap > 60 ? 1 : 0 }), NO_INPUT]);
+            const landed = hit();
+            if (landed) {
+              keep(f.moveId);
+              break;
+            }
           }
         }
       }

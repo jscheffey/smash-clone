@@ -108,9 +108,15 @@ export function recordStale(fighter, id, c = COMBAT) {
 /** Frames a victim launched at `speed` can't act. */
 export const hitstunFrames = (speed, c = COMBAT, mul = 1) => Math.floor(speed * c.hitstunPerSpeed * mul);
 
-/** Frames attacker and victim both freeze for a hit that launches at `speed`. */
-export const hitpauseFrames = (speed, c = COMBAT) =>
-  Math.min(c.hitpauseMax, Math.floor(c.hitpauseBase + speed * c.hitpausePerSpeed));
+/** Frames attacker and victim both freeze for a hit that does `damage` and launches at `speed`. */
+export const hitpauseFrames = (speed, c = COMBAT, damage = 0) =>
+  Math.min(c.hitpauseMax, Math.floor(c.hitpauseBase + damage * c.hitpausePerDamage + speed * c.hitpausePerSpeed));
+
+/** Frames a shot that launches at `speed` freezes whoever it hits. */
+export const shotpauseFrames = (speed, c = COMBAT) => Math.min(c.hitpauseMax, Math.floor(c.shotPauseBase + speed * c.shotPausePerSpeed));
+
+/** How many of the first steps of a launch at `speed` go by two at a time (Fighter.flyOn). */
+export const snapSteps = (speed, c = COMBAT) => Math.max(0, Math.min(c.snapMax, Math.floor((speed - c.snapSpeed) * c.snapPerSpeed)));
 
 // JS engines may differ in the last bit of Math.cos/sin. Rounding to 1e-6 makes them agree, so the
 // same inputs give the same game in every browser (needed for replays and rollback netcode).
@@ -232,7 +238,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
     }
   }
   bodyHits(fighters, hits, c);
-  for (const [attacker, speed] of swung) attacker.freeze(hitpauseFrames(speed, c));
+  for (const [attacker, speed] of swung) attacker.freeze(shotpauseFrames(speed, c));
   if (!hits.length) return;
 
   const mark = (h) => {
@@ -312,6 +318,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
       vy: -speed * uy,
       hitstun: hitstunFrames(hit.baseSpeed, c, data.hitstunMul ?? 1) + (hit.face ? victim.p.face.hitstunAdd ?? 0 : 0),
       facing: -dir,
+      snap: snapSteps(speed, c),
     });
     if (hit.face) victim.faceHit();
     // Rally: this attack joins the combo (a multi-hit move's later hits don't count again).
@@ -325,7 +332,8 @@ function resolveStrikes(fighters, events, c, projectiles) {
 
   for (const h of hits) {
     const { attacker, projectile, body, by, victim, data, hitbox, hurtbox, speed, dir, armored } = h;
-    const pause = hitpauseFrames(speed, c);
+    const damage = data.damage * h.mul;
+    const pause = projectile ? shotpauseFrames(speed, c) : hitpauseFrames(speed, c, damage);
     attacker?.freeze(pause);
     body?.freeze(pause);
     victim.freeze(pause);
@@ -337,7 +345,9 @@ function resolveStrikes(fighters, events, c, projectiles) {
       ...(body && { body: body.id }),
       ...(armored && { armored: true }),
       ...overlapCentre(hitbox, hurtbox),
+      damage,
       strength: speed,
+      pause,
       dir,
       angle: data.angle,
       momentum: h.momentum,
@@ -786,7 +796,7 @@ export function applyThrow(g, v, move, events = [], c = COMBAT) {
     v.y = v.prevY = v.y + move.through.y;
     v.groundId = null;
   }
-  const pause = move.hitpause ?? hitpauseFrames(speed, c);
+  const pause = move.hitpause ?? hitpauseFrames(speed, c, move.damage ?? 0);
   g.freeze(pause);
   v.freeze(pause);
   // A floor-bounce throw slams the victim down at the holder's feet; `angle` is the rebound.
@@ -798,7 +808,9 @@ export function applyThrow(g, v, move, events = [], c = COMBAT) {
     move: g.moveId,
     x: v.x,
     y: v.y - 40,
+    damage: move.damage ?? 0,
     strength: speed,
+    pause,
     dir,
     angle: move.angle ?? 45,
     momentum: 0,

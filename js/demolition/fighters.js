@@ -184,17 +184,20 @@ class FighterView {
     if (f.out) return;
     const x = lerp(f.prevX ?? f.x, f.x, alpha);
     const y = lerp(f.prevY ?? f.y, f.y, alpha);
-    const jitter = shudder(f, t);
     const hop = this.cheer === null ? 0 : Math.max(0, Math.sin((this.cheer + alpha - 1) * CHEER_RATE)) * 24;
     // Ride whatever they stand on, easing off it once they leave so nothing snaps.
     const give = f.grounded ? hang.under(f.groundId, x, alpha) : null;
     this.lift.x += ((give?.x ?? 0) - this.lift.x) * (give ? 0.6 : 0.12);
     this.lift.y += ((give?.y ?? 0) - this.lift.y) * (give ? 0.6 : 0.12);
-    this.root.position.set(x + jitter + this.lift.x, -y + hop - this.lift.y, 0);
+    this.root.position.set(x + this.lift.x, -y + hop - this.lift.y, 0);
     this.facing.scale.x = f.facing >= 0 ? 1 : -1;
     if (this.model) {
       this.model.pose(f, this.L, alpha);
       this.grapple.drawBody(alpha);
+      // (Only now: the floppy body is put where it is in the scene, wherever the rest of them is.)
+      const [sx, sy] = shudder(f, t);
+      this.root.position.x += sx;
+      this.root.position.y += sy;
       const struck = this.struck > 0 && this.struck <= 3 && !this.calm && !throwing(f);
       this.model.flash(struck);
       // The bloom makes the usual flash too white.

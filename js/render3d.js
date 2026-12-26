@@ -1421,8 +1421,7 @@ export class Renderer3D {
 
       const x = lerp(f.prevX ?? f.x, f.x, alpha);
       const y = lerp(f.prevY ?? f.y, f.y, alpha);
-      const hitJitter = shudder(f, t);
-      rig.root.position.set(x + hitJitter, toY(y), 0);
+      rig.root.position.set(x, toY(y), 0);
       rig.facing.scale.x = f.facing >= 0 ? 1 : -1;
 
       if (rig.model) this.poseModel(rig, f, game, x, y, t, alpha);
@@ -1440,6 +1439,9 @@ export class Renderer3D {
         rig.frontLeg.rotation.z = mapLimb(pose.fl[0]);
         rig.backLeg.rotation.z = mapLimb(pose.bl[0]);
       }
+      const [shakeX, shakeY] = shudder(f, t);
+      rig.root.position.x += shakeX;
+      rig.root.position.y += shakeY;
 
       this.fx.trail(f, rig, t);
       setGhost(rig.facing, ghostAlpha(f));

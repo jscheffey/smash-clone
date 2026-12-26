@@ -55,6 +55,7 @@ export class CpuController {
     this.guardHop = false; // hopped off the edge to meet it with an aerial
     this.ballSwing = 0; // the wrecking-ball swing it last decided about (dodgeBall)
     this.ballDodging = false; // ... and whether it dodges that one
+    this.overBall = false; // in the air over it: jump stays held, to come down behind it
   }
 
   /**
@@ -67,6 +68,10 @@ export class CpuController {
     const seen = this.perceive(target);
     const want = this.decide(self, seen, stage);
     stage.adjustCpu?.(this, self, seen, want); // a floor with holes in it (demolition/site.js)
+    // Just off the ground in a full hop: letting go of jump now would still make it a short one.
+    // And over the wrecking ball it is held all the way: that falls slower.
+    if (self.grounded && self.state !== 'jumpsquat' && !want.jump) this.overBall = false;
+    if ((self.tapFrames > 0 && !this.hopIn) || (this.overBall && self.state === 'air')) want.jump = want.holdJump = true;
     return this.press(want);
   }
 
@@ -1015,7 +1020,7 @@ export class CpuController {
     let jumpClears = true;
     for (let t = arrival; t < arrival + 12 && jumpClears; t++) if (hits(t, lift(t))) jumpClears = false;
     if (jumpClears) {
-      if (arrival <= (this.p.ballJumpFrames ?? 26)) want.jump = want.holdJump = true;
+      if (arrival <= (this.p.ballJumpFrames ?? 26)) want.jump = want.holdJump = this.overBall = true;
       return want; // wait for it
     }
     // A jump would meet it: get out from under its path instead (toward the stage centre if near an edge).

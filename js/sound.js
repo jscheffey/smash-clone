@@ -3,17 +3,26 @@
 //
 // Browsers only start audio after a user gesture, so `attach()` resumes the AudioContext on the
 // first key, click or touch. On iPhone the ring/silent switch also silences Web Audio.
+import { blow, heft } from './impact.js';
 
 const MASTER = 0.5;
+// Blows are worked out ahead (impact.js): so many takes of each of these weights, at this sample rate.
+const BLOWS = { weights: [0, 0.2, 0.4, 0.6, 0.8, 1], takes: 3, rate: 32000 };
 const STORAGE_KEY = 'platform-fighter-muted';
+
+/** A level (1 is as loud as there is) as it is played: the same up to 0.6, and never over 1. */
+export const softly = (v) => (Math.abs(v) <= 0.6 ? v : Math.sign(v) * (0.6 + 0.4 * Math.tanh((Math.abs(v) - 0.6) / 0.4)));
 
 export class Sound {
   constructor() {
     this.ctx = null;
     this.out = null;
-    this.comp = null;
+    this.end = null; // the last thing before the speakers
     this.tap = null; // MediaStreamAudioDestinationNode for clips (stream())
     this.noiseBuffer = null;
+    this.blows = new Map(); // weight's place in BLOWS.weights and take → AudioBuffer
+    this.take = 0; // the last take played: never the same one twice running
+    this.music = null; // the Music playing through this (it steps back for a heavy blow)
     this.muted = false;
     try {
       this.muted = localStorage.getItem(STORAGE_KEY) === '1';
@@ -40,14 +49,19 @@ export class Sound {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     this.ctx = new AC();
-    // A compressor keeps a pile-up of hits from clipping.
+    // A compressor turns a pile-up of hits down, and a soft ceiling rounds off what gets past it: the
+    // first moment of three blows at once would crackle.
     const comp = this.ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 6;
+    const half = this.ctx.createGain();
+    half.gain.value = 0.5;
+    const ceiling = this.ctx.createWaveShaper();
+    ceiling.curve = Float32Array.from({ length: 1025 }, (_, i) => softly((i - 512) / 256));
     this.out = this.ctx.createGain();
     this.out.gain.value = this.muted ? 0 : MASTER;
-    this.out.connect(comp).connect(this.ctx.destination);
-    this.comp = comp;
+    this.out.connect(comp).connect(half).connect(ceiling).connect(this.ctx.destination);
+    this.end = ceiling;
     const len = this.ctx.sampleRate;
     this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = this.noiseBuffer.getChannelData(0);
@@ -56,7 +70,29 @@ export class Sound {
       seed = (seed * 16807) % 2147483647;
       data[i] = (seed / 2147483647) * 2 - 1;
     }
+    this.workOut(0);
     return this.ctx;
+  }
+
+  /** Every take of every blow, one at a time between other things, from the `n`th on. */
+  workOut(n) {
+    if (n >= BLOWS.weights.length * BLOWS.takes) return;
+    setTimeout(() => {
+      this.blowBuffer(n % BLOWS.weights.length, Math.floor(n / BLOWS.weights.length));
+      this.workOut(n + 1);
+    }, 40);
+  }
+
+  blowBuffer(weight, take) {
+    const key = weight * BLOWS.takes + take;
+    let buffer = this.blows.get(key);
+    if (!buffer) {
+      const samples = blow(BLOWS.weights[weight], BLOWS.rate, key + 1);
+      buffer = this.ctx.createBuffer(1, samples.length, BLOWS.rate);
+      buffer.getChannelData(0).set(samples);
+      this.blows.set(key, buffer);
+    }
+    return buffer;
   }
 
   /** A MediaStream of everything played (effects and music), for KO clips; null without audio. */
@@ -64,7 +100,7 @@ export class Sound {
     if (!this.ctx?.createMediaStreamDestination) return null;
     if (!this.tap) {
       this.tap = this.ctx.createMediaStreamDestination();
-      this.comp.connect(this.tap);
+      this.end.connect(this.tap);
     }
     return this.tap.stream;
   }
@@ -99,6 +135,31 @@ export class Sound {
     }
   }
 
+  /**
+   * A blow of `weight` 0 to 1 landing (impact.js), never quite the same twice. `pitch` 1 is a fist on a
+   * body; `cut` (Hz) takes the top off it, for a body on the floor. A heavy one has the music step back.
+   */
+  blow(weight, { gain = 1, pitch = 1, cut = 0, delay = 0 } = {}) {
+    const c = this.ctx;
+    const nearest = Math.round(clamp(weight, 0, 1) * (BLOWS.weights.length - 1));
+    this.take = (this.take + 1 + Math.floor(Math.random() * (BLOWS.takes - 1))) % BLOWS.takes;
+    const src = c.createBufferSource();
+    src.buffer = this.blowBuffer(nearest, this.take);
+    src.playbackRate.value = pitch * (0.95 + 0.1 * Math.random());
+    const g = c.createGain();
+    g.gain.value = gain;
+    let from = src;
+    if (cut) {
+      from = c.createBiquadFilter();
+      from.type = 'lowpass';
+      from.frequency.value = cut;
+      src.connect(from);
+    }
+    from.connect(g).connect(this.out);
+    src.start(c.currentTime + delay);
+    if (weight > 0.3) this.music?.duck(weight);
+  }
+
   /** An oscillator sweeping f0 → f1 over `dur` seconds, with a quick attack and decay. */
   tone({ type = 'sine', f0, f1 = f0, dur, gain = 0.2, delay = 0, vibrato = 0, vibratoRate = 30 }) {
     const c = this.ctx;
@@ -125,8 +186,8 @@ export class Sound {
     osc.stop(t0 + dur + 0.02);
   }
 
-  /** Filtered noise: thuds (lowpass), whooshes (bandpass sweeping), cracks (highpass). */
-  noise({ filter = 'lowpass', f0, f1 = f0, q = 1, dur, gain = 0.2, delay = 0 }) {
+  /** Filtered noise: thuds (lowpass), whooshes (bandpass sweeping), cracks (highpass). `attack`: seconds until it is at its loudest. */
+  noise({ filter = 'lowpass', f0, f1 = f0, q = 1, dur, gain = 0.2, delay = 0, attack = 0.005 }) {
     const c = this.ctx;
     const t0 = c.currentTime + delay;
     const src = c.createBufferSource();
@@ -138,7 +199,7 @@ export class Sound {
     bq.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dur);
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.005);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(bq).connect(g).connect(this.out);
     src.start(t0, Math.random() * 0.5); // where in the noise doesn't matter: cosmetic only
@@ -153,6 +214,12 @@ function batCrack(s, k) {
   s.noise({ filter: 'bandpass', f0: 2600, f1: 1700, q: 3, dur: 0.05 + 0.04 * k, gain: 0.18 + 0.32 * k });
   s.tone({ type: 'triangle', f0: 1100, f1: 620, dur: 0.07 + 0.08 * k, gain: 0.1 + 0.14 * k });
   if (k >= 1) s.tone({ type: 'sine', f0: 2100, f1: 2040, dur: 0.3, gain: 0.07, delay: 0.02 });
+}
+
+/** Somebody sent flying: the air they go through, once the blow has let go of them. */
+function flight(s, e) {
+  const k = clamp((e.strength - 11) / 18, 0, 1);
+  if (k > 0) s.noise({ filter: 'bandpass', f0: 420, f1: 1500 + 700 * k, q: 0.8, dur: 0.28 + 0.3 * k, gain: 0.06 + 0.16 * k, delay: (e.pause ?? 0) / 60, attack: 0.05 });
 }
 
 /** Napoleon's cannon: a thump with a crack on the front of it. */
@@ -173,7 +240,7 @@ function slowTick(s) {
   s.tone({ type: 'sine', f0: 520, f1: 90, dur: 0.8, gain: 0.12 });
 }
 
-/** One function per simulation event type. Cartoon sounds: boings, bonks, whistles. */
+/** One function per simulation event type: blows with weight to them, and cartoon sounds for the rest. */
 const SOUNDS = {
   jump: (s) => s.tone({ type: 'square', f0: 260, f1: 620, dur: 0.1, gain: 0.05 }),
   shorthop: (s) => s.tone({ type: 'square', f0: 300, f1: 540, dur: 0.07, gain: 0.04 }),
@@ -185,15 +252,12 @@ const SOUNDS = {
       ? s.noise({ filter: 'bandpass', f0: 700, f1: 2600, q: 2, dur: 0.18, gain: 0.12 })
       : s.noise({ filter: 'bandpass', f0: 1400, f1: 3200, q: 2, dur: 0.08, gain: 0.09 }),
   hit: (s, e) => {
-    const k = clamp(e.strength / 18, 0.15, 1);
-    if (e.bat) batCrack(s, e.sweet ? 1 : 0.5 * k + 0.2);
-    // A bonk: a pitched thump with a crack on top, deeper and louder for bigger hits.
-    s.tone({ type: 'sine', f0: 260 - 120 * k, f1: 45, dur: 0.12 + 0.15 * k, gain: 0.3 + 0.35 * k });
-    s.noise({ filter: 'highpass', f0: 1800, f1: 900, dur: 0.05 + 0.05 * k, gain: 0.12 + 0.2 * k });
-    // A big launch gets a slide whistle on the way out.
-    if (e.strength >= 12) s.tone({ type: 'sine', f0: 500, f1: 1900, dur: 0.55, gain: 0.09, delay: 0.08, vibrato: 18, vibratoRate: 9 });
+    const w = heft(e) * (e.armored ? 0.5 : 1);
+    if (e.bat) batCrack(s, e.sweet ? 1 : 0.5 * w + 0.35);
+    s.blow(w);
+    if (!e.armored) flight(s, e);
     // A rally hit rings higher with each hit of the combo; a momentum hit adds a whoosh.
-    if (e.rally >= 2) s.tone({ type: 'triangle', f0: 600 * 1.12 ** Math.min(e.rally, 8), dur: 0.12, gain: 0.07, delay: 0.02 });
+    if (e.rally >= 2) s.tone({ type: 'triangle', f0: 600 * 1.12 ** Math.min(e.rally, 8), dur: 0.12, gain: 0.05, delay: 0.02 });
     if (e.momentum >= 2) s.noise({ filter: 'bandpass', f0: 3000, f1: 600, q: 1.2, dur: 0.25, gain: 0.12 });
   },
   // A KO hit (render.js cue, not a simulation event): a heavy, short boom under the hit's bonk;
@@ -245,20 +309,17 @@ const SOUNDS = {
   clank: (s) => s.tone({ type: 'triangle', f0: 2200, f1: 1900, dur: 0.12, gain: 0.08 }),
   fizzle: (s) => s.noise({ filter: 'highpass', f0: 3000, f1: 1500, dur: 0.12, gain: 0.04 }),
   catch: (s) => s.tone({ type: 'triangle', f0: 660, f1: 990, dur: 0.08, gain: 0.06 }),
-  // Grabs: a grabby clap, a dull bop per pummel, a heave-ho whoosh, and a squeaky wriggle free.
+  // Grabs: a grabby clap, a fist per pummel, a heave-ho whoosh, and a squeaky wriggle free.
   grab: (s) => {
     s.noise({ filter: 'bandpass', f0: 1800, f1: 900, q: 3, dur: 0.06, gain: 0.14 });
     s.tone({ type: 'square', f0: 220, f1: 330, dur: 0.08, gain: 0.05 });
   },
-  pummel: (s) => {
-    s.tone({ type: 'sine', f0: 320, f1: 120, dur: 0.08, gain: 0.22 });
-    s.noise({ filter: 'lowpass', f0: 900, f1: 300, dur: 0.05, gain: 0.08 });
-  },
+  pummel: (s) => s.blow(0.14, { gain: 0.8, cut: 3200 }),
   throw: (s, e) => {
     const k = clamp(e.strength / 16, 0.3, 1);
     s.noise({ filter: 'bandpass', f0: 600, f1: 2400, q: 1.5, dur: 0.22, gain: 0.14 });
     s.tone({ type: 'sine', f0: 200 - 60 * k, f1: 50, dur: 0.18, gain: 0.25 + 0.2 * k });
-    if (e.strength >= 12) s.tone({ type: 'sine', f0: 500, f1: 1900, dur: 0.5, gain: 0.08, delay: 0.06, vibrato: 18, vibratoRate: 9 });
+    flight(s, e);
   },
   grabescape: (s) => s.tone({ type: 'triangle', f0: 900, f1: 1400, dur: 0.12, gain: 0.06, vibrato: 50, vibratoRate: 25 }),
   // Signature mechanics: a wet splat into a wall, and a sticky peel off it.
