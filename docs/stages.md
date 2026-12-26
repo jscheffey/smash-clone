@@ -54,9 +54,9 @@ and `resolveHits`. Trig is rounded with `round6`, so it is deterministic and sna
 - **Seesaw** (`hazards.seesaw`: `tilt` in radians, + = right end down; starts −maxTilt). The
   plank's `slope` is `tan(tilt)`. Standing on the raised half with nobody on the low half tips it
   at `tipRate` (0.012 rad/frame), carrying the rider down, with no launch. Landing on the raised
-  half at `slamSpeed` (7.5 wu/frame: a fall from a full hop or higher, a fast-fall, a launched body
+  half at `slamSpeed` (7.8 wu/frame: a fall from a full hop or higher, a fast-fall, a launched body
   bouncing) slams it over at `slamRate` (event `seesaw`) and catapults everyone standing on the
-  other half once: vy −(16 + 0.6 × (speed − 7.5)) up to −24, vx 3 outward, 26 frames of hitstun,
+  other half once: vy −(16 + 0.6 × (speed − 7.8)) up to −24, vx 3 outward, 26 frames of hitstun,
   no damage (event `catapult`). That's about 300 wu up: not a KO by itself, but it is in overtime.
 - **CPU** (`dodgeBall` in cpu.js, `ballLook`/`ballJumpFrames`/`ballShieldFrames`/
   `ballDodgeChance` in `CPU`; easy dodges half the swings). On the ground and free, it checks the

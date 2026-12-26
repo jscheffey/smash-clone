@@ -117,11 +117,12 @@ export class Hud {
       if (!p) return;
       const percent = Math.floor(f.percent);
       if (percent !== p.shown) {
-        const up = percent > p.shown && p.shown >= 0;
+        const up = p.shown >= 0 ? percent - p.shown : 0;
         p.shown = percent;
         p.percent.innerHTML = `${percent}<span>%</span>`;
         p.percent.style.color = percentColour(percent);
-        if (up) {
+        if (up > 0) {
+          p.card.style.setProperty('--hit', clamp(up / 11, 0.45, 1.8).toFixed(2)); // the harder the blow, the harder the knock
           p.card.classList.remove('jolt');
           void p.card.offsetWidth;
           p.card.classList.add('jolt');

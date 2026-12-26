@@ -24,10 +24,16 @@ const FIRM = {
 export const throwing = (f) => f.move?.release !== undefined || f.move?.pummelAt !== undefined;
 
 /**
- * How far to the side a fighter is shaken by the hit-pause they are in (wu): whoever was hit, and
- * less and less as it runs out. Whoever hit them stands still: shaking too, their blow looked like a stutter.
+ * How far a fighter is shaken by the hit-pause they are in, [right, up] in wu: whoever was hit, back and
+ * forth along the way they are about to fly, harder the heavier the blow and less and less as it runs out.
+ * Whoever hit them stands still: shaking too, their blow looked like a stutter.
  */
-export const shudder = (f, t) => (f.hitpause > 0 && f.state === 'hitstun' ? Math.sin(t * 2.9) * Math.min(3, f.hitpause * 0.35) : 0);
+export function shudder(f, t) {
+  if (!(f.hitpause > 0) || f.state !== 'hitstun') return [0, 0];
+  const speed = Math.sqrt(f.vx * f.vx + f.vy * f.vy);
+  const by = Math.cos(Math.PI * t) * Math.min(5.5, 0.8 + f.hitpause * 0.34);
+  return speed > 0.5 ? [(by * f.vx) / speed, (-by * f.vy) / speed] : [by, 0];
+}
 
 /** One fighter's part in it: its floppy body (held, thrown or knocked limp) and its grip. */
 export class Grapple {
@@ -97,8 +103,11 @@ export class Grapple {
     } else this.loose(f, mine, limp);
     if (body.active && !frozen) {
       if (g) body.step(null, false, game.stage.solids, game.stage.platforms, this.guide(f, holder, g));
-      else this.carry(f, game, limp);
-    }
+      else {
+        this.hurry(f);
+        this.carry(f, game, limp);
+      }
+    } else if (body.active && !g) body.along(f.x - (f.prevX ?? f.x), (f.prevY ?? f.y) - f.y); // hit in mid-flight: as far as that step took them
     this.reachOut(f, game);
     this.tug = (f.holding && of?.(f.holding)?.struggle) || 0;
   }
@@ -141,6 +150,12 @@ export class Grapple {
     body.weight = 0;
     body.active = false;
     body.free = false;
+  }
+
+  /** A hard launch goes two steps at a time to begin with (Fighter.flyOn): one of them all in one piece, or head and hands crack like whips. */
+  hurry(f) {
+    const [x, y] = [f.x - (f.prevX ?? f.x), (f.prevY ?? f.y) - f.y];
+    if (f.state === 'hitstun' && x * x + y * y > 2.25 * (f.vx * f.vx + f.vy * f.vy)) this.body.along(x - f.vx, y + f.vy);
   }
 
   /** One step of a floppy body nobody holds: its hips go where the simulation has the fighter. */

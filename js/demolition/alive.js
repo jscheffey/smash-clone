@@ -1,7 +1,8 @@
 // Fighters who notice what is going on. Over whatever the animation has them doing (model3d.js), this
 // turns their heads to what matters most, ducks them under the ball and flying blocks, rocks them when the
 // floor shakes, has them teeter at an edge, slump and pant as the damage mounts, and windmill on a
-// long way down. Cosmetic only: reads the simulation, and nothing reads it back.
+// long way down. And it throws their weight about: into a run, back against a stop, across a turn.
+// Cosmetic only: reads the simulation, and nothing reads it back.
 //
 // Angles are the model's "facing" space (model3d.js): +x the way they face, +z to the camera.
 import { Legs } from '../stride.js';
@@ -33,6 +34,7 @@ export const ALIVE = {
   drop: [8, 30], // steps of falling before the arms start going, and are going flat out
   brace: 11, // steps before landing that they get their legs under them
   gale: [0.2, 2.4], // wu/frame of wind they begin to lean into, and all they can lean
+  heave: [0.6, 0.26, 0.2, 0.2], // for a change of pace as big as their whole run speed: radians they lean the way it goes, how far their hips go with it and down, and how far ahead the leading foot digs in to stop
   glance: [270, 38], // every so many steps, for so many, they look at somebody else
 };
 
@@ -134,8 +136,10 @@ const FOLLOW = {
   look: [0.05, 0.42], yaw: [0.075, 0.42], el: [0.075, 0.42],
   cower: [0.12, 0.55], lean: [0.07, 0.3], side: [0.09, 0.16], dip: [0.13, 0.32],
   tired: [0.01, 0.2], winded: [0.016, 0.24], teeter: [0.06, 0.4], flail: [0.05, 0.42], pedal: [0.05, 0.42], brace: [0.12, 0.5],
+  pull: [0.13, 0.46],
 };
-const MIRRORED = ['yaw', 'lean'];
+const MIRRORED = ['yaw', 'lean', 'pull'];
+const AFOOT = ['idle', 'run', 'landing'];
 
 export class Alive extends Legs {
   constructor(THREE, model, key) {
@@ -159,6 +163,7 @@ export class Alive extends Legs {
     this.phase = 0; // of the windmilling arms
     this.rate = 0; // and what it went on by this step
     this.facing = 0;
+    this.vx = 0; // how fast they were going a step ago
     this.t = 0;
   }
 
@@ -231,6 +236,10 @@ export class Alive extends Legs {
       }
     }
 
+    // Setting off, stopping, turning round: their weight goes with it (or, stopping, stays behind).
+    if (f.grounded && !busy && !f.move && AFOOT.includes(f.state)) vel.pull += clamp(((f.vx - this.vx) * f.facing) / f.p.runSpeed, -1, 1);
+    this.vx = f.vx;
+
     // Done in.
     const worn = weariness(f.percent);
     want.tired = worn * (idle ? 1 : onFoot ? 0.6 : 0);
@@ -260,11 +269,11 @@ export class Alive extends Legs {
     }
     if (busy || f.move) {
       // Out of the way of an attack at once.
-      for (const k of ['look', 'cower', 'dip', 'lean', 'tired', 'winded', 'teeter', 'flail', 'pedal', 'brace']) now[k] *= 0.6;
+      for (const k of ['look', 'cower', 'dip', 'lean', 'tired', 'winded', 'teeter', 'flail', 'pedal', 'brace', 'pull']) now[k] *= 0.6;
     } else if (f.grounded) {
       for (const k of ['flail', 'pedal', 'brace']) now[k] *= 0.65; // feet down
     } else {
-      for (const k of ['tired', 'winded', 'teeter']) now[k] *= 0.85;
+      for (const k of ['tired', 'winded', 'teeter', 'pull']) now[k] *= 0.85;
     }
   }
 
@@ -283,18 +292,27 @@ export class Alive extends Legs {
     const winded = clamp(s.winded, 0, 1);
     const brace = clamp(s.brace, 0, 1);
 
-    // The trunk: bent over, rocked, breathing hard.
+    // The trunk: bent over, rocked, breathing hard. And thrown about by a change of pace (all of him from
+    // the feet up, where the rest bends him at the waist), twice as much of one not quite twice as far.
     const pant = Math.sin(t * lerp(0.08, 0.19, tired) + f.slot * 2.1);
     const lean = s.lean + tired * (0.26 + 0.05 * pant) + winded * (0.42 + 0.07 * pant) - flail * 0.12 + brace * 0.1;
+    const pull = s.pull / (1 + 0.4 * Math.abs(s.pull));
+    const [heave, over, down, dig] = ALIVE.heave;
     const feet = this.ankles(world, hips);
-    this.tilt(world, lean * (this.jug ? 0.6 : 1), s.side);
-    hips.x -= lean * 0.16;
-    const dip = s.dip + tired * (0.07 + 0.014 * pant) + winded * (0.07 + 0.012 * pant) + brace * 0.03;
+    this.tilt(world, (lean + pull * heave) * (this.jug ? 0.6 : 1), s.side);
+    hips.x += pull * over - lean * 0.16;
+    const dip = s.dip + tired * (0.07 + 0.014 * pant) + winded * (0.07 + 0.012 * pant) + brace * 0.03 + Math.abs(pull) * down;
     // No lower than a squat, however low the stance was to begin with.
     const low = Math.min(hips.y, model.body.hips * 0.62);
     hips.y = Math.max(low, hips.y - Math.max(dip, -0.05));
 
-    // Legs: the feet stay where they are on the floor; in the air they pedal, and reach for the landing.
+    // Legs: the feet stay where they are on the floor, or both dig into it to stop; in the air they pedal, and reach for the landing.
+    if (pull < -0.05 && f.grounded) {
+      const ahead = feet.R.x > feet.L.x ? 'R' : 'L';
+      const floor = Math.min(feet.R.y, feet.L.y);
+      for (const S of ['R', 'L']) feet[S].y = lerp(feet[S].y, floor, Math.min(1, -pull * 2));
+      feet[ahead].x -= pull * dig;
+    }
     if (pedal > 0.01 || brace > 0.01) {
       for (const [S, at] of [['R', phase], ['L', phase + Math.PI]]) {
         const k = pedal * lerp(0.35, 1, flail);

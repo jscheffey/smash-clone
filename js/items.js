@@ -3,7 +3,7 @@
 // after the fighters and projectiles move and before attacks are resolved.
 // Pure: no DOM, timers or Math.random. Where and what drops comes from a seeded generator, so a
 // seed and the same inputs always give the same items.
-import { angleVector, hitpauseFrames, hitstunFrames, launchSpeed } from './combat.js';
+import { angleVector, hitpauseFrames, hitstunFrames, launchSpeed, snapSteps } from './combat.js';
 import { ITEM_KINDS, ITEM_RATES } from './config.js';
 import { surfaceTop } from './stage.js';
 
@@ -358,7 +358,8 @@ export function itemHit(game, f, data, dir, { x, y, by = null, item }, events) {
   f.percent += data.damage;
   const speed = launchSpeed(data, f.percent, { weight: f.p.weight ?? c.weightRef, c });
   const [ux, uy] = angleVector(data.angle);
-  f.applyHit({ vx: dir * speed * ux, vy: -speed * uy, hitstun: hitstunFrames(speed, c), facing: -dir });
-  f.freeze(hitpauseFrames(speed, c));
-  events.push({ type: 'hit', id: f.id, by, item, x, y, strength: speed, dir, angle: data.angle, rally: f.rally, rallyMul: 1, momentum: 0 });
+  f.applyHit({ vx: dir * speed * ux, vy: -speed * uy, hitstun: hitstunFrames(speed, c), facing: -dir, snap: snapSteps(speed, c) });
+  const pause = hitpauseFrames(speed, c, data.damage);
+  f.freeze(pause);
+  events.push({ type: 'hit', id: f.id, by, item, x, y, damage: data.damage, strength: speed, pause, dir, angle: data.angle, rally: f.rally, rallyMul: 1, momentum: 0 });
 }

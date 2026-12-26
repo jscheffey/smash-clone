@@ -1,0 +1,119 @@
+// How a landed blow shows, by how heavy it was (heft, ../impact.js): the camera is knocked along with it and springs back,
+// whoever took it shudders the way they are about to go, and flies off trailing smoke.
+// Pure, and cosmetic: reads the fighters and their events, and nothing reads it back.
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+export const GIVE = {
+  tap: 0.002, // how far the camera goes along with the lightest blow, in widths of the picture...
+  heaviest: 0.024, // ...and with the heaviest
+  floor: 0.014, // ...and down with a body that comes down as hard as they do
+  others: 0.5, // the share of that for a blow between two who are both played by somebody else
+  stiff: 0.16, // the spring that brings it back: there in 3 steps, home in 9
+  damp: 0.44,
+};
+
+/** How far the camera is off its shot just now (wu, up is +y). */
+export class Give {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.x = this.y = this.vx = this.vy = this.wasX = this.wasY = 0;
+  }
+
+  /** Knocked `by` wu along (dx, dy), a unit vector. Two blows at once knock it as far as the harder of them. */
+  knock(dx, dy, by) {
+    const going = Math.max(0, this.vx * dx + this.vy * dy);
+    const more = Math.max(0, by * 1.27 - going); // (1.27: what it takes to get that far against the spring)
+    this.vx += dx * more;
+    this.vy += dy * more;
+  }
+
+  step() {
+    this.wasX = this.x;
+    this.wasY = this.y;
+    this.vx -= GIVE.stiff * this.x + GIVE.damp * this.vx;
+    this.vy -= GIVE.stiff * this.y + GIVE.damp * this.vy;
+    this.x += this.vx;
+    this.y += this.vy;
+  }
+
+  /** `alpha` of the way through the last step. */
+  at(alpha) {
+    return [this.wasX + (this.x - this.wasX) * alpha, this.wasY + (this.y - this.wasY) * alpha];
+  }
+}
+
+export const ZOOM = {
+  hold: 6, // steps it stays right in, before it eases out for the rest of its life
+  aside: 1.6, // how far it goes to the side of the shot for how far it goes in
+  stiff: 0.2, // the spring that takes the picture there: most of the way in 6 steps, and never past it
+  damp: 0.9,
+};
+
+/** The camera closing in on something for a moment: how far off its shot it is, [right, down, in], in wu and a share of the width. */
+export class Zoom {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.on = null; // { x, y, amount, life, age }
+    this.now = [0, 0, 0];
+    this.was = [0, 0, 0];
+    this.speed = [0, 0, 0];
+  }
+
+  /** In on (x, y) by `amount` of the width, for `life` steps; not while it is on something that matters more. */
+  start(x, y, amount, life) {
+    if (this.on && this.on.amount > amount && this.on.age < this.on.life / 2) return;
+    this.on = { x, y, amount, life, age: 0 };
+  }
+
+  /** `shot`: the one it is off from, { x, y }. From one thing to the next it goes without a jump. */
+  step(shot) {
+    let to = [0, 0, 0];
+    if (this.on) {
+      const { x, y, amount, life, age } = this.on;
+      const out = Math.max(0, Math.min(1, (age - ZOOM.hold) / (life - ZOOM.hold)));
+      const k = amount * (1 - out * out * (3 - 2 * out));
+      to = [(x - shot.x) * k * ZOOM.aside, (y - shot.y) * k * ZOOM.aside, k];
+      if (++this.on.age >= life) this.on = null;
+    }
+    this.was = [...this.now];
+    this.now = this.now.map((v, i) => {
+      this.speed[i] += ZOOM.stiff * (to[i] - v) - ZOOM.damp * this.speed[i];
+      return v + this.speed[i];
+    });
+  }
+
+  /** `alpha` of the way through the last step. */
+  at(alpha) {
+    return this.now.map((v, i) => this.was[i] + (v - this.was[i]) * alpha);
+  }
+}
+
+export const WAKE = {
+  from: 11, // wu in one step from which a body in flight trails smoke...
+  full: 34, // ...and at which it is thickest
+  gap: 11, // wu from one puff to the next
+};
+
+/**
+ * What whoever has been sent flying leaves behind them this step, or null: { k (how thick, 0 to 1),
+ * dir (radians, up is +), puffs: [[x, y], ...] (up is +y), off: whether they have only just been let go }.
+ * `held`: whether they were still frozen by the blow a step ago.
+ */
+export function wakeOf(f, held = false) {
+  if (f.out || f.state !== 'hitstun' || f.frozen || f.hitpause > 0 || f.grabbedBy) return null;
+  const [dx, dy] = [f.x - f.prevX, f.prevY - f.y];
+  const went = Math.sqrt(dx * dx + dy * dy);
+  if (went < WAKE.from) return null;
+  const middle = f.p.ecbHeight * 0.45;
+  const n = Math.min(5, Math.max(1, Math.round(went / WAKE.gap)));
+  const puffs = [];
+  for (let i = 0; i < n; i++) puffs.push([f.prevX + (dx * i) / n, middle - f.prevY + (dy * i) / n]);
+  return { k: clamp((went - WAKE.from) / (WAKE.full - WAKE.from), 0, 1), dir: Math.atan2(dy, dx), puffs, off: held };
+}

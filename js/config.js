@@ -12,6 +12,13 @@ export const LOOP = {
   // A step may run up to this early, so rAF jitter on a 60 Hz display gives 1 step per frame
   // instead of alternating 0 and 2.
   slopMs: 1,
+  // Screens that are followed rather than timed: pictures a step (60, 120 and 240 Hz). How quickly it
+  // makes up its mind, and how far off steady the pictures may come, on average, for that to begin and
+  // to go on (shares of a picture's time).
+  rates: [1, 2, 4],
+  settle: 0.08,
+  steady: 0.07,
+  unsteady: 0.12,
 };
 
 /**
@@ -50,7 +57,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 12,
+  protocol: 13,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -135,9 +142,20 @@ export const UI_KEYS = {
  */
 export const COMBAT = {
   hitstunPerSpeed: 2.8, // frames the victim can't act, per wu/frame of launch speed
-  hitpauseBase: 2, // frames both fighters freeze on every hit...
-  hitpausePerSpeed: 0.4, // ...plus this many per wu/frame of launch speed...
-  hitpauseMax: 16, // ...up to this
+  // The freeze of a hit is its weight: both fighters stand still this many frames (nobody else does,
+  // and it is the same for both, so it gives neither of them any time)...
+  hitpauseBase: 3,
+  hitpausePerDamage: 0.4, // ...plus this many per 1% of damage it did...
+  hitpausePerSpeed: 0.2, // ...and per wu/frame of launch speed...
+  hitpauseMax: 18, // ...up to this
+  // A shot freezes only whoever it hits, which is time for the other: by its launch alone, and less.
+  shotPauseBase: 2,
+  shotPausePerSpeed: 0.4,
+  // A hard launch starts with a snap: for every wu/frame above snapSpeed, snapPerSpeed of the first
+  // steps of the flight go by two to a step (at most snapMax). The path and where it ends are the same.
+  snapSpeed: 12,
+  snapPerSpeed: 0.5,
+  snapMax: 6,
   // Weight: launch speed × 2·weightRef / (weightRef + weight). With weightRef 100, a weight-100
   // fighter is ×1, 150 (heavy) ×0.8, 70 (light) ×1.18. See launchSpeed in combat.js.
   weightRef: 100,
@@ -390,20 +408,28 @@ export const CHARACTERS = {
     // Ground
     runSpeed: 8,
     runAccel: 1.2,
-    runBurst: 0.6, // the first run frame starts at this share of runSpeed (no slow ramp from a standstill)
-    turnAccel: 2.2, // used while the input points against the current velocity
-    groundFriction: 0.9,
+    runBurst: 0.7, // the first run frame starts at this share of runSpeed (no slow ramp from a standstill)
+    turnAccel: 3.8, // braking while the way held is against the way it is going...
+    turnBurst: 0.6, // ...and this share of runSpeed the other way as soon as that is done
+    stopFriction: 1.9, // braking with nothing held: about four frames from a full run
+    groundFriction: 0.9, // sliding: in a move, behind a shield, struck
 
     // Air: floaty. A full hop is airborne about 1.1 s.
     gravity: 0.42,
     maxFallSpeed: 8,
     fastFallSpeed: 13, // a fresh ▼ press at or past the peak drops at this speed
     airSpeed: 6,
-    airAccel: 0.6,
-    airFriction: 0.1, // also bleeds off speed above airSpeed
+    airAccel: 0.75,
+    airStop: 0.45, // pulling up in the air with no direction held (not in a move, nor after being hit)
+    airFriction: 0.1, // the rest of the time: launched, in a move, and above airSpeed
+    // Coming down from its own jump over something to land on, with jump let go: × gravity and
+    // × maxFallSpeed. Held, it floats down as ever.
+    dropGravity: 1.5,
+    dropSpeed: 1.1,
 
     // Jumping
-    jumpsquatFrames: 4, // grounded crouch before leaving the ground
+    jumpsquatFrames: 3, // grounded crouch before leaving the ground
+    tapFrames: 2, // let go of jump up to this many frames after leaving the ground, it is still a short hop
     fullHopVelocity: 13, // apex about 210 wu: clears the side platforms (140 up)
     shortHopVelocity: 8.4, // apex about 90 wu: does not reach them
     jumpMomentumKeep: 0.8, // share of ground speed carried into a jump
@@ -418,7 +444,7 @@ export const CHARACTERS = {
     helplessLandFrames: 12, // `landing` after falling helpless
 
     dropNudge: 2, // how far below a pass-through platform a drop starts
-    inputBufferFrames: 5, // a jump/attack/special/shield press waits this long for a state that can use it
+    inputBufferFrames: 7, // a jump/attack/special/shield press waits this long for a state that can use it
 
     // Where attacks can land: centre relative to the feet and size, like a move's hitbox. Matches
     // the drawn body (about 40 × 78), so it is a little wider than the collision box.
@@ -871,14 +897,17 @@ CHARACTERS.kettle = withBodyBoxes({
   weight: 145,
   runSpeed: 6.2,
   runAccel: 0.9,
-  turnAccel: 1.6,
+  turnAccel: 2.5,
+  stopFriction: 1.15, // so much of him takes a moment longer to stop
   groundFriction: 0.8,
   gravity: 0.5,
   maxFallSpeed: 9.5,
+  dropSpeed: 1,
   fastFallSpeed: 14.5,
   airSpeed: 4.8,
-  airAccel: 0.45,
-  jumpsquatFrames: 5,
+  airAccel: 0.55,
+  airStop: 0.3,
+  jumpsquatFrames: 4,
   fullHopVelocity: 12.6, // apex about 160 wu: just clears the side platforms
   shortHopVelocity: 8,
   doubleJumpVelocity: 11,
@@ -1252,12 +1281,14 @@ CHARACTERS.pip = withBodyBoxes({
   weight: 78,
   runSpeed: 10,
   runAccel: 1.6,
-  turnAccel: 2.8,
+  turnAccel: 4.8,
+  stopFriction: 2.7,
   gravity: 0.38,
   maxFallSpeed: 7,
   fastFallSpeed: 12,
   airSpeed: 7,
-  airAccel: 0.8,
+  airAccel: 1,
+  airStop: 0.6,
   jumpsquatFrames: 3,
   fullHopVelocity: 12.2,
   shortHopVelocity: 7.8,
@@ -1579,14 +1610,17 @@ CHARACTERS.slugger = withBodyBoxes({
   weight: 125,
   runSpeed: 6.8,
   runAccel: 1,
-  turnAccel: 1.8,
+  turnAccel: 2.9,
+  stopFriction: 1.35,
   groundFriction: 0.85,
   gravity: 0.48,
   maxFallSpeed: 9,
+  dropSpeed: 1,
   fastFallSpeed: 14,
   airSpeed: 5.2,
-  airAccel: 0.5,
-  jumpsquatFrames: 5,
+  airAccel: 0.62,
+  airStop: 0.35,
+  jumpsquatFrames: 4,
   fullHopVelocity: 13.1, // apex about 180 wu
   shortHopVelocity: 8.2,
   doubleJumpVelocity: 11.8,
@@ -1966,12 +2000,14 @@ CHARACTERS.looks = withBodyBoxes({
   weight: 88,
   runSpeed: 9.4,
   runAccel: 1.45,
-  turnAccel: 2.6,
+  turnAccel: 4.4,
+  stopFriction: 2.4,
   gravity: 0.43,
   maxFallSpeed: 8,
   fastFallSpeed: 13,
   airSpeed: 6.6,
-  airAccel: 0.7,
+  airAccel: 0.87,
+  airStop: 0.52,
   jumpsquatFrames: 3,
   fullHopVelocity: 12.6,
   shortHopVelocity: 8,
@@ -2303,12 +2339,14 @@ CHARACTERS.napoleon = withBodyBoxes({
   weight: 86,
   runSpeed: 8.4,
   runAccel: 1.4,
-  turnAccel: 2.5,
+  turnAccel: 4.2,
+  stopFriction: 2.1,
   gravity: 0.42,
   maxFallSpeed: 8,
   fastFallSpeed: 13,
   airSpeed: 6.2,
-  airAccel: 0.65,
+  airAccel: 0.8,
+  airStop: 0.5,
   jumpsquatFrames: 3,
   fullHopVelocity: 12.6,
   shortHopVelocity: 8,
@@ -2672,13 +2710,15 @@ CHARACTERS.professor = withBodyBoxes({
   weight: 100,
   runSpeed: 7.1,
   runAccel: 1.15,
-  turnAccel: 2.1,
+  turnAccel: 3.5,
+  stopFriction: 1.6,
   gravity: 0.35,
   maxFallSpeed: 6.8,
   fastFallSpeed: 12,
   airSpeed: 6.1,
-  airAccel: 0.62,
-  jumpsquatFrames: 4,
+  airAccel: 0.75,
+  airStop: 0.42,
+  jumpsquatFrames: 3,
   fullHopVelocity: 11.8,
   shortHopVelocity: 7.6,
   doubleJumpVelocity: 10.8,
@@ -3556,7 +3596,7 @@ export const MUTATORS = {
   ice: {
     name: 'ICE RINK',
     blurb: 'The floor is slippery: no stopping on a dime',
-    stats: { groundFriction: 0.12, runAccel: 0.5, turnAccel: 0.35 },
+    stats: { groundFriction: 0.12, stopFriction: 0.06, runAccel: 0.5, turnAccel: 0.2, turnBurst: 0 },
   },
 };
 
@@ -3626,7 +3666,7 @@ export const HAZARDS = {
     maxTilt: 0.32, // radians each way
     tipRate: 0.012, // radians per frame: the slow tip under a fighter's weight
     slamRate: 0.16, // radians per frame: a slam (about 4 frames end to end)
-    slamSpeed: 7.5, // landing speed (wu/frame) that slams
+    slamSpeed: 7.8, // landing speed (wu/frame) that slams
     catapult: 16, // launch speed up for the rider of a slam...
     catapultPerSpeed: 0.6, // ... plus this × the slammer's landing speed over slamSpeed
     catapultMax: 24,

@@ -202,7 +202,8 @@ export class Reeling extends Grapple {
     const most = Math.min(REEL.spin[2], REEL.spin[0] + REEL.spin[1] * speed);
     const way = Math.abs(arm) < 0.3 ? -Math.sign(dx || 1) : Math.sign(arm);
     const spin = way * (0.45 + 0.55 * Math.abs(arm)) * most;
-    this.blow = { spin, feet: f.grounded ? { ftR: p.ftR.clone(), ftL: p.ftL.clone() } : null };
+    const step = { x: f.x - (f.prevX ?? f.x), y: (f.prevY ?? f.y) - f.y, z: 0 }; // (the body comes along with it: grapple3d.js)
+    this.blow = { spin, feet: f.grounded ? { ftR: p.ftR.clone().add(step), ftL: p.ftL.clone().add(step) } : null };
     Object.assign(this, { reels: true, daze: limp ? 1 : daze(speed), wake: 0, fell: false, roused: false, floored: false, left: null, height: null, turn: Math.sign(spin) });
   }
 
@@ -230,7 +231,10 @@ export class Reeling extends Grapple {
       prev[name].z = p[name].z;
     }
     this.blow = null;
+    // From where they were: with the first step of the flight, not one behind it.
     this.catchUp(f, false);
+    this.off.x += f.x - (f.prevX ?? f.x);
+    this.off.y -= f.y - (f.prevY ?? f.y);
   }
 
   carry(f, game) {

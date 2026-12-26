@@ -130,6 +130,13 @@ clipBtn.addEventListener('click', () => clips.save(app.device === 'touch'));
 const keyboards = inputs.slice(0, 2).map((s) => attachKeyboard(s, {}));
 // Gamepad n drives slot n's InputState (pad 1 → P1 ...), next to the keyboard and touch.
 const gamepads = new Gamepads(inputs);
+gamepads.rumbles = flag('rumble') !== false;
+/** Whose fighter each InputState (so each pad) plays: ids, null for one that isn't played from here. */
+const playedHere = (game) => {
+  const seats = app.mode === 'online' ? app.online?.spec?.players : null;
+  if (seats) return game.fighters.filter((_, i) => seats[i].seat === app.online.seat).map((f) => f.id);
+  return game.fighters.map((f) => (f.kind === 'player' ? f.id : null));
+};
 
 // ---- Shared state ---------------------------------------------------------------
 // One object the screens (screens.js) and this file both read and change. Picks are per slot and
@@ -823,6 +830,7 @@ const loop = startLoop({
     }
     renderer.addEvents(events, game.frame, game); // effects, particles, a step of the ragdolls
     sound.playEvents([...renderer.takeCues(), ...events], game.frame); // a KO hit's boom first
+    if (screen === 'match') gamepads.feel(events, playedHere(game));
     debug.onStep(frames);
   },
   // Online the others play on, so this page does too; a replay or a menu can wait.

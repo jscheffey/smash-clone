@@ -9,6 +9,12 @@ InputState and actions, keyboard bindings (one and two players), gamepads, the t
   keyboard and touch. Standard mapping: stick/d-pad move (stick up is also jump, a firm push),
   A attack, B special, X/Y jump, LB/RB/LT/RT shield; Start confirms and Back leaves in menus. Pads
   also drive the title (d-pad + A), the select (their own slot) and the winner screen.
+- **Rumble** (js/rumble.js, pure: `rumbleFor(events, id)` → `{ strong, weak, ms }`): a pad shakes for the blows its
+  own player lands and, harder, for those they take, by the blow's `heft` (js/impact.js), and for throws, pummels, blows on a
+  shield, hard landings and knockouts. `Gamepads.feel(events, ids)` is called once a step in a match with who plays from here. Only a
+  pad touched in the last 20 seconds shakes, and a light knock never cuts a hard one short (a new effect replaces the
+  one playing). Works in Chrome, Edge and Safari on a Mac (`vibrationActuator.playEffect`); elsewhere nothing happens.
+  `?rumble=0` turns it off. Not tried on a real pad.
 - Devices only report held actions: `input.set(source, action, held)`. Actions: `left, right, up,
   down, jump, attack, special, shield`. `InputState.sample()` is called once per step and returns
   `{ dirX, dirY, up, down, jump, attack, special, shield, upPressed, downPressed, jumpPressed,

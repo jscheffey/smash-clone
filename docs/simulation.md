@@ -6,6 +6,13 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
 - **Fixed 60 Hz.** `FixedStepper` converts rAF time into whole 1/60 s steps (gaps over 100 ms are
   clamped, and a 1 ms slop absorbs vsync jitter). The renderer interpolates each fighter from
   `prevX/prevY` to `x/y` by `alpha`. Gameplay never uses elapsed real time.
+  - **Screens it follows.** By the clock alone a 60 Hz screen always shows the state *before* the newest
+    one: the step runs as its time comes up, and `alpha` is then about 0. So while pictures come steadily at
+    60, 120 or 240 Hz (`LOOP.rates`: one, two or four a step; how steady: `LOOP.steady`/`unsteady`) the stepper
+    counts pictures instead (`rate`, `shown`): one step to every so many, and `alpha` is 1 at the last of
+    them. A press is on screen a picture sooner. Every other screen (75, 144 Hz, or one that stutters) goes by
+    the clock as before, with no jump on the way over. Online matches always do (`follow` is false while
+    `whileHidden()` is true): they have to keep the same time as other people's.
 - **Units:** distance in world units (wu), time in frames, speed in wu/frame. +y is down. The
   origin is the centre of the main platform's top. A fighter's `(x, y)` is its feet.
 - **Players.** `new Game({ players })`: 1 (default) is player + an `opponent` (`'dummy'` by default,
@@ -28,12 +35,30 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
   state (`attack`, `landing`, `hitstun`, `roll`, `airdodge`) that ends hands over *before* that
   frame's state logic runs, so there are no dead frames. Physics constants and frame data are per
   character, in `CHARACTERS` in `config.js` (see [characters.md](characters.md)).
-  - **Floaty physics** (brawler: gravity 0.42, maxFallSpeed 8, fastFallSpeed 13, airSpeed 6).
-    Measured by `node tools/numbers.js`: full hop 208 wu, 66 frames airborne (1.1 s); short hop
-    88 wu, 41 frames; double jump 177 wu; a full hop fast-fallen at the peak lands after 47 frames.
+  - **Tight on the ground, floaty by choice** (John, 2026-12-25: "Movement should feel tight and responsive
+    and natural"; he also asked for floaty jumps, 2026-12-19). All of it is `walk`, `updateAir` and `drift` in
+    fighter.js, and numbers per character:
+    - *Stopping* (nothing held): `stopFriction` (Chud 1.9, Juice Boy 1.15: the heavy take a moment longer).
+      A full run stops in 4 or 5 frames and about 10 wu at the demolition site's slower pace; it was 7 to 9 frames
+      and 15 to 25 wu. `groundFriction` is only for sliding: in a move, behind a shield, struck.
+    - *Turning round at a run*: `turnAccel` (3.8), and the moment that has it standing, off the other way at
+      `turnBurst` (0.6) × `runSpeed`: 90% of full speed after 4 or 5 frames, where it was 8 or 9.
+    - *Letting go in the air*: `airStop` (0.45) pulls it up in about 10 frames. `airFriction` (0.1) is left for
+      moves, for whoever has been sent flying (`launched`, until they land, jump or drop through), and above air speed.
+    - *Coming down*: from a jump of its own, with jump let go and a floor under it, gravity is ×`dropGravity`
+      (1.5) and the fall at most ×`dropSpeed` (1.1). **Holding jump floats** down as ever. Never over a hole, nor
+      after a blow, so getting back to the stage is no harder (`comingDown`).
+    - A plain landing (`landing` for up to `landFrames`) runs straight on or stops, as the way held says; only a
+      move's landing lag skids.
+    - Something that drags at a grounded fighter (the Professor's well) sets `pulled` for the step, and it
+      can't dig in against that.
+  - **Jumps** (brawler: gravity 0.42, maxFallSpeed 8, fastFallSpeed 13, airSpeed 6). Measured by
+    `node tools/numbers.js`: full hop 208 wu, 66 frames airborne (1.1 s) with jump held, 62 let go at the top; short
+    hop 88 wu, 37 frames; double jump 177 wu; a full hop fast-fallen at the peak lands after 47 frames.
     Side platforms are 140 wu up: a full hop reaches them, a short hop doesn't.
-  - Jumpsquat is 4 frames. If jump is still held when it ends, the fighter does a full hop,
-    otherwise a short hop.
+  - Jumpsquat is 3 frames (4 for the two heavy ones). Let go before it ends, or up to `tapFrames` (2) frames after
+    leaving the ground (`fighter.tapFrames`: the rise is cut to what a short hop's would be), it is a short hop,
+    otherwise a full one: a quick tap is one however late in the crouch it ends.
   - **Short-hop aerial:** attack pressed with jump (the same frame, or up to `jumpAttackWindow` (1)
     frame into jumpsquat) forces a short hop and starts the aerial on the takeoff frame, aimed by
     the direction held then (`fighter.hopAttack`). Up + attack is still the up strong (tap-jump).
@@ -43,22 +68,23 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
     jump: an instant full hop that keeps the double jump (event `jump` with `coyote: true`). Not
     after a jump, a drop-through, a roll or a launch.
   - **Run-start burst:** the first `run` frame from a standstill sets the speed to `runBurst`
-    (0.6) × `runSpeed` toward the held direction, then `runAccel` takes it the rest of the way
-    (full speed in 3–5 frames for every character). Turning around in a run still uses `turnAccel`.
+    (0.7) × `runSpeed` toward the held direction, then `runAccel` takes it the rest of the way
+    (full speed in 3–4 frames for every character).
   - Press to response (tests/response.test.js, through `InputState` like the page): attack,
     special and shield change state on the press step, the run moves on it, jump enters
     jumpsquat on it and leaves the ground `jumpsquatFrames` later; a move's first hitbox is out
     on its startup frame.
   - One air jump (the double jump), restored on landing. Walking off an edge keeps it.
-  - Jump, attack, special and shield presses are buffered for 5 frames. Buffers don't run down
+  - Jump, attack, special and shield presses are buffered for `inputBufferFrames` (7). Buffers don't run down
     during hit-pause or `landing`, so a press made during landing lag comes out on the first free frame.
     An attack or special remembers the direction it was pressed with (`aimX`, `aimY`; `aim`): let go
     of before the move can start, it still counts, unless another one is held by then.
   - A *fresh* down press while standing on a pass-through platform drops through it. Holding down
     does not. A buffered attack beats the drop (down + attack is the down strong).
   - **Fast-fall:** in `air`, an aerial `attack` or `helpless`, a fresh down press while `vy >= 0`
-    sets `fastFalling`: vy becomes `fastFallSpeed`, which is also the fall cap. Cleared by landing,
-    a double jump or a hit. Event `fastfall`.
+    sets `fastFalling`: vy becomes `fastFallSpeed`, which is also the fall cap. Pressed up to
+    `inputBufferFrames` before the top of the jump it waits for it (`downBuffer`; a ▼ attack uses it up).
+    Cleared by landing, a double jump or a hit. Event `fastfall`.
   - **Landing lag:** touching down from `air`/`airdodge` → `landing` for `landFrames` (2); during
     an aerial or air special → the move's `landingLag` (or `onLand` starts another move); from
     `helpless` → `helplessLandFrames` (12). `landing` takes no actions; `fighter.landingFrames` is
@@ -76,6 +102,8 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
     `strength`). Slower impacts land (and skid) as normal. Each bounce is lower, so it settles.
     It ends after `hitstunFrames`, counted once the hit-pause is over. A jump or attack pressed
     near the end of hitstun is buffered as usual and acts on the first free frame.
+  - **Snap:** the first steps of a hard launch (`applyHit({ snap })`, [combat.md](combat.md)) go by two at a time
+    (`flyOn`): the same path and the same end, sooner. A bounce, a splat or the end of hitstun ends it.
   - **Hit-pause** (`hitpause > 0`) freezes a fighter completely: position, `stateFrame` and timers.
     Presses still fill the buffers, and the buffers don't run down while frozen. `frozen` records
     that the latest step was spent frozen. `resolveHits` checks it rather than `hitpause`, which

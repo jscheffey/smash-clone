@@ -59,7 +59,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Bugs: `node tools/soak.js [site|airport|classic] [n] [seed]` (random matches; also in Bun, Safari's engine). Combos: `node tools/combos.js` (which second hits are real).
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss] [people]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
-  `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`, `napoleon`, `professor`), `?stage=construction`, `?music=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
+  `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`, `napoleon`, `professor`), `?stage=construction`, `?music=0`, `?rumble=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
   `?gauntlet` (`=6`: from the boss), `?fallback=0` (3D never hands over to 2D), `?netsim=120` (VS CPU as an online match over a fake 120 ms link), `?server=http://127.0.0.1:8787` (a local room server), `?room=CODE`, `?rtc=0`.
   `window.__game` exposes the game; `__game.loop.stop()` then `game.step(frames)` and
   `renderer.draw(game, 1)` give frame-exact screenshots. All of it: [docs/dev.md](docs/dev.md).
@@ -74,7 +74,7 @@ style.css             full-screen layout, touch buttons (sizes/positions), safe-
 manifest.webmanifest  Add to Home Screen: fullscreen, landscape
 js/main.js     entry point: starting matches, the step loop, online glue (room → session → link), resize/DPR, URL flags, view keys, window.__game
 js/screens.js  the screens' DOM: title, character select and rules, winner, tutorial prompt, the online room screen; settings; menu keys and gamepads
-js/loop.js     FixedStepper (pure accumulator) + startLoop (requestAnimationFrame driver)
+js/loop.js     FixedStepper (pure accumulator; in step with a steady 60, 120 or 240 Hz screen) + startLoop (requestAnimationFrame driver)
 js/config.js   every tunable: physics, moves, combat rules, key bindings, loop and render settings
 js/input.js    InputState (pure), NO_INPUT, keyboard listeners
 js/touch.js    on-screen buttons and tap toggles
@@ -146,7 +146,9 @@ js/demolition/report.js the match report and machine test as text (pure); report
 js/demolition/gear.js  shots, and what fighters set down there (hat, cannon, holes, bubble), pooled (cosmetic)
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
-js/demolition/alive.js  what fighters notice: looking, ducking, teetering, slumping, windmilling (cosmetic)
+js/demolition/alive.js  what fighters notice: looking, ducking, teetering, slumping, windmilling; their weight in starts, stops and turns (cosmetic)
+js/demolition/blows.js  what a landed blow does to the picture: the camera's knock and zoom, smoke behind a body in flight (pure, cosmetic)
+js/demolition/scuffs.js when feet dig in: stops, turns, starts (pure, cosmetic)
 js/demolition/marks.js  soot, dust, blue and scuffs on the fighters (cosmetic)
 js/demolition/steady.js how good a picture this machine can keep up with (pure, cosmetic)
 js/demolition/warm.js  draws everything once on the loading screen, so that nothing is built mid-fight
@@ -178,13 +180,15 @@ js/professor3d.js the well, Critical Mass, note, holes and bubble in 3D, and a b
 js/sage.js     the Professor's stand-in 2D art, props, shots, holes and bubble
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
 js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
-js/music.js    Music + TRACKS: a synthesised loop per stage and the menus, faster in overtime (notesAt, trackFor, musicPace are pure)
+js/impact.js   heft: how heavy a blow is, for the picture, the sound and the pad; blow: what it sounds like, sample by sample (pure)
+js/music.js    Music + TRACKS: a synthesised loop per stage and the menus, faster in overtime, stepping back for a heavy blow (notesAt, trackFor, musicPace are pure)
 js/clip.js     ClipRecorder: records the final KO's instant replay as a WebM/MP4 clip for the results screen
 js/debug.js    DebugOverlay
 js/matchstats.js  MatchStats / formatStats: the ?stats playtest recorder (KOs, damage per second, overtime share)
 js/items.js    ItemManager + Item: drops, physics and effects of the bomb, soap, spring, anvil and glove; itemHit (pure)
 js/mutators.js mutateCharacter / mutateCombat / mutateMechanics / pickMutator: one silly rule per match (pure)
-js/gamepad.js  Gamepads: Gamepad API polling, standard mapping (padActions), pad n → InputState n, menu edges
+js/gamepad.js  Gamepads: Gamepad API polling, standard mapping (padActions), pad n → InputState n, menu edges, rumble
+js/rumble.js   rumbleFor: how a pad shakes for its player's blows (pure, cosmetic)
 js/gauntlet.js GauntletRun + FightTracker: the Gauntlet's six fights, continues, score, best KO (pure)
 js/tutorial.js Lesson + LESSON: the 60-second tutorial's steps and their completion checks (pure)
 js/snapshot.js snapshotGame/restoreGame (Game.snapshot/restore), cloneData, encode/decodeSnapshot, checksum (pure)

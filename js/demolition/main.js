@@ -49,6 +49,7 @@ document.body.classList.toggle('touch', touch);
 const inputs = [new InputState(), new InputState()];
 const keyboards = inputs.map((s) => attachKeyboard(s, {}));
 const gamepads = new Gamepads(inputs);
+gamepads.rumbles = params.get('rumble') !== '0';
 const sound = new Sound();
 sound.attach();
 if (params.has('mute')) sound.setMuted(params.get('mute') !== '0');
@@ -401,6 +402,8 @@ function present(events) {
   if (view.struck && screen !== 'menu' && screen !== 'online') siteAudio.lamps();
   if (view.sting) siteAudio.sting();
   siteAudio.thud(view.thud, game.frame);
+  siteAudio.scuff(view.scuffed, game.frame);
+  if (screen === 'match') gamepads.feel(events, view.mine);
   // The key reminder gets out of the way once the fight is going.
   if (screen === 'match' && mode !== 'practice' && game.frame >= hintFor) $('hint').classList.add('gone');
   music.update(screen === 'menu' || screen === 'online' ? 'menu' : game.phase === 'over' ? null : venue.music, game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);

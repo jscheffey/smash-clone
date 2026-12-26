@@ -60,6 +60,6 @@ export function onlineAirportGame(spec) {
 }
 
 // Bump when the airport's rules change in code; changes to the numbers are caught by the hash.
-const PROTOCOL = 11;
+const PROTOCOL = 12;
 
 export const AIRPORT_BUILD = checksum({ page: 'airport', protocol: PROTOCOL, game: BUILD, ROSTER, RULES, ELBOW, BOWL, GATE, TIMES, ENGINE, BUGGY, ROLL, SLIDE, PROPS, CARRY, LUG, FETCH, HAUL, PACES });

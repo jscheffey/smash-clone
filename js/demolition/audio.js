@@ -43,6 +43,12 @@ const CLANG = (s, k) => {
 };
 
 const SITE_SOUNDS = {
+  // Somebody comes down on the floor, or into a wall: a body, not a spring.
+  bounce: (s, e) => {
+    const k = clamp(((e.strength ?? 8) - 5) / 20, 0, 1);
+    s.blow(0.2 + 0.7 * k, { gain: 0.45 + 0.45 * k, pitch: 0.8, cut: 520 + 500 * k });
+    if (k > 0.3) rattle(s, Math.round(2 + 4 * k), 0.3, 0.1 * k, 1500, 0.03);
+  },
   // Tonnes of iron landing on something: a deep knock, a clank that rings, the chain rattling.
   ballhit: (s, e) => {
     const k = clamp((e.strength ?? 8) / 11, 0.35, 1);
@@ -208,6 +214,15 @@ export class SiteAudio {
     s.tone({ type: 'sawtooth', f0: 98, f1: 120, dur: 1.3, gain: 0.035, delay: 0.2 });
   }
 
+  /** Soles dug into the floor, to stop or to turn round at a run. */
+  scuff(k, frame) {
+    const s = this.sound;
+    if (!(k > 0) || !s.ready) return;
+    if (frame >= (this.scuffAt ?? 0) && frame - (this.scuffAt ?? -99) < 9) return;
+    this.scuffAt = frame;
+    s.noise({ filter: 'bandpass', f0: rand(900, 1250), f1: 480, q: 0.9, dur: 0.07 + 0.05 * k, gain: 0.05 + 0.05 * k });
+  }
+
   /** Rubble coming down, `weight` 0..1. */
   thud(weight, frame) {
     const s = this.sound;
@@ -221,8 +236,8 @@ export class SiteAudio {
 
   play(events, frame) {
     const s = this.sound;
-    // The blast has its own sound here.
-    s.playEvents(events.filter((e) => e.type !== 'boom' && e.type !== 'ballswing'), frame);
+    // The blast has its own sound here, and so has anybody coming down.
+    s.playEvents(events.filter((e) => e.type !== 'boom' && e.type !== 'ballswing' && e.type !== 'bounce'), frame);
     if (!s.ready) return;
     for (const e of events) {
       const fn = SITE_SOUNDS[e.type];

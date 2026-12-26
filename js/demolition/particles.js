@@ -163,6 +163,7 @@ export class Particles {
       white: colour(0xfff2d8, 2.6),
       spark: colour(0xffd070, 3.5),
       blue: colour(0x7ec8ff, 2.6),
+      smoke: colour(0xfff3e4, 1.15), // off a body in flight
     };
     // A fireball's life: white-hot, orange, a dull red, then smoke.
     this.flame = [[0, colour(0xffdc98, 3.4)], [0.05, colour(0xff9c24, 3)], [0.34, colour(0xe0480e, 2)], [0.66, colour(0x4a1c10)], [1, colour(0x3a3230)]];
@@ -216,6 +217,18 @@ export class Particles {
         color,
         drag: 0.9,
         gravity: -0.02,
+      });
+    }
+  }
+
+  /** Dust thrown up ahead of feet that dig in, or behind a pair setting off: low, and all one way (`dir`). */
+  skid(x, y, dir, k) {
+    for (let i = 0; i < 3 + 4 * k; i++) {
+      this.emit(this.smoke, {
+        x: x + rand(-8, 8), y: y + rand(0, 5), z: rand(-14, 30),
+        vx: dir * rand(1.2, 4.4) * (0.7 + 0.4 * k), vy: rand(0.1, 1.1) * (0.6 + 0.5 * k), vz: rand(-0.4, 0.8),
+        from: rand(5, 9), to: rand(15, 27) * (0.75 + 0.35 * k), life: rand(16, 30), alpha: rand(0.24, 0.42),
+        color: this.colours.dust, drag: 0.88, gravity: -0.015, rise: 1,
       });
     }
   }
@@ -341,7 +354,7 @@ export class Particles {
     this.sparks(x, y, Math.round(4 + 14 * k), 6 + 9 * k, { dir, spread: 0.8, size: 4.2, color: look?.body ?? this.colours.spark });
     this.sparks(x, y, Math.round(4 + 8 * k), 4 + 4 * k);
     if (k > 0.45) {
-      this.star(x, y, 26 + 32 * k, 6 + Math.round(2 * k));
+      this.star(x, y, 26 + 32 * k, 6 + Math.round(5 * k));
       for (let i = 0; i < 5; i++) {
         const a = dir + rand(-0.2, 0.2) + (i % 3 ? 0 : Math.PI);
         const s = rand(9, 20) * (0.6 + 0.5 * k) * (i % 3 ? 1 : 0.6);
@@ -354,6 +367,42 @@ export class Particles {
     }
     else this.ring(x, y, 10, 30 + 40 * k, 9, 0xfff0d0, 0.24);
     if (k > 0.75) this.lampAt(x, y, 220 * k);
+  }
+
+  /** The blow lets go of whoever it hit: a cloud where they were, thrown back the way they came. */
+  release(x, y, dir, k) {
+    for (let i = 0; i < 5 + 8 * k; i++) {
+      const a = dir + Math.PI + rand(-0.9, 0.9);
+      const s = rand(1, 5.5) * (0.7 + 0.6 * k);
+      this.emit(this.smoke, {
+        x: x + rand(-8, 8), y: y + rand(-14, 14), z: rand(-14, 18), vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        from: rand(10, 16), to: rand(26, 44) * (0.8 + 0.4 * k), life: rand(14, 26), alpha: 0.24 + 0.24 * k,
+        color: this.colours.smoke, drag: 0.84, gravity: -0.01, rise: 1,
+      });
+    }
+  }
+
+  /** The smoke a body in flight leaves behind it, at each of `puffs`, and streaks if it is a fast one. */
+  wake(puffs, dir, k) {
+    const [cos, sin] = [Math.cos(dir), Math.sin(dir)];
+    for (const [x, y] of puffs) {
+      const s = rand(0.4, 2);
+      this.emit(this.smoke, {
+        x: x + rand(-5, 5), y: y + rand(-8, 8), z: rand(-22, -4), vx: cos * s, vy: sin * s,
+        from: rand(13, 19) * (0.7 + 0.5 * k), to: rand(26, 40) * (0.7 + 0.6 * k), life: rand(16, 30) * (0.7 + 0.5 * k), alpha: 0.2 + 0.36 * k,
+        color: this.colours.smoke, drag: 0.92, gravity: -0.012, rise: 1,
+      });
+    }
+    if (k < 0.2) return;
+    for (let i = 0; i < 3; i++) {
+      const [x, y] = puffs[i % puffs.length];
+      const off = rand(-26, 26);
+      const s = rand(8, 15) * (0.6 + 0.6 * k);
+      this.emit(this.light, {
+        x: x - sin * off, y: y + cos * off, z: rand(-10, 20), vx: cos * s, vy: sin * s,
+        from: rand(1.8, 3), to: 0.8, life: rand(6, 11), color: this.colours.white, stretch: 7, drag: 0.86, alpha: 0.2 + 0.25 * k, rise: 1, fade: 1,
+      });
+    }
   }
 
   /** The ragged flash of a blow, `size` across, gone in `life` frames. */

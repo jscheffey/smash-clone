@@ -30,8 +30,8 @@ function standing(key, apart = 300) {
   const model = new FighterModel(THREE, MODELS_3D[key], glb(key), { height: L.height });
   root.add(model.object);
   const alive = new Alive(THREE, model, key);
-  const step = ({ events = [], alarms = [], move = true } = {}) => {
-    if (move) game.step([NO_INPUT]);
+  const step = ({ events = [], alarms = [], move = true, input = NO_INPUT } = {}) => {
+    if (move) game.step([input]);
     model.step(f, L, game.frame, {});
     alive.step(f, game, events, alarms);
     model.pose(f, L, 1);
@@ -157,6 +157,41 @@ for (const key of Object.keys(MODELS_3D)) {
     for (let i = 0; i < 50; i++) s.step();
     assert.ok(s.looks(bone).x < ahead - 0.3, `round toward them (${ahead} to ${s.looks(bone).x})`);
     assert.ok(s.looks(bone).z > 0.2, 'his face still to the camera');
+  });
+
+  test(`${name}: leans into a start, back against a stop, and across a turn, without a jump`, () => {
+    const s = standing(key, 700);
+    const top = key === 'kettle' ? 'chest' : 'head';
+    const right = { ...NO_INPUT, right: true, dirX: 1 };
+    const lean = () => (s.at(top).x - (s.at('footR').x + s.at('footL').x) / 2) / layoutOf(s.f).height;
+    let last = null;
+    let jump = 0;
+    const go = (input, n) => {
+      const leans = [];
+      for (let i = 0; i < n; i++) {
+        s.step({ input });
+        leans.push(lean());
+        const now = s.at(top);
+        if (last) jump = Math.max(jump, now.distanceTo(last));
+        last = now;
+      }
+      return leans;
+    };
+    // They sway where they stand, Chud most: about two seconds of it, there and back.
+    const mean = (xs) => xs.reduce((a, x) => a + x, 0) / xs.length;
+    const still = mean(go(NO_INPUT, 110));
+    const start = go(right, 24);
+    assert.ok(Math.max(...start.slice(0, 5)) > still + 0.05, `into it (${still.toFixed(2)}, then ${start.slice(0, 5).map((v) => v.toFixed(2))})`);
+    const pull = [];
+    for (let i = 0; i < 6; i++) {
+      go(NO_INPUT, 1);
+      pull.push(s.alive.now.pull);
+    }
+    assert.ok(Math.min(...pull) < -0.25, `back against it (${pull.map((v) => v.toFixed(2))})`);
+    go(NO_INPUT, 30);
+    const after = mean(go(NO_INPUT, 110));
+    assert.ok(Math.abs(after - still) < 0.02, `and then stands as before (${still.toFixed(3)}, ${after.toFixed(3)})`);
+    assert.ok(jump < 12, `the most in a step is ${jump.toFixed(1)}`);
   });
 
   test(`${name}: slumps when badly hurt`, () => {

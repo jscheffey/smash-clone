@@ -135,8 +135,9 @@ test('hit-pause freezes attacker and victim for exactly its length, longer for s
   const { game, p, d } = besideDummy();
   game.step(ATTACK);
   const hit = stepUntil(game, hitEvent(game));
-  const n = hitpauseFrames(hit.strength);
+  const n = hitpauseFrames(hit.strength, COMBAT, hit.damage);
   assert.ok(n > 0);
+  assert.equal(hit.pause, n);
   assert.deepEqual([p.hitpause, d.hitpause], [n, n]);
 
   const snapshot = () => [p.x, p.y, p.state, p.stateFrame, d.x, d.y, d.vx, d.vy, d.stateFrame];

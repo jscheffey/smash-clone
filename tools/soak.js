@@ -88,7 +88,7 @@ for (let seed = Number(first); seed < Number(first) + Number(count); seed++) {
         if (a !== b) report('played on differently after a rollback');
       }
       game.step(inputs);
-      if (game.frame % 30 === 0) hash = (Math.imul(hash, 31) + (checksum(game.snapshot()) | 0)) | 0;
+      if (game.frame % 30 === 0) hash = (Math.imul(hash, 31) + parseInt(checksum(game.snapshot()), 16)) | 0;
       const lost = game.fighters.find((f) => ![f.x, f.y, f.vx, f.vy, f.percent].every(Number.isFinite));
       if (lost) {
         report(`${lost.id} is nowhere: ${lost.x}, ${lost.y}`);

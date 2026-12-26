@@ -15,10 +15,10 @@
 import { timingOf } from './figure.js';
 
 export const FLOW = {
-  turn: 15, // steps to come right round, standing or running
+  turn: 10, // steps to come right round, standing or running: he is on his way back by then (Fighter.walk)
   strike: 3, // ...or up with a guard, or into a jump
   windUp: [0.55, 8], // ...or into a move, turning or not: this share of its wind-up, at most so many (its hit still lands where it should)
-  settle: 11, // out of one and into anything else
+  settle: 9, // out of one and into anything else
   carry: 2.5, // steps it takes what was moving to run down
   spin: 0.55, // radians a step that a somersault cut short is finished at
   limb: 0.8, // radians a step that an arm or a leg turns at most

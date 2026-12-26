@@ -10,8 +10,8 @@ const frame = (fields) => ({ ...NO_INPUT, ...fields });
 
 /**
  * One jump from standing: { height, airtime } (wu above the ground, frames off the ground).
- * kind: 'full' (jump held), 'short' (tapped), 'double' (full hop, double jump at the peak),
- * 'fastfall' (full hop, fast-fall at the peak).
+ * kind: 'full' (jump held all the way), 'released' (a full hop, jump let go at the peak), 'short'
+ * (tapped), 'double' (full hop, double jump at the peak), 'fastfall' (full hop, fast-fall at the peak).
  */
 export function jumpStats(kind = 'full', character = DEFAULT_CHARACTER) {
   const game = new Game({ characters: [character], opponent: null });
@@ -21,8 +21,8 @@ export function jumpStats(kind = 'full', character = DEFAULT_CHARACTER) {
   let doubleFrom = null;
   game.step(frame({ jump: true, jumpPressed: true }));
   for (let i = 0; i < 600; i++) {
-    const held = kind !== 'short';
-    let input = frame({ jump: held && i < 30 });
+    const held = kind === 'full' || (kind !== 'short' && f.vy <= 0);
+    let input = frame({ jump: held });
     if (f.state === 'air' && f.vy >= 0 && airtime > 0) {
       if (kind === 'double' && f.airJumpsLeft > 0) {
         input = frame({ jump: true, jumpPressed: true });

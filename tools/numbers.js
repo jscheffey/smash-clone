@@ -1,7 +1,7 @@
 // Prints the physics and KO numbers: `node tools/numbers.js`. See tools/measure.js.
 import { frameAdvantage, jumpStats, koPercent, throwKoPercent, throwResult } from './measure.js';
 
-for (const kind of ['full', 'short', 'double', 'fastfall']) {
+for (const kind of ['full', 'released', 'short', 'double', 'fastfall']) {
   const { height, airtime } = jumpStats(kind);
   console.log(`${kind.padEnd(9)} height ${String(height).padStart(4)} wu  airtime ${airtime} frames (${(airtime / 60).toFixed(2)} s)`);
 }

@@ -9,6 +9,7 @@ import { FighterModel, readGlb } from '../js/model3d.js';
 import { MODELS_3D } from '../js/models3d.js';
 import * as THREE from '../js/vendor/three.module.js';
 import { siteGame } from '../js/demolition/match.js';
+import { Fighters } from '../js/demolition/fighters.js';
 import { composed, daze, REEL, Reeling, riseRate, rousing } from '../js/demolition/reeling.js';
 
 const glb = (key) => {
@@ -162,3 +163,62 @@ test('knocked cold on the brink they lie over it, and do not slip off without th
     if (i > 45) assert.ok(body.active && body.p.hips.y + s.f.y > 0, `hips ${body.p.hips.y + s.f.y} at ${i}`);
   }
 });
+
+for (const key of Object.keys(MODELS_3D)) {
+  test(`${MODELS_3D[key].name}: shudders, as drawn, all through the freeze of a heavy blow`, () => {
+    const game = siteGame({ pace: 'slower', seed: 1, countdownFrames: 0, lineup: [{ kind: 'player', character: key }, { kind: 'dummy', character: key }] });
+    const f = game.fighters[0];
+    f.placeOnGround(-150, game.stage.byId.deck0);
+    game.fighters[1].placeOnGround(300, game.stage.byId.deck0);
+    const spec = MODELS_3D[key];
+    const fighters = new Fighters(THREE, { [key]: { spec, glb: glb(key) } }, new THREE.Scene());
+    const hang = { under: () => ({ x: 0, y: 0 }) };
+    const view = fighters.of(f, game);
+    const draw = (events = []) => {
+      fighters.step(game, events);
+      view.draw(f, game, 1, game.frame, hang);
+      view.root.updateWorldMatrix(true, true);
+      return view.model.bones.hips.getWorldPosition(new THREE.Vector3()).x;
+    };
+    for (let i = 0; i < 20; i++) {
+      game.step([NO_INPUT]);
+      draw();
+    }
+    f.applyHit({ vx: 20, vy: -6, hitstun: 60, facing: -1 });
+    f.freeze(16);
+    const xs = [draw([{ type: 'hit', id: f.id, x: f.x, y: f.y - 45, strength: 21, damage: 16, dir: 1, angle: 20 }])];
+    for (let i = 0; i < 13; i++) {
+      game.step([NO_INPUT]);
+      xs.push(draw());
+    }
+    assert.ok(f.hitpause > 0);
+    // Every step it is on the other side of where it was, the floppy body too, and less as it goes on.
+    const swing = xs.slice(2).map((x, i) => x - (xs[i] + xs[i + 1]) / 2);
+    for (let i = 5; i < 9; i++) assert.ok(swing[i] * swing[i + 1] < 0 && Math.abs(swing[i]) > 1.5, `${xs.map((x) => x.toFixed(1))}`);
+  });
+}
+
+for (const key of Object.keys(MODELS_3D)) {
+  test(`${MODELS_3D[key].name}: the body leaves with its fighter the moment a blow lets go, and stops with them when hit on the way`, () => {
+    const s = standing(key);
+    const { f } = s;
+    s.strike(0.6, 18, -14, { stun: 70 });
+    f.snap = 4;
+    while (f.hitpause > 0) s.step();
+    // As far as the fighter goes, step by step, the doubled ones too.
+    for (let i = 0; i < 8; i++) {
+      const was = s.at('hips');
+      s.step();
+      const now = s.at('hips');
+      const went = Math.hypot(now.x - was.x, now.y - was.y) / Math.hypot(f.x - f.prevX, f.y - f.prevY);
+      assert.ok(went > 0.7 && went < 1.4, `step ${i}: ${went.toFixed(2)} of the way`);
+    }
+    // Another blow: it has them where that step took them, not where they were before it.
+    const [was, x, y] = [s.at('hips'), f.x, f.y];
+    s.game.step([NO_INPUT]);
+    s.strike(0.6, -8, -8);
+    const now = s.at('hips');
+    const off = Math.hypot(now.x - was.x - (f.x - x), now.y - was.y - (y - f.y));
+    assert.ok(Math.hypot(f.x - x, f.y - y) > 14 && off < 7, `${off.toFixed(1)} behind`);
+  });
+}

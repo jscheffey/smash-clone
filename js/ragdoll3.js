@@ -147,6 +147,17 @@ export class Ragdoll3 {
     }
   }
 
+  /** All of it moved by one step, stiffly. */
+  along(x, y) {
+    if (!x && !y) return;
+    for (const set of [this.p, this.prev]) {
+      for (const name of NAMES) {
+        set[name].x += x;
+        set[name].y += y;
+      }
+    }
+  }
+
   /** The fighter turned to face the other way, and the renderer mirrors it: stay as it was on screen. */
   mirror() {
     for (const set of [this.p, this.prev, this.was, this.depth]) {

@@ -424,3 +424,22 @@ the live game; these are fixed. `ONLINE.protocol` 12, `SITE_PROTOCOL` 17, the Ai
 - Animation: nobody spins round on being picked up; a slam reaches the floor; the Professor's Shortcut takes the body along.
 - Picture: fighters who can't be hit stay readable on a bright sky; no white glare at the Airport; a still front menu.
 - Left alone: Juice Boy's juice strip changes side at once when he turns.
+
+**Movement and hits (2026-12-26):** John: "Keep working on the game's feel. Movement should feel tight and responsive and
+natural. Landing a hit should feel rewarding and have weight to it." John was away, so it was judged by measuring,
+footage and CPU matches. Every mode; the picture's part is mostly the breakable stages'. `ONLINE.protocol` 13, `SITE_PROTOCOL` 18, the
+Airport's 12.
+- Moving, at the Slower pace: a run stops in 4 or 5 steps (was 7 to 9) and 9 or 10 wu (was 15 to 25), and is going the other
+  way at speed after 4 or 5 (was 8 or 9). In the air, letting go of the direction pulls up; a jump keeps its hang and its height, and
+  comes down quicker; a tap is a short hop more reliably; ▼ pressed on the way up falls from the top. On a 60 Hz screen the
+  picture shows a press one frame sooner (loop.js). Bodies lean into starts, stops and turns, and turn round in 10 steps, not 15.
+  Getting back from off the stage is no harder, and every KO percent is as it was.
+- Hits: the freeze goes by the damage as well as the launch (a jab 4 steps, the heaviest 18, was 16); a hard launch
+  covers its first steps twice as fast, then flies the same path; the camera is knocked the way the blow went; the
+  struck body shudders that way, leaves with the first step and trails smoke; blows sound like blows (js/impact.js), not a bonk and
+  a slide whistle; controllers rumble (js/rumble.js).
+- CPU matches: four at the site 83 to 85 s, at the Airport 82 to 85 s; Classic duels 55 to 54 s; the Gauntlet cleared as
+  often. 100 random matches on every stage came out the same in Node and Bun, and online ones over a bad link stayed in step.
+- Found on the way: tools/soak.js compared a hash that was nearly always 0, so its "identical" of PR 110 proved
+  little. It compares the real one now, and they are.
+- Unchecked: how any of it feels in the hand, the sounds by ear, a real controller, a real graphics card, Safari.

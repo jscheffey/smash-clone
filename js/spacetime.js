@@ -124,8 +124,10 @@ function draw(pr, pull, game, live) {
     const u = toward(f.x, middle(f));
     if (!u) continue;
     // On the ground only sideways, and hard enough to beat standing still but not running away.
-    if (f.grounded) f.vx = gain(f.vx, Math.abs(pr.x - f.x) < 8 ? 0 : Math.sign(u[0]), pull.accel);
-    else {
+    if (f.grounded) {
+      f.vx = gain(f.vx, Math.abs(pr.x - f.x) < 8 ? 0 : Math.sign(u[0]), pull.accel);
+      f.pulled = true;
+    } else {
       f.vx = gain(f.vx, u[0], pull.accel * 0.6);
       f.vy = gain(f.vy, u[1], pull.accel * 0.6);
     }
