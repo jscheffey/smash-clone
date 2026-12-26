@@ -166,6 +166,15 @@ body.touch #hud .crowd .name { font-size: 10px; letter-spacing: 0.04em; }
 body.touch #hud .crowd .label { display: none; }
 body.touch #hud .crowd .percent { font-size: 20px; }
 body.touch #hud .crowd .pip { width: 6px; height: 6px; }
+/* The narrowest phones: smaller cards, clear of the menu button. */
+@media (max-width: 640px) {
+  body.touch #hud .cards.crowd { gap: 4px; }
+  body.touch #hud .crowd .card { --face: 28px; flex: 0 1 auto; min-width: 88px; padding: 1px 6px 2px 33px; }
+  body.touch #hud .crowd .card:nth-child(2) { margin-right: 66px; }
+  body.touch #hud .crowd .name { font-size: 9px; letter-spacing: 0; }
+}
+/* Labels that can be read over a white jet. */
+body.touch #touch .cluster .btn:not(.pressed) { background: rgba(14, 10, 24, 0.5); }
 body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 
 /* ---- Menu and results --------------------------------------------------- */
@@ -374,11 +383,11 @@ body.touch .d-keys { display: none; }
 .d-online .d-levels { flex-wrap: wrap; }
 .d-back button { padding: 6px 18px; }
 .d-code { display: flex; gap: 8px; }
-.d-code input { width: 18ch; padding: 8px 12px; font: inherit; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #fff; background: rgba(14, 10, 24, 0.86); border: 2px solid rgba(255, 255, 255, 0.24); border-radius: 10px; }
+.d-code input { width: 18ch; padding: 8px 12px; font: inherit; font-size: max(16px, 1em); /* (under 16px an iPhone zooms in on it) */ font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #fff; background: rgba(14, 10, 24, 0.86); border: 2px solid rgba(255, 255, 255, 0.24); border-radius: 10px; }
 .d-code input:focus { outline: none; border-color: var(--accent); }
 .d-code input.bad { border-color: #ff4d4d; }
 .d-error { color: #ff8a7a; font-size: 16px; }
-.d-nameinput { width: 17ch; padding: 4px 10px; font: inherit; font-size: 15px; font-weight: 700; color: #fff; background: rgba(14, 10, 24, 0.86); border: 2px solid rgba(255, 255, 255, 0.24); border-radius: 8px; user-select: text; -webkit-user-select: text; }
+.d-nameinput { width: 17ch; padding: 4px 10px; font: inherit; font-size: 16px; font-weight: 700; color: #fff; background: rgba(14, 10, 24, 0.86); border: 2px solid rgba(255, 255, 255, 0.24); border-radius: 8px; user-select: text; -webkit-user-select: text; }
 .d-nameinput:focus { outline: none; border-color: var(--accent); }
 #tonight { font-size: clamp(14px, 2.4vmin, 19px); font-weight: 700; }
 .d-code button, .d-link button { padding: 6px 16px; }

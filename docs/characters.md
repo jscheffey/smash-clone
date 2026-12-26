@@ -86,8 +86,8 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     hit someone lying flat); `up` Hair Flip; `down` Ankle Pic (trips flat, never KOs); `nair` Pose
     Spin; `fair` Duck Lips; `bair` Turn Away (strong); `uair` Hair Whip (juggler); `dair` Down Bad
     (late heels spike). Specials: `nspecial` **Ring Light** (`ringLight`, cosmetic: the ring and
-    its flash): a short cone, 1%, `baseKnockback` 1 at angle 0, `hitstunMul` 13 → ~40 frames of
-    stun lying flat; 90-frame `cooldown`; Ring Light into Jaw Check is his KO setup. `sspecial`
+    its flash): a short cone, 1%, `baseKnockback` 1 at angle 0, `hitstunMul` 15 → ~46 frames of
+    stun lying flat; 90-frame `cooldown`; Ring Light into Jaw Check is his KO setup, on all seven (tests/combos.test.js). `sspecial`
     **Selfie Stick** (`stick`, cosmetic: the arm stops that far short and bobble.js draws the
     stick to the tip): the phone at ~104 wu is the sweet spot (11%), the stick 8%. `uspecial` Clout
     Chase (rise ~180 wu on hearts, 4 hits, helpless). `dspecial` **Mog** (pose `flex`): a burst

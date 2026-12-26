@@ -47,6 +47,7 @@ function only(want, dirX) {
 
 export function adjustCpu(stage, brain, self, target, want) {
   const hurried = decide(stage, brain, self, target, want);
+  unblock(stage, brain, self, want);
   makeUpMind(stage.turns, brain, self, want, hurried);
 }
 
@@ -116,6 +117,17 @@ function hopPod(self, want) {
   if (!want.dirX || self.y < top + 4 || self.y > 60) return;
   const room = want.dirX > 0 ? left - self.x : self.x - right;
   if (room > 0 && room < 62) want.jump = want.holdJump = true;
+}
+
+/** Walking against something that is in the way: break the glass, jump over anything else. */
+function unblock(stage, brain, self, want) {
+  if (!self.grounded || !want.dirX || (self.state !== 'idle' && self.state !== 'run')) return;
+  if (want.attack || want.special || want.shield || want.jump) return;
+  const side = self.x + want.dirX * (self.p.ecbWidth / 2);
+  const wall = stage.solids.find((s) => s.top < self.y - 2 && s.bottom > self.y - self.p.ecbHeight && Math.abs((want.dirX > 0 ? s.left : s.right) - side) < 4);
+  if (!wall) return;
+  if (wall.kind === 'glass') want.attack = brain.tick % 4 === 0; // (with a suitcase in hand: through the glass with it)
+  else want.jump = want.holdJump = true;
 }
 
 /** At the end of this floor with more of it across the gap: jump. */

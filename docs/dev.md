@@ -98,6 +98,7 @@ tests/fallback.test.js  when ?render=3d gives up for 2D: the slow-frame watch an
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
 tests/characters.test.js  data-driven characters, self-hits, same-frame hits on one victim
 tests/match.test.js    stocks, four-sided blast zone, respawn invincibility, countdown, winner, draw
+tests/combos.test.js   every fighter has a real two-hit combo on every other, and none that goes on for ever (tools/combos.js)
 tests/defense.test.js  shield, shield hits and breaks, roll, air dodge, intangibility, lying-flat hurtbox
 tests/moves.test.js    move slots, tap-jump, charge, several hitboxes/groups, motion, landing lag, helpless, onLand, armor, fast-fall, weight
 tests/projectile.test.js  spawning, bounces, fizzles, hits, shields, clanks, blast zone
@@ -139,6 +140,8 @@ tools/measure.js       measurement helpers (jumpStats, kos/koPercent, frameAdvan
 tools/spambot.js       `node tools/spambot.js [n] [seed] [kind|all] [stage]`: a bot that spams one move vs the normal CPU (anti-spam proof)
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
 tools/gauntlet.js      `node tools/gauntlet.js [runs] [seed] [pilot] [character|roster]`: whole Gauntlet runs flown by a CPU; clear rate, losses per fight, run length
+tools/combos.js        `node tools/combos.js [slower|original] [percent] [attackers] [victims]`: which second hits land before the victim can act; `chains` first: the longest string it can find
+tools/soak.js          `node tools/soak.js [site|airport|classic] [n] [seed]`: random matches with button-mashers, looking for crashes, NaN, stuck CPUs, endless matches and rollback differences. Run it in Bun too (Safari's engine): the lines must be the same
 tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`: n CPU-vs-CPU matches under MATCH; length, KO-percent stats and the share of KOs before overtime
                        (tools/ is served by Pages too; harmless: the page never loads it)
 ```

@@ -125,7 +125,7 @@ mean 54.5 s, p90 62.3, 55% of KOs before overtime; Construction Site 55.0 s, p90
 right at the bar: the next character will need a pace retune). CPU-vs-CPU win share (20 seeds
 each way, Hover Deck / Construction): ~50/45% vs the brawler, ~48/73% vs Kettle, ~23/30% vs Pip,
 ~55/45% vs the Slugger (Pip beats every bot; Kettle and the Slugger do worse against it).
-- Needs a human playtest: whether the Ring Light stun feels fair (cut `hitstunMul` 13 if Jaw
+- Needs a human playtest: whether the Ring Light stun feels fair (cut `hitstunMul` 15 if Jaw
   Check follow-ups are free), whether the glass face is fun or just a weakness (×1.1 if it
   frustrates), and whether the jaw and phone read at phone size.
 
@@ -397,3 +397,17 @@ flags work as before. Also: match reports to copy and "Test this computer" ([dem
 **One room for the evening (2026-12-25):** the host of a breakable-stage room can change stage without a new link,
 people can type a name, and the room keeps count of who has won. `ONLINE.protocol` 10. See "An evening in one room" in
 [online.md](online.md). Checked with two pages over real data channels on one computer. Needs people: two homes.
+
+**What a machine can check (2026-12-26):** John was away, so this round took only what needs nobody's hands.
+- tools/soak.js: over 1,000 random matches on every stage, no crash, endless match or rollback difference. It found
+  CPUs at the Airport walking against the lounge glass or the cockpit for 15 s and more in about 1 match in 10; now they
+  break the glass or jump (`unblock`, gatecpu.js). The Airport's `PROTOCOL` 10, `ONLINE.protocol` 11.
+- The same matches in Bun, which runs on JavaScriptCore, Safari's engine, come out identical to Node's. That covers
+  the simulation, on one kind of processor; Safari's drawing, sound and connections are still untried.
+- tools/combos.js: Juice Boy had no real second hit on most rivals, the Professor none on Juice Boy, and Ring Light did
+  not lead into Jaw Check on four of seven. Fixed with a few frames on Juice Boy's and the Professor's down throws and Ring
+  Light. The longest string found is five hits.
+- CPUs use the down throw under `uthrowPercent` (`dthrowChance`), and follow it up about one time in four.
+- Phones (Chromium at iPhone sizes): the small iPhone's menu button is clear of the score cards, the buttons read over
+  the white jet, and text boxes no longer make an iPhone zoom in.
+- Found and left alone: in the 2D game Pip wins about two CPU duels in three (63 to 73%).

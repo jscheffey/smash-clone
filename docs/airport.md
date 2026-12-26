@@ -28,7 +28,7 @@ airport has `fixed: true` and carries whoever stands on it (`rideAlong`, roll.js
 | `buggy.js` | `BUGGY`: the courtesy buggy's one run through the lounge |
 | `slide.js` | `SLIDE`: the box at the jet's nose, the escape slide, bouncing off it, when CPUs use it |
 | `roll.js` | `ROLL`: warning, taxi, take-off, climb, the wind, the runway underfoot |
-| `gatecpu.js` | what CPUs do about it all: get on the jet, keep out of the engine and the lane |
+| `gatecpu.js` | what CPUs do about it all: get on the jet, keep out of the engine and the lane, break or jump what is in the way (`unblock`) |
 | `match.js` | `airportGame`, `onlineAirportGame`, `RULES`, `AIRPORT_BUILD` (bump `PROTOCOL` when rules change in code) |
 
 Fighters ease each other apart here too (`makeRoom`, ../demolition/bodies.js), and knock each other over when launched (`bowl`, same file); a knocked-out one can be picked up and thrown, into the engine too (../demolition/lug.js). One big thing happens at a time (`settled`). At the slower pace, in frames of play:
