@@ -586,9 +586,9 @@ test('CPU: grabs a shielding target, pummels and throws; mashes when grabbed', (
   assert.ok(n < COMBAT.grabHoldBase + 100 * COMBAT.grabHoldPerPercent - 20, `escaped after ${n}`);
 });
 
-test('CPU throw choice: bthrow toward the near edge at high percent, uthrow at low percent', () => {
-  const pickFor = (x, facing, percent) => {
-    const game = new Game({ opponent: 'cpu' });
+test('CPU throw choice: bthrow toward the near edge at high percent, uthrow or dthrow at low percent', () => {
+  const pickFor = (x, facing, percent, cpuSeed = 1) => {
+    const game = new Game({ opponent: 'cpu', cpuSeed });
     const [p, c] = game.fighters;
     c.placeOnGround(x, game.stage.byId.main);
     c.facing = facing;
@@ -604,6 +604,7 @@ test('CPU throw choice: bthrow toward the near edge at high percent, uthrow at l
   };
   assert.equal(pickFor(200, -1, 150), 'bthrow'); // right edge behind it
   assert.equal(pickFor(200, 1, 150), 'fthrow'); // right edge in front
-  assert.equal(pickFor(0, 1, 10), 'uthrow');
+  const low = new Set(Array.from({ length: 12 }, (_, i) => pickFor(0, 1, 10, i + 1)));
+  assert.deepEqual([...low].sort(), ['dthrow', 'uthrow']); // both, by its seed
   assert.equal(pickFor(0, 1, 80), 'fthrow');
 });

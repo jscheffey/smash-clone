@@ -43,7 +43,7 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     `new Game({ cpuSeed })`; no `Math.random`, so it stays deterministic.
   - Grabs: grabs a shielding target in grab reach, and a standing one with `grabChance` per
     decision; when holding, pummels `grabPummels` times, then bthrow toward the nearer edge from
-    `bthrowPercent` (fthrow if that edge is in front), uthrow under `uthrowPercent`, else fthrow;
+    `bthrowPercent` (fthrow if that edge is in front), uthrow or, `dthrowChance` of the time, dthrow under `uthrowPercent`, else fthrow;
     when held, mashes with `mashChance` per step. Its grab/mash coin flips use their own seeded
     stream, so they don't shift the other decisions.
   - Specials (`chooseSpecial`, after no attack reaches, on think steps, from a third seeded

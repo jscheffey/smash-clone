@@ -316,6 +316,19 @@ test('CPU matches end, in about the time the slower pace means to give them, aft
   assert.ok(flown >= 5, `${flown} of 8 took off`);
 });
 
+test('a CPU with something in the way breaks the glass or jumps, instead of walking against it', () => {
+  // Its rival is out of reach the other way, and stands still.
+  for (const [x, id, rivalX, past] of [[-300, 'deck', 292, (f) => f.x > -180], [470, 'hood', 200, (f) => f.x < 425]]) {
+    const g = airportGame({ seed: 3, countdownFrames: 0, stocks: null, squeezeStart: null, times: { engine: 1e9, buggy: 1e9, roll: 1e9 }, lineup: [{ kind: 'cpu', character: 'brawler', level: 'normal' }, { kind: 'player', character: 'kettle' }] });
+    const [cpu, rival] = g.fighters;
+    stand(g, rival, rivalX);
+    stand(g, cpu, x, id);
+    let steps = 0;
+    while (!past(cpu) && steps++ < 1200) g.step([null, NO_INPUT]);
+    assert.ok(past(cpu), `from ${x} it got to ${Math.round(cpu.x)}`);
+  }
+});
+
 test('the buggy gets as far as the tail when the bridge is whole', () => {
   const game = duel();
   game.fighters.forEach((f) => Object.assign(f, { x: 330 + 40 * f.slot }));

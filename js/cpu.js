@@ -940,7 +940,7 @@ export class CpuController {
   /**
    * Holding the target: pummel `grabPummels` times, then throw. High percent: the back throw if
    * the nearer edge is behind, else the forward throw toward it. Low percent: the up throw to
-   * juggle. Otherwise the forward throw.
+   * juggle, or the down throw to hit again. Otherwise the forward throw.
    */
   chooseThrow(self, target, want) {
     if (this.pummels < this.p.grabPummels) {
@@ -951,7 +951,7 @@ export class CpuController {
     const percent = target?.percent ?? 0;
     const edge = Math.sign(self.x) || self.facing; // the nearer edge's side
     if (percent >= this.p.bthrowPercent) want.dirX = self.p.koThrow === 'fthrow' ? self.facing : edge;
-    else if (percent < this.p.uthrowPercent) want.dirY = -1;
+    else if (percent < this.p.uthrowPercent) want.dirY = this.random('pressRngState') < this.p.dthrowChance ? 1 : -1;
     else want.dirX = self.facing;
     return want;
   }

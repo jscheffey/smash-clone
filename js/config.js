@@ -50,7 +50,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 10,
+  protocol: 11,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -1208,9 +1208,9 @@ CHARACTERS.kettle = withBodyBoxes({
       angle: 70,
       floorBounce: true,
       launchDir: 'facing',
-      hitstunMul: 1.1,
+      hitstunMul: 1.25,
       release: 28,
-      frames: 48,
+      frames: 44,
       swing: [[0, 1, 0], [6, 0.9, 12], [13, 0.3, -52], [18, 0.25, -58], [28, 1.2, 22]],
       pose: 'throw',
     },
@@ -2121,10 +2121,10 @@ CHARACTERS.looks = withBodyBoxes({
       knockbackGrowth: 0,
       angle: 0,
       launchDir: 'facing',
-      hitstunMul: 13,
+      hitstunMul: 15,
       momentumMul: 0,
       hitboxes: [{ x: 42, y: -48, w: 60, h: 56, frames: [14, 17] }],
-      frames: 40,
+      frames: 36,
       landingLag: 8,
       ringLight: true, // drawn: the ring light and its flash (cosmetic)
       pose: 'punch',
@@ -2953,7 +2953,7 @@ CHARACTERS.professor = withBodyBoxes({
       angle: 74,
       floorBounce: true,
       launchDir: 'facing',
-      hitstunMul: 1.2,
+      hitstunMul: 1.35,
       release: 22,
       frames: 36,
       swing: [[0, 1, 0], [6, 0.95, -10], [13, 1.05, 4], [22, 1.05, 4]],
@@ -3323,6 +3323,7 @@ export const CPU = {
   // throw toward it); under uthrowPercent the up throw (juggle); otherwise the forward throw.
   bthrowPercent: 110,
   uthrowPercent: 50,
+  dthrowChance: 0.5, // ... or this often the down throw: most fighters' surest way into a second hit
   // Held: chance per step of mashing (a fresh button press and a new direction).
   mashChance: 0.5,
   // Specials (decided on think steps from their own seeded stream, when no attack reaches):
