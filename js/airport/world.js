@@ -75,7 +75,9 @@ function ground(THREE, uniforms) {
         float pool = smoothstep(0.52, 0.56, mottled) * (1.0 - g) * (1.0 - far) * (1.0 - 0.75 * out_);
         float damp = smoothstep(0.38, 0.54, mottled) * (1.0 - g) * (1.0 - far);
         diffuseColor.rgb *= 1.0 - 0.4 * damp;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.92, 0.6, damp), 0.17, pool);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.92, 0.7, damp), 0.34, pool);')
+      // The low sun in the wet is a glow, not a hole burnt in the picture.
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.4, 0.32, 0.26));')
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
         float graze = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0);
         gl_FragColor.a = 1.0 - (pool * 0.85 + damp * (1.0 - pool) * 0.16) * (0.08 + 0.92 * pow(graze, 4.0));`);
@@ -93,7 +95,7 @@ function terminal(THREE, mats, group) {
   const R = seeded(31);
   const wall = new THREE.MeshStandardMaterial({ color: 0x5a6480, roughness: 0.8 });
   const pale = new THREE.MeshStandardMaterial({ color: 0x8d97ae, roughness: 0.7 });
-  const lit = new THREE.MeshStandardMaterial({ color: 0x1a1a22, emissive: 0xffc27a, emissiveIntensity: 0.95 });
+  const lit = new THREE.MeshStandardMaterial({ color: 0x1a1a22, emissive: 0xe8b487, emissiveIntensity: 0.95 });
   const dim = new THREE.MeshStandardMaterial({ color: 0x182234, emissive: 0x6d8cc0, emissiveIntensity: 0.4, roughness: 0.2 });
   const put = (w, h, d, m, x, y, z) => {
     const o = box(THREE, w, h, d, m, x, y, z, { cast: false, receive: false });
@@ -405,7 +407,7 @@ export function buildWorld(THREE, renderer, scene, mats) {
     scene.fog.color.setRGB(...light.hazeCool.map((c, i) => c * 0.6 + light.hazeWarm[i] * 0.4));
     scene.environment = k < 0.4 ? early : day;
     scene.environmentIntensity = light.env;
-    lit.emissiveIntensity = 1.05 - 0.6 * k;
+    lit.emissiveIntensity = 0.55 - 0.32 * k; // (lamps behind glass at dawn, not floodlights)
 
     slide.gone.value = gone;
     slide.rush.value = Math.max(0, Math.min(1, (v - 9) / 12));

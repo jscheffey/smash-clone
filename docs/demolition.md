@@ -145,7 +145,8 @@ tie bar parts and the jib falls like a felled tree, hinged on the mast head, ove
 breaks whatever it meets (each thing slowing it a little: `keep`), flings anybody under it out to the
 left, limp (`SITE.jibHit`), sets off the right-hand drum, cuts the hung beams and drops the ball,
 and stops when it meets the foundation. The left two slabs and the left wall are out of its reach;
-the CPU makes for them three times in four. No new swing starts once it groans. A dropped ball
+the CPU makes for them three times in four. No new swing starts once it groans. A ball hanging still
+is swung in over the site as it drops (`dropSwing`; it used to fall unseen past the end wall). A dropped ball
 breaks what it lands on, bounces on the foundation and rolls, or goes down a pit. About 7 in 10
 CPU matches last long enough to see it. The wreckage of the jib is scenery (nothing to stand on).
 
@@ -227,6 +228,9 @@ lets go of it in the air. A thrown one can be caught the same way.
   it lands on. Lumps have `lives`, one lost to each hard knock. A drum goes off on contact, and a
   drum struck while it is held lights in his hands. A strong attack (`CARRY.bat`) sends a loose lump
   flying, more weakly than a throw.
+- **Lying about** (`tumble`, `stepLoose`, `spread`, props.js): they slide to a stop (`scrape`), tip over an end
+  that holds less than their middle, never go down through a floor, and two in one place ease apart (`lie`,
+  `ease`). The wrecking ball and the Airport's buggy send them flying (`sweepProps`).
 - **CPUs** (`propscpu.js`, `FETCH`) go for one now and then, mostly while waiting their turn, throw
   from a distance, hold a drum until its blast would miss them, and shield two throws in five.
 
@@ -269,13 +273,18 @@ over whoever they meet, go into the engine, down the hole), shield or a hit drop
 - CPUs (`HAUL`, propscpu.js) go for three in four that come down close by, and throw at whoever is near or
   off the nearer end. 40 CPU matches of four: here 2.2 picked up and 1.5 thrown a match, at the Airport 0.8.
   Match length is the same. `LIMP.lie` went from 30 to 44 frames so that there is time to get there.
-- Drawn by reeling.js (`SLUNG`: the floppy body laid across both palms) and heaves.js.
+- Strength counts: a throw is `strength` of the thrower times as hard, one ahead at a run takes half his speed
+  along (`run`), and a heavy body hits harder (`heftOf`).
+- Drawn by reeling.js (`PRONE` or `SUPINE`: the floppy body across both palms, whichever way round it lay, so that
+  nobody is spun about on the way up; slammed, it goes all the way to the floor) and heaves.js.
 
 **Bowling** (`BOWL`, `bowl` in bodies.js; both breakable stages): whoever is launched at `minSpeed` or more
 knocks over whoever is in the way while still flying at `still` or more, and shoves loose props
 (`propshove`). It is a thrown fighter's body hit ([grabs.md](grabs.md)) with softer numbers of its own
 (`bodyHit.soft`): 4%, a launch that knocks down and only finishes the badly hurt, credited to whoever
-sent the first one flying. The flyer hardly slows (`keep`), can take several, and those don't bowl on.
+sent the first one flying. The flyer hardly slows (`keep`, for two of one weight; Juice Boy ploughs on through
+the Professor, the Professor bounces off Juice Boy), hits harder the heavier he is (`heftOf`), can take several,
+and those don't bowl on.
 40 CPU matches of four before and after: here 0.1 → 8.1 body hits a match, median length 82 → 82 s,
 time limp 11.8 → 12.3%; at the Airport 0.1 → 3.5, 78 → 81 s, 8.5 → 8.8%.
 

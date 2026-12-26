@@ -29,7 +29,7 @@ import { callCpu, createControls, stepControls } from './controls.js';
 import { stepLugs } from './lug.js';
 import { JIB, createJib, jibTouches, moveJib } from './jib.js';
 import { LOO, createLoo, dodgeLoo, looRect, looSolid, passLoo, stepLoo } from './loo.js';
-import { PROPS, batProps, createLoose, createProp, flingProps, leaveLumps, noteBurdens, propInputs, stepHeld, stepLoose, stepThrown } from './props.js';
+import { PROPS, batProps, createLoose, createProp, flingProps, leaveLumps, noteBurdens, propInputs, stepHeld, stepLoose, stepThrown, sweepProps } from './props.js';
 import { dodgeThrown, propCpu } from './propscpu.js';
 import { countTurn, hangBack, makeUpMind } from './turns.js';
 
@@ -746,6 +746,7 @@ function stepBall(game, st, live, events) {
       hit(p.kind, at.x, at.y);
     }
   }
+  if (fast) sweepProps(st, ball.vx, (rect) => circleHits(ball.x, ball.y, BALL.radius, rect), events);
   for (const f of live) {
     if (f.intangible || f.invincible > 0 || !circleHits(ball.x, ball.y, BALL.radius, f.hurtboxRect())) continue;
     if (!fast) {

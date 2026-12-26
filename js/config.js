@@ -50,7 +50,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 11,
+  protocol: 12,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -478,6 +478,7 @@ export const CHARACTERS = {
     // Roll (shield + a direction on the ground): a quick tumble that hits can't touch for a while.
     rollFrames: 24,
     rollIntangible: [2, 16], // [first, last) frames of the roll that can't be hit
+    rollGrabFrames: 5, // an attack press in the first frames of a roll makes it a grab
     rollSpeed: 8.5, // while intangible; then it skids to a stop
 
     // Air dodge (shield in the air): a short burst in the held direction that can't be hit. One
@@ -2359,7 +2360,7 @@ CHARACTERS.napoleon = withBodyBoxes({
       knockbackGrowth: 0.115,
       angle: 88,
       launchDir: 'facing',
-      hitboxes: [{ x: 8, y: -84, w: 26, h: 84, frames: [9, 14] }],
+      hitboxes: [{ x: 14, y: -84, w: 42, h: 84, frames: [9, 14] }],
       frames: 34,
       charge: { at: 5, max: 60, mul: 1.25 },
       prop: 'standard',
@@ -2732,7 +2733,10 @@ CHARACTERS.professor = withBodyBoxes({
       knockbackGrowth: 0.118,
       angle: 86,
       launchDir: 'facing',
-      hitboxes: [{ x: 0, y: -100, w: 90, h: 54, frames: [9, 14] }],
+      hitboxes: [
+        { x: 0, y: -100, w: 90, h: 54, frames: [9, 14] },
+        { x: 24, y: -52, w: 36, h: 44, frames: [9, 11], damage: 9, angle: 80 }, // the fist with it: someone short in front of him
+      ],
       frames: 34,
       charge: { at: 5, max: 60, mul: 1.25 },
       prop: 'bulb',

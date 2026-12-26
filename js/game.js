@@ -331,6 +331,10 @@ export class Game {
 
     for (const f of live) {
       if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) {
+        if (this.phase === 'over') {
+          f.respawn(respawn.x, respawn.y, this.invincibleFrames); // it is decided: nobody loses a life now
+          continue;
+        }
         if (f.stocks !== null) f.stocks--;
         // A KO from a juiced fighter's hit: KO*, pending review (cosmetic, and counted for them).
         const by = f.lastHitJuiced ? this.fighters.find((o) => o.id === f.lastHitBy && o !== f) : null;

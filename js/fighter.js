@@ -113,6 +113,7 @@ export class Fighter {
     this.coyote = 0; // frames left after walking off an edge in which a jump is still a ground jump
     this.hopAttack = false; // jump + attack pressed together: a short hop straight into the aerial
     this.attackBuffer = 0;
+    this.aimX = this.aimY = 0; // the direction held when attack or special was last pressed
     this.shieldBuffer = 0; // an air dodge press waits like a jump or attack press
     this.specialBuffer = 0;
     this.shieldHp = params.shieldMax; // shield strength left; 0 breaks it
@@ -316,6 +317,10 @@ export class Fighter {
     if (input.attackPressed) this.attackBuffer = p.inputBufferFrames;
     if (input.specialPressed) this.specialBuffer = p.inputBufferFrames;
     if (input.shieldPressed) this.shieldBuffer = p.inputBufferFrames;
+    if (input.attackPressed || input.specialPressed) {
+      this.aimX = input.dirX;
+      this.aimY = dirYOf(input);
+    }
 
     // In a bubble of slow time every other step passes it by.
     if (this.slowed % 2 === 1) {
@@ -444,12 +449,22 @@ export class Fighter {
     if (this.grounded) this.runPhase += Math.abs(this.vx);
   }
 
+  /**
+   * The direction for a waiting attack or special press, as [x, y]: the one held now or, with none
+   * held, the one held when it was pressed, so a direction let go too soon still counts.
+   */
+  aim(input) {
+    const dirY = dirYOf(input);
+    const waiting = this.attackBuffer > 0 || this.specialBuffer > 0;
+    return waiting && input.dirX === 0 && dirY === 0 ? [this.aimX, this.aimY] : [input.dirX, dirY];
+  }
+
   updateGround(input, stage) {
     const p = this.p;
     const dir = input.dirX;
-    const dirY = dirYOf(input);
+    const [aimX, dirY] = this.aim(input);
     // Tap-jump: up is also jump, so up + attack/special must not jump. It starts the up move.
-    if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove()) {
+    if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove(aimX)) {
       this.vx = approach(this.vx, 0, p.groundFriction);
       return;
     }
@@ -475,8 +490,8 @@ export class Fighter {
     // A buffered attack beats a drop-through (down + attack is the down strong).
     if (this.attackBuffer > 0 || this.specialBuffer > 0) {
       const special = this.attackBuffer === 0;
-      const slot = special ? specialSlot(true, dir, dirY) : attackSlot(true, this.facing, dir, dirY);
-      if (dir !== 0 && dirY === 0) this.facing = dir; // side moves turn to face the way held
+      const slot = special ? specialSlot(true, aimX, dirY) : attackSlot(true, this.facing, aimX, dirY);
+      if (aimX !== 0 && dirY === 0) this.facing = aimX; // side moves turn to face the way held
       if (this.startAttack(slot, special ? 'special' : 'attack')) {
         this.vx = approach(this.vx, 0, p.groundFriction);
         return;
@@ -506,7 +521,7 @@ export class Fighter {
   updateJumpsquat(input) {
     const p = this.p;
     // Tap-jump: an attack or special pressed while up is held cancels the jump into the up move.
-    if (dirYOf(input) < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove()) return;
+    if (dirYOf(input) < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove(input.dirX)) return;
     // Attack pressed with the jump (same frame, or within jumpAttackWindow after): short hop aerial.
     if (input.attackPressed && this.stateFrame <= (p.jumpAttackWindow ?? 0)) this.hopAttack = true;
     if (this.stateFrame < p.jumpsquatFrames) return; // crouching; ground speed carries through
@@ -531,12 +546,12 @@ export class Fighter {
 
   updateAir(input) {
     const p = this.p;
-    const dirY = dirYOf(input);
+    const [aimX, dirY] = this.aim(input);
     this.checkFastFall(input);
     this.applyGravity();
     this.drift(input.dirX);
     // Tap-jump: up + attack/special is the up move, not a double jump.
-    if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove()) return;
+    if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove(aimX)) return;
     // Coyote time: just walked off an edge, a jump is still the ground jump (a full hop that keeps
     // the double jump).
     if (this.jumpBuffer > 0 && this.coyote > 0) {
@@ -558,10 +573,10 @@ export class Fighter {
       this.doubleJumpTimer = p.doubleJumpSpinFrames;
       this.emit('doublejump');
     } else if (this.attackBuffer > 0) {
-      this.startAttack(attackSlot(false, this.facing, input.dirX, dirY), 'attack');
+      this.startAttack(attackSlot(false, this.facing, aimX, dirY), 'attack');
     } else if (this.specialBuffer > 0) {
-      const slot = specialSlot(false, input.dirX, dirY);
-      if (slot.startsWith('sspecial') && input.dirX !== 0) this.facing = input.dirX;
+      const slot = specialSlot(false, aimX, dirY);
+      if (slot.startsWith('sspecial') && aimX !== 0) this.facing = aimX;
       this.startAttack(slot, 'special');
     } else if (this.shieldBuffer > 0 && !this.airDodgeUsed) {
       this.startAirDodge(input.dirX);
@@ -584,11 +599,16 @@ export class Fighter {
     this.emit('fastfall');
   }
 
-  /** Up + attack (the up strong) or up + special (the up special), whichever was pressed. */
-  startUpMove() {
+  /** Up + attack (the up strong) or up + special (the up special), whichever was pressed. The special goes the way held, `dir`. */
+  startUpMove(dir) {
     const special = this.attackBuffer === 0;
     const slot = special ? (this.grounded ? 'uspecial' : 'uspecialAir') : this.grounded ? 'up' : 'uair';
-    if (!this.startAttack(slot, special ? 'special' : 'attack')) return false;
+    const facing = this.facing;
+    if (special && dir !== 0) this.facing = dir;
+    if (!this.startAttack(slot, special ? 'special' : 'attack')) {
+      this.facing = facing;
+      return false;
+    }
     this.jumpBuffer = 0;
     return true;
   }
@@ -626,6 +646,8 @@ export class Fighter {
   /** Rolling: fast while it can't be hit, then skids to a stop. Rolling off an edge falls. */
   updateRoll() {
     const p = this.p;
+    // Attack pressed just after shield and a direction was meant as a grab.
+    if (this.stateFrame <= p.rollGrabFrames && this.attackBuffer > 0 && this.grounded && this.startGrab()) return;
     if (this.stateFrame < p.rollIntangible[1]) this.vx = this.dodgeDir * p.rollSpeed;
     else this.vx = approach(this.vx, 0, p.groundFriction);
     if (!this.grounded) this.applyGravity();

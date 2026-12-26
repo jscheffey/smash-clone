@@ -77,6 +77,9 @@ export class Grapple {
     if (mine.some((e) => e.type === 'respawn' || e.type === 'ko')) this.reset();
     const { body } = this;
     body.mark();
+    // Thrown through a hole in space: the body goes with them, all at once.
+    const hole = mine.find((e) => e.type === 'shortcut');
+    if (hole && body.active) body.shift(hole.toX - hole.x, hole.y - hole.toY);
     const frozen = f.hitpause > 0 || f.frozen;
     if (this.facing && f.facing !== this.facing && body.active) body.mirror();
     this.facing = f.facing;

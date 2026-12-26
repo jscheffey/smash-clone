@@ -411,3 +411,16 @@ people can type a name, and the room keeps count of who has won. `ONLINE.protoco
 - Phones (Chromium at iPhone sizes): the small iPhone's menu button is clear of the score cards, the buttons read over
   the white jet, and text boxes no longer make an iPhone zoom in.
 - Found and left alone: in the 2D game Pip wins about two CPU duels in three (63 to 73%).
+
+**Four reviewers (2026-12-26):** John: "Keep working on the gameplay, graphics and physics. Use several different
+perspectives to identity bugs/potential improvements". Four agents (physics, play, art, animation) found 27 things in
+the live game; these are fixed. `ONLINE.protocol` 12, `SITE_PROTOCOL` 17, the Airport's 11.
+- Physics: loose things no longer hang past edges or sink through floors, and the ball and the buggy knock them about;
+  the finale's ball lands on the site (0 of 20 matches before, 20 of 20 now); weight and strength count.
+- Play: a direction let go a few frames early still counts; shield, direction and attack is a grab in either order; up
+  specials go the way held; the Airport's engine ends 16% of lives, not 23%; its blast no longer keeps people from
+  getting back to the leaving jet (falls behind it down by a third); a winner can't lose a life after the end; the
+  Professor's up strong hits a short rival in front of him.
+- Animation: nobody spins round on being picked up; a slam reaches the floor; the Professor's Shortcut takes the body along.
+- Picture: fighters who can't be hit stay readable on a bright sky; no white glare at the Airport; a still front menu.
+- Left alone: Juice Boy's juice strip changes side at once when he turns.

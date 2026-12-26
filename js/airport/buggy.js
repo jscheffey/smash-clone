@@ -5,6 +5,7 @@
 // parked → warn → go → fall → wreck. State: game.site.buggy ((x, y): the middle of its underside).
 import { itemHit } from '../items.js';
 import { overlaps } from '../demolition/bodies.js';
+import { sweepProps } from '../demolition/props.js';
 import { GATE, bridgeRect, paneRect, settled } from './gate.js';
 
 export const BUGGY = {
@@ -85,6 +86,7 @@ function drive(game, st, live, events, kit) {
 function strike(game, b, live, events, least) {
   if (Math.abs(b.vx) + Math.abs(b.vy) < least) return;
   const rect = buggyRect(b);
+  sweepProps(game.site, b.vx, (lying) => overlaps(rect, lying), events);
   for (const f of live) {
     if (b.hit.includes(f.id) || f.swallowed || f.intangible || f.invincible > 0 || !overlaps(rect, f.hurtboxRect())) continue;
     b.hit.push(f.id);

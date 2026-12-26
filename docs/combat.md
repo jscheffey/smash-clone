@@ -212,6 +212,7 @@ All numbers are per character (shield*, roll*, airDodge*, `lyingHurtbox` in `CHA
   works out of shield. The normal and hard CPUs shield (see [cpu.md](cpu.md)).
 - **Roll**: shield + a direction on the ground (pressing either first). Fast and intangible for
   `rollIntangible` frames, then skids; it ends facing back the way it came.
+  Attack within the first `rollGrabFrames` (5) of it is a grab: shield, a direction and attack were meant as one.
 - **Air dodge**: a shield press in the air (buffered like jump/attack). A burst in the held
   direction, intangible for `airDodgeIntangible` frames. One per airtime, restored on landing or
   when hit. Landing ends it.

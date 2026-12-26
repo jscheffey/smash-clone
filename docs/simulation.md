@@ -52,6 +52,8 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
   - One air jump (the double jump), restored on landing. Walking off an edge keeps it.
   - Jump, attack, special and shield presses are buffered for 5 frames. Buffers don't run down
     during hit-pause or `landing`, so a press made during landing lag comes out on the first free frame.
+    An attack or special remembers the direction it was pressed with (`aimX`, `aimY`; `aim`): let go
+    of before the move can start, it still counts, unless another one is held by then.
   - A *fresh* down press while standing on a pass-through platform drops through it. Holding down
     does not. A buffered attack beats the drop (down + attack is the down strong).
   - **Fast-fall:** in `air`, an aerial `attack` or `helpless`, a fresh down press while `vy >= 0`

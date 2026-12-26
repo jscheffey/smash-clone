@@ -144,8 +144,10 @@ export class Framing {
     if (jib.mode === 'warn') out.push({ x: 380, y: crowd ? -340 : -540, pull: FRAMING.jib[k] });
     if (jib.mode === 'fall') {
       const tip = jibPoint(jib.angle, JIB.length);
-      out.push({ x: clamp(tip.x, -620, 620), y: clamp(tip.y, crowd ? -340 : -520, 200), pull: 1 });
-      if (!crowd) out.push({ x: -430, y: -420, pull: 1 });
+      // Back as it goes over, not all at once while it has hardly moved.
+      const pull = clamp(0.5 + jib.angle * 2.5, 0.5, 1);
+      out.push({ x: clamp(tip.x, -620, 620), y: clamp(tip.y, crowd ? -340 : -520, 200), pull });
+      if (!crowd) out.push({ x: -430, y: -420, pull });
     }
     return out;
   }

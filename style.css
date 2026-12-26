@@ -328,7 +328,7 @@ body {
 }
 
 #menu {
-  background: linear-gradient(180deg, rgba(11, 14, 23, 0.72), rgba(11, 14, 23, 0.95) 70%);
+  background: linear-gradient(180deg, #14182a, #0b0e17 70%);
 }
 
 #results {

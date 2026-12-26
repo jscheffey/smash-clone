@@ -118,7 +118,8 @@ tests/party.test.js    free-for-all lineups, items (each kind, drops, determinis
 tests/gamepad.test.js  standard mapping, pad → player, menu edges
 tests/tutorial.test.js the lesson played through step by step
 tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright and ragdoll) without touching the game
-tests/response.test.js press-to-response through InputState for every character, coyote time, jump + attack short-hop aerial, run-start burst
+tests/response.test.js press-to-response through InputState for every character, coyote time, jump + attack short-hop aerial, run-start burst, remembered directions, late grabs
+tests/heft.test.js     on the breakable stages: loose things slide, topple and never sink; weight in body hits; the engine's roof; no life lost after the end
 tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim prediction, no aerials that land before they hit
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
 tests/grapple.test.js  the 3D look of grabs: every hold/pummel/throw is there, smooth and in step; the curves they and throws use

@@ -22,10 +22,10 @@ const SHOW = { forward: 62, hops: Math.round((Math.PI * 8) / CHEER_RATE), again:
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
-/** See-through while dodging, blinking after a respawn. */
+/** A little see-through while dodging, blinking after a respawn: any thinner, and they are lost against a bright sky. */
 function ghost(object, f) {
-  const blink = f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0 ? 0.4 : 1;
-  const alpha = f.intangible ? blink * 0.55 : blink;
+  const blink = f.respawnTimer > 0 && Math.floor(f.respawnTimer / 4) % 2 === 0 ? 0.68 : 1;
+  const alpha = f.intangible ? Math.min(blink, 0.82) : blink;
   object.traverse((o) => {
     if (o.userData.hidden) return;
     for (const m of [o.material ?? []].flat()) {

@@ -539,7 +539,7 @@ function bodyHits(fighters, hits, c) {
       body.bodyHit = null;
       continue;
     }
-    const data = bodyHitData(speed, c, bh.soft);
+    const data = bodyHitData(speed * (bh.heft ?? 1), c, bh.soft);
     const rect = body.hurtboxRect();
     for (const victim of fighters) {
       if (victim === body || victim.id === bh.owner || !hittable(victim) || bh.hitIds.includes(victim.id)) continue;
@@ -547,9 +547,16 @@ function bodyHits(fighters, hits, c) {
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
       bh.hitIds.push(victim.id);
-      hits.push({ body, swung, by: bh.owner, victim, data, keep: bh.soft?.keep, mul: 1, hitbox: rect, hurtbox, bodyKey: bh.key, splatted: victim.splat > 0 });
+      hits.push({ body, swung, by: bh.owner, victim, data, keep: keepOf(bh.soft, victim), mul: 1, hitbox: rect, hurtbox, bodyKey: bh.key, splatted: victim.splat > 0 });
     }
   }
+}
+
+/** The share of its speed a launched body keeps through `victim`: `soft.keep` for its own weight, more through a light one. */
+function keepOf(soft, victim) {
+  if (!soft?.weight) return soft?.keep;
+  const r = (victim.p.weight ?? 100) / soft.weight;
+  return Math.max(0.4, 1 - (1 - soft.keep) * r * r);
 }
 
 /**

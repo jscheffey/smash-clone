@@ -137,6 +137,16 @@ export class Ragdoll3 {
     for (const name of NAMES) this.was[name].copy(this.p[name]);
   }
 
+  /** All of it somewhere else at once (scene), still moving as it was. */
+  shift(x, y) {
+    for (const set of [this.p, this.prev, this.was]) {
+      for (const name of NAMES) {
+        set[name].x += x;
+        set[name].y += y;
+      }
+    }
+  }
+
   /** The fighter turned to face the other way, and the renderer mirrors it: stay as it was on screen. */
   mirror() {
     for (const set of [this.p, this.prev, this.was, this.depth]) {
