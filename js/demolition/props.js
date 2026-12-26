@@ -30,6 +30,8 @@ export const PROPS = {
 };
 
 export const CARRY = {
+  lie: 0.8, ease: 0.5, // two in one place part until this share of their widths separates them, wu/frame each
+  scrape: 0.82, // of its speed, each step, something sliding along a floor keeps
   start: [{ kind: 'block', x: -276 }, { kind: 'block', x: 276 }], // lying on the deck when it begins
   most: 6, // lumps at once: past this, what breaks leaves none
   reach: 26, // beyond the body's edge
@@ -171,7 +173,7 @@ export function propInputs(game, frames) {
 
 function reaching(game, f, input) {
   // The last frame of a landing counts: the press that waited it out would go to a grab.
-  const ready = f.state === 'idle' || f.state === 'run' || f.state === 'shield' || (f.state === 'landing' && f.stateFrame + 1 >= f.landingFrames);
+  const ready = f.state === 'idle' || f.state === 'run' || f.state === 'shield' || (f.state === 'roll' && f.stateFrame <= f.p.rollGrabFrames) || (f.state === 'landing' && f.stateFrame + 1 >= f.landingFrames);
   if (!f.moves.lift || !ready || !f.grounded || !input.shield || !(input.attackPressed || f.attackBuffer > 0)) return input;
   const body = bodyInReach(game, f);
   if (body) {
@@ -322,29 +324,62 @@ export function stepThrown(game, st, live, q, events, kit) {
   events.push({ type: 'propland', kind: q.kind, x: q.x, y: q.y, strength: speed });
   if (speed >= CARRY.knockSpeed && !knock(q, events)) return undefined;
   q.state = 'falling';
-  rebound(q, met);
+  rebound(q, met, feet);
   return undefined;
 }
 
 /** The surface `q` has just run into, and from which side: { s, top }, or null. */
 function meet(stage, q, rect, feet) {
-  for (const s of stage.solids) if (overlaps(rect, s)) return { s, top: feet <= s.top + 2 && q.vy >= 0 };
-  for (const s of stage.platforms) if (q.vy > 0 && feet <= s.top + 2 && overlaps(rect, s)) return { s, top: true };
-  return null;
+  // Coming down on something counts before the wall it also touches, or it would miss the floor.
+  let under = null;
+  for (const s of [...stage.solids, ...stage.platforms]) if (q.vy >= 0 && feet <= s.top + 2 && overlaps(rect, s) && !(under && under.top <= s.top)) under = s;
+  if (under) return { s: under, top: true };
+  const s = stage.solids.find((o) => overlaps(rect, o));
+  return s ? { s, top: false } : null;
 }
 
-function rebound(q, { s, top }) {
+/** Is its middle over a floor at that height, or would it tip off the end? */
+const rests = (stage, q, top) => {
+  const half = PROPS[q.kind].w * 0.3;
+  return [...stage.solids, ...stage.platforms].some((s) => Math.abs(s.top - top) < 1 && q.x + half > s.left && q.x - half < s.right);
+};
+
+/** `feet`: where its underside was a step ago. */
+function rebound(q, { s, top }, feet) {
   const c = PROPS[q.kind];
   if (top) {
     q.y = s.top;
-    q.vy = q.vy > 5 ? -q.vy * 0.26 : 0;
-    q.vx *= 0.5;
-  } else if (q.y - c.h < s.top || q.x < s.left || q.x > s.right) {
-    q.x = q.x < (s.left + s.right) / 2 ? s.left - c.w / 2 - 0.5 : s.right + c.w / 2 + 0.5;
-    q.vx *= -0.3;
-  } else {
-    q.y = s.bottom + c.h + 0.5;
+    const bounces = q.vy > 5;
+    q.vy = bounces ? -q.vy * 0.26 : 0;
+    q.vx *= bounces ? 0.6 : CARRY.scrape;
+    return;
+  }
+  if (q.vy < 0 && feet - c.h >= s.bottom - 2) {
+    q.y = s.bottom + c.h + 0.5; // up against its underside
     q.vy = 1;
+    return;
+  }
+  // Into the side of it, or something has shut on it: out the shortest way, never down through it.
+  const left = q.x < (s.left + s.right) / 2;
+  const across = left ? q.x + c.w / 2 - s.left : s.right - q.x + c.w / 2;
+  if (q.y - s.top <= across) {
+    q.y = s.top;
+    q.vy = 0;
+  } else outOf(q, s, left);
+}
+
+function outOf(q, s, left = q.x < (s.left + s.right) / 2) {
+  const c = PROPS[q.kind];
+  q.x = left ? s.left - c.w / 2 - 0.5 : s.right + c.w / 2 + 0.5;
+  q.vx *= -0.3;
+}
+
+/** The wrecking ball or the buggy, going at `vx`, sends whatever it `touches` lying there ahead of it. */
+export function sweepProps(st, vx, touches, events) {
+  for (const q of st.loose) {
+    if (q.state !== 'idle' || !touches(propRect(q))) continue;
+    Object.assign(q, { state: 'falling', vx: vx * 0.9, vy: -4 - Math.min(3, Math.abs(vx) * 0.2) });
+    events.push({ type: 'propshove', id: null, kind: q.kind, x: q.x, y: q.y - PROPS[q.kind].h / 2, strength: Math.abs(vx) });
   }
 }
 
@@ -359,6 +394,28 @@ export function stepLoose(game, st, live, events, kit) {
     if (q.y > game.stage.blastZone.bottom + 60) q.state = 'gone';
   }
   st.loose = st.loose.filter((q) => q.state !== 'gone');
+  spread(game.stage, st.loose);
+}
+
+/** Two lying in the same place ease apart until they lie side by side, as far as there is floor for it. */
+function spread(stage, loose) {
+  for (let i = 0; i < loose.length; i++) {
+    const a = loose[i];
+    if (a.state !== 'idle') continue;
+    for (let j = i + 1; j < loose.length; j++) {
+      const b = loose[j];
+      const over = b.state === 'idle' && Math.abs(a.y - b.y) < 2 ? ((PROPS[a.kind].w + PROPS[b.kind].w) / 2) * CARRY.lie - Math.abs(a.x - b.x) : 0;
+      if (over <= 0) continue;
+      const by = (a.x <= b.x ? 1 : -1) * Math.min(over / 2, CARRY.ease);
+      nudge(stage, a, -by);
+      nudge(stage, b, by);
+    }
+  }
+}
+
+function nudge(stage, q, by) {
+  const to = { ...q, x: q.x + by };
+  if (rests(stage, to, q.y) && !stage.solids.some((s) => s.top < q.y - 2 && overlaps(propRect(to), s))) q.x = to.x;
 }
 
 /** Dropped, knocked or bounced: it falls, and lies where it stops. */
@@ -370,8 +427,16 @@ function tumble(stage, q, events) {
   const met = meet(stage, q, propRect(q), feet);
   if (!met) return;
   if (met.top && q.vy > 3) events.push({ type: 'propland', kind: q.kind, x: q.x, y: met.s.top, strength: q.vy });
-  rebound(q, met);
-  if (met.top && q.vy === 0) Object.assign(q, { state: 'idle', vx: 0 });
+  rebound(q, met, feet);
+  if (!met.top) return;
+  const wall = stage.solids.find((s) => s.top < q.y - 2 && overlaps(propRect(q), s));
+  if (wall) outOf(q, wall);
+  if (q.vy !== 0) return;
+  if (!rests(stage, q, met.s.top)) {
+    // More off the end than on it: over it goes.
+    const out = q.x < (met.s.left + met.s.right) / 2 ? -1 : 1;
+    q.vx = out * Math.max(2.2, Math.abs(q.vx));
+  } else if (Math.abs(q.vx) < 0.6) Object.assign(q, { state: 'idle', vx: 0 });
 }
 
 /** An attack that lands on a lump sends it flying; a light one only nudges it. */

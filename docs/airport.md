@@ -37,14 +37,15 @@ Fighters ease each other apart here too (`makeRoom`, ../demolition/bodies.js), a
   glows amber), 200 pulling (red). It pulls along the roof in front of its mouth, from 1.2 wu/frame at
   330 wu to 7.4 at the mouth; a shield braces (× 0.45); over the top of it there is no pull. Whoever
   goes in comes out of the back 38 frames later with 16% and a launch through the lounge that finishes
-  the badly hurt. **A suitcase, bag or the vending machine chokes it**: a bang that hits whoever is in
+  only the badly hurt (`ENGINE.out`; it used to end three in four of those it swallowed). On top of the pod it pulls nobody. **A suitcase, bag or the vending machine chokes it**: a bang that hits whoever is in
   front, and it stops. It has to be thrown, or stand close by: one left on the roof mostly holds its ground.
 - **Its blast** (`blastAt`), while it pulls: everything behind it is blown to the left, 5 wu/frame at
-  the tail to 1.7 at the far end of the lounge (× 0.45 behind a shield, × 1.25 off the floor). The
+  the tail to 1.7 at the far end of the lounge (× 0.45 behind a shield, × 1.25 off the floor; × `away` once the jet has left
+  the gate, or nobody thrown off behind the tail could fly back against it and the wind). The
   lounge's end wall shelters whoever is behind it for 80 frames, cracking, then bursts and it blows
-  through. Before this, most of the fighting was on the pier and the engine reached nobody there.
+  through. CPUs behind the leaving jet go straight for its tail (`catchTail`, gatecpu.js). Before this, most of the fighting was on the pier and the engine reached nobody there.
 - **Buggy**, once, from 1560: 100 warning (it pulls out into the lane, lamp flashing), then through
-  anyone in the way, the glass and the bridge, into the jet's tail and down. 18%.
+  loose bags (`sweepProps`), anyone in the way, the glass and the bridge, into the jet's tail and down. 18%.
 - **The escape slide**, once, when somebody wants it: hit the red box on the hood while its lamp is green
   (from 600, nothing else going on, until 200 before the jet is due). It bursts out of the nose in 22
   frames: 12% and a launch up and out for whoever hangs there or stands below, credited to who hit the
@@ -60,7 +61,7 @@ through. The bridge's two lengths have 80 hp each. The belt brings another suitc
 seven loose things.
 
 CPU matches at the slower pace, 120 seeds, normal level: four fighters median 77 s (nine in ten under
-84), first knockout at 22 s, 43% of knockouts before the jet starts to leave; duels median 65 s, first
+85), first knockout at 30 s since the engine was softened, 27% of knockouts before the jet starts to leave; duels median 65 s, first
 at 30 s, 49%. Before the blast, the second run and a suitcase that stays put, those were 32 s and 29%,
 43 s and 37%. Original pace: about 56 s.
 

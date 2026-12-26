@@ -130,6 +130,7 @@ test('the bowl it leaves can be picked up and thrown', () => {
   s.step({ shield: true, shieldPressed: true, attack: true, attackPressed: true });
   s.step(NO_INPUT, 40);
   assert.equal(bowl.state, 'held');
+  s.a.placeOnGround(-200, s.game.stage.byId.deck0); // (it may have slid to the far end)
   s.b.placeOnGround(s.a.x + 150, s.game.stage.byId.deck0);
   s.step({ ...RIGHT, attack: true, attackPressed: true });
   s.step(NO_INPUT, 60);

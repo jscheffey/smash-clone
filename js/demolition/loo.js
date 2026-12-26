@@ -4,7 +4,7 @@
 // (props.js). Pure, like the rest of the simulation (site.js), which runs it. State, `site.loo`.
 import { itemHit } from '../items.js';
 import { overlaps, surfaceUnder } from './bodies.js';
-import { flingProps } from './props.js';
+import { PROPS, flingProps, propRect } from './props.js';
 
 export const LOO = {
   w: 56,
@@ -80,17 +80,23 @@ export function stepLoo(game, st, live, events, settled, kit) {
   l.state = 'stands';
   events.push({ type: 'looland', x: l.x, y: l.y });
   flingProps(st, l.x, l.y, LOO.w, 5); // whatever lay there
-  makeWay(game.stage, l, live);
+  makeWay(l, live, game.site.loose);
 }
 
 /** Nobody is left standing inside it. */
-function makeWay(stage, l, live) {
+function makeWay(l, live, loose) {
   const box = looRect(l);
   for (const f of live) {
     const hw = f.p.ecbWidth / 2;
     if (!overlaps(box, { left: f.x - hw, right: f.x + hw, top: f.y - f.p.ecbHeight, bottom: f.y - 1 })) continue;
     const side = Math.sign(f.x - l.x) || -f.facing;
     f.x = side < 0 ? box.left - hw - 0.5 : box.right + hw + 0.5;
+  }
+  // Nor anything lying about: it is pushed aside, not down through the floor.
+  for (const q of loose) {
+    if ((q.state !== 'idle' && q.state !== 'falling') || !overlaps(box, propRect(q))) continue;
+    const half = PROPS[q.kind].w / 2;
+    q.x = q.x < l.x ? box.left - half - 0.5 : box.right + half + 0.5;
   }
 }
 

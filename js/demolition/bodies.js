@@ -2,6 +2,7 @@
 // bodies: finding the floor under them, putting them right after a floor has gone, keeping them out of
 // each other, and knocking them limp. Pure, like the stages.
 
+import { heftOf } from './lug.js';
 import { CARRY, PROPS } from './props.js';
 
 // A big hit knocks a fighter limp: no control for base + per × (speed − minSpeed) frames, and at
@@ -20,7 +21,7 @@ export const BOWL = {
   minSpeed: 16.5, // a launch this fast
   frames: 40, // for this long,
   still: 9, // while it still flies this fast
-  keep: 0.85, // of its sideways speed after it has gone through somebody
+  keep: 0.85, // of its sideways speed after it has gone through somebody of its own weight (combat.js: more through a light one)
   damage: 4, // to whoever it hits, however fast it is,
   base: 5.5, per: 0.28, growth: 0.02, angle: 58, // launched at base + per × its speed: knocked over, not out
   shove: { x: 0.5, up: 5.5 }, // a block or a suitcase in the way: this share of its speed, and up
@@ -91,8 +92,10 @@ export function bowl(game, events, seen) {
     if (e.type !== 'hit' || e.body || !(e.strength >= BOWL.minSpeed)) continue;
     const f = game.fighters.find((o) => o.id === e.id);
     if (!f || f.out || f.state !== 'hitstun') continue;
-    const { damage, base, per, growth, angle, still, keep } = BOWL;
-    f.bodyHit = { owner: e.by ?? null, key: `bowl:${f.id}:${game.frame}`, frames: BOWL.frames, hitIds: [], soft: { damage, base, per, growth, angle, still, keep } };
+    const { damage, growth, angle, still, keep } = BOWL;
+    const heft = heftOf(f);
+    const [base, per] = [BOWL.base * heft, BOWL.per * heft];
+    f.bodyHit = { owner: e.by ?? null, key: `bowl:${f.id}:${game.frame}`, frames: BOWL.frames, hitIds: [], soft: { damage, base, per, growth, angle, still, keep, weight: f.p.weight ?? 100 } };
   }
   for (const f of game.fighters) {
     if (!f.bodyHit?.soft || f.out || f.frozen) continue;

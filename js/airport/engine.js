@@ -24,12 +24,13 @@ export const ENGINE = {
   drags: 0.2, // ... and for one standing on the roof, which goes in by itself only from close by
   bite: 9, // this close to the mouth and in it goes
   inside: 38, // frames going through
-  out: { damage: 16, baseKnockback: 14.5, knockbackGrowth: 0.14, angle: 26 },
+  out: { damage: 16, baseKnockback: 13, knockbackGrowth: 0.08, angle: 26 },
   choke: { radius: 130, damage: 8, baseKnockback: 9, knockbackGrowth: 0.05, angle: 40 },
   // The blast behind it:
   blast: 5, // wu/frame right behind it,
   gust: 1.7, // ... `trail` away, as far as it is felt,
   trail: 560,
+  away: 0.45, // × that once the jet has left the gate: whoever is thrown off behind it can get back
   aloft: 1.25, // × that with nothing underfoot to hold on to
   pane: 80, // frames of it that a pane of glass takes
 };
@@ -63,7 +64,7 @@ export function blastAt(st, x, y) {
   if (st.engine.mode !== 'pull' || d < 0 || d > ENGINE.trail || y > 24 || y < GATE.engine.top - 40 || sheltered(st, x, y)) return 0;
   const on = Math.min(1, st.engine.t / 30);
   const k = 1 - d / ENGINE.trail;
-  return on * (ENGINE.gust + (ENGINE.blast - ENGINE.gust) * k * k) * Math.min(1, k * 8);
+  return on * (st.roll.mode === 'gate' ? 1 : ENGINE.away) * (ENGINE.gust + (ENGINE.blast - ENGINE.gust) * k * k) * Math.min(1, k * 8);
 }
 
 export function stepEngine(game, st, live, events, kit) {
@@ -110,6 +111,7 @@ function pullBodies(st, live, events) {
     const pull = pullAt(st, f.x, f.y) * (f.shielding ? ENGINE.brace : 1);
     if (!pull) continue;
     const hw = f.p.ecbWidth / 2;
+    if (f.y <= GATE.engine.top + 2 && f.x < mouth + hw) continue; // up on its roof, not in front of it
     f.x = Math.max(mouth + hw, f.x - pull);
     // Off the floor it lifts them toward the middle of the mouth.
     if (!f.grounded && f.y < -40) f.vy = Math.min(f.vy + 0.12, 6);

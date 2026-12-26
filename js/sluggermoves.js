@@ -66,8 +66,8 @@ export const TRACKS = {
   // Triple Play: knob jab, backhand tap, pop-up swing.
   jab: [
     ['w', 0, { ...GUARD }],
-    ['w', 0.55, { ...bat(-0.06, 0.14, 0.34, PI, 0.15), twist: -0.6, hipX: -0.07, hipY: 0.77 }],
-    ['w', 1, { ...bat(0.58, 0.14, 0.16, PI + 0.1, 0.06), twist: 0.45, hipTwist: 0.1, lean: 0.3, hipX: 0.16, footFx: 0.42, footNp: -0.3 }],
+    ['w', 0.4, { ...bat(-0.06, 0.14, 0.34, PI, 0.15), twist: -0.6, hipX: -0.07, hipY: 0.77 }],
+    ['w', 0.85, { ...bat(0.85, 0.14, 0.16, PI + 0.1, 0.06), twist: 0.45, hipTwist: 0.1, lean: 0.42, hipX: 0.28, footFx: 0.42, footNp: -0.3 }],
     ['a', 0.12, {}], // the knob lands
     ['a', 0.25, { ...bat(0.2, 0.18, 0.4, 1.75, 0.3), twist: -0.15, lean: 0.14, hipX: 0.08 }],
     ['a', 0.36, { ...bat(0.46, 0.08, 0.2, 0.12, 0.1), twist: 0.5, lean: 0.24, hipX: 0.14 }], // backhand

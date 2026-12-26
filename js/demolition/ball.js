@@ -33,6 +33,7 @@ export const BALL = {
   hitSpeed: 4.5, // wu/frame: slower than this it only shoves
   // The share of its speed it keeps through each thing it hits.
   keep: { deck: 0.76, wall: 0.93, plank: 0.95, load: 0.74, barrel: 0.97, loo: 0.94, fighter: 0.96 },
+  dropSwing: 4, // wu/frame, in toward the middle
   dropGravity: 0.5, // once the crane has let go of it
 };
 
@@ -104,6 +105,8 @@ export function dropBall(b) {
   b.t = 0;
   b.hit = [];
   b.struck = [];
+  // Hanging still over an end wall it would only drop out of sight: the falling crane swings it in.
+  if (Math.abs(b.vx) < 1) b.vx = -Math.sign(b.x) * BALL.dropSwing;
 }
 
 /**

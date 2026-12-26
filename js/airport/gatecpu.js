@@ -64,6 +64,10 @@ function decide(stage, brain, self, target, want) {
   rouseCpu(brain, self, want);
   if (!self.grounded) {
     if (['hitstun', 'ledge', 'ledgeclimb', 'grabbed'].includes(self.state) || self.y < -4) brain.climbing = false;
+    if (self.state === 'air' && site.roll.mode !== 'gate' && self.x < GATE.jet.left - self.p.ecbWidth / 2 && self.y > -60) {
+      catchTail(self, want);
+      return true;
+    }
     if (self.state === 'air' && fleeEngine(brain, self, site, want)) return true;
     if (held && self.state === 'air' && self.y < 10) hangBack(stage.turns, brain, self, target, want, null);
     return false;
@@ -154,6 +158,17 @@ function board(brain, stage, self, here, want) {
   hopPod(self, want);
   const edge = here.right;
   if (here.id !== 'deck' && edge - self.x < 44) want.jump = want.holdJump = true;
+}
+
+/** In the air behind the jet as it leaves: nothing waits for them there, so straight for its tail with all they have. */
+function catchTail(self, want) {
+  only(want, 1);
+  if (self.vy <= 0) return;
+  if (self.airJumpsLeft > 0) want.jump = want.holdJump = true;
+  else if (self.y > 0 && self.moveIdFor('uspecialAir')) {
+    want.special = true;
+    want.dirY = -1;
+  }
 }
 
 /** From the apron to the deck: under the nearest open end of it, and jump. The rest is recovery. */

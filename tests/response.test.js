@@ -162,3 +162,44 @@ test('up + attack together is still the up strong (tap-jump), not a hop aerial',
   assert.equal(sim.f.moveId, 'up');
   assert.ok(sim.f.grounded);
 });
+
+/** Land with `keys` pressed `early` steps before the floor and let go one step later; what comes out? */
+function landWith(keys, early = 3, character = 'brawler') {
+  const sim = setup(character);
+  const { f, input, stage } = sim;
+  f.startMove?.('jab');
+  while (f.state === 'attack' && f.stateFrame < f.move.frames - early) f.step(input.sample(), stage);
+  press(sim, keys);
+  release(sim, keys);
+  for (let i = 0; i < 12 && f.moveId === 'jab'; i++) f.step(input.sample(), stage);
+  return f;
+}
+
+test('a waiting press remembers the direction it was made with', () => {
+  assert.equal(landWith(['right', 'attack']).moveId, landWith(['right', 'attack'], 0).moveId);
+  const side = landWith(['left', 'attack']);
+  assert.equal(side.moveId, CHARACTERS.brawler.moveset.side);
+  assert.equal(side.facing, -1);
+  assert.equal(landWith(['down', 'attack']).moveId, CHARACTERS.brawler.moveset.down);
+  assert.equal(landWith(['up', 'special']).moveId, CHARACTERS.brawler.moveset.uspecial);
+  assert.notEqual(landWith(['attack']).moveId, CHARACTERS.brawler.moveset.side);
+});
+
+test('attack just after shield and a direction is a grab, not a roll', () => {
+  for (const [late, state] of [[3, 'attack'], [12, 'roll']]) {
+    const sim = setup();
+    press(sim, ['right', 'shield']);
+    assert.equal(sim.f.state, 'roll');
+    for (let i = 1; i < late; i++) sim.f.step(sim.input.sample(), sim.stage);
+    press(sim, ['attack']);
+    assert.equal(sim.f.state, state);
+  }
+});
+
+test('the up special goes the way held', () => {
+  const sim = setup('slugger');
+  sim.f.facing = 1;
+  press(sim, ['left', 'up', 'special']);
+  assert.equal(sim.f.moveId, CHARACTERS.slugger.moveset.uspecial);
+  assert.equal(sim.f.facing, -1);
+});

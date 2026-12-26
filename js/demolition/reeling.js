@@ -66,24 +66,43 @@ export function composed(f, reels = false) {
   return Object.create(f, { state: { value: f.grounded ? 'idle' : 'air' }, vx: { value: f.grounded ? 0 : f.vx } });
 }
 
-// Carried overhead (lug.js): face down across both palms.
-const SLUNG = { tip: Math.PI / 2, nx: 0, ny: 0, orbit: 0, loose: 1, firm: 'slung', hands: { N: [0.78, 0.9, 0.3], F: [0.02, 0.9, -0.3] } };
+// Carried overhead (lug.js): across both palms, face down, or on their back if their head lay the other way.
+const across = { nx: 0, ny: 0, orbit: 0, loose: 1, firm: 'slung' };
+const PRONE = { ...across, tip: Math.PI / 2, hands: { N: [0.78, 0.9, 0.3], F: [0.02, 0.9, -0.3] } };
+const SUPINE = { ...across, tip: -Math.PI / 2, hands: { N: [0.02, -0.9, 0.3], F: [0.78, -0.9, -0.3] } };
 
 export class Reeling extends Grapple {
+  step(f, game, mine, limp = false, of = null) {
+    this.others = of;
+    if (f.state !== 'grabbed') this.slung = null;
+    super.step(f, game, mine, limp, of);
+  }
+
   heldAs(holder, of) {
-    return holder.lugs ? SLUNG : super.heldAs(holder, of);
+    if (!holder.lugs) return super.heldAs(holder, of);
+    // Whichever way round they lay when he took hold of them, for as long as he has them.
+    const { active, p } = this.body;
+    this.slung ??= active && (p.neck.x - p.hips.x) * this.facing < 0 ? SUPINE : PRONE;
+    return this.slung;
   }
 
   holds(f, game) {
     const v = f.lugs && game.fighters.find((o) => o.id === f.lugs);
-    return v ? { v, hands: SLUNG.hands } : super.holds(f, game);
+    return v ? { v, hands: (this.others?.(v.id)?.slung ?? PRONE).hands } : super.holds(f, game);
   }
 
   guide(f, holder, g) {
-    if (g !== SLUNG) return super.guide(f, holder, g);
+    if (g !== this.slung) return super.guide(f, holder, g);
     // They wake up in his hands, and come round from there if he loses them.
     Object.assign(this, { reels: true, daze: 1, blow: null, wake: 0, fell: false, roused: false, floored: false, left: null, height: null });
     const dip = DIP[looksLike(holder.p)] ?? 0; // as low as these arms need them
+    if (holder.moveId === 'hurlDown' && holder.state === 'attack') {
+      // Slammed: all the way down to the floor in front of him before he lets go.
+      const { scale } = layoutOf(holder);
+      const floor = (f.y - holder.y + LYING + layoutOf(f).centreY) / scale;
+      const k = smooth(0.55, 1, holder.stateFrame / (holder.move.release - 1));
+      return super.guide(f, holder, { ...g, ny: -dip + (floor + dip) * k });
+    }
     if (holder.moveId !== 'lift' || holder.state !== 'attack') return super.guide(f, holder, { ...g, ny: -dip });
     // Off the floor: the simulation has them standing on it until they are clear of it.
     const under = holdPoint(holder, { from: holder.lugFrom })[1];
@@ -106,6 +125,8 @@ export class Reeling extends Grapple {
     this.turn = 0; // the way it was sent spinning
     this.left = null; // how far round it still has to come to be upright
     this.goal = null; // the animation's joints, from the feet
+    this.slung = null; // which way round somebody has them overhead
+    this.others = null;
   }
 
   loose(f, mine, limp) {

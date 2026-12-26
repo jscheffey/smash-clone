@@ -16,6 +16,7 @@ export const LUG = {
   load: 0.24, // share of his speed it costs, for two of the same weight
   lie: 12, // how thick somebody is, lying down: half of it (wu)
   high: 62, // wu off the floor: thrown ahead they leave no higher than this, to meet whoever is there
+  run: 0.5, // share of his running speed that goes into a throw ahead
   lag: 16, // frames of stumbling when they get loose
   // How they leave his hands: like any throw (combat.js), and they hit whoever they meet.
   throws: {
@@ -28,6 +29,9 @@ export const LUG = {
 const FREE = ['idle', 'run', 'air', 'jumpsquat', 'landing'];
 const keeps = (f) => !f.out && !f.swallowed && (FREE.includes(f.state) || (f.state === 'attack' && !!CARRY.moves[f.moveId]));
 const middle = (v) => v.p.hurtbox.y ?? -40;
+
+/** How much harder a flying body hits for its weight: Juice Boy 1.2, the light ones a little under 1. */
+export const heftOf = (v) => Math.max(0.85, Math.min(1.25, Math.sqrt((v.p.weight ?? 100) / 100)));
 
 /** Whoever `f` has over his head (or is lifting or throwing), or null. */
 export const lugged = (game, f) => (f.lugs ? game.fighters.find((o) => o.id === f.lugs) ?? null : null);
@@ -69,7 +73,7 @@ export function pickUp(game, f, v) {
   f.events.length = 0;
   f.lugs = v.id;
   f.lugFrom = [v.x, v.y];
-  f.lugPress = f.lugLet = 0;
+  f.lugPress = f.lugLet = f.lugRun = 0;
   v.lugs = v.holding = null;
   v.grabbedBy = f.id;
   v.grabTimer = LUG.frames;
@@ -90,6 +94,7 @@ export function lugInput(f, input, dirY) {
   if (f.lugPress > 0) {
     if (input.dirX) f.facing = input.dirX;
     f.lugPress = f.lugLet = 0;
+    f.lugRun = Math.max(0, f.vx * f.facing); // (his feet stop before his hands do)
     f.jumpBuffer = 0; // (up is also jump)
     f.startMove(dirY < 0 ? 'hurlUp' : dirY > 0 ? 'hurlDown' : 'hurl');
     out.jumpPressed = out.downPressed = false;
@@ -106,8 +111,9 @@ function letGo(f, v, events, hop) {
   if (v.state !== 'grabbed') return;
   v.grabGuard = v.combat.grabGuard;
   v.setState('air');
-  v.vx = hop ? f.facing * 4 : 0;
-  v.vy = hop ? -6 : -1;
+  // Put down in front of him, not through him.
+  v.vx = f.facing * (hop ? 4 : 3);
+  v.vy = hop ? -6 : -2;
   if (!hop) return;
   if (f.grounded && !f.out) f.startLanding(LUG.lag);
   events.push({ type: 'grabescape', id: v.id, by: f.id, x: (f.x + v.x) / 2, y: v.y - 44, facing: f.facing });
@@ -139,6 +145,9 @@ export function stepLugs(game, events) {
     v.groundId = null;
     if (!throwing || f.frozen || f.stateFrame < f.move.release) continue;
     f.lugs = null;
-    applyThrow(f, v, LUG.throws[f.moveId], events, game.combat);
+    const t = LUG.throws[f.moveId];
+    applyThrow(f, v, { ...t, baseKnockback: t.baseKnockback * strength(f) }, events, game.combat);
+    if (f.moveId === 'hurl') v.vx += f.facing * f.lugRun * LUG.run;
+    if (v.bodyHit) v.bodyHit.heft = heftOf(v);
   }
 }
