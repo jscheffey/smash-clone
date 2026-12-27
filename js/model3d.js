@@ -8,6 +8,7 @@
 // figure.js's front limbs are the ones nearer the camera: the model's right arm and leg.
 import { ChudClips } from './chudclips.js';
 import { timingOf } from './figure.js';
+import { dress } from './materials3d.js';
 
 const FEET = -0.952; // model y of the soles
 export const MODEL_HEIGHT = 2.0;
@@ -63,9 +64,11 @@ export class FighterModel {
     geo.setAttribute('color', alt ? this.altColors(accessor, json, prim) : attr('COLOR_0'));
     geo.setAttribute('skinIndex', attr('JOINTS_0'));
     geo.setAttribute('skinWeight', attr('WEIGHTS_0'));
+    // Which region each corner is, and how light gets at it (tools/shade.js): what he is made of there.
+    geo.setAttribute('shade', new THREE.BufferAttribute(accessor(prim.attributes._REGION).array, 4, true));
     geo.setIndex(new THREE.BufferAttribute(accessor(prim.indices).array, 1));
 
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 });
+    this.material = dress(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0 }), json.extras.regions, spec.stuff);
     this.mesh = new THREE.SkinnedMesh(geo, this.material);
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false; // its bounds are the rest pose's

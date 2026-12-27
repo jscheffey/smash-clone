@@ -4,6 +4,7 @@
 // built here from primitives, in model units. Cosmetic: it only reads the fighter.
 import { fuse } from './fuse.js';
 import { HandReach, STRETCH } from './handreach.js';
+import { dressPlain } from './materials3d.js';
 import { carry } from './sluggeranim.js';
 import { SluggerRage } from './sluggerrage.js';
 
@@ -66,12 +67,12 @@ export class SluggerProps extends HandReach {
       g.rotateZ(-Math.PI / 2); // along +x
       return g;
     };
-    const wood = std(alt ? 0xece2cc : 0xd39250, { roughness: 0.38 });
-    const tape = std(alt ? 0x123a6b : 0x2a1846, { roughness: 0.8 });
+    const wood = dressPlain(THREE, std(alt ? 0xece2cc : 0xd39250), 'wood', { along: [1, 0, 0] });
+    const tape = dressPlain(THREE, std(alt ? 0x123a6b : 0x2a1846), 'leather');
     const batGeo = lathe(BAT);
     const tapeGeo = lathe(TAPE);
     const ringGeo = lathe(RING);
-    const gold = std(GOLD, { roughness: 0.4 });
+    const gold = dressPlain(THREE, std(GOLD), 'gold');
     const bat = () => {
       const g = new THREE.Group();
       mesh(batGeo, wood, g);
@@ -172,7 +173,7 @@ export class SluggerProps extends HandReach {
   buildDreads(std, mesh) {
     const { THREE, model } = this;
     const head = model.rest.head;
-    const hair = std(HAIR, { roughness: 0.9 });
+    const hair = dressPlain(THREE, std(HAIR), 'hair');
     const tie = new THREE.Vector3(...TIE);
     /** One dread through `points`, `r0` thick at the root and `r1` at the rounded tip. */
     const dread = (points, r0, r1, parent, origin) => {
@@ -219,7 +220,7 @@ export class SluggerProps extends HandReach {
         dread([at(s * x, y, z), at(s * x * 0.86, y - 0.045, z * 0.55 - 0.13), at(s * 0.028, TIE[1] + 0.004, TIE[2])], 0.03, 0.025, roots, tie);
       }
     }
-    const band = mesh(new THREE.TorusGeometry(0.047, 0.02, 8, 18), std(GOLD, { roughness: 0.35 }), roots);
+    const band = mesh(new THREE.TorusGeometry(0.047, 0.02, 8, 18), dressPlain(THREE, std(GOLD), 'gold'), roots);
     band.rotation.x = 0.75;
     band.position.set(0, -0.012, -0.012);
 

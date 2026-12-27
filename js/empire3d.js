@@ -2,6 +2,7 @@
 // (napoleonprops.js) or loose on the stage, the field cannon, the stick horse, the barrel and the
 // cannonball. And a body of the same, for when his sculpted model fails to load. Cosmetic.
 import { GADGETS } from './config.js';
+import { dressPlain } from './materials3d.js';
 import { buildSpacetime, poseSpacetime } from './professor3d.js';
 
 const PI = Math.PI;
@@ -43,8 +44,8 @@ function flap(u, v, front) {
 export function bicorne(THREE, s) {
   const g = new THREE.Group();
   const { mat, add } = kit(THREE);
-  const felt = mat(C.felt, 0.85, 0.02);
-  const gold = mat(C.gold, 0.4, 0.3);
+  const felt = dressPlain(THREE, mat(C.felt), 'wool', { unit: 0.018 });
+  const gold = dressPlain(THREE, mat(C.gold), 'gold');
   const across = 28;
   const up = 6;
   for (const front of [1, -1]) {

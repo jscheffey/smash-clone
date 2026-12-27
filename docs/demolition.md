@@ -354,7 +354,9 @@ on to it when lifted (`BEHIND`, lumps.js); so do the fallen beams (`loadDepth`, 
 fighter something still hides by 18 wu or more shows through it as an outline in the player's colour
 (`hiddenPart`: drawn before the fighters, only where they are behind, so anything a fighter should
 not show through needs `renderOrder` `ORDER`). `edgeLight` puts a rim of light round them, warm and faint at
-sunset, cool and strong at night.
+sunset, cool and strong at night, and a little light from the camera's side (`FACING`), so that a face turned
+from the sun is never lost. What they are made of is js/materials3d.js ([presentation.md](presentation.md)); `standout.js`
+and `marks.js` patch the same material after it, so each must leave the `#include` lines it finds in place.
 
 **Cards, markers and badges** (`Hud`, hud.js; both stages). Each score card is a solid plate with the
 fighter's face, which winces when they are hit. `Portraits` (portraits.js) takes each face once, before
@@ -412,7 +414,8 @@ the picture to fill it in. So **anything see-through that adds light must leave 
 or puddles behind it go dull.
 
 **Depth passes** (`Post.look`): contact shadows (`occlusion`), reflections (`mirror`) at half size, and
-light shafts (`sunlit`, `smear`) at a quarter. `QUALITY` in view.js: all of it on high, fewer samples on
+light shafts (`sunlit`, `smear`) at a quarter. The city out of focus: `behind` keeps only what is far behind the
+fight, `lensed` blurs it over a disc, so nothing in focus runs into the blur (it used to put a pale halo round every head). `QUALITY` in view.js: all of it on high, fewer samples on
 medium (the start on phones), none on low.
 
 **Hung things** (`sway.js`, numbers in `HANG`): the planks and the bundle of beams sag under whoever

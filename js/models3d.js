@@ -24,6 +24,7 @@ export const MODELS_3D = {
     clips: CLIPS_URL, // hand-animated run, guard, jab and more (chudclips.js)
     animator: () => new Animator({ body: CHUD_BODY, moves: CHUD_MOVES }),
     riseSpin: 0.7,
+    stuff: { star: 'gold', glove: 'suede', shoe: 'suede' }, // what a region is made of, where its name doesn't say (materials3d.js)
     // Second-slot (P2, P4) colours by region, as sRGB hex: an orange jacket so a mirror match reads.
     alt: { jacket: 0xd9771f, trim: 0x9a4f10, star: 0xd9771f, glovedark: 0xd9771f },
   },
@@ -40,6 +41,10 @@ export const MODELS_3D = {
     },
     stance: 1.2,
     tuck: 0.1, // his arms stay out past the jug
+    stuff: {
+      jug: 'jug', jugshade: 'jug', skin: 'jug', lid: 'jug', lip: 'jug', cap: 'cap', capshade: 'cap', spoutcap: 'cap', brow: 'cap',
+      band: 'rib', bandshade: 'rib', shorts: 'jersey', stripe: 'jersey', glove: 'suede', gloveshade: 'suede', juice: 'polished',
+    },
     alt: {
       jug: 0x9a4fe0, jugshade: 0x7a37bd, lip: 0x7a37bd, lid: 0x6a2ea6, skin: 0x9a4fe0,
       cap: 0xf0c23a, capshade: 0xc99a22, spoutcap: 0xf0c23a, band: 0xf0c23a, bandshade: 0xc99a22,
@@ -58,6 +63,10 @@ export const MODELS_3D = {
     finish: (model, world, c, f, alpha) => model.extra.finish(world, c, f, alpha), // both hands to the bat
     stance: 1.2,
     tuck: 0.3, // his arms stay clear of that chest
+    stuff: {
+      jersey: 'jersey', trim: 'satin', cap: 'wool', brim: 'wool', pants: 'cotton', cuff: 'rib', sock: 'rib', cleat: 'rubber',
+      panel: 'suede', strap: 'suede', cuffpad: 'suede',
+    },
     alt: { jersey: 0x1f6fc4, cuff: 0x1f6fc4, cap: 0x175aa0, shoe: 0x175aa0, belt: 0x0d2446, panel: 0x1f6fc4, cuffpad: 0x1f6fc4 },
   },
   napoleon: {
@@ -69,6 +78,7 @@ export const MODELS_3D = {
     finish: (model, world, c) => model.extra.finish(world, c), // his hand in his waistcoat, or on a hilt
     stance: 1.25,
     tuck: 0.3,
+    stuff: { coat: 'wool', cuff: 'wool', collar: 'wool', lapel: 'cotton', vest: 'cotton', sash: 'satin', breeches: 'cotton', boot: 'polished' },
     alt: { coat: 0x7e2433, cuff: 0x92303f, collar: 0x6b1c2a, sash: 0x2b55a8 }, // a red coat
   },
   professor: {
@@ -80,6 +90,10 @@ export const MODELS_3D = {
     finish: (model, world, c) => model.extra.finish(world, c), // both fists to what they hold
     stance: 1.25,
     tuck: 0.3,
+    stuff: {
+      cardigan: 'knit', rib: 'rib', patch: 'suede', button: 'polished', collar: 'cotton', stud: 'polished', tie: 'satin', knot: 'satin',
+      trousers: 'wool', turnup: 'wool', shoe: 'polished', strap: 'polished',
+    },
     alt: { cardigan: 0x4f7a9c, rib: 0x3b5f7d, tie: 0xb8443a, knot: 0x9a352d, trousers: 0x55535f, belt: 0x3c3a45, turnup: 0x4a4853 }, // a blue cardigan
   },
 };
