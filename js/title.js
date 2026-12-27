@@ -55,7 +55,7 @@ export function createTitle(menuEl) {
         film = document.createElement('video');
         Object.assign(film, { muted: true, loop: true, playsInline: true, src: el.dataset.film });
         film.addEventListener('playing', () => film.classList.add('on'));
-        el.querySelector('.scene').append(film);
+        el.querySelector('.stage-scene').append(film);
         films.set(el, film);
       }
       film.play().catch(() => {}); // (a browser that won't: the picture stays)

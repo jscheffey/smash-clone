@@ -535,12 +535,12 @@ body {
   --split: 22%;
 }
 
-.title.go .scene {
+.title.go .stage-scene {
   scale: 1.36;
 }
 
 /* The picture, and the film over it. Always a little bigger than its side, for the pointer to push about. */
-.scene {
+.stage-scene {
   position: absolute;
   top: 50%;
   left: calc(var(--split) / 2);
@@ -550,12 +550,12 @@ body {
   transition: scale 900ms cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
-.stage:last-child .scene {
+.stage:last-child .stage-scene {
   left: calc(50% + var(--split) / 2);
 }
 
-.scene img,
-.scene video {
+.stage-scene img,
+.stage-scene video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -563,12 +563,12 @@ body {
   object-fit: cover;
 }
 
-.scene video {
+.stage-scene video {
   opacity: 0;
   transition: opacity 600ms;
 }
 
-.scene video.on {
+.stage-scene video.on {
   opacity: 1;
 }
 
@@ -596,7 +596,7 @@ body {
   opacity: 1;
 }
 
-.name {
+.stage-name {
   position: absolute;
   z-index: 2;
   bottom: calc(var(--bar) + clamp(10px, 4vh, 44px) + var(--safe-bottom));
@@ -605,7 +605,7 @@ body {
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
 }
 
-.name b {
+.stage-name b {
   display: block;
   font-size: clamp(24px, min(4.6vw, 9vh), 92px);
   font-style: italic;
@@ -615,7 +615,7 @@ body {
   transition: color 160ms;
 }
 
-.name span {
+.stage-name span {
   display: flex;
   align-items: center;
   gap: 0.8em;
@@ -624,12 +624,12 @@ body {
   letter-spacing: 0.03em;
 }
 
-.name small {
+.stage-name small {
   font-size: 1em;
 }
 
 /* What Enter would start is the filled one. */
-.name i {
+.stage-name i {
   flex: none;
   padding: 0.22em 0.95em 0.26em;
   border: 2px solid rgba(255, 255, 255, 0.75);
@@ -642,19 +642,19 @@ body {
 }
 
 .stage:focus i,
-.touch-ui .name i {
+.touch-ui .stage-name i {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--ink);
 }
 
-.stage:last-child .name {
+.stage:last-child .stage-name {
   left: auto;
   right: calc(var(--inset) + var(--safe-right));
   text-align: right;
 }
 
-.stage:last-child .name span {
+.stage:last-child .stage-name span {
   flex-direction: row-reverse;
 }
 
@@ -704,7 +704,7 @@ body {
 }
 
 /* The bar along the foot. */
-.bar {
+.title-bar {
   position: absolute;
   left: 0;
   right: 0;
@@ -807,7 +807,7 @@ body {
     --bar: 84px;
   }
 
-  .bar {
+  .title-bar {
     flex-wrap: wrap;
     justify-content: center;
     gap: 6px 8px;
@@ -826,7 +826,7 @@ body {
     padding: 3px 8px;
   }
 
-  .name small {
+  .stage-name small {
     display: none;
   }
 }
@@ -855,22 +855,22 @@ body {
     clip-path: polygon(0 calc(var(--split) - var(--lean)), 100% calc(var(--split) + var(--lean)), 100% 100%, 0 100%);
   }
 
-  .stage .scene,
-  .stage:last-child .scene {
+  .stage .stage-scene,
+  .stage:last-child .stage-scene {
     top: calc(var(--split) * 0.56);
     left: 50%;
     height: max(56vh, 92vw);
   }
 
-  .stage:last-child .scene {
+  .stage:last-child .stage-scene {
     top: calc(38% + var(--split) / 2);
   }
 
-  .stage:first-child .name {
+  .stage:first-child .stage-name {
     bottom: calc(100% - var(--split) - var(--lean) + 14px);
   }
 
-  .name b {
+  .stage-name b {
     font-size: clamp(28px, 9vw, 72px);
   }
 
@@ -895,7 +895,7 @@ body {
     background: linear-gradient(180deg, rgba(8, 10, 20, 0.6), rgba(8, 10, 20, 0) 18%, rgba(8, 10, 20, 0) 24%, rgba(8, 10, 20, 0.86) 42%);
   }
 
-  .bar {
+  .title-bar {
     flex-wrap: wrap;
     justify-content: center;
   }

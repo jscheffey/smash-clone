@@ -2,7 +2,7 @@
 // /smash-clone/. And the shapes of what flies about up close (geo.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PLACES } from '../js/demolition/venues.js';
 import { lump, torn } from '../js/demolition/geo.js';
@@ -36,6 +36,25 @@ test('the style sheets and the loading screens ask only for what is there', () =
     for (const [, address] of read(sheet).matchAll(/url\(['"]?([^'")]+)['"]?\)/g)) if (!address.startsWith('data:')) there(address, sheet);
   }
   for (const place of Object.values(PLACES)) there(place.picture, place.name);
+});
+
+// (The title's `.name` once put every fighter's name on the score cards across their damage.)
+test("the shared style sheet leaves the 3D stages' own parts alone", () => {
+  const rules = read('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const ruled = new Set([...rules.matchAll(/([^{}]+)\{/g)].flatMap(([, list]) => list.split(',')).map((one) => /^\s*\.([\w-]+)/.exec(one)?.[1]));
+  const used = new Set();
+  const add = (list) => list.split(' ').forEach((name) => used.add(name));
+  for (const dir of ['js/demolition/', 'js/airport/']) {
+    for (const file of readdirSync(new URL(dir, ROOT))) {
+      const code = read(dir + file);
+      for (const [, list] of code.matchAll(/\b(?:el|make)\([^()]*?'([\w -]+)'/g)) add(list);
+      for (const [, list] of code.matchAll(/class="([\w -]+)"/g)) add(list);
+    }
+  }
+  for (const page of ['demolition.html', 'airport.html']) for (const [, list] of read(page).matchAll(/class="([^"]+)"/g)) add(list);
+  assert.ok(used.has('name') && used.has('percent') && ruled.has('stage-name'), 'this looks in the wrong places');
+  const shared = ['btn', 'cluster', 'card']; // the touch controls; and score cards are cards, with rules of their own on top
+  assert.deepEqual([...used].filter((name) => ruled.has(name) && !shared.includes(name)), []);
 });
 
 test('a lump is closed, about one across, and its faces look outward', () => {
