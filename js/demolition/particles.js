@@ -227,7 +227,10 @@ export class Particles {
       spark: colour(0xffd070, 3.5),
       blue: colour(0x7ec8ff, 2.6),
       smoke: colour(0xfff3e4, 1.15), // off a body in flight
+      mist: colour(0xc4d6ea, 0.85), // off a wet floor
+      bead: colour(0xbcd8ff, 0.7),
     };
+    this.wet = 0; // how wet the floor is, 0..1: feet throw up water instead of dust
     this.fires = []; // { x, y, left }
     this.rings = [];
     this.flashes = [];
@@ -261,6 +264,11 @@ export class Particles {
 
   /** A puff of dust kicked out from (x, y). */
   dust(x, y, n, speed, size, { color = this.colours.dust, alpha = 0.55, life = 34, up = 0.5, z = 10 } = {}) {
+    if (this.wet > 0.3 && color === this.colours.dust) {
+      this.spray(x, y, Math.round(n * 1.1 * this.wet), speed * 1.3);
+      alpha *= 1 - 0.5 * this.wet;
+      if (this.wet > 0.6) color = this.colours.mist;
+    }
     for (let i = 0; i < n; i++) {
       const side = i % 2 ? 1 : -1;
       this.emit(this.smoke, {
@@ -283,12 +291,26 @@ export class Particles {
 
   /** Dust thrown up ahead of feet that dig in, or behind a pair setting off: low, and all one way (`dir`). */
   skid(x, y, dir, k) {
+    const wet = this.wet > 0.3;
+    if (wet) this.spray(x, y, Math.round((5 + 7 * k) * this.wet), 4 + 3 * k, { dir: dir > 0 ? 0.35 : Math.PI - 0.35, spread: 0.4 });
     for (let i = 0; i < 3 + 4 * k; i++) {
       this.emit(this.smoke, {
         x: x + rand(-8, 8), y: y + rand(0, 5), z: rand(-14, 30),
         vx: dir * rand(1.2, 4.4) * (0.7 + 0.4 * k), vy: rand(0.1, 1.1) * (0.6 + 0.5 * k), vz: rand(-0.4, 0.8),
-        from: rand(5, 9), to: rand(15, 27) * (0.75 + 0.35 * k), life: rand(16, 30), alpha: rand(0.24, 0.42),
-        color: this.colours.dust, drag: 0.88, gravity: -0.015, rise: 1,
+        from: rand(5, 9), to: rand(15, 27) * (0.75 + 0.35 * k), life: rand(16, 30), alpha: rand(0.24, 0.42) * (wet ? 0.6 : 1),
+        color: wet ? this.colours.mist : this.colours.dust, drag: 0.88, gravity: -0.015, rise: 1,
+      });
+    }
+  }
+
+  /** Water thrown up from (x, y): beads of it, all round or `spread` either side of `dir`. */
+  spray(x, y, n, speed, { dir = Math.PI / 2, spread = 1.2, z = 6 } = {}) {
+    for (let i = 0; i < n; i++) {
+      const a = dir + rand(-spread, spread);
+      const s = speed * rand(0.3, 1.15);
+      this.emit(this.spark, {
+        x: x + rand(-9, 9), y: y + rand(0, 4), z: z + rand(-16, 22), vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(-0.8, 1.4),
+        from: rand(1.4, 3), to: 1, life: rand(12, 26), color: this.colours.bead, drag: 0.96, gravity: 0.42, stretch: 1.1, rise: 1, fade: 0.6, alpha: rand(0.4, 1),
       });
     }
   }

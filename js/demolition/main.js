@@ -399,7 +399,10 @@ function present(events) {
   view.step(game, events);
   document.body.classList.toggle('finisher', view.finishing || (view.finished && overFor < MATCH.slowMoFrames));
   siteAudio.play(events, game.frame);
-  if (view.struck && screen !== 'menu' && screen !== 'online') siteAudio.lamps();
+  if (screen !== 'menu' && screen !== 'online') {
+    if (view.struck) siteAudio.lamps();
+    siteAudio.weather(view.storm);
+  }
   if (view.sting) siteAudio.sting();
   siteAudio.thud(view.thud, game.frame);
   siteAudio.scuff(view.scuffed, game.frame);

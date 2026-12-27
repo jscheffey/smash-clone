@@ -4,6 +4,7 @@
 import { CAMERA3D, cameraPose, mixShot, stepShot, view3d } from '../camera3d.js';
 import { clampShot, koForecast } from '../render.js';
 import { layoutOf } from '../figure.js';
+import { SOAK } from '../materials3d.js';
 import { JIB, jibPoint } from './jib.js';
 import { Cabin } from './cabin.js';
 import { Crane } from './crane.js';
@@ -26,9 +27,10 @@ import { Portraits } from './portraits.js';
 import { Post } from './post.js';
 import { footing, scuffOf } from './scuffs.js';
 import { SITE } from './site.js';
+import { Storm } from './rain.js';
 import { STEPS, pixelRatio } from './steady.js';
 import { Swings } from './swings.js';
-import { createMaterials } from './textures.js';
+import { RAIN, RAIN_TIME, createMaterials, outdoors } from './textures.js';
 import { warm } from './warm.js';
 import { buildWorld } from './world.js';
 
@@ -72,6 +74,7 @@ export class DemolitionView {
     this.fighters = new Fighters(THREE, models, this.scene);
     this.post = new Post(THREE, renderer);
     this.particles = new Particles(THREE, this.scene, this.mats, this.post.drift);
+    this.storm = this.buildWeather();
     this.swings = new Swings(THREE, this.scene);
     this.portraits = new Portraits(THREE, renderer, this.scene);
     this.gear = new Gear(THREE, this.scene); // shots, and what fighters leave on the stage
@@ -99,6 +102,12 @@ export class DemolitionView {
     this.crane = new Crane(THREE, mats, scene, this.world.jib);
     this.pendant = new Pendant(THREE, mats, scene);
     this.cabin = new Cabin(THREE, mats, scene);
+    outdoors(scene, mats);
+  }
+
+  /** What comes over it as the evening goes on (rain.js), or null for fair weather. */
+  buildWeather() {
+    return new Storm(this.THREE, this.particles, this.steadied);
   }
 
   resetStage() {
@@ -130,7 +139,18 @@ export class DemolitionView {
     if (!this.cast) this.pendant.draw(game, alpha, t); // (it would hang over the title)
     else this.pendant.hide();
     this.cabin.draw(game, alpha, t, this.world.night);
-    this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.jib, this.clock + alpha, this.dip);
+    this.world.update(game.clock + (game.phase === 'play' ? alpha : 0), game.stage.times.jib, this.clock + alpha, this.dip, this.storm.light(alpha));
+  }
+
+  /** The rain, once the camera is in its place. Everything here is as wet as it has made it. */
+  drawWeather(game, alpha) {
+    const { storm, world } = this;
+    SOAK.value = storm?.now.soak ?? 0;
+    RAIN.value = storm?.now.rain ?? 0;
+    if (!storm) return;
+    RAIN_TIME.value = storm.time - 1 + alpha;
+    const { color, intensity } = world.lights.ambient;
+    storm.draw(alpha, this.camera, { detail: STEPS[this.level].detail, lamps: world.air.lamps.slice(0, 2), skylight: color.toArray().map((v) => v * intensity * 0.5), slabs: game.site.deck });
   }
 
   /** A last touch on the camera, after everything else has placed it. */
@@ -244,9 +264,11 @@ export class DemolitionView {
     this.resetCamera();
     this.debris.reset();
     this.particles.reset();
+    this.particles.wet = 0;
     this.swings.reset();
     this.fighters.reset();
     this.resetStage(game);
+    this.storm?.reset();
     this.gear.reset();
     this.hang.reset();
     this.lumps.reset();
@@ -337,6 +359,7 @@ export class DemolitionView {
         const w = heft(e);
         const ours = this.ours(e.id, e.by);
         p.impact(x, y, e.sweet ? e.strength + 7 : e.strength, dir, by && this.swings.lookOf(by, this.fighters.of(by, game)));
+        if (p.wet > 0.3) p.spray(x, y, Math.round((7 + 20 * w) * p.wet), 6 + 10 * w, { dir, spread: 0.9, z: 14 }); // (the rain out of their clothes)
         this.knock(Math.cos(dir), Math.sin(dir), (GIVE.tap + (GIVE.heaviest - GIVE.tap) * w) * ours);
         this.shake((0.05 + 0.4 * w) * ours, BLOWS_SHAKE);
         if (w > 0.25) {
@@ -550,10 +573,13 @@ export class DemolitionView {
       case 'barrelland':
         p.dust(x, y, 6, 2.4, 14);
         break;
-      case 'cranewarn':
-        p.sparks(-860, 815, 24, 7, { life: 40 });
+      case 'cranewarn': // the mast head is struck by lightning
+        this.storm.strike(-860, 822);
+        p.flash(-860, 818, 420, c.blue, 9);
+        p.lampAt(-840, 800, 2600, { color: c.blue, z: 120, keep: 0.86 });
+        p.sparks(-860, 815, 50, 12, { life: 50 });
         p.sparks(540, 678, 24, 7, { life: 40 });
-        this.shake(0.25);
+        this.shake(0.3);
         break;
       case 'cranefall': // the tie bar parts
         p.sparks(540, 678, 60, 13, { life: 50, size: 4 });
@@ -741,6 +767,7 @@ export class DemolitionView {
 
     this.debris.setFighters(game.fighters.map((f) => ({ id: f.id, x: f.x, y: f.out ? 2000 : -f.y, vx: f.vx, vy: -f.vy, halfW: f.p.ecbWidth / 2, height: f.p.ecbHeight })));
     this.stepStage(game);
+    this.storm?.step(game);
     this.debris.step();
     this.land(this.debris.thuds);
     for (const c of this.debris.crumbled.slice(0, 5)) this.particles.dust(c.x, c.y, c.big ? 3 : 1, 1, c.big ? 15 : 8, { alpha: 0.22, up: 0.4, z: c.z, life: 30 });
@@ -868,6 +895,7 @@ export class DemolitionView {
     this.drawStage(game, alpha, t);
     this.fighters.light(this.world.night);
     this.placeCamera(game, alpha, this.clock + alpha);
+    this.drawWeather(game, alpha);
 
     const u = this.post.composite.uniforms;
     u.time.value = t;

@@ -47,6 +47,11 @@ export class GateView extends DemolitionView {
     this.gust = 0; // how hard the blast blows in the lounge, 0..1
   }
 
+  /** A clear morning. */
+  buildWeather() {
+    return null;
+  }
+
   /** Where the airport is, `alpha` through the last step: { gone, up, v }. */
   drawn(st, alpha) {
     const { gone, up, v, climb } = st.roll;

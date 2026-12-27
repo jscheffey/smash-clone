@@ -42,12 +42,24 @@ export function environment(THREE, renderer, light, night) {
   return target.texture;
 }
 
-/** Set the backdrop shaders to `light` (daylight()). */
-export function paintBackdrop(u, light) {
+/** Set the backdrop shaders to `light` (daylight()), and to the storm that is over it all (rain.js's `light()`). */
+export function paintBackdrop(u, light, storm = null) {
   for (const name of ['top', 'mid', 'horizon', 'glow', 'hazeWarm', 'hazeCool', 'cityLight']) u[name].value.setRGB(...light[name]);
   u.sunDir.value.set(...sunDirection(light.sunY));
   for (const name of ['disc', 'stars', 'haze', 'citySun', 'lit']) u[name].value = light[name];
   u.windowsPower.value = light.windows;
+  if (!storm) return;
+  const { cover, flash, side } = storm;
+  u.cover.value = cover;
+  u.flash.value = flash;
+  u.flashAt.value.set(side * 0.62, 0.2, -1).normalize();
+  u.stars.value *= 1 - cover;
+  for (const c of [u.hazeWarm, u.hazeCool]) c.value.multiplyScalar(1 - 0.35 * cover);
+  // Lightning shows up the rain in the air behind the towers, and the towers against it.
+  const add = (c, k) => c.setRGB(c.r + 0.09 * k, c.g + 0.125 * k, c.b + 0.2 * k);
+  add(u.hazeCool.value, flash);
+  add(u.hazeWarm.value, flash);
+  add(u.cityLight.value, flash * 0.5);
 }
 
 /** The hole the site sits in: floor, faces, sheet piling, and the street level behind. */
@@ -372,6 +384,8 @@ function workLamps(THREE, mats, group) {
 }
 
 const FLOOD = [0.86, 0.92, 1]; // the colour of the floodlights (linear)
+const BOLT = [0.62, 0.76, 1]; // and of lightning
+const CLEAR = { cover: 0, wind: 0, rain: 0, soak: 0, flash: 0, side: 0 }; // no storm
 
 /**
  * Build the whole backdrop into `scene`. Returns { group, sun (the light that casts shadows), jib,
@@ -436,27 +450,30 @@ export function buildWorld(THREE, renderer, scene, mats) {
   const world = { group, sun, jib, sunDir: uniforms.sunDir.value, shafts: 0, night: 0, lamps: 0, lights: { sun, front, ambient }, air };
   /**
    * The light `clock` frames into a match whose finale comes at `finale`. `time` runs the traffic
-   * and clouds; `dip` (0..1) browns the floodlights out.
+   * and clouds; `dip` (0..1) browns the floodlights out. `storm`: rain.js's `light()`.
    */
-  world.update = (clock, finale, time, dip = 0) => {
+  world.update = (clock, finale, time, dip = 0, storm = CLEAR) => {
+    const { rain, flash } = storm;
     const k = evening(clock, finale);
     const light = daylight(k);
     const power = banks.map((_, i) => lampPower(clock, finale, i) * (1 - dip));
-    paintBackdrop(uniforms, light);
+    paintBackdrop(uniforms, light, storm);
     uniforms.time.value = time;
     ambient.color.setRGB(...light.sky);
     ambient.groundColor.setRGB(...light.ground);
-    ambient.intensity = light.ambient;
+    ambient.intensity = light.ambient + 0.6 * flash;
     // The left bank stands where the sun went down, so its light takes over the shadows.
     const flood = power[0] * 4.2;
-    const total = light.backPower + flood;
-    sun.color.setRGB(...light.back.map((v, i) => (v * light.backPower + FLOOD[i] * flood) / total));
+    const bolt = 4 * flash;
+    const total = light.backPower + flood + bolt;
+    sun.color.setRGB(...light.back.map((v, i) => (v * light.backPower + FLOOD[i] * flood + BOLT[i] * bolt) / total));
     sun.intensity = total;
     front.color.setRGB(...light.key);
     front.intensity = light.keyPower;
     const across = power[1] * 2.2;
-    rim.color.setRGB(...light.rim.map((v, i) => (v * light.rimPower + FLOOD[i] * across) / (light.rimPower + across)));
-    rim.intensity = light.rimPower + across;
+    const edge = light.rimPower + across + bolt;
+    rim.color.setRGB(...light.rim.map((v, i) => (v * light.rimPower + FLOOD[i] * across + BOLT[i] * bolt) / edge));
+    rim.intensity = edge;
     scene.fog.color.setRGB(...light.hazeCool.map((v, i) => v * 0.7 + light.hazeWarm[i] * 0.3));
     banks.forEach((bank, i) => {
       bank.lamp.emissiveIntensity = power[i] * 3.4;
@@ -469,9 +486,10 @@ export function buildWorld(THREE, renderer, scene, mats) {
     bulbs.emissiveIntensity = 2.5 + 2.5 * k;
     work.emissiveIntensity = 0.7 + 3.3 * k; // bright by day they would only pull the eye
     world.shafts = light.shafts;
-    air.sunlight = light.back.map((v) => v * light.backPower);
-    air.bank.light = FLOOD.map((v) => v * flood);
-    air.thick = light.thick;
+    air.sunlight = light.back.map((v, i) => v * light.backPower + BOLT[i] * bolt * 0.5);
+    // (The rain washes the dust out of the air: what it hides itself is enough.)
+    air.bank.light = FLOOD.map((v) => v * flood * (1 - 0.4 * rain));
+    air.thick = light.thick * (1 - 0.4 * rain);
     air.glow = 0.00055 + 0.0004 * k;
     air.mist = light.hazeCool.map((v, i) => (v + light.hazeWarm[i]) * 0.5 * light.misty);
     glows.forEach((g, i) => (g.power = i < 2 ? power[i] * 420 : 40 + 110 * k));

@@ -311,14 +311,14 @@ view is given the first one's (`shared`), and `travel` / `use` in main.js switch
 `main.js`, `online.js` and `view.js` are not tied to this stage. `<body data-venue="…">` picks a venue
 (`venue.js` is this one): how a match is built, its build stamp, view, sounds, and the few words that
 differ. A view of another stage extends `DemolitionView` and has its own `buildStage`, `resetStage`,
-`stepStage`, `stepLights`, `drawStage`, `alarms` (what fighters should watch out for) and, if it wants, `leanCamera`, `handle` and `broke`; `Framing`
+`stepStage`, `stepLights`, `drawStage`, `buildWeather` (null for none), `alarms` (what fighters should watch out for) and, if it wants, `leanCamera`, `handle` and `broke`; `Framing`
 subclasses say what the floors and the shows are (`floorOf`, `shows`).
 
 ## Look (cosmetic, js/demolition/)
 
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `framing.js` what the camera frames (pure) · `crane.js` the ball,
 chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabin.js` the toilet · `world.js` scenery and lights ·
-`city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
+`city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `storm.js` how strong the storm is, likewise (pure) · `rain.js` the rain, spray and lightning · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice · `../flow.js` one pose into the next · `../stride.js` running without skating ·
 `blows.js` what a landed blow does to the picture, `scuffs.js` when feet dig in (both pure) · `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` sparks, smoke, fire and the lamps they light · `smoke.js` what smoke and fire are made of · `air.js` the haze · `post.js` contact
 shadows, reflections, light shafts, haze, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
@@ -395,6 +395,22 @@ the finale), `daylight()` blends four `MOMENTS` (sunset, sun going under, blue h
 colours and strengths of the sky, haze, lights, city windows and shafts, and `lampPower()` runs the
 two floodlight banks, which strike one after the other at `lampsAt()` (about 32 s in at the slower
 pace), stutter and warm up. `world.update` applies it each frame.
+
+**The storm** (`storm.js`, pure, numbers in `STORM`; `rain.js` draws it): cloud closes in from the left as the sun goes, the
+wind gets up, it starts to rain as the lights come on and pours by the finale, with lightning every 6 to 11 s. It is a picture
+only: it moves, hides and slows nobody, and it follows from the match clock, so everybody online has the same one.
+- `Storm` keeps `now` (`cover`, `wind`, `rain`, `soak`: how wet all is), `wind` with its gusts, and the last flash. The view sets
+  three shared uniforms from it each frame: `SOAK` (materials3d.js: the fighters) and `RAIN`, `RAIN_TIME` (textures.js: the
+  floor, the mirror). They are 0 on the Airport.
+- Rain, splashes on the slabs that are still there, and drips off the edge are instanced quads placed by the graphics card from the
+  time alone, in the same half-size picture as the smoke. A drop is as bright as the light behind it: it shows in the floodlights' beams.
+- Lightning (`flash`) is a ribbon behind the city that also lights the clouds, the haze and, through lights that are there
+  already, the site. One strikes the crane at `cranewarn`: that is what brings it down. A flash has two peaks at most, and with
+  `prefers-reduced-motion` it is one dim swell without the bolt (`glare`).
+- Wet things: `wet()` floors flood until most of the deck is a mirror with rings spreading in it (`RINGS`, the same in the
+  mirror pass); everything else goes darker and glossier with puddles on level ground (`outdoors`, called once the stage is
+  built). Feet, landings and blows throw up water instead of dust (`Particles.wet`, `spray`).
+- Its sound (`SiteAudio.weather`, `thunder`) is a bed of drops and wind that dies away by itself when no longer told to go on.
 
 **Where the light comes from** (`SUN` and `FRONT`, world.js; the Airport's in its own world.js): the one light that casts shadows
 stands behind the fight and to the left, where the sun goes down and the first bank of floodlights is, so

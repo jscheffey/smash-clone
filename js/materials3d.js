@@ -61,6 +61,9 @@ export const kindsOf = (regions, own = {}) => regions.map((r) => own[r] ?? REGIO
 
 export const MOST = 32; // regions to a model
 
+/** How wet everybody is, 0 to 1: shared by every material here. Only the Demolition Site's storm sets it. */
+export const SOAK = { value: 0 };
+
 const VERTEX = `
 #ifdef DRESS_ONE
   uniform vec4 stuffA, stuffB;
@@ -113,6 +116,7 @@ varying vec3 vShade;
 varying vec3 vRest;
 varying vec3 vRestN;
 varying vec3 vStrand, vCombed;
+uniform float soak;
 float dressSoft, dressFuzz, dressThin, dressPit, dressHair, dressOpen;
 vec3 dressStrand;
 
@@ -178,6 +182,10 @@ const PAINT = `
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(deep, diffuseColor.rgb * vec3(0.78, 0.5, 0.44), dressSoft), down * vStuffC.x);
   float level = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b);
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (1.0 + 0.5 * (1.0 - level)) + 0.05 * vec3(0.9, 0.95, 1.0), out1 * vStuffC.y);
+  // Soaked cloth and hair go darker and deeper; skin only shines.
+  float drinks = soak * (1.0 - dressSoft) * (1.0 - vStuffA.y) * smoothstep(0.3, 0.8, vStuffA.x) * (1.0 - vStuffB.w);
+  diffuseColor.rgb = mix(diffuseColor.rgb, pow(max(diffuseColor.rgb, vec3(0.0)), vec3(1.2)) * 0.62, drinks);
+  dressFuzz *= 1.0 - 0.8 * soak;
   // Blood near the surface where he is thin.
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 0.82, 0.76), dressSoft * dressThin * 0.5);
 }
@@ -261,12 +269,12 @@ function patch(material, uniforms, one) {
   const key = Object.hasOwn(material, 'customProgramCacheKey') ? material.customProgramCacheKey() : '';
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, { soak: SOAK });
     const define = one ? '#define DRESS_ONE\n' : '';
     shader.vertexShader = `${define}${VERTEX}\n${shader.vertexShader}`.replace('#include <project_vertex>', `${PLACE}\n#include <project_vertex>`);
     shader.fragmentShader = `${COMMON}\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.a = opacity;\n${PAINT}`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vStuffA.x;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vStuffA.x * (1.0 - 0.52 * soak);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, vStuffA.y);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${PATTERN}`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${LIGHT}`)

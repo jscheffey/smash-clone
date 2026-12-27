@@ -155,6 +155,7 @@ js/demolition/steady.js how good a picture this machine can keep up with (pure, 
 js/demolition/warm.js  draws everything once on the loading screen, so that nothing is built mid-fight
 js/demolition/passing.js two who cross go round each other in the picture (pure, cosmetic)
 js/demolition/daylight.js its evening, sunset to floodlit night by the match clock (pure, cosmetic)
+js/demolition/storm.js how strong its storm is by the match clock, and when lightning strikes (pure, cosmetic); rain.js draws it
 js/demolition/framing.js what its camera frames: close on the fight, stragglers left to a badge (pure, cosmetic)
 js/demolition/portraits.js the fighters' faces for the score cards, badges and results, taken from their models
 js/demolition/city.js  its sky and city, by their own shaders
