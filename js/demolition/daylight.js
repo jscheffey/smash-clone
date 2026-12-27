@@ -26,15 +26,15 @@ export const EVENING = {
 const MOMENTS = [
   {
     at: 0, // sunset
-    top: 0x1f4390, mid: 0x7f95c4, horizon: 0xffbd78, glow: 0xffc684, sunY: 0.066, disc: 1, stars: 0,
-    key: 0xfff0e2, keyPower: 1.35, sky: 0x9cbcff, ground: 0x7c5f4c, ambient: 1, back: 0xffb572, backPower: 6.2, rim: 0x8cb8ff, rimPower: 1.2,
-    hazeWarm: 0xe8a672, hazeCool: 0x7388b4, haze: 0.86, cityLight: 0x8ea2cc, citySun: 1, lit: 0.12, windows: 1.3, env: 0.45, shafts: 1, thick: 0.000026, misty: 0.5,
+    top: 0x123070, mid: 0x5a74b4, horizon: 0xff9a48, glow: 0xffa244, sunY: 0.066, disc: 1, stars: 0,
+    key: 0xffe6d0, keyPower: 1.4, sky: 0x9cbcff, ground: 0x5a4438, ambient: 0.85, back: 0xffa050, backPower: 7.4, rim: 0x8cb8ff, rimPower: 1.2,
+    hazeWarm: 0xc05e2a, hazeCool: 0x32447c, haze: 0.7, cityLight: 0x5c6ca0, citySun: 1, lit: 0.12, windows: 1.3, env: 0.45, shafts: 1, thick: 0.00001, misty: 0.14,
   },
   {
     at: 0.36, // the sun going under
     top: 0x162a66, mid: 0x7c6098, horizon: 0xff8450, glow: 0xff9356, sunY: 0.012, disc: 0.85, stars: 0.05,
     key: 0xffd6c4, keyPower: 1.1, sky: 0x86a0f4, ground: 0x5e4a50, ambient: 0.95, back: 0xff7c42, backPower: 5, rim: 0x7c9cff, rimPower: 1.2,
-    hazeWarm: 0xf08258, hazeCool: 0x5c5e92, haze: 1, cityLight: 0x5c6698, citySun: 0.8, lit: 0.26, windows: 1.5, env: 0.4, shafts: 0.9, thick: 0.00003, misty: 0.5,
+    hazeWarm: 0xd8603a, hazeCool: 0x444c84, haze: 0.86, cityLight: 0x505c92, citySun: 0.8, lit: 0.26, windows: 1.5, env: 0.4, shafts: 0.9, thick: 0.000022, misty: 0.3,
   },
   {
     at: 0.62, // blue hour

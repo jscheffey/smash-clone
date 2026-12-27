@@ -29,6 +29,39 @@ export function mesh(THREE, geometry, material, x = 0, y = 0, z = 0, { cast = tr
 
 export const box = (THREE, w, h, d, material, x, y, z, opts) => mesh(THREE, tiledBox(THREE, w, h, d, 160, (x * 0.013 + z * 0.007) % 1), material, x, y, z, opts);
 
+/**
+ * A box with its edges rounded off, `r` wide in `n` steps: they are what catches the light on a thing.
+ * Its textures repeat every `tile` wu, as tiledBox's.
+ */
+export function softBox(THREE, w, h, d, r = 1.2, n = 1, tile = 160, offset = 0) {
+  r = Math.min(r, w * 0.45, h * 0.45, d * 0.45);
+  const seg = n * 2 + 1;
+  const geo = new THREE.BoxGeometry(1, 1, 1, seg, seg, seg);
+  const { position, normal, uv } = geo.attributes;
+  const size = [w, h, d];
+  const faces = [[2, 1], [2, 1], [0, 2], [0, 2], [0, 1], [0, 1]]; // which way u and v run on each
+  const each = position.count / 6;
+  const p = [0, 0, 0];
+  const out = [0, 0, 0];
+  for (let i = 0; i < position.count; i++) {
+    for (let k = 0; k < 3; k++) {
+      p[k] = position.getComponent(i, k);
+      out[k] = p[k] - Math.sign(p[k]) * (0.5 / seg);
+    }
+    // Which way the middle of the rounding faces here, and out along it.
+    const long = Math.sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]) || 1;
+    for (let k = 0; k < 3; k++) {
+      out[k] /= long;
+      p[k] = (size[k] / 2 - r) * Math.sign(p[k]) + out[k] * r;
+    }
+    position.setXYZ(i, ...p);
+    normal.setXYZ(i, ...out);
+    const [a, b] = faces[Math.floor(i / each)];
+    uv.setXY(i, (p[a] / size[a] + 0.5) * (size[a] / tile) + offset, (p[b] / size[b] + 0.5) * (size[b] / tile) + offset * 0.7);
+  }
+  return geo;
+}
+
 /** The same for a whole backdrop that never moves at all: its places are worked out once. */
 export function mergeStatic(THREE, group) {
   fuse(THREE, group);
@@ -70,4 +103,14 @@ export function boxBatch(THREE, material, { cast = false, receive = false } = {}
       return inst;
     },
   };
+}
+
+/**
+ * Draw everything solid under `object` after what stands nearer (whose order is 0, the fighters' 6), and before the
+ * sky (10), so that what they cover costs nothing. `order`: 8 or so, the furthest off the highest.
+ */
+export function drawLate(object, order) {
+  object.traverse((o) => {
+    if (o.isMesh && !o.material.transparent) o.renderOrder = order;
+  });
 }

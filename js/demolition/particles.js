@@ -60,6 +60,7 @@ class Sheet {
     this.size = size;
     this.list = [];
     this.shove = 0; // everything in the air moves this much further along x next step (the Airport's wind)
+    this.blown = 0; // and did in the last one
   }
 
   add(p) {
@@ -91,6 +92,7 @@ class Sheet {
       this.list[n++] = p;
     }
     this.list.length = n;
+    this.blown = this.shove;
     this.shove = 0;
   }
 
@@ -108,8 +110,8 @@ class Sheet {
       const { wx = p.x, wy = p.y, wz = p.z } = p;
       pos.setXYZ(i, p.x + (wx - p.x) * left, p.y + (wy - p.y) * left, p.z + (wz - p.z) * left);
       if (p.stretch) {
-        const speed = Math.hypot(p.vx, p.vy);
-        shape.setXYZ(i, grown + speed * p.stretch, grown, Math.atan2(p.vy, p.vx));
+        const speed = Math.hypot(p.vx, p.vy) + 0.3 * Math.abs(this.blown);
+        shape.setXYZ(i, grown + speed * p.stretch, grown, Math.atan2(p.vy, p.vx + this.blown));
       } else shape.setXYZ(i, grown, grown, p.rot - p.spin * left);
       const fade = Math.min(1, age / p.rise) * (1 - k) ** p.fade;
       between(p.color, p.cool ?? p.color, p.cool ? Math.min(1, k * 1.6) : 0, i, p.alpha * fade);

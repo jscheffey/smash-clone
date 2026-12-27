@@ -16,6 +16,7 @@ export function backdropUniforms(THREE) {
     disc: { value: 1 }, stars: { value: 0 }, haze: { value: 1 }, citySun: { value: 1 }, lit: { value: 0.2 }, windowsPower: { value: 1 },
     time: { value: 0 },
     cover: { value: 0 }, flash: { value: 0 }, flashAt: { value: new THREE.Vector3(0, 0.2, -1) }, // the storm (world.js)
+    high: { value: 0 }, // 0 on the ground, 1 above the clouds (the Airport's jet)
   };
 }
 
@@ -45,8 +46,8 @@ export function sky(THREE, uniforms) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `
-      uniform vec3 top, mid, horizon, glow, sunDir, hazeWarm, flashAt;
-      uniform float disc, stars, time, cover, flash;
+      uniform vec3 top, mid, horizon, glow, sunDir, hazeWarm, hazeCool, flashAt;
+      uniform float disc, stars, time, cover, flash, high;
       varying vec3 vDir;
       ${NOISE}
       float clouds(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 3.7) * 0.27 + noise(p * 4.7 + 9.1) * 0.15 + noise(p * 11.0) * 0.08; }
@@ -57,11 +58,14 @@ export function sky(THREE, uniforms) {
         float side = pow(max(dot(normalize(d.xz), normalize(sunDir.xz)), 0.0), 5.0);
         // The afterglow hugs the horizon and is strongest where the sun went down.
         vec3 low = mix(mix(mid, horizon, 0.42), horizon, side);
-        vec3 c = mix(low, mid, smoothstep(0.0, 0.2, h));
-        c = mix(c, top, smoothstep(0.12, 0.52, h));
+        vec3 c = mix(low, mid, smoothstep(0.0, mix(0.2, 0.15, high), h));
+        c = mix(c, top, smoothstep(mix(0.12, 0.05, high), mix(0.52, 0.36, high), h));
+        // From high up the world below lies in blue haze.
+        c = mix(c, hazeCool * 0.55, high * smoothstep(-0.1, -0.45, d.y));
         float above = smoothstep(-0.02, 0.012, d.y);
         c += glow * (pow(near, 60.0) * 0.7 + pow(near, 9.0) * 0.3) * max(disc, 0.25);
-        c += glow * vec3(1.5, 1.15, 0.8) * smoothstep(0.99905, 0.99935, near) * 4.0 * disc * above;
+        // The sun itself: small, and too bright to look at, in a glow of its own.
+        c += glow * (vec3(1.5, 1.15, 0.8) * smoothstep(0.99978, 0.99988, near) * 16.0 + vec3(1.2, 1.0, 0.8) * (pow(near, 2600.0) * 2.4 + pow(near, 420.0) * 0.55)) * disc * above;
         if (stars > 0.0 && d.y > 0.03) {
           vec2 p = d.xy / (0.35 - d.z) * 260.0;
           float s = hash(floor(p));
@@ -77,8 +81,8 @@ export function sky(THREE, uniforms) {
         float band = smoothstep(0.015, 0.09, h) * (1.0 - smoothstep(0.26, 0.5, h));
         vec3 dark = mix(mid, top, 0.45) * 0.85;
         vec3 fire = mix(horizon * 0.8, glow * 1.5, side);
-        c = mix(c, mix(dark, fire, 0.2 + 0.65 * pow(near, 2.5)), a * band * 0.72);
-        c = mix(c, mix(dark * 1.2, fire * 1.15, 0.35 + 0.6 * side), b * band * 0.5);
+        c = mix(c, mix(dark, fire, 0.2 + 0.65 * pow(near, 2.5)), a * band * 0.72 * (1.0 - high));
+        c = mix(c, mix(dark * 1.2, fire * 1.15, 0.35 + 0.6 * side), b * band * (0.5 - 0.28 * high));
         if (cover > 0.0 && d.y > -0.06) {
           // The storm: a low ceiling of heavy cloud, seen from underneath, that comes over from the left.
           vec2 q = d.xz / (max(d.y, 0.0) + 0.2) * 1.1 + vec2(-time * 0.0011, time * 0.0003);

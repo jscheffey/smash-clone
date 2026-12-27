@@ -613,6 +613,10 @@ chunk. Over a whole four-fighter match (seed 65) that took the draw calls from 5
 frame and from 755 to 298 in the worst, shadows and passes included, and the page's own work per frame
 from 5.2 to 4 ms; the picture is the same. About 480k triangles.
 
+**Nothing painted for nothing:** what is far off is drawn after what stands in front of it (`drawLate`, geo.js: the Airport's
+airfield and terminal; the sky last of all), so what is covered costs nothing. Noise in a shader that covers much of the picture is read from
+a small repeating texture (`NOISE`, ../airport/fields.js), not worked out for every dot: that and the order took the Airport's drawing time down by a quarter.
+
 **Nothing built mid-fight:** `warm()` (warm.js, `view.warm`) draws everything there is once on the
 loading screen, into an 8 × 8 corner, so that no program is built and no texture sent over later; it
 also puts the rubble engine through a second of falling blocks, whose first step is a slow one.
