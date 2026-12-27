@@ -91,6 +91,7 @@ Shadows, haze and lamps work as on the Demolition Site: "Where the light comes f
   lamps, shops, a polished floor, three rows of people. It costs the pixels it covers and nothing else.
 - **The airfield is painted by place in its shader** (`ground`, world.js), so that it can slide for ever. The rain of the night stands in
   puddles, which the mirror pass fills (`ripples`: stiller than the Demolition Site's); as the jet speeds up they draw out into streaks (`rush`).
+  The countdown opens on the jet from its nose (`opening`, view.js). The bare metal of the wings has its glare held down (`wing`, jet.js), or the low sun turns them white.
 - **The clouds** are followed along each line of sight (ray marching) through a block of noise, in a picture a third of the size, and laid
   behind everything solid. A swell 900 wu thick, and towers out of it. They are the dearest thing in the picture, so they are only drawn from
   `CLOUDS.from` up, which must stay above the height of the roof at the gate (tests/airport-look.test.js). How deep in them the jet is,

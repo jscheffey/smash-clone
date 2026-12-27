@@ -458,3 +458,7 @@ ambitious. I want it to look amazing". The picture only: no move, timing or coll
   blasts that choke on their own smoke, knockouts as a burst of burning gas in the loser's colour, always in the picture and
   pointing into it, spilt fuel burning, soot on the floor, dust and smoke that roll and come apart; heavy blows drive the air on ahead;
   hot air shimmers over fires and behind the Airport's engines.
+- Round the fight: a title that is two stopped moments with the camera going round them, and loading screens to match; matches open on a
+  flight in and end with lamps, a slow turn and golden sparks on the winner; streets, houses, traffic and towers round the site.
+- Found by looking closely: stripes of false shade on whatever is seen at a slant, rubble like dice, player colours flashing up on
+  faces behind flying bits, a cardigan that looked like pixels, fire as pale as a peach under the lamps.

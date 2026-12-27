@@ -14,7 +14,7 @@
   <meta property="og:title" content="Demolition Site · Platform Fighter">
   <meta property="og:description" content="Up to four fighters on a building site that comes apart. In the browser, nothing to install.">
   <meta property="og:url" content="https://jscheffey.github.io/smash-clone/demolition.html">
-  <meta property="og:image" content="https://jscheffey.github.io/smash-clone/assets/shots/preview.jpg">
+  <meta property="og:image" content="https://jscheffey.github.io/smash-clone/assets/shots/preview-demolition.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
@@ -28,7 +28,15 @@
 
   <div id="hud" hidden></div>
 
-  <div id="loading">Building the site…</div>
+  <!-- While it gets ready: where it is going, and how far along it is (js/demolition/loading.js). -->
+  <div id="loading">
+    <img src="./assets/title/demolition-wide.jpg" alt="">
+    <div class="d-getting">
+      <b>Demolition Site</b>
+      <p class="d-says">Building the site…</p>
+      <span class="d-bar"><i></i></span>
+    </div>
+  </div>
 
   <div id="menu" class="d-screen d-front" hidden>
     <header>

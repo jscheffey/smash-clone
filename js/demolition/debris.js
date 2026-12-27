@@ -4,8 +4,10 @@
 //
 // Positions are given in scene units (wu, +y up); Rapier works in metres.
 import { BALL } from './ball.js';
+import { lump, torn } from './geo.js';
 import { loadDepth } from './pieces.js';
 import { SITE, pieceRects } from './site.js';
+import { ORDER } from './standout.js';
 
 const M = 45; // wu per metre
 const GRAVITY = -34; // m/s², heavy: masonry that hangs in the air reads as foam
@@ -46,9 +48,9 @@ export class Debris {
     const unit = new THREE.BoxGeometry(1, 1, 1);
     return {
       brick: this.pool(unit, mats.brick, 520),
-      rubble: this.pool(new THREE.DodecahedronGeometry(0.62, 0), mats.rubble, 420),
+      rubble: this.pool(lump(THREE), mats.rubble, 420),
       wood: this.pool(unit, mats.wood, 90),
-      shard: this.pool(unit, shard, 80),
+      shard: this.pool(torn(THREE), shard, 80),
       metal: this.pool(unit, mats.steelYellow, 40),
     };
   }
@@ -58,6 +60,7 @@ export class Debris {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
+    mesh.renderOrder = ORDER; // (too small to lose a fighter behind, so none shows through in their colour)
     mesh.instanceMatrix.setUsage(this.THREE.DynamicDrawUsage);
     this.scene.add(mesh);
     return { mesh, size, free: [] };
@@ -274,7 +277,7 @@ export class Debris {
       const s = size[0] + Math.random() * (size[1] - size[0]);
       this.spawn({
         pool,
-        size: pool === 'wood' ? [s * 2.6, s * 0.35, s * 0.5] : [s, s, s],
+        size: pool === 'wood' ? [s * 2.6, s * 0.35, s * 0.5] : [s, s * (0.6 + Math.random() * 0.4), s * (0.7 + Math.random() * 0.4)],
         at: [x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 24, z + (Math.random() - 0.5) * 60],
         vel: [vx * Math.random() + (Math.random() - 0.5) * 7, vy * Math.random() + Math.random() * 5, (Math.random() - 0.4) * 8],
         spin: [(Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12],
@@ -452,7 +455,7 @@ export class Debris {
       const a = (i / 12) * Math.PI * 2;
       this.spawn({
         pool: 'shard',
-        size: [10, 14 + Math.random() * 22, 2.5],
+        size: [9 + Math.random() * 9, 14 + Math.random() * 22, 4.5],
         at: [x + Math.cos(a) * 15, y + (Math.random() - 0.5) * 30, Math.sin(a) * 15],
         vel: [Math.cos(a) * (6 + Math.random() * 9), 5 + Math.random() * 10, Math.sin(a) * (6 + Math.random() * 9)],
         spin: [(Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30],

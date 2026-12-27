@@ -4,7 +4,8 @@
 // Cosmetic only.
 import { box, boxBatch, mergeStatic, mesh, tiledBox } from './geo.js';
 import { JIB } from './jib.js';
-import { backdropUniforms, city, sky, sunDirection } from './city.js';
+import { neighbourhood } from './blocks.js';
+import { backdropUniforms, city, cityKit, sky, sunDirection } from './city.js';
 import { daylight, evening, lampPower } from './daylight.js';
 import { canvas, seeded } from './textures.js';
 
@@ -92,20 +93,18 @@ function excavation(THREE, mats, group) {
     const m = mesh(THREE, tiledBox(THREE, w, h, d, 300, x * 0.001), material, x, y, z, { cast: false });
     group.add(m);
   };
-  dirtBox(9000, 60, 2600, 0, -990, -200, 0x6a5a58); // pit floor
-  dirtBox(9000, 640, 1900, 0, -660, -1620, 0xb8a29a); // the ground behind
-  dirtBox(900, 640, 1400, -1750, -660, -100, 0x9a847e); // and either side
-  dirtBox(900, 640, 1400, 1750, -660, -100, 0x9a847e);
+  dirtBox(2700, 60, 3400, 0, -990, 970, 0x6a5a58); // pit floor
+  dirtBox(2612, 640, 536, 0, -660, -938, 0xb8a29a); // the ground behind, up to the fence
   // Corrugated sheet piling holding the back face up.
   const sheet = mats.steelGrey.clone();
   sheet.color.set(0x5a4c56);
   sheet.metalness = 0; // no shadows fall back here, so it must not catch the lights behind it
   sheet.roughness = 1;
   const pile = boxBatch(THREE, sheet, { receive: true });
-  for (let i = -52; i <= 52; i++) pile.add(i * 34, -650, -668 + (i % 2 ? 0 : 14), 33, 640, 6);
+  for (let i = -38; i <= 38; i++) pile.add(i * 34, -650, -668 + (i % 2 ? 0 : 14), 33, 640, 6);
   group.add(pile.build());
   const waler = boxBatch(THREE, sheet);
-  for (const y of [-420, -620, -820]) waler.add(0, y, -646, 3600, 18, 18);
+  for (const y of [-420, -620, -820]) waler.add(0, y, -646, 2600, 18, 18);
   group.add(waler.build());
 }
 
@@ -411,7 +410,7 @@ const CLEAR = { cover: 0, wind: 0, rain: 0, soak: 0, flash: 0, side: 0 }; // no 
 
 /**
  * Build the whole backdrop into `scene`. Returns { group, sun (the light that casts shadows), jib,
- * update(clock, finale, time, dip), sunDir, shafts }.
+ * update(clock, finale, time, dip), look(turn, half) (blocks.js), sunDir, shafts }.
  */
 export function buildWorld(THREE, renderer, scene, mats) {
   const group = new THREE.Group();
@@ -442,7 +441,10 @@ export function buildWorld(THREE, renderer, scene, mats) {
   scene.add(rim);
 
   const lamps = [];
-  city(THREE, mats, group, uniforms);
+  const kit = cityKit(THREE, mats, uniforms);
+  city(THREE, uniforms, kit);
+  const blocks = neighbourhood(THREE, uniforms, kit);
+  scene.add(blocks);
   excavation(THREE, mats, group);
   yard(THREE, mats, group);
   frame(THREE, mats, group, lamps);
@@ -469,7 +471,7 @@ export function buildWorld(THREE, renderer, scene, mats) {
     ...[-190, 190].map((x) => ({ at: [x, -150, -100], size: 14, light: new THREE.Color(0xffa54a), power: 0 })),
   ];
   const air = { sun, sunlight: [0, 0, 0], bank: { at: glows[0].at, reach: 620, light: [0, 0, 0] }, thick: 0, glow: 0, mist: [0, 0, 0], slab: [30, -640], lamps: glows };
-  const world = { group, sun, jib, sunDir: uniforms.sunDir.value, shafts: 0, night: 0, lamps: 0, lights: { sun, front, ambient }, air };
+  const world = { group, sun, jib, look: blocks.look, sunDir: uniforms.sunDir.value, shafts: 0, night: 0, lamps: 0, lights: { sun, front, ambient }, air };
   /**
    * The light `clock` frames into a match whose finale comes at `finale`. `time` runs the traffic
    * and clouds; `dip` (0..1) browns the floodlights out. `storm`: rain.js's `light()`.

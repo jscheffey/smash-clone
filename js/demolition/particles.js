@@ -255,6 +255,8 @@ export class Particles {
       red: colour(0x7a1a06, 1.2),
       white: colour(0xfff2d8, 2.6),
       spark: colour(0xffd070, 3.5),
+      gold: colour(0xffc850, 6),
+      amber: colour(0xff8a28, 3),
       blue: colour(0x7ec8ff, 2.6),
       smoke: colour(0xfff3e4, 1.15), // off a body in flight
       mist: colour(0xc4d6ea, 0.85), // off a wet floor
@@ -404,6 +406,17 @@ export class Particles {
         floor,
         rise: 1,
         fade: 0.8,
+      });
+    }
+  }
+
+  /** One step's worth of golden sparks coming down like a curtain behind whoever stands at (x, y). */
+  curtain(x, y, k) {
+    for (let i = Math.random(); i < 11 * k; i++) {
+      this.emit(this.spark, {
+        x: x + rand(-250, 250), y: y + 262 + rand(-14, 14), z: rand(-150, -58), vx: rand(-0.7, 0.7), vy: rand(-4, 0), vz: rand(-0.3, 0.3),
+        from: rand(1.1, 2.5), to: 0.8, life: rand(36, 66), color: this.colours.gold, cool: this.colours.amber,
+        drag: 0.985, gravity: 0.1, stretch: 3.4, rise: 3, hold: 0.55, flutter: 0.1,
       });
     }
   }

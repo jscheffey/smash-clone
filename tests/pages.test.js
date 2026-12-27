@@ -1,0 +1,64 @@
+// What the pages are made of: everything they ask for is in the repo, by an address that also works under
+// /smash-clone/. And the shapes of what flies about up close (geo.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { PLACES } from '../js/demolition/venues.js';
+import { lump, torn } from '../js/demolition/geo.js';
+import * as THREE from '../js/vendor/three.module.js';
+
+const ROOT = new URL('../', import.meta.url);
+const read = (path) => readFileSync(new URL(path, ROOT), 'utf8');
+const LIVE = 'https://jscheffey.github.io/smash-clone/';
+
+function there(address, by) {
+  assert.ok(!address.startsWith('/'), `${by}: ${address} breaks under /smash-clone/`);
+  const path = address.replace(/[?#].*/, '');
+  assert.ok(path === './' || existsSync(fileURLToPath(new URL(path, ROOT))), `${by}: there is no ${address}`);
+}
+
+for (const page of ['index.html', 'demolition.html', 'airport.html']) {
+  test(`${page} asks only for what is there`, () => {
+    const html = read(page).replace(/<!--[\s\S]*?-->/g, '');
+    const asked = [...html.matchAll(/\s(?:src|href|data-film|poster)="([^"#][^"]*)"/g)].map((m) => m[1]);
+    assert.ok(asked.length > 4);
+    for (const address of asked) if (!/^https:/.test(address)) there(address, page);
+    // What a chat shows for a link has to be a whole address, and a picture of the size it says.
+    const [, card] = html.match(/property="og:image" content="([^"]+)"/);
+    assert.ok(card.startsWith(LIVE), card);
+    there(card.slice(LIVE.length), page);
+  });
+}
+
+test('the style sheets and the loading screens ask only for what is there', () => {
+  for (const sheet of ['style.css', 'demolition.css']) {
+    for (const [, address] of read(sheet).matchAll(/url\(['"]?([^'")]+)['"]?\)/g)) if (!address.startsWith('data:')) there(address, sheet);
+  }
+  for (const place of Object.values(PLACES)) there(place.picture, place.name);
+});
+
+test('a lump is closed, about one across, and its faces look outward', () => {
+  for (const seed of [5, 6, 77]) {
+    const p = lump(THREE, 15, seed).attributes.position;
+    const edges = new Map();
+    const at = (i) => new THREE.Vector3().fromBufferAttribute(p, i);
+    const key = (v) => v.toArray().map((n) => n.toFixed(5)).join();
+    for (let i = 0; i < p.count; i += 3) {
+      const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+      const out = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+      assert.ok(out.dot(a) > 0, 'a face that looks inward is not drawn');
+      for (const [from, to] of [[a, b], [b, c], [c, a]]) edges.set(`${key(from)}>${key(to)}`, true);
+    }
+    for (const e of edges.keys()) assert.ok(edges.has(e.split('>').reverse().join('>')), 'a hole in it');
+    const size = new THREE.Box3().setFromBufferAttribute(p).getSize(new THREE.Vector3());
+    for (const side of size.toArray()) assert.ok(side > 0.7 && side < 1.5, `${side} across`);
+  }
+});
+
+test('a torn sheet stays about the size it was cut to', () => {
+  const g = torn(THREE);
+  g.computeBoundingBox();
+  const size = g.boundingBox.getSize(new THREE.Vector3());
+  assert.ok(size.x > 0.7 && size.x <= 1.001 && size.y > 0.7 && size.y <= 1.001 && size.z < 1.6, size.toArray().join());
+});

@@ -78,9 +78,10 @@ export const LIT = `
     light += frontlight * from(toFront, s, side) + sunlight * (vSunny * from(toSun, s, side)) + vLamp * (0.2 + 0.8 * from(vLampWay, s, side));
     return light * 0.318;
   }
-  // White hot, yellow, orange, a dull red, out: it dims faster than it changes colour.
+  // White hot, yellow, orange, a deep red, out: it dims faster than it changes colour.
   vec3 fire(float t) {
-    return t * t * 2.3 * vec3(1.0, min(1.0, 0.1 + 0.55 * t), min(1.0, 0.02 + 0.32 * t * t));
+    float u = t * t;
+    return u * (1.84 + 2.07 * min(u, 1.1)) * vec3(1.0, min(1.0, 0.085 + 0.56 * u), min(1.0, 0.006 + 0.24 * u * u));
   }`;
 
 const glowVertex = `

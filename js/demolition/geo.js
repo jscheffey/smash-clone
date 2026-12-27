@@ -18,6 +18,69 @@ export function tiledBox(THREE, w, h, d, tile = 160, offset = 0) {
   return geo;
 }
 
+/**
+ * A lump broken off something, about one across: `n` points thrown round an egg and wrapped in flat
+ * faces. The same `seed` always gives the same one.
+ */
+export function lump(THREE, n = 15, seed = 5) {
+  const next = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const points = [];
+  for (let i = 0; i < n; i++) {
+    const y = 1 - (2 * (i + 0.5)) / n;
+    const a = i * 2.39996 + next() * 0.9;
+    const r = 0.46 + next() * 0.2;
+    const w = Math.sqrt(1 - y * y);
+    points.push(new THREE.Vector3(Math.cos(a) * w * r * 1.1, y * r * 0.94, Math.sin(a) * w * r));
+  }
+  // Three of them are a face when all the others are on one side.
+  const pos = [];
+  const uv = [];
+  const e = new THREE.Vector3();
+  const f = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      for (let k = j + 1; k < n; k++) {
+        const [a, b, c] = [points[i], points[j], points[k]];
+        const out = e.subVectors(b, a).cross(f.subVectors(c, a)).clone().normalize();
+        const sides = points.map((p) => (p === a || p === b || p === c ? 0 : f.subVectors(p, a).dot(out)));
+        const over = sides.some((d) => d > 1e-6);
+        if (over && sides.some((d) => d < -1e-6)) continue;
+        const [u, v] = Math.abs(out.y) > 0.6 ? ['x', 'z'] : Math.abs(out.x) > 0.6 ? ['z', 'y'] : ['x', 'y'];
+        for (const p of over ? [a, c, b] : [a, b, c]) {
+          pos.push(p.x, p.y, p.z);
+          uv.push(p[u] * 0.2, p[v] * 0.2);
+        }
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** A bit of sheet metal torn off something, about one across and up: bent, with ragged edges, and no thickness. */
+export function torn(THREE, seed = 11) {
+  const next = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const geometry = new THREE.PlaneGeometry(1, 1, 4, 5);
+  const at = geometry.attributes.position;
+  for (let i = 0; i < at.count; i++) {
+    const x = at.getX(i);
+    const y = at.getY(i);
+    const bite = Math.max(Math.abs(x), Math.abs(y)) > 0.49 ? 1 - 0.42 * next() * next() : 1;
+    at.setXYZ(i, x * bite, y * bite, 0.5 - 4 * x * x + 0.5 * y * (next() - 0.2));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** A mesh that casts and takes shadows, at (x, y, z). */
 export function mesh(THREE, geometry, material, x = 0, y = 0, z = 0, { cast = true, receive = true } = {}) {
   const m = new THREE.Mesh(geometry, material);

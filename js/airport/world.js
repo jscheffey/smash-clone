@@ -77,10 +77,10 @@ function ground(THREE, uniforms) {
         // It rained in the night. (At speed the puddles are long streaks.)
         vec2 low = at * vec2(0.0058, 0.0105) + 7.3;
         vec2 swept = low * vec2(0.06, 1.0);
-        float hollow = mix(aSmooth(low) * 0.7 + aSmooth(low * 2.1 + 5.2) * 0.3, aSmooth(swept) * 0.6 + aSmooth(swept * 2.7 + 5.2) * 0.4, rush);
-        float pool = smoothstep(0.535, 0.56, hollow) * (1.0 - g) * (1.0 - far) * (1.0 - 0.7 * out_);
+        float hollow = mix(aSmooth(low) * 0.6 + aSmooth(low * 2.1 + 5.2) * 0.26 + aSmooth(low * 6.3 + 1.7) * 0.14, aSmooth(swept) * 0.6 + aSmooth(swept * 2.7 + 5.2) * 0.4, rush);
+        float pool = smoothstep(0.525, 0.575, hollow) * (1.0 - g) * (1.0 - far) * (1.0 - 0.7 * out_);
         float damp = smoothstep(0.3, 0.55, hollow) * (1.0 - g) * (1.0 - far);
-        diffuseColor.rgb *= 1.0 - 0.45 * damp - 0.2 * pool;`)
+        diffuseColor.rgb *= 1.0 - 0.4 * damp - 0.12 * pool;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.92, 0.5, damp), 0.14, pool);')
       // The low sun in the wet is a glow, not a hole burnt in the picture.
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.4, 0.32, 0.26));')

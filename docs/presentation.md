@@ -173,6 +173,20 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
   (remembered, `platform-fighter-music`); `?music=0` starts with it off. Cosmetic: never read by
   the simulation, so online and rollback are unaffected.
 
+## The title (js/title.js, `#menu` in style.css; cosmetic)
+
+The two 3D stages fill the window, one either side of a slash as steep as the lettering, and each is one moment of a fight there with
+the camera going round it. They are films of the game itself (`assets/title/`, H.264, 10 s, there and back), so the title loads none of the
+3D game. The still picture shows at once and the film comes up over it when it can play; phones, `prefers-reduced-motion` and data savers keep the still.
+- `--split` (where the slash is) moves everything: both clip paths, the pictures, and the name's two words either side of it.
+  `data-lead` on `.title` says which side was pointed at or walked to with the keys; until then neither leads. Pointing at a side also gives it the focus,
+  so there is only ever one choice, the one with the filled PLAY.
+- A click sets `go`: the side sweeps open until the next page is there, and its loading screen grows out of it (`@view-transition`).
+- The 2D game behind it isn't drawn while it is up.
+- `node tools/titlefilm.js` shoots the films, the loading screens' pictures and what shared links show (`assets/shots/`). The moments, the
+  cameras and what was put right for them are in its `MOMENTS`. The seed and frame of a match stop being that moment when the simulation
+  changes, so look at the `quick` version before the long one.
+
 ## 3D renderer prototype (js/render3d.js, `?render=3d`; cosmetic, experimental)
 
 A Three.js WebGL renderer that draws the same simulation as toy-like lit 3D models. It started as an

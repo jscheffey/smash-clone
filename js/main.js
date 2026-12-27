@@ -836,7 +836,8 @@ const loop = startLoop({
   // Online the others play on, so this page does too; a replay or a menu can wait.
   whileHidden: () => app.mode === 'online' && !!app.online && (app.screen === 'match' || app.screen === 'results'),
   render(alpha, now) {
-    if (app.game) renderer.draw(app.game, alpha);
+    // (The title covers all of it.)
+    if (app.game && (app.screen !== 'menu' || renderer.is3d)) renderer.draw(app.game, alpha);
     if (clips.recording) clips.frame(clipFrom);
     const watching = renderer.ready && app.screen === 'match' && !document.hidden;
     if (renderer.is3d && frameWatch?.frame(now, watching)) fallBackTo2D('slow');

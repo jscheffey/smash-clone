@@ -55,6 +55,8 @@ const FLY = { past: 260, snap: 0.3, lead: 0.7 / 0.3, back: 0.93 };
 
 // The front page's shot: at least so wide and so tall (wu), how far right of the middle they stand, and how high it looks.
 const CAST_SHOT = { width: 640, tall: 285, left: 0, y: -44 };
+/** Where the opening move starts from: so much higher, wider, turned and tilted than where it ends. */
+const OPENING = { up: 50, wide: 1.4, turn: 0.8, tilt: 0.16 };
 
 export class DemolitionView {
   /** `shared`: the renderer of another stage's view on the same canvas (an online room can change stage). */
@@ -70,8 +72,12 @@ export class DemolitionView {
     this.mats = createMaterials(THREE);
     this.framing = new Framing();
     this.steadied = matchMedia('(prefers-reduced-motion: reduce)').matches; // no shakes, knocks or zooms
+    this.opening = OPENING;
+    this.glory = 0; // steps since whoever won got the picture to themselves
+    this.lampFor = { key: new THREE.Color(0xffe2b8), own: new THREE.Color() };
     this.buildStage(RAPIER);
     this.sun = this.world.sun;
+    this.fog = [this.scene.fog.near, this.scene.fog.far];
     this.fighters = new Fighters(THREE, models, this.scene);
     this.post = new Post(THREE, renderer);
     this.particles = new Particles(THREE, this.scene, this.mats, this.post.drift, footage(THREE, renderer));
@@ -775,6 +781,7 @@ export class DemolitionView {
 
     this.stepLights(game);
     this.findFinisher(game, events);
+    this.honour(game);
     this.stepCamera(game);
     this.give.step();
     this.trauma = Math.max(0, this.trauma - 0.022);
@@ -786,6 +793,28 @@ export class DemolitionView {
     const overtime = game.squeeze && game.clock >= game.squeeze.start;
     const dim = this.finisher ? 0.34 : overtime ? 0.16 + 0.05 * Math.sin(this.clock * 0.08) : 0;
     this.darken += (dim - this.darken) * (this.finisher ? 0.2 : 0.05);
+  }
+
+  /** Whoever has won, once the last knockout has had its moment. */
+  champion(game) {
+    return game.phase === 'over' && game.frame - game.overFrame > 30 ? game.fighters.find((o) => o.id === game.winner && !o.out) : null;
+  }
+
+  /** The winner's moment: lamps on them, one of their own colour behind, and golden sparks falling at their back. */
+  honour(game) {
+    const f = this.champion(game);
+    if (!f) {
+      this.glory = 0;
+      return;
+    }
+    const { particles: p, lampFor } = this;
+    const t = ++this.glory;
+    const up = Math.min(1, t / 40);
+    const y = -f.y;
+    lampFor.own.set(SLOT_COLORS[f.slot % 4]);
+    p.lampAt(f.x - 110, y + 150, 210 * up, { color: lampFor.key, z: 170, keep: 0.9, of: lampFor.key });
+    p.lampAt(f.x + 90, y + 120, 260 * up, { color: lampFor.own, z: -110, keep: 0.9, of: lampFor.own });
+    p.curtain(f.x, y, clamp((620 - t) / 240, 0.22, 1) * up);
   }
 
   stepCamera(game) {
@@ -805,15 +834,15 @@ export class DemolitionView {
       target = clampShot({ x: flying.x + flying.vx * lead, y: flying.y - 50 + flying.vy * lead, w: CAMERA3D.punchWidth + 40 }, view, aspect);
     }
     // And then the winner, close, sitting high enough to clear the results under them.
-    const winner = game.phase === 'over' && game.frame - game.overFrame > 30 && game.fighters.find((o) => o.id === game.winner && !o.out);
+    const winner = this.champion(game);
     if (winner) {
       const h = layoutOf(winner).height;
-      target = clampShot({ x: winner.x, y: winner.y - 0.18 * h, w: (1.46 * h + 107) * aspect }, view, aspect);
+      target = clampShot({ x: winner.x, y: winner.y - 0.18 * h, w: (1.4 * h + 100) * aspect }, view, aspect);
     }
     const last = this.prevShot ?? this.shot;
     this.prevShot = this.shot ?? target;
     if (!this.shot) this.shot = target;
-    else if (flying || winner) this.shot = stepShot(this.shot, target, view, aspect, flying ? FLY.snap : 0.08);
+    else if (flying || winner) this.shot = stepShot(this.shot, target, view, aspect, flying ? FLY.snap : 0.1);
     else this.shot = glide(this.shot, last, target, view, aspect);
     this.closeUp.step(this.shot);
   }
@@ -826,11 +855,19 @@ export class DemolitionView {
     const [aside, down, closer] = this.closeUp.at(alpha);
     shot = { x: shot.x + aside, y: shot.y + down, w: shot.w * (1 - closer) };
     // The opening move: down off the city and in to the two of them.
-    if (!this.attract && game.phase === 'countdown') {
+    if (!this.attract && !this.steadied && game.phase === 'countdown') {
       const k = 1 - ease(clamp((game.frame + alpha) / (game.countdownFrames - 20), 0, 1));
-      shot = { x: shot.x, y: shot.y - 90 * k, w: shot.w * (1 + 0.55 * k) };
-      yaw += -0.62 * k;
-      pitch = 0.2 * k;
+      const { up, wide, turn, tilt } = this.opening;
+      shot = { x: shot.x, y: shot.y - up * k, w: shot.w * (1 + wide * k) };
+      yaw += turn * k;
+      pitch = tilt * k;
+    }
+    if (this.glory && !this.steadied) {
+      // Slowly from side to side round the winner, from a little lower.
+      const g = this.glory - 1 + alpha;
+      const k = ease(clamp(g / 80, 0, 1));
+      yaw += (Math.sin(g * 0.008) * 0.36 - yaw) * k;
+      pitch -= 0.07 * k;
     }
     if (this.cast) {
       // Low, close, and leaning toward whoever is picked; the title has the top left.
@@ -864,6 +901,11 @@ export class DemolitionView {
     this.camera.rotateZ(wobble(t, 3) * 0.02 * trauma);
     this.leanCamera(game, alpha);
     this.camera.updateMatrixWorld();
+    this.world.look?.(heading, Math.atan(Math.tan((CAMERA3D.fov * Math.PI) / 360) * aspect));
+    // (Stepping back from it all puts no more fog on it.)
+    const back = Math.max(0, dist - 1300);
+    this.scene.fog.near = this.fog[0] + back;
+    this.scene.fog.far = this.fog[1] + back;
     this.post.composite.uniforms.focus.value = Math.hypot(dist, dy);
   }
 

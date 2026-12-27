@@ -81,6 +81,7 @@ tests/demolition-daylight.test.js  its evening: one way from sunset to night by 
 tests/demolition-storm.test.js  the storm: builds up one way, dry at first, lightning that can't flicker fast, the same for everybody
 tests/demolition-light.test.js  the lamps blasts and blows light (always as many of them), how thick the haze is, the fighters' own front light
 tests/films.test.js      the film of fire and smoke: a place for every frame, playing it forwards and round, the pictures' size, the solver that made it
+tests/pages.test.js      every file the pages, style sheets and loading screens ask for is there, by a relative address; the shapes of rubble
 tests/demolition-props.test.js  its drums, blocks and lumps: lifting, throwing, catching, dropping, CPUs using them, rollback and netplay
 tests/demolition-practice.test.js  its practice mode: every listed move comes out by the keys shown, the site mends, the dummy resets
 tests/airport.test.js  the Airport: glass, the engine, the buggy, the take-off, its light and framing, rollback and online
@@ -153,6 +154,7 @@ tools/combos.js        `node tools/combos.js [slower|original] [percent] [attack
 tools/shade.js         `node tools/shade.js [chud juiceboy slugger napoleon professor]` bakes creases, thin parts and the way hair is combed into the model files (docs/presentation.md); run it when one is made anew
 tools/film.js          `node tools/film.js [blast|jet|flame|puff0..3 [cells]] | pack`: simulates fire and smoke and films it into assets/film/ (docs/demolition.md, "Smoke and fire"); run it again when js/demolition/films.js changes
 tools/flow.js          the solver it uses: a box of air with heat, fuel and soot in it
+tools/titlefilm.js     `node tools/titlefilm.js [demolition|airport] [film|stills|cards] [quick]`: shoots the title's two films, the loading screens and the pictures shared links show, out of the game (docs/presentation.md, "The title"); run it again when the stages or fighters look different. Needs the site served, Playwright and ffmpeg
 tools/soak.js          `node tools/soak.js [site|airport|classic] [n] [seed]`: random matches with button-mashers, looking for crashes, NaN, stuck CPUs, endless matches and rollback differences. Run it in Bun too (Safari's engine): the lines must be the same
 tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`: n CPU-vs-CPU matches under MATCH; length, KO-percent stats and the share of KOs before overtime
                        (tools/ is served by Pages too; harmless: the page never loads it)

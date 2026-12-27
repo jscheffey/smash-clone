@@ -102,7 +102,7 @@ export const MODELS_3D = {
  * Fetch every model: { key: { spec, glb, clips } }. One that fails to load is left out (and that
  * fighter is built from primitives); Chud's clips failing only means he's posed by code.
  */
-export async function loadModels(warn = console.error) {
+export async function loadModels(warn = console.error, each = () => {}) {
   const entries = await Promise.all(Object.entries(MODELS_3D).map(async ([key, spec]) => {
     const [glb, clips] = await Promise.all([
       loadGlb(spec.url).catch((err) => {
@@ -116,6 +116,7 @@ export async function loadModels(warn = console.error) {
         })
         : null,
     ]);
+    each();
     return glb && [key, { spec, glb, clips }];
   }));
   return Object.fromEntries(entries.filter(Boolean));

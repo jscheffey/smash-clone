@@ -13,7 +13,7 @@ Hard rules:
 - **Keep `.nojekyll`**: it makes Pages serve the files as-is.
 - **Original content only.** Characters, stages, names, art and sound must be our own. Don't copy or
   imitate another game's characters, stages, logos, music or look. All art is currently drawn
-  from canvas primitives; the only pictures are shots of the game itself (`assets/shots/`: the title's two cards and the link previews) and film of our own simulation of fire and smoke (`assets/film/`, made by tools/film.js). The exception is the 3D models of Chud, Juice
+  from canvas primitives; the only pictures are shots and films of the game itself (`assets/title/`: the title and the loading screens, `assets/shots/`: the link previews; made by tools/titlefilm.js) and film of our own simulation of fire and smoke (`assets/film/`, made by tools/film.js). The exception is the 3D models of Chud, Juice
   Boy, the Slugger, Napoleon and the Professor (`assets/chud.glb`, `juiceboy.glb`, `slugger.glb`, `napoleon.glb`, `professor.glb`, only for `?render=3d`), made
   with Meshy under CC BY 4.0: keep their credit (CREDITS.md). The interface's typeface is Barlow Condensed (SIL OFL,
   `assets/fonts/`).
@@ -159,6 +159,8 @@ js/demolition/storm.js how strong its storm is by the match clock, and when ligh
 js/demolition/framing.js what its camera frames: close on the fight, stragglers left to a badge (pure, cosmetic)
 js/demolition/portraits.js the fighters' faces for the score cards, badges and results, taken from their models
 js/demolition/city.js  its sky and city, by their own shaders
+js/demolition/blocks.js the streets, houses, yards and traffic round it (cosmetic)
+js/demolition/loading.js the loading screen of both breakable stages
 js/demolition/online.js its online room screen and connections (session.js + online.js glue)
 js/demolition/air.js   the haze: beams of light and the glow round lamps (shaders, for post.js)
 js/demolition/films.js which frame of the film of fire and smoke is where, and when it shows (pure; tools/film.js reads it too)
@@ -192,6 +194,7 @@ js/debug.js    DebugOverlay
 js/matchstats.js  MatchStats / formatStats: the ?stats playtest recorder (KOs, damage per second, overtime share)
 js/items.js    ItemManager + Item: drops, physics and effects of the bomb, soap, spring, anvil and glove; itemHit (pure)
 js/mutators.js mutateCharacter / mutateCombat / mutateMechanics / pickMutator: one silly rule per match (pure)
+js/title.js    the title's two pictures: which one leads, their films, the pointer pushing them about (cosmetic; docs/presentation.md)
 js/gamepad.js  Gamepads: Gamepad API polling, standard mapping (padActions), pad n → InputState n, menu edges, rumble
 js/rumble.js   rumbleFor: how a pad shakes for its player's blows (pure, cosmetic)
 js/gauntlet.js GauntletRun + FightTracker: the Gauntlet's six fights, continues, score, best KO (pure)
@@ -203,7 +206,7 @@ js/session.js  OnlineSession: one page of an online match of up to four (hello/v
 js/online.js   RoomLink: the room server's WebSocket, a WebRTC connection per peer (guests only to the host), relay fallback; createRoom, cleanCode
 server/        the room server (Cloudflare Worker + Durable Object; deployed by hand, not by Pages): worker.js, room.js, wrangler.toml
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
-tools/            numbers.js (every physics/KO number), film.js and flow.js (simulate fire and smoke and film it), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
+tools/            numbers.js (every physics/KO number), film.js and flow.js (simulate fire and smoke and film it), titlefilm.js (shoots the title's films and the loading and link pictures out of the game), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
 ```
 
 ## Rules the code relies on

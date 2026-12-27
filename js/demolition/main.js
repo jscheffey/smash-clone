@@ -8,12 +8,13 @@ import { CHARACTERS, CPU_LEVEL_NAMES, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, STEP
 import { Gamepads } from '../gamepad.js';
 import { InputState, NO_INPUT, attachKeyboard } from '../input.js';
 import { startLoop } from '../loop.js';
-import { loadModels } from '../models3d.js';
+import { MODELS_3D, loadModels } from '../models3d.js';
 import { Music } from '../music.js';
 import { Sound } from '../sound.js';
 import { attachTouchControls } from '../touch.js';
 import { loadFootage } from './footage.js';
 import { COLOURS, Hud } from './hud.js';
+import { loading } from './loading.js';
 import { Lobby } from './online.js';
 import { PACES } from './pace.js';
 import { PracticePanel } from './panel.js';
@@ -144,7 +145,6 @@ function show(name) {
   $('menu').hidden = name !== 'menu';
   $('rooms').hidden = name !== 'online';
   $('results').hidden = name !== 'results';
-  $('loading').hidden = name !== 'loading';
   $('hud').hidden = name !== 'match';
   $('touch').hidden = !(touch && name === 'match');
   $('hint').hidden = name !== 'match' || touch;
@@ -646,10 +646,10 @@ function use(stage) {
 async function travel(place) {
   if (place === venue.place) return;
   travelling = true;
-  $('loading').textContent = `Going to the ${PLACES[place].name}…`;
-  $('loading').hidden = false;
+  loading.show(PLACES[place], 'On the way…');
   try {
-    await new Promise((done) => setTimeout(done, 60)); // (the words get on the screen first)
+    await new Promise((done) => setTimeout(done, 60)); // (that gets on the screen first)
+    loading.at(0.5, 2500);
     const known = stages.get(place);
     if (known) use(known);
     else {
@@ -660,15 +660,22 @@ async function travel(place) {
     }
     view.attract = true;
     backdrop();
+    loading.at(0.95, 3000);
     if (!known) await view.warm(game);
   } finally {
     travelling = false;
-    $('loading').hidden = true;
+    loading.done();
   }
 }
 
 async function boot() {
-  [models3d] = await Promise.all([loadModels(), RAPIER.init(), loadFootage()]);
+  // How far along: fetching is the first half, putting the stage up and drawing it all once the rest.
+  let got = 0;
+  const parts = Object.keys(MODELS_3D).length + 2;
+  const one = () => loading.at((0.5 * ++got) / parts);
+  [models3d] = await Promise.all([loadModels(undefined, one), RAPIER.init().then(one), loadFootage().then(one)]);
+  loading.at(0.72, 1800);
+  await new Promise((done) => setTimeout(done, 30)); // (the bar gets going before the page is too busy to start it)
   view = new venue.View(THREE, RAPIER, $('game'), models3d);
   stages.set(home, { venue, view, audio: siteAudio });
   resize();
@@ -699,9 +706,9 @@ async function boot() {
     attract();
   }
   // One more moment on the loading screen, so that nothing holds the fight up later.
-  $('loading').hidden = false;
+  loading.at(0.96, 3500);
   await view.warm(game);
-  $('loading').hidden = true;
+  loading.done();
   steady.pause();
   const loop = startLoop({
     step() {
@@ -743,10 +750,8 @@ async function boot() {
 
 boot().catch((err) => {
   console.error(err);
-  $('loading').hidden = false;
-  $('loading').textContent = `This stage couldn't start: ${err.message}. It needs WebGL 2.`;
   const back = document.createElement('a');
   back.href = './';
   back.textContent = 'Main menu';
-  $('loading').append(back);
+  loading.failed(`This stage couldn't start: ${err.message.replace(/\.+$/, '')}. It needs WebGL 2.`, back);
 });

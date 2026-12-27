@@ -6,8 +6,8 @@ import { AIRPORT_BUILD, onlineAirportGame } from '../airport/match.js';
 import { SITE_BUILD, onlineSiteGame } from './match.js';
 
 export const PLACES = {
-  site: { name: 'Demolition Site', load: () => import('./venue.js'), game: onlineSiteGame },
-  airport: { name: 'Airport', load: () => import('../airport/venue.js'), game: onlineAirportGame },
+  site: { name: 'Demolition Site', picture: './assets/title/demolition-wide.jpg', load: () => import('./venue.js'), game: onlineSiteGame },
+  airport: { name: 'Airport', picture: './assets/title/airport-wide.jpg', load: () => import('../airport/venue.js'), game: onlineAirportGame },
 };
 
 /** Two pages only play together if every stage is the same on both. */
