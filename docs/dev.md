@@ -78,6 +78,7 @@ tests/demolition-room.test.js  fighters easing each other apart on both breakabl
 tests/demolition-framing.test.js  what its camera frames: a straggler left out of a crowd, never the person's own fighter or a duel
 tests/demolition-swings.test.js  its attack trails: every attack knows what it hits with, blades and wakes
 tests/demolition-daylight.test.js  its evening: one way from sunset to night by the match clock, the floodlights striking
+tests/demolition-light.test.js  the lamps blasts and blows light (always as many of them), how thick the haze is, the fighters' own front light
 tests/demolition-props.test.js  its drums, blocks and lumps: lifting, throwing, catching, dropping, CPUs using them, rollback and netplay
 tests/demolition-practice.test.js  its practice mode: every listed move comes out by the keys shown, the site mends, the dummy resets
 tests/airport.test.js  the Airport: glass, the engine, the buggy, the take-off, its light and framing, rollback and online

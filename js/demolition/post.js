@@ -1,8 +1,10 @@
 // The finishing pass: the scene is drawn in HDR, then soft shadow where things meet (ambient
-// occlusion), reflections in the wet concrete, light shafts from the low sun, bloom, a soft blur on
-// the far distance, film tone mapping, grade, vignette and the ripple off an explosion are laid over
-// it. The scene's alpha channel says how much of a mirror each point is: 1 none, 0 all (wet() in
-// textures.js); anything see-through drawn on top pushes it back to 1.
+// occlusion), reflections in the wet concrete, a soft blur on the far distance, light shafts from the
+// low sun, the haze in the air (air.js), smoke and fire (smoke.js, drawn half size), bloom, film tone
+// mapping, grade, vignette and the ripple off an explosion are laid over it. The scene's alpha channel
+// says how much of a mirror each point is: 1 none, 0 all (wet() in textures.js); anything see-through
+// drawn on top pushes it back to 1.
+import { AIR_AT, LAMPS, driftMap, evened, haze } from './air.js';
 
 const quad = `
   varying vec2 vUv;
@@ -13,9 +15,9 @@ const quad = `
 
 // 13-tap downsample: smooth, without flickering on small bright things.
 const down = `
-  uniform sampler2D map;
+  uniform sampler2D map, over;
   uniform vec2 texel;
-  uniform float threshold;
+  uniform float threshold, laid;
   varying vec2 vUv;
   vec3 at(float x, float y) { return texture2D(map, vUv + texel * vec2(x, y)).rgb; }
   void main() {
@@ -23,6 +25,10 @@ const down = `
     c += (at(-1.0, 1.0) + at(1.0, 1.0) + at(-1.0, -1.0) + at(1.0, -1.0)) * 0.125;
     c += (at(-2.0, 2.0) + at(2.0, 2.0) + at(-2.0, -2.0) + at(2.0, -2.0)) * 0.03125;
     c += (at(0.0, 2.0) + at(-2.0, 0.0) + at(2.0, 0.0) + at(0.0, -2.0)) * 0.0625;
+    if (laid > 0.0) { // (the smoke and fire over it)
+      vec4 m = texture2D(over, vUv);
+      c = c * (1.0 - m.a) + m.rgb;
+    }
     if (threshold > 0.0) {
       float bright = max(c.r, max(c.g, c.b));
       float soft = clamp(bright - threshold + 0.4, 0.0, 0.8);
@@ -112,10 +118,11 @@ const smooth4 = `
 // into something. rgb: what it sees, times how much of a mirror the floor is there (alpha).
 const mirror = `
   ${PLACE}
-  uniform sampler2D scene;
+  uniform sampler2D scene, over;
   uniform mat4 toWorld;
   uniform int taps;
   uniform float grow; // each stride this much longer than the last
+  uniform float laid;
   varying vec2 vUv;
   float ripple(vec2 p) { return sin(p.x * 0.09 + sin(p.y * 0.13) * 1.7) * sin(p.y * 0.17 + sin(p.x * 0.05) * 2.3); }
   void main() {
@@ -156,7 +163,15 @@ const mirror = `
     }
     vec2 edge = smoothstep(vec2(0.0), vec2(0.06, 0.1), min(at, 1.0 - at));
     float k = wet * seen * edge.x * edge.y;
-    gl_FragColor = vec4(min(texture2D(scene, at).rgb, vec3(6.0)) * k, k);
+    vec3 c = min(texture2D(scene, at).rgb, vec3(6.0));
+    // Smoke and fire have no depth to run into: they hang about the plane the fight is on.
+    float ahead = (mat3(toWorld) * r).z;
+    if (laid > 0.0 && w.z > 0.0 && ahead < -0.02) {
+      vec3 q = p - r * w.z / ahead;
+      vec4 m = texture2D(over, q.xy / -q.z / lens * 0.5 + 0.5);
+      c = c * (1.0 - m.a) + min(m.rgb, vec3(6.0));
+    }
+    gl_FragColor = vec4(c * k, k);
   }`;
 
 // Light shafts: the bright sky round the sun, smeared away from it, so that what stands in front
@@ -232,7 +247,9 @@ const lensed = `
 
 const composite = `
   ${FAR}
-  uniform sampler2D scene, bloom, soft, depth, shade, glass, rays;
+  ${AIR_AT}
+  uniform sampler2D scene, bloom, soft, depth, shade, glass, rays, air, over;
+  uniform float hazy, laid;
   uniform float near, far, dof, exposure, bloomStrength, aberration, time, flash, darken;
   uniform vec4 waves[3]; // centre (uv), radius, strength
   uniform float aspect, shading, mirrors, shafts;
@@ -240,6 +257,14 @@ const composite = `
   varying vec2 vUv;
   vec3 aces(vec3 x) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+  }
+  // A curve per channel turns every bright orange to yellow and every blue to cyan. Partly follow
+  // the brightest channel instead, which keeps the colour, and let only the very bright go white.
+  vec3 toned(vec3 x) {
+    float peak = max(max(x.r, max(x.g, x.b)), 1e-4);
+    float white = aces(vec3(peak)).r;
+    vec3 kept = mix(x / peak * white, vec3(white), 0.75 * smoothstep(0.8, 1.0, white) * smoothstep(1.0, 8.0, peak));
+    return mix(aces(x), kept, 0.6);
   }
   void main() {
     vec2 uv = vUv;
@@ -278,9 +303,14 @@ const composite = `
       c += texture2D(rays, uv).rgb * shafts * mix(1.0, 0.12, front);
       glare = front * min(1.0, shafts * 8.0) * (1.0 - smoothstep(0.08, 0.42, length((uv - sunAt) * vec2(aspect, 1.0))));
     }
+    if (hazy > 0.0) c += airAt(air, uv, dist);
+    if (laid > 0.0) {
+      vec4 m = texture2D(over, uv);
+      c = c * (1.0 - m.a) + m.rgb;
+    }
     c += texture2D(bloom, uv).rgb * bloomStrength * (1.0 - 0.75 * glare);
     c *= exposure;
-    c = aces(c);
+    c = toned(c);
     // Grade: a little more colour and contrast, cool shadows and warm lights.
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(vec3(l), c, 1.1);
@@ -311,7 +341,9 @@ export class Post {
     this.quad.frustumCulled = false;
     const material = (fragmentShader, uniforms, extra = {}) =>
       new THREE.ShaderMaterial({ vertexShader: quad, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...extra });
-    this.down = material(down, { map: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 0 } });
+    this.over = { value: null }; // the smoke and fire, and whether there are any
+    this.laid = { value: 0 };
+    this.down = material(down, { map: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 0 }, over: this.over, laid: { value: 0 } });
     this.up = material(up, { map: { value: null }, texel: { value: new THREE.Vector2() }, strength: { value: 1 } }, { blending: THREE.AdditiveBlending, transparent: true });
     this.focus = { value: 900 };
     this.composite = material(composite, {
@@ -322,16 +354,25 @@ export class Post {
       waves: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
       shade: { value: null }, glass: { value: null }, rays: { value: null },
       shading: { value: 0 }, mirrors: { value: 0 }, shafts: { value: 0 }, sunAt: { value: new THREE.Vector2() },
+      air: { value: null }, hazy: { value: 0 }, over: this.over, laid: this.laid,
     });
     // What the passes that work from depth share.
     this.eye = { depth: { value: null }, lens: { value: new THREE.Vector2() }, near: { value: 10 }, far: { value: 20000 } };
     this.occlusion = material(occlusion, { ...this.eye, texel: { value: new THREE.Vector2() }, reach: { value: 34 }, limit: { value: 2200 }, taps: { value: 12 } });
     this.smooth = material(smooth4, { map: { value: null }, texel: { value: new THREE.Vector2() } });
-    this.mirror = material(mirror, { ...this.eye, scene: { value: null }, toWorld: { value: new THREE.Matrix4() }, taps: { value: 26 }, grow: { value: 1.22 } });
+    this.mirror = material(mirror, { ...this.eye, scene: { value: null }, toWorld: { value: new THREE.Matrix4() }, taps: { value: 26 }, grow: { value: 1.22 }, over: this.over, laid: this.laid });
     this.sunlit = material(sunlit, { ...this.eye, scene: { value: null }, sun: { value: new THREE.Vector2() }, aspect: { value: 1 } });
     this.smear = material(smear, { map: { value: null }, sun: { value: new THREE.Vector2() }, reach: { value: 0.55 } }, { defines: { TAPS: 14 } });
     this.behind = material(behind, { ...this.eye, scene: { value: null }, focus: this.focus, texel: { value: new THREE.Vector2() } });
     this.lensed = material(lensed, { map: { value: null }, radius: { value: new THREE.Vector2() }, taps: { value: 20 } });
+    this.drift = driftMap(THREE);
+    this.haze = material(haze(PLACE), {
+      ...this.eye, toWorld: { value: new THREE.Matrix4() }, toShadow: { value: new THREE.Matrix4() }, shadow: { value: null }, drift: { value: this.drift },
+      toSun: { value: new THREE.Vector3() }, sunlight: { value: new THREE.Color() }, floodlight: { value: new THREE.Color() }, bank: { value: new THREE.Vector4() }, mist: { value: new THREE.Color() }, slab: { value: new THREE.Vector2(170, -640) },
+      thick: { value: 0 }, glow: { value: 0 }, time: { value: 0 }, taps: { value: 16 },
+      lampAt: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, 0, 0, 1)) }, lampLight: { value: Array.from({ length: LAMPS }, () => new THREE.Color(0)) },
+    });
+    this.evened = material(evened, { map: { value: null }, texel: { value: new THREE.Vector2() } });
     this.sun = new THREE.Vector3();
     this.samples = 4;
     this.levels = 5;
@@ -349,6 +390,7 @@ export class Post {
     this.mirror.uniforms.grow.value = detail > 1 ? 1.22 : 1.42;
     this.composite.uniforms.dof.value = dof;
     this.lensed.uniforms.taps.value = detail > 1 ? 22 : 11;
+    this.haze.uniforms.taps.value = detail > 1 ? 16 : 12;
     if (this.width) this.resize(this.width, this.height, true);
   }
 
@@ -375,16 +417,22 @@ export class Post {
     const half = new THREE.WebGLRenderTarget(Math.max(2, width >> 1), Math.max(2, height >> 1), options);
     const soft = half.clone();
     const small = () => new THREE.WebGLRenderTarget(qw, qh, options);
-    const deep = this.detail ? { shade: half.clone(), shadeRaw: half.clone(), glass: half.clone(), rays: small(), raysRaw: small() } : null;
-    this.targets = { main, chain, half, soft, deep };
-    for (const t of [main, ...chain, half, soft, ...Object.values(deep ?? {})]) this.renderer.initRenderTarget(t);
+    const airy = () => (this.detail > 1 ? half.clone() : small());
+    const deep = this.detail ? { shade: half.clone(), shadeRaw: half.clone(), glass: half.clone(), rays: small(), raysRaw: small(), air: airy(), airRaw: airy() } : null;
+    const over = half.clone();
+    this.targets = { main, chain, half, soft, over, deep };
+    for (const t of this.all()) this.renderer.initRenderTarget(t);
     this.composite.uniforms.aspect.value = width / height;
+  }
+
+  all() {
+    const { main, chain, half, soft, over, deep } = this.targets;
+    return [main, ...chain, half, soft, over, ...Object.values(deep ?? {})];
   }
 
   dispose() {
     if (!this.targets) return;
-    const { main, chain, half, soft, deep } = this.targets;
-    for (const t of [main, ...chain, half, soft, ...Object.values(deep ?? {})]) t.dispose();
+    for (const t of this.all()) t.dispose();
     this.targets = null;
   }
 
@@ -400,14 +448,71 @@ export class Post {
   /** Every pass once, wanted now or not (warm.js). */
   warm() {
     const [first] = this.targets.chain; // (none of them reads from this one)
-    for (const m of [this.down, this.up, this.occlusion, this.smooth, this.mirror, this.sunlit, this.smear, this.behind, this.lensed]) this.pass(m, first);
+    for (const m of [this.down, this.up, this.occlusion, this.smooth, this.mirror, this.sunlit, this.smear, this.behind, this.lensed, this.haze, this.evened]) this.pass(m, first);
     this.pass(this.composite, null);
+  }
+
+  /** Smoke, fire and soft lights (`particles`, particles.js), in a picture of their own. */
+  smoke(particles, camera) {
+    const { main, over } = this.targets;
+    const some = particles.haze.children.some((m) => m.visible);
+    this.laid.value = some ? 1 : 0;
+    if (!some) return;
+    const { depth, frame } = particles.shared;
+    depth.value = main.depthTexture;
+    frame.value.set(1 / over.width, 1 / over.height, camera.near, camera.far);
+    const r = this.renderer;
+    const clear = r.getClearAlpha();
+    r.setClearAlpha(0);
+    r.setRenderTarget(over);
+    r.render(particles.haze, camera);
+    r.setClearAlpha(clear);
+    this.over.value = over.texture;
+  }
+
+  /**
+   * The haze in the air. `air`: { sun (the light that casts shadows), thick, mist (what it glows with by
+   * itself: [r, g, b]), glow (round lamps), slab ([nearest, furthest] z), time, lamps: [{ at: [x, y, z], size,
+   * light: Color, power }] }.
+   */
+  breathe(camera, { sun, sunlight, bank, thick, mist, glow, slab, time, lamps }) {
+    const { air, airRaw } = this.targets.deep;
+    const u = this.haze.uniforms;
+    u.toWorld.value = camera.matrixWorld;
+    u.toShadow.value = sun.shadow.matrix;
+    u.shadow.value = sun.shadow.map?.texture ?? null;
+    u.toSun.value.copy(sun.position).sub(sun.target.position).normalize();
+    u.sunlight.value.setRGB(...sunlight);
+    u.floodlight.value.setRGB(...bank.light);
+    u.bank.value.set(...bank.at, 1 / (bank.reach * bank.reach));
+    u.mist.value.setRGB(...mist);
+    u.thick.value = thick;
+    u.glow.value = glow;
+    u.slab.value.set(...slab);
+    u.time.value = time;
+    for (let i = 0; i < LAMPS; i++) {
+      const l = lamps[i];
+      if (!l || l.power <= 0) {
+        u.lampLight.value[i].setRGB(0, 0, 0);
+        continue;
+      }
+      u.lampAt.value[i].set(...l.at, l.size);
+      u.lampLight.value[i].copy(l.light).multiplyScalar(l.power);
+    }
+    this.pass(this.haze, airRaw);
+    this.evened.uniforms.map.value = airRaw.texture;
+    this.evened.uniforms.texel.value.set(1 / air.width, 1 / air.height);
+    this.pass(this.evened, air);
+    const c = this.composite.uniforms;
+    c.air.value = air.texture;
+    c.hazy.value = 1;
   }
 
   blit(from, to, threshold = 0) {
     this.down.uniforms.map.value = from.texture;
     this.down.uniforms.texel.value.set(1 / from.width, 1 / from.height);
     this.down.uniforms.threshold.value = threshold;
+    this.down.uniforms.laid.value = threshold ? this.laid.value : 0;
     this.pass(this.down, to);
   }
 
@@ -431,7 +536,7 @@ export class Post {
       u.soft.value = soft.texture;
     }
 
-    u.shading.value = u.mirrors.value = u.shafts.value = 0;
+    u.shading.value = u.mirrors.value = u.shafts.value = u.hazy.value = 0;
     if (!deep) return;
     this.occlusion.uniforms.texel.value.set(1 / main.width, 1 / main.height);
     this.pass(this.occlusion, deep.shadeRaw);
@@ -469,11 +574,13 @@ export class Post {
     u.sunAt.value.set(x, y);
   }
 
-  render(scene, camera, { sunDir = [0, 0, -1], shafts = 0 } = {}) {
+  render(scene, camera, { sunDir = [0, 0, -1], shafts = 0, particles = null, air = null } = {}) {
     const { main, chain } = this.targets;
     const r = this.renderer;
     r.setRenderTarget(main);
     r.render(scene, camera);
+    this.laid.value = 0;
+    if (particles) this.smoke(particles, camera);
     this.blit(main, chain[0], 1.3);
     for (let i = 1; i < chain.length; i++) this.blit(chain[i - 1], chain[i]);
     for (let i = chain.length - 1; i > 0; i--) {
@@ -483,6 +590,7 @@ export class Post {
     }
     const u = this.composite.uniforms;
     this.look(camera, sunDir, shafts);
+    if (air && this.detail) this.breathe(camera, air);
     u.scene.value = main.texture;
     u.depth.value = main.depthTexture;
     u.bloom.value = chain[0].texture;

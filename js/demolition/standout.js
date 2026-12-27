@@ -6,16 +6,26 @@ const GAP = 18; // wu: only what is hidden by something at least this far in fro
 const DUSK = [1, 0.62, 0.36]; // the edge light at sunset, from the sun behind them,
 const NIGHT = [0.62, 0.76, 1]; // and at night, from the floodlights and the city
 const POWER = [0.32, 0.64];
-const FACING = 0.1; // of their own colour: a little light from where the camera is, so that a face is never lost in shadow
+const FACING = 0.06; // of their own colour: a little light from where the camera is, so that a face is never lost in shadow
+// Their own lamp, as on a film set: the sun is behind them all, and nobody wants to fight in the dark.
+const LAMP = { from: [-0.42, 0.6, 0.68], dusk: [1, 0.84, 0.68], night: [0.86, 0.92, 1], power: [2.3, 2.1] };
+
+const between = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
 /** How bright and what colour that edge is, `night` of the way from sunset (0) to night (1): linear [r, g, b]. */
 export function edgeLight(night) {
   const power = POWER[0] + (POWER[1] - POWER[0]) * night;
-  return DUSK.map((v, i) => (v + (NIGHT[i] - v) * night) * power);
+  return between(DUSK, NIGHT, night).map((v) => v * power);
 }
 
-/** Give everything lit under `object` that edge. `light`: a shared uniform, { value: Color }. */
-export function addEdge(object, light) {
+/** The same for the lamp that lights them, and nothing else, from the front. */
+export function ownLight(night) {
+  const power = LAMP.power[0] + (LAMP.power[1] - LAMP.power[0]) * night;
+  return between(LAMP.dusk, LAMP.night, night).map((v) => v * power);
+}
+
+/** Give everything lit under `object` that edge and that lamp. `light`, `own`: shared uniforms, { value: Color }. */
+export function addEdge(object, light, own) {
   object.traverse((o) => {
     for (const m of [o.material ?? []].flat()) {
       if (!m.isMeshStandardMaterial || m.userData.edge) continue;
@@ -25,7 +35,18 @@ export function addEdge(object, light) {
       m.onBeforeCompile = (shader, renderer) => {
         before?.call(m, shader, renderer); // (what it is made of: materials3d.js)
         shader.uniforms.edgeLight = light;
-        shader.fragmentShader = `uniform vec3 edgeLight;\n${shader.fragmentShader}`.replace(
+        shader.uniforms.ownLight = own;
+        shader.fragmentShader = `uniform vec3 edgeLight, ownLight;\n${shader.fragmentShader}`.replace(
+          '#include <lights_fragment_end>',
+          `{
+            IncidentLight lamp;
+            lamp.color = ownLight;
+            lamp.direction = normalize((viewMatrix * vec4(${LAMP.from.map((v) => v.toFixed(2)).join(', ')}, 0.0)).xyz);
+            lamp.visible = true;
+            RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+          }
+          #include <lights_fragment_end>`,
+        ).replace(
           '#include <opaque_fragment>',
           `float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
           #ifdef DRESSED

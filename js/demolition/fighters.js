@@ -13,7 +13,7 @@ import { teachHeaving } from './heaves.js';
 import { Marks, addMarks, paint } from './marks.js';
 import { PASSING, asides } from './passing.js';
 import { Reeling, composed } from './reeling.js';
-import { addEdge, edgeLight, hiddenPart } from './standout.js';
+import { addEdge, edgeLight, hiddenPart, ownLight } from './standout.js';
 import { Stride } from '../stride.js';
 
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
@@ -71,7 +71,7 @@ function shieldBubble(THREE, color) {
 }
 
 class FighterView {
-  constructor(THREE, models, f, scene, alt, edge) {
+  constructor(THREE, models, f, scene, alt, edge, own) {
     this.THREE = THREE;
     this.id = f.id;
     this.cheer = null; // steps into the win dance
@@ -99,7 +99,7 @@ class FighterView {
         mood(world, hips, c, of, alpha);
       };
       this.flow = new Flow(THREE, this.model, { held: this.key === 'slugger' });
-      addEdge(this.model.object, edge);
+      addEdge(this.model.object, edge, own);
       if (this.key === 'napoleon' || this.key === 'professor') keepAlpha(THREE, this.model.object); // (steam, sparks, a shining bulb)
       this.painted = addMarks(THREE, this.model.material, MODEL_HEIGHT, this.key === 'kettle' ? 0.36 : 0.78); // (Juice Boy's face is on his body)
       this.hidden = hiddenPart(THREE, this.model.mesh, color);
@@ -253,7 +253,8 @@ export class Fighters {
     this.models = models;
     this.scene = scene;
     this.views = new Map();
-    this.edge = { value: new THREE.Color() }; // the light round their edges (standout.js)
+    this.edge = { value: new THREE.Color() }; // the light round their edges, and the lamp that is theirs alone (standout.js)
+    this.own = { value: new THREE.Color() };
   }
 
   reset() {
@@ -266,7 +267,7 @@ export class Fighters {
     if (!v) {
       // A mirror match: the second of the same character wears the other colours.
       const alt = game.fighters.some((o) => o.slot < f.slot && looksLike(o.p) === looksLike(f.p));
-      this.views.set(f.id, (v = new FighterView(this.THREE, this.models, f, this.scene, alt, this.edge)));
+      this.views.set(f.id, (v = new FighterView(this.THREE, this.models, f, this.scene, alt, this.edge, this.own)));
     }
     return v;
   }
@@ -274,6 +275,7 @@ export class Fighters {
   /** `night`: how far on the evening is, 0 to 1. */
   light(night) {
     this.edge.value.setRGB(...edgeLight(night));
+    this.own.value.setRGB(...ownLight(night));
   }
 
   /** `alarms`: what is on the move that they should watch out for (alive.js). `picked`: on the front page,

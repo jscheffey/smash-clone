@@ -159,6 +159,7 @@ js/demolition/framing.js what its camera frames: close on the fight, stragglers 
 js/demolition/portraits.js the fighters' faces for the score cards, badges and results, taken from their models
 js/demolition/city.js  its sky and city, by their own shaders
 js/demolition/online.js its online room screen and connections (session.js + online.js glue)
+js/demolition/air.js   the haze: beams of light and the glow round lamps; smoke.js what smoke and fire are made of (shaders, for post.js and particles.js)
 js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, fighters, standout, swings, particles, post, hud, audio, textures, geo, sway)
 airport.html           the Airport's page (docs/airport.md): demolition/main.js with js/airport/venue.js
 js/airport/gate.js     its layout, timetable, surfaces and breaking (pure)

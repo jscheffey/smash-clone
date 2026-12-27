@@ -70,8 +70,9 @@ at 30 s, 49%. Before the blast, the second run and a suitcase that stays put, th
 `view.js` (`GateView`, extends `DemolitionView`) puts it together: `jet.js` (the jet, its paint; also
 the parked ones), `pier.js` (lounge, bridge, glass, board, belt, buggy, steps), `world.js` (sky, the
 airfield, which is painted by place in its shader so that it can slide for ever, terminal, runway
-lights, trees and hangars that come round again, hills, clouds), `morning.js` (the light: before dawn
-to above the clouds, by the match clock and height), `luggage.js` (suitcases, bags, the vending
+lights, trees and hangars that come round again, hills, clouds), `morning.js` (the light: a dark blue hour
+with the lamps on, gold as the sun comes up, white above the clouds, by the match clock and height; the shadows, haze
+and lamps work as on the Demolition Site: "Where the light comes from" in [demolition.md](demolition.md)), `luggage.js` (suitcases, bags, the vending
 machine), `chute.js` (the slide, bent afresh every frame, and its box), `rubble.js` (glass, panels, clothes), `framing.js`, `audio.js`.
 
 - The tail engine is toed out toward the camera, so that its mouth, fan and warning light can be seen

@@ -320,8 +320,8 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabin.js` the toilet · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice · `../flow.js` one pose into the next · `../stride.js` running without skating ·
-`blows.js` what a landed blow does to the picture, `scuffs.js` when feet dig in (both pure) · `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` · `post.js` contact
-shadows, reflections, light shafts, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
+`blows.js` what a landed blow does to the picture, `scuffs.js` when feet dig in (both pure) · `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` sparks, smoke, fire and the lamps they light · `smoke.js` what smoke and fire are made of · `air.js` the haze · `post.js` contact
+shadows, reflections, light shafts, haze, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js` ·
 `warm.js` and `steady.js` smooth running.
 
@@ -354,8 +354,8 @@ on to it when lifted (`BEHIND`, lumps.js); so do the fallen beams (`loadDepth`, 
 fighter something still hides by 18 wu or more shows through it as an outline in the player's colour
 (`hiddenPart`: drawn before the fighters, only where they are behind, so anything a fighter should
 not show through needs `renderOrder` `ORDER`). `edgeLight` puts a rim of light round them, warm and faint at
-sunset, cool and strong at night, and a little light from the camera's side (`FACING`), so that a face turned
-from the sun is never lost. What they are made of is js/materials3d.js ([presentation.md](presentation.md)); `standout.js`
+sunset, cool and strong at night. Their faces are turned from the light that casts the shadows, so they have a
+lamp of their own from the front (`ownLight`, `LAMP`: a light in their material alone, not in the scene). What they are made of is js/materials3d.js ([presentation.md](presentation.md)); `standout.js`
 and `marks.js` patch the same material after it, so each must leave the `#include` lines it finds in place.
 
 **Cards, markers and badges** (`Hud`, hud.js; both stages). Each score card is a solid plate with the
@@ -394,8 +394,12 @@ rollback needs nothing saved. `evening()` gives how far on it is (0 to 1; dark b
 the finale), `daylight()` blends four `MOMENTS` (sunset, sun going under, blue hour, night) into the
 colours and strengths of the sky, haze, lights, city windows and shafts, and `lampPower()` runs the
 two floodlight banks, which strike one after the other at `lampsAt()` (about 32 s in at the slower
-pace), stutter and warm up. `world.update` applies it each frame. The one light that casts shadows
-stays where it is and only changes colour, so shadows never swim. The crane's crash browns the
+pace), stutter and warm up. `world.update` applies it each frame.
+
+**Where the light comes from** (`SUN` and `FRONT`, world.js; the Airport's in its own world.js): the one light that casts shadows
+stands behind the fight and to the left, where the sun goes down and the first bank of floodlights is, so
+shadows come toward you, wet floors shine and everyone has a bright edge. `FRONT` is a weaker one without shadows
+for what is turned to the camera. It stays where it is and only changes colour, so shadows never swim. The crane's crash browns the
 floodlights out for a moment (`view.dip`). A flash (`Post`) multiplies the picture far more than it adds
 to it: added light alone is a grey fog over a dark scene. The switch has a sound (`SiteAudio.lamps`).
 
@@ -413,10 +417,27 @@ the picture to fill it in. So **anything see-through that adds light must leave 
 (`blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor`, as in particles.js and the floodlight beams),
 or puddles behind it go dull.
 
-**Depth passes** (`Post.look`): contact shadows (`occlusion`), reflections (`mirror`) at half size, and
-light shafts (`sunlit`, `smear`) at a quarter. The city out of focus: `behind` keeps only what is far behind the
+**Depth passes** (`Post.look`): contact shadows (`occlusion`), reflections (`mirror`) at half size,
+light shafts (`sunlit`, `smear`) at a quarter, and the haze. The city out of focus: `behind` keeps only what is far behind the
 fight, `lensed` blurs it over a disc, so nothing in focus runs into the blur (it used to put a pale halo round every head). `QUALITY` in view.js: all of it on high, fewer samples on
 medium (the start on phones), none on low.
+
+**The haze** (air.js, `Post.breathe`): each line of sight is followed through a slab behind the fight (`slab`), and at 12 or
+16 places along it the sun's shadow map says whether the light gets there; so beams of it stand in the air
+and posts and girders throw shadows through it. The floodlights' part fades with the distance from the bank
+(`bank`), and every lamp, fire and blast has a glow round it (`LAMPS`, worked out, not sampled). It is done at half the
+picture's size (a quarter on medium, not at all on low), evened out, and laid over the picture without
+bleeding across edges. `world.air` says what is in it; how thick it is comes from `thick` and `misty` in the evening's `MOMENTS`.
+
+**Smoke and fire** (smoke.js): a puff is a little heap of balls with a thickness, so the sun, the sky, the lamps and the shadows
+shade it like a solid thing. A hot one glows (`heat`, spent after `burn` of its life; `tint` for a glow of another colour),
+and it wears into rags as it goes (`rag`). They are drawn by themselves at half size into a picture of their
+own (`particles.haze`, `Post.smoke`), so a screen full costs little, and fade where they meet something solid. Sharp
+sparks stay in the scene.
+
+**Lamps for blasts and blows** (`Lamps`, particles.js): three lights that go to whatever is brightest: a landed blow
+(in the attacker's colour), a knockout, a drum going up, what is on fire. Always three, never hidden: see Smooth running. Use
+`particles.lampAt`.
 
 **Hung things** (`sway.js`, numbers in `HANG`): the planks and the bundle of beams sag under whoever
 stands on them (more at that end), bounce under a hard landing, and swing when struck or caught by a
