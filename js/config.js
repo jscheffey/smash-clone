@@ -284,6 +284,11 @@ export const MECHANICS = {
   escapePushRadius: 130,
   escapePush: 9,
   escapePushStun: 16,
+  // Supers (js/supers.js, docs/combat.md): attack + special together on the ground, for a fighter that
+  // has one. supersPerStock of them a life, back on respawn; endless training never runs out. The
+  // second button may come this many frames after the first, which by then has started a move.
+  supersPerStock: 1,
+  superWindow: 5,
 };
 
 /**
@@ -361,6 +366,26 @@ export const MECHANICS = {
  *              frames does nothing but start the move `into`, which has `answer: true`: its damage
  *              and launch grow with the blow it answers, × mul to × maxMul.
  *   hatless    the key of the move that replaces this one while a `bicorne` is off his head.
+ *
+ * SUPERS (slot super: attack + special together; js/supers.js, docs/combat.md "Supers"):
+ *   super      true: one a life (MECHANICS.supersPerStock), used up on frame `spend` and not before, so
+ *              being stopped in the wind-up costs nothing. It breaks shields, and coming down from a
+ *              fall doesn't cut it short. A hitbox with `super: false` is an ordinary hit.
+ *   turnsUntil a held direction turns him round until this frame.
+ *   flop       { frame, vx, vy, stun, limp }: on that frame, if it has hit nobody, his own swing throws
+ *              him over: off at vx forward and vy up, in hitstun for `stun` frames (limp for `limp` on
+ *              the breakable stages).
+ *   wait       { at, max, walk }: on frame `at` he waits for a press of attack or special, `max` frames
+ *              at the most, facing the way held and walking that way at `walk`.
+ *   aloft      { from, rise, height, hover, least, speed, accel, fall }: on frame `from` he leaves, `height`
+ *              up in `rise` frames; there he steers at `speed` for `hover` frames at the most, until a
+ *              press (after `least`) or ▼ brings him straight down at `fall`. `onLand` does the rest.
+ *   keepsHits  true (an `onLand` move): whoever the fall hit isn't hit again by the landing.
+ *   box        { at, max, fire, from, to, grow, weak, safe, luck, every }: from frame `at` it is held for
+ *              as long as attack or special is, and goes off on frame `fire`. In `grow` frames its reach
+ *              goes from `from` to `to` wu and its strength from × weak to × 1. It ticks, `every[0]` frames
+ *              apart at first and `every[1]` in the end, and past `safe` frames each tick may be the last:
+ *              with a chance from luck[0] up to luck[1], and always at `max`.
  *
  * GRABS (slots grab, pummel, fthrow, bthrow, uthrow, dthrow; a character without them can't grab):
  *   grab     { grabbox: { x, y, w, h, frames: [start, end) }, frames }: like a hitbox, but it
@@ -474,6 +499,7 @@ export const CHARACTERS = {
       bthrow: 'bthrow',
       uthrow: 'uthrow',
       dthrow: 'dthrow',
+      super: 'super', // attack + special together
     },
 
     // Ledges (stage.ledges). Falling (vy ≥ 0) in `air` or `helpless`, facing a ledge point that
@@ -827,6 +853,27 @@ export const CHARACTERS = {
         frames: 24,
         pose: 'stomp',
       },
+      // Sunday Punch, his super: an arm going round like a propeller for a whole second, and one
+      // punch. Light hits don't stop him, a strong one or a grab does. Thrown at nobody, it takes
+      // him along with it.
+      super: {
+        super: true,
+        spend: 58,
+        damage: 30,
+        baseKnockback: 13,
+        knockbackGrowth: 0.2,
+        angle: 36,
+        launchDir: 'facing',
+        momentumMul: 0,
+        hitboxes: [{ x: 48, y: -44, w: 96, h: 84, frames: [58, 62] }],
+        frames: 100,
+        armor: [6, 58],
+        armorMax: 9,
+        turnsUntil: 44,
+        motion: [{ frame: 55, vx: 15 }],
+        flop: { frame: 67, vx: 5, vy: 6, stun: 46, limp: 64 },
+        pose: 'punch',
+      },
     },
   },
 };
@@ -849,7 +896,7 @@ const {
 } = CHARACTERS.brawler;
 
 // Every slot of the moveset (13 attack slots, the ledge attack, grab, pummel and four throws)
-// pointing at the move of the same name.
+// pointing at the move of the same name. (Whoever has a super names that as well.)
 const FULL_MOVESET = Object.fromEntries(
   [
     'jab', 'side', 'up', 'down', 'nair', 'fair', 'bair', 'uair', 'dair', 'nspecial', 'sspecial', 'uspecial', 'dspecial',
@@ -922,7 +969,7 @@ CHARACTERS.kettle = withBodyBoxes({
   airDodgeFrames: 30,
   airDodgeSpeed: 6,
   landSquashFrames: 8,
-  moveset: { ...FULL_MOVESET },
+  moveset: { ...FULL_MOVESET, super: 'super' },
   moves: {
     // A big open-hand slap.
     jab: {
@@ -1243,6 +1290,44 @@ CHARACTERS.kettle = withBodyBoxes({
       frames: 44,
       swing: [[0, 1, 0], [6, 0.9, 12], [13, 0.3, -52], [18, 0.25, -58], [28, 1.2, 22]],
       pose: 'throw',
+    },
+    // Splashdown, his super: up on a jet of juice until he is out of the picture, over to wherever
+    // his shadow is steered, and down on it. Whoever is under him gets all of him, the rest a wave
+    // along the floor. Then he lies there for a second, and there may be no floor where he comes down.
+    super: {
+      super: true,
+      spend: 26,
+      damage: 32,
+      baseKnockback: 13,
+      knockbackGrowth: 0.2,
+      angle: 58,
+      launchDir: 'away',
+      momentumMul: 0,
+      hitboxes: [{ x: 0, y: -56, w: 112, h: 124, frames: [40, 90] }],
+      frames: 90,
+      aloft: { from: 26, rise: 14, height: 840, hover: 84, least: 10, speed: 10, accel: 0.9, fall: 40 },
+      intangible: [26, 40],
+      armor: [40, 90],
+      armorMax: 12,
+      onLand: 'superLand',
+      pose: 'rise',
+    },
+    superLand: {
+      super: true,
+      keepsHits: true,
+      damage: 24,
+      baseKnockback: 11,
+      knockbackGrowth: 0.16,
+      angle: 60,
+      launchDir: 'away',
+      momentumMul: 0,
+      hitboxes: [{ x: 0, y: -36, w: 190, h: 80, frames: [0, 4] }],
+      spawn: [
+        { frame: 1, projectile: 'wave', x: 84, y: -20, vx: 9.5 },
+        { frame: 1, projectile: 'wave', x: -84, y: -20, vx: -9.5 },
+      ],
+      frames: 72,
+      pose: 'stomp',
     },
   },
 });
@@ -1650,7 +1735,7 @@ CHARACTERS.slugger = withBodyBoxes({
     crashRunMul: 0.8,
     crashScale: 0.9,
   },
-  moveset: { ...FULL_MOVESET },
+  moveset: { ...FULL_MOVESET, super: 'super' },
   moves: {
     // Triple Play: knob jab, backhand tap, then a short pop-up swing. One press throws all three.
     jab: {
@@ -1953,6 +2038,28 @@ CHARACTERS.slugger = withBodyBoxes({
       frames: 40,
       swing: [[0, 1, 0], [6, 0.9, -8], [13, 1.6, 0], [24, 1.7, 0]],
       pose: 'throw',
+    },
+    // Called Shot, his super: he points the bat at the sky and waits. One press, one swing: the end of
+    // the bat is the biggest hit in the game, and too close to him it only jams them. It sends shots
+    // back as well. Swung at nothing it screws him into the floor.
+    super: {
+      super: true,
+      spend: 30,
+      damage: 10,
+      baseKnockback: 8,
+      knockbackGrowth: 0.08,
+      angle: 40,
+      launchDir: 'facing',
+      momentumMul: 0,
+      hitboxes: [
+        { x: 96, y: -52, w: 62, h: 96, frames: [30, 33], damage: 34, baseKnockback: 16, knockbackGrowth: 0.22, angle: 36, sweet: true },
+        { x: 34, y: -50, w: 62, h: 84, frames: [30, 33], super: false },
+      ],
+      wait: { at: 26, max: 110, walk: 2.4 },
+      frames: 76,
+      flop: { frame: 42, vx: 3, vy: 7, stun: 46, limp: 70 },
+      bat: true,
+      pose: 'punch',
     },
   },
 });
@@ -2361,7 +2468,7 @@ CHARACTERS.napoleon = withBodyBoxes({
   airDodgeFrames: 25,
   airDodgeIntangible: [2, 17],
   landSquashFrames: 5,
-  moveset: { ...FULL_MOVESET },
+  moveset: { ...FULL_MOVESET, super: 'super' },
   moves: {
     // Glove Slap: left and right with an empty glove, again for every tap, five at most.
     jab: {
@@ -2671,6 +2778,16 @@ CHARACTERS.napoleon = withBodyBoxes({
       swing: [[0, 1, 0], [6, 0.9, -14], [12, 1.05, 4], [20, 1.05, 4]],
       pose: 'throw',
     },
+    // Grand Battery, his super: the sabre comes down, and so does a siege gun, out of the sky in front
+    // of him. It goes off when it feels like it, whichever way it points by then (GADGETS.siege).
+    super: {
+      super: true,
+      spend: 30,
+      frames: 58,
+      deploy: { frame: 30, kind: 'siege', x: 104, y: -330 },
+      prop: 'sabre',
+      pose: 'portrait',
+    },
   },
 });
 
@@ -2732,7 +2849,7 @@ CHARACTERS.professor = withBodyBoxes({
   airDodgeFrames: 27,
   airDodgeIntangible: [3, 18],
   landSquashFrames: 6,
-  moveset: { ...FULL_MOVESET },
+  moveset: { ...FULL_MOVESET, super: 'super' },
   moves: {
     // Eraser Clap: two board erasers. The chalk cloud hangs about and still hits.
     jab: {
@@ -3004,6 +3121,15 @@ CHARACTERS.professor = withBodyBoxes({
       prop: 'books',
       pose: 'throw',
     },
+    // Thought Experiment, his super: a ticking box, and nobody knows until it is opened. The longer
+    // both buttons are held the further it reaches, and the likelier it is to go off in his hands, as
+    // it does if he is hit. Then it doesn't spare him either.
+    super: {
+      super: true,
+      frames: 62,
+      box: { at: 20, max: 210, fire: 24, from: 70, to: 235, grow: 150, weak: 0.45, safe: 55, luck: [0.02, 0.2], every: [26, 8] },
+      pose: 'shoot',
+    },
   },
 });
 
@@ -3030,6 +3156,9 @@ export const DEFAULT_CHARACTER = 'brawler';
  *   drag          share of speed kept per frame (default 1)
  *   limit         at most this many of this kind per owner; a throw over it does nothing
  *   tough         survives a clank (the other shot is stopped) and a shield
+ *   super         a super's: it breaks shields; heavy: only a super can bat it; wrecks: it breaks whatever
+ *                 is in its way on a breakable stage, but for the floor
+ *   crawls        runs along the floor, and is gone where that ends
  *   harmless      hits nobody; fixed: can't be batted; hitsOwner: hits its thrower too
  *   pull          { from, radius, accel, max }: from this age on, fighters and shots within radius are
  *                 drawn toward it (js/spacetime.js), gaining accel a frame up to max
@@ -3212,6 +3341,101 @@ export const PROJECTILES = {
     color: '#ffd27a',
     look: 'note',
   },
+  // Splashdown's wave, one each way along the floor. Jump it, or shield it.
+  wave: {
+    w: 46,
+    h: 40,
+    lifetime: 28,
+    crawls: true,
+    pierce: true,
+    fixed: true,
+    damage: 13,
+    baseKnockback: 8,
+    knockbackGrowth: 0.08,
+    angle: 64,
+    launchDir: 'velocity',
+    radius: 20,
+    color: '#ff9a1f',
+    look: 'wave',
+  },
+  // The siege gun's: through everybody, whoever fired it too, and everything but the floor.
+  siegeball: {
+    w: 78,
+    h: 78,
+    lifetime: 120,
+    super: true,
+    solid: false,
+    pierce: true,
+    tough: true,
+    heavy: true,
+    wrecks: true,
+    hitsOwner: true,
+    damage: 32,
+    baseKnockback: 14,
+    knockbackGrowth: 0.2,
+    angle: 30,
+    launchDir: 'velocity',
+    radius: 39,
+    color: '#3a3f4c',
+    look: 'siegeball',
+  },
+  // ... and what comes out of the other end of it.
+  backblast: {
+    w: 130,
+    h: 96,
+    lifetime: 5,
+    solid: false,
+    pierce: true,
+    tough: true,
+    fixed: true,
+    hitsOwner: true,
+    damage: 14,
+    baseKnockback: 9,
+    knockbackGrowth: 0.08,
+    angle: 52,
+    launchDir: 'away',
+    radius: 60,
+    color: '#ffb45a',
+    look: 'backblast',
+  },
+  // The Professor's box, opened in time, and not (js/supers.js gives each the size it had grown to).
+  boxblast: {
+    w: 400,
+    h: 380,
+    lifetime: 5,
+    super: true,
+    solid: false,
+    pierce: true,
+    tough: true,
+    fixed: true,
+    damage: 30,
+    baseKnockback: 12.5,
+    knockbackGrowth: 0.19,
+    angle: 48,
+    launchDir: 'away',
+    radius: 235,
+    color: '#ffffff',
+    look: 'boxblast',
+  },
+  backfire: {
+    w: 280,
+    h: 260,
+    lifetime: 5,
+    super: true,
+    solid: false,
+    pierce: true,
+    tough: true,
+    fixed: true,
+    hitsOwner: true,
+    damage: 26,
+    baseKnockback: 12,
+    knockbackGrowth: 0.17,
+    angle: 62,
+    launchDir: 'away',
+    radius: 165,
+    color: '#ffffff',
+    look: 'backfire',
+  },
 };
 
 /**
@@ -3222,6 +3446,9 @@ export const PROJECTILES = {
  *   cannon  goes off after `fuse` frames, firing `projectile` at `speed` from its muzzle, rolls
  *           back at `recoil` and is gone `linger` frames later. An attack also turns it to point
  *           the way it was hit, its shot now the hitter's, and leaves at least minFuse on the fuse.
+ *   siege   his super's, a cannon as big as he isn't. Its fuse is anything from fuse[0] to fuse[1] frames
+ *           (`warn` before the end it starts to shake). It comes down through platforms, onto whoever is
+ *           under it (`crush`), and `back` comes out of the other end as it fires.
  *   bubble  the Professor's slow time, `life` frames of it: whoever has their middle in the circle
  *           (radius w / 2), except him, and their shots, take every other step only (spacetime.js).
  *   hole    one end of his wormhole. A fighter or a shot whose middle enters comes out of the other
@@ -3232,6 +3459,12 @@ export const GADGETS = {
   cannon: {
     w: 48, h: 34, gravity: 0.6, maxFall: 12, drag: 1, friction: 0.35, whackSpeed: 3, whackAngle: 30, over: 30,
     fuse: 90, minFuse: 24, linger: 40, recoil: 4.5, projectile: 'cannonball', speed: 13, muzzleX: 30, muzzleY: -6,
+  },
+  siege: {
+    w: 116, h: 80, gravity: 0.9, maxFall: 18, drag: 1, friction: 0.5, whackSpeed: 2.4, whackAngle: 25, over: 40,
+    fuse: [130, 260], minFuse: 22, warn: 30, linger: 46, recoil: 7, projectile: 'siegeball', speed: 17, muzzleX: 70, muzzleY: -10,
+    heavy: true, back: { projectile: 'backblast', x: 118, y: -4 },
+    crush: { speed: 8, damage: 12, baseKnockback: 8, knockbackGrowth: 0.08, angle: 50 },
   },
   bubble: { w: 250, h: 250, life: 150 },
   hole: { w: 40, h: 72, life: 120, lock: 40 },
@@ -3468,6 +3701,14 @@ export const CPU = {
   edgeHopRange: 160,
   // Free-for-all: each other CPU already after a fighter makes it count as this much further away.
   gangPenalty: 160,
+  // Supers (supercpu.js): on think steps, at a moment that suits its own (somebody down or dizzy near
+  // Chud, a crowd for Juice Boy...), it goes for it with superChance × how good a moment it is, and at any
+  // other time with superWhim. Somebody else's it sees coming, and gets out of the way of, with
+  // superHeed. Its aim is up to superSlip wu off, and its timing a ninth of that in frames.
+  superChance: 0.35,
+  superWhim: 0.002,
+  superHeed: 0.6,
+  superSlip: 45,
   // Stage hazards (cpu.js dodgeBall): it watches the wrecking ball's next ballLook steps. If it
   // would be hit standing, it full-hops over it once it's ballJumpFrames away, shields if it's
   // ballShieldFrames away or less, or walks out from under it when a jump wouldn't clear it.
@@ -3505,6 +3746,10 @@ export const CPU_LEVELS = {
     flailChance: 0.2,
     dashChance: 0.05,
     ballDodgeChance: 0.5,
+    superChance: 0.12,
+    superWhim: 0.004,
+    superHeed: 0.3,
+    superSlip: 90,
   },
   normal: {},
   hard: {
@@ -3528,6 +3773,10 @@ export const CPU_LEVELS = {
     escapeChance: 0.8,
     flailChance: 0.95,
     armorChance: 0.8,
+    superChance: 0.6,
+    superWhim: 0,
+    superHeed: 0.85,
+    superSlip: 20,
   },
 };
 export const CPU_LEVEL_NAMES = ['easy', 'normal', 'hard'];

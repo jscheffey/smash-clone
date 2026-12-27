@@ -1,0 +1,256 @@
+// What the CPUs know about supers (js/supers.js): when to go for their own, how to steer, time or hold
+// it, and how to keep out of the way of somebody else's. It sees all of it like a person would: late
+// (reactionFrames), not every time (superHeed) and not quite right (superSlip).
+// Pure: it changes the buttons the CPU wants, and keeps its notes on the brain (plain data, so they
+// roll back) with a random stream of its own, so none of the older decisions shift.
+import { allies } from './combat.js';
+import { GADGETS } from './config.js';
+import { boxReach } from './supers.js';
+
+const random = (brain) => brain.random('superRngState');
+const STANDING = new Set(['idle', 'run']);
+
+function foesOf(brain, self) {
+  return (brain.world?.fighters ?? []).filter((f) => f !== self && !f.out && !allies(self, f));
+}
+
+/** For how long `f` can't do anything about what is coming, as far as anybody can see. */
+function open(f) {
+  if (f.limp > 0) return f.limp;
+  if (f.state === 'hitstun') return f.hitstunFrames - f.stateFrame;
+  if (f.state === 'attack') return f.charging ? 8 : f.move.frames - f.stateFrame;
+  if (f.state === 'grabbed') return f.grabTimer;
+  return f.state === 'grabbing' ? 30 : 0;
+}
+
+/** Is `f` taken up with somebody else, its back to `self`? */
+const busy = (f, self, foes) => (self.x - f.x) * f.facing < 0 && foes.some((o) => o !== f && Math.abs(o.x - f.x) < 130 && Math.abs(o.y - f.y) < 80);
+
+/** This use of a super (or this gun), and what the CPU makes of it: thrown once, then it sticks to it. */
+function noteOf(brain, key) {
+  if (brain.superNote?.key !== key) brain.superNote = { key, slip: random(brain) * 2 - 1, nerve: random(brain), brave: random(brain) };
+  return brain.superNote;
+}
+function heeds(brain, key) {
+  if (brain.superSeen !== key) {
+    brain.superSeen = key;
+    brain.superHeeds = random(brain) < brain.p.superHeed;
+  }
+  return brain.superHeeds;
+}
+
+function hold(want) {
+  want.attack = want.special = want.shield = want.jump = want.holdJump = want.down = false;
+  want.dirX = want.dirY = 0;
+}
+
+// ---- Its own -----------------------------------------------------------------------------------
+
+/** Is anybody else at it already? One at a time: the rest of them would like to see it too. */
+const underWay = (world, self) =>
+  world.fighters.some((f) => f !== self && f.move?.super) || (world.gadgets ?? []).some((g) => g.kind === 'siege' && !g.fired);
+
+/** Is this a moment for it? 0 (no) to 1 (what are you waiting for). */
+function moment(move, self, foes) {
+  const near = (d, up = 90) => foes.filter((f) => Math.abs(f.x - self.x) < d && Math.abs(f.y - self.y) < up);
+  let good = 0;
+  if (move.turnsUntil) {
+    // Somebody within a step of him who isn't going anywhere, or is looking the other way.
+    for (const f of near(175, 40)) good = Math.max(good, f.grounded && open(f) >= 48 ? 1 : busy(f, self, foes) ? 0.3 : 0);
+  } else if (move.aloft) {
+    if (near(90).some((f) => f.state === 'attack')) return 0;
+    for (const f of foes) {
+      const crowd = foes.filter((o) => o !== f && Math.abs(o.x - f.x) < 170 && Math.abs(o.y - f.y) < 120).length;
+      good = Math.max(good, f.grounded && open(f) >= 60 ? 0.9 : crowd ? 0.35 : 0);
+    }
+  } else if (move.wait) {
+    if (near(80).length) return 0;
+    for (const f of near(280, 70)) {
+      const coming = (self.x - f.x) * f.vx > 0 && Math.abs(f.vx) > 3;
+      good = Math.max(good, open(f) >= 56 ? 1 : coming ? 0.4 : 0);
+    }
+  } else if (move.deploy) {
+    if (near(130).length === 0 && foes.some((f) => Math.abs(f.x - self.x) < 560 && Math.abs(f.y - self.y) < 90)) good = 0.3;
+  } else if (move.box) {
+    const about = near(230).length;
+    if (near(95).length === 0) good = about > 1 ? 0.7 : about ? 0.3 : 0;
+  }
+  return good;
+}
+
+/** Its super, now? Presses both buttons, the way it wants to face, and returns true. */
+export function chooseSuper(brain, self, want) {
+  const { p, world } = brain;
+  if (!(self.superLeft > 0) || !self.grounded || !STANDING.has(self.state) || self.carry || self.lugs) return false;
+  if (brain.tick % p.thinkEvery !== 0 || brain.held.attack || brain.held.special || !world?.fighters || underWay(world, self)) return false;
+  const move = self.moves[self.moveIdFor('super')];
+  const foes = foesOf(brain, self).filter((f) => !(f.invincible > 40));
+  const good = foes.length ? moment(move, self, foes) : 0;
+  if (random(brain) >= good * p.superChance + (good ? 0 : p.superWhim)) return false;
+  const nearest = foes.sort((a, b) => Math.abs(a.x - self.x) - Math.abs(b.x - self.x))[0];
+  hold(want);
+  want.attack = want.special = true;
+  want.dirX = nearest ? Math.sign(nearest.x - self.x) : 0;
+  brain.urgent = true;
+  return true;
+}
+
+/** In the middle of it: turns round, steers, waits for the pitch or hangs on to the box. */
+export function steerSuper(brain, self, want) {
+  const { move } = self;
+  hold(want);
+  brain.urgent = true;
+  const foes = foesOf(brain, self).filter((f) => !(f.invincible > 30));
+  const note = noteOf(brain, `${self.id}:${self.attackSeq}`);
+  if (move.turnsUntil) {
+    const f = nearestTo(self, foes, 90);
+    const dir = f ? Math.sign(f.x - self.x) : 0;
+    if (dir && dir !== self.facing) want.dirX = dir;
+  } else if (move.aloft) steerShadow(brain, self, foes, note, want);
+  else if (move.wait) waitForPitch(brain, self, foes, note, want);
+  else if (move.box) holdOn(brain, self, foes, note, want);
+}
+
+function nearestTo(self, foes, up) {
+  return foes.filter((f) => Math.abs(f.y - self.y) < up).sort((a, b) => Math.abs(a.x - self.x) - Math.abs(b.x - self.x))[0] ?? null;
+}
+
+/** Something to land on at `x` that will still be there afterwards? (What he comes down on may break.) */
+function solidAt(brain, x) {
+  const { stage, world } = brain;
+  const under = stage.solids.filter((s) => x > s.left + 8 && x < s.right - 8 && s.top < world.blastZone.bottom).sort((a, b) => a.top - b.top);
+  return under.length > 1 || (under.length === 1 && !under[0].smash);
+}
+
+const FALL = 23; // steps from letting go to the floor
+
+function steerShadow(brain, self, foes, note, want) {
+  const a = self.move.aloft;
+  if (self.aloft !== 'hover' && self.aloft !== 'rise') return;
+  // Where everybody will be: he comes down where that is worth the most.
+  const spots = foes.filter((f) => f.y > -500).map((f) => ({ x: f.x + f.vx * (f.grounded ? 8 : FALL), left: open(f) }));
+  let best = null;
+  for (const s of spots) {
+    if (!solidAt(brain, s.x)) continue;
+    let worth = 0;
+    for (const o of spots) worth += Math.abs(o.x - s.x) < 85 ? 1 + (o.left > FALL ? 0.8 : 0) : Math.abs(o.x - s.x) < 250 ? 0.3 : 0;
+    worth -= Math.abs(s.x - self.x) / 900;
+    if (!best || worth > best.worth) best = { worth, x: s.x };
+  }
+  // Nobody over solid ground: at least not into the pit himself.
+  let x = best ? best.x + note.slip * brain.p.superSlip : self.x;
+  if (!solidAt(brain, x)) x = [...Array(41).keys()].map((i) => (i - 20) * 40).filter((n) => solidAt(brain, n)).sort((m, n) => Math.abs(m - x) - Math.abs(n - x))[0] ?? 0;
+  const d = x - self.x;
+  const brake = (self.vx * self.vx) / (2 * a.accel);
+  want.dirX = Math.abs(d) < 8 || (self.vx * d > 0 && brake >= Math.abs(d)) ? 0 : Math.sign(d);
+  const over = Math.abs(d) < 24 && Math.abs(self.vx) < 5;
+  if (best && over && self.superHeld >= a.least + 6 + note.nerve * 24) want.attack = true;
+}
+
+function waitForPitch(brain, self, foes, note, want) {
+  if (!self.charging) return;
+  const { move } = self;
+  const [sweet] = move.hitboxes;
+  const early = 5 + Math.round((note.slip * brain.p.superSlip) / 9); // steps from the press to the hit, more or less
+  let close = null;
+  for (const f of foes) {
+    const x = f.x + f.vx * early;
+    const y = f.y + (f.grounded ? 0 : f.vy * early) - f.p.ecbHeight / 2;
+    const dx = x - self.x;
+    if (Math.abs(y - (self.y + sweet.y)) > sweet.h / 2 + 34) continue;
+    // Right on the end of the bat: now.
+    if (dx * self.facing > sweet.x - sweet.w / 2 - 8 && dx * self.facing < sweet.x + sweet.w / 2 + 14) {
+      want.attack = true;
+      return;
+    }
+    if (!close || Math.abs(dx) < Math.abs(close)) close = dx;
+  }
+  if (close === null) return;
+  if (Math.sign(close) !== self.facing || Math.abs(close) > sweet.x) want.dirX = Math.sign(close);
+  // Too late to be choosy: anybody at all in front of him.
+  if (self.superHeld > move.wait.max - 10 && close * self.facing > 0 && Math.abs(close) < sweet.x) want.attack = true;
+}
+
+function holdOn(brain, self, foes, note, want) {
+  const { box } = self.move;
+  if (self.boxed === null && self.stateFrame >= box.at) return; // it is open
+  const dist = (f) => Math.sqrt((f.x - self.x) * (f.x - self.x) + (f.y - self.y) * (f.y - self.y));
+  const held = self.superHeld;
+  const inside = foes.filter((f) => dist(f) < boxReach(box, held) * 0.85).length;
+  const danger = foes.some((f) => dist(f) < 100 && (f.state === 'attack' || f.vx * (self.x - f.x) > 0));
+  const nerve = 50 + note.nerve * 90; // frames
+  if (self.boxed !== null && ((inside && (danger || held >= nerve)) || (inside > 1 && held >= 40) || held >= nerve + 45)) return; // let go
+  want.attack = want.special = want.holdAttack = want.holdSpecial = true;
+}
+
+// ---- Everybody else's --------------------------------------------------------------------------
+
+/** Off to one side, along the floor it stands on; with no room there, over the top. */
+function leave(self, main, way, want) {
+  hold(want);
+  const room = way > 0 ? main.right - self.x : self.x - main.left;
+  if (room > 50) want.dirX = way;
+  else {
+    want.dirX = -way;
+    want.jump = want.holdJump = true;
+  }
+  return want;
+}
+
+/** A super of somebody else's, or a siege gun: gets out of the way of it, or null if there is no need. */
+export function dodgeSupers(brain, self, main, want) {
+  const { p, world } = brain;
+  if (!world?.fighters || !self.grounded || (!STANDING.has(self.state) && self.state !== 'shield')) return null;
+  for (const f of foesOf(brain, self)) {
+    const { move } = f;
+    if (!move?.super || f.stateFrame + f.superHeld < p.reactionFrames + 4) continue;
+    const dx = self.x - f.x;
+    const d = Math.abs(dx);
+    const way = Math.sign(dx) || -f.facing;
+    const level = Math.abs(self.y - f.y) < 110;
+    const front = dx * f.facing > 0;
+    let clear = false;
+    if (move.turnsUntil) clear = level && d < 210 && f.stateFrame < 60 && (front || f.stateFrame < move.turnsUntil);
+    else if (move.aloft) clear = d < 150;
+    else if (move.wait) clear = level && d < 200 && f.stateFrame < 32 && (front || d < 60);
+    else if (move.box) clear = f.boxed !== null && d < boxReach(move.box, f.superHeld) + 70 && Math.abs(self.y - f.y) < 230 && (d > 90 || f.superHeld > 60);
+    if (!clear || !heeds(brain, `${f.id}:${f.attackSeq}`)) continue;
+    brain.urgent = true;
+    // The punch is on its way, or he is: too late to walk.
+    const late = (move.turnsUntil && f.stateFrame > 48 && d < 150) || (f.aloft === 'fall' && d < 100);
+    leave(self, main, way, want);
+    if (late && !want.jump) want.shield = true; // a roll
+    return want;
+  }
+  return dodgeSiege(brain, self, main, want);
+}
+
+/** The siege gun: knock it round if it points this way, be in the air when it goes off, and not behind it. */
+function dodgeSiege(brain, self, main, want) {
+  const { p, world } = brain;
+  for (const g of world.gadgets ?? []) {
+    if (g.kind !== 'siege' || g.fired || !g.groundId || Math.abs(self.y - (g.y + g.h / 2)) > 120) continue;
+    const dx = self.x - g.x;
+    const d = Math.abs(dx);
+    const key = `${g.id}:${g.facing}`;
+    if (g.age < p.reactionFrames + 30 || !heeds(brain, key)) continue;
+    const note = noteOf(brain, key);
+    const shaking = g.fuse <= GADGETS.siege.warn - p.reactionFrames;
+    if (dx * g.facing > 0) {
+      if (shaking) {
+        hold(want);
+        want.jump = want.holdJump = true;
+      } else if (note.brave < p.cannonChance && d < 420) {
+        // Round it goes, and it is somebody else's worry.
+        const { hitboxes: [hb] } = self.moves[self.moveIdFor('side')];
+        hold(want);
+        if (d < Math.abs(hb.x) + hb.w / 2 + g.w / 2 - 14) want.attack = brain.cooldown === 0;
+        want.dirX = -Math.sign(dx);
+      } else continue;
+    } else if (d < 190 && (shaking || d < 120)) leave(self, main, Math.sign(dx) || -g.facing, want);
+    else continue;
+    brain.urgent = true;
+    return want;
+  }
+  return null;
+}

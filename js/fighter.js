@@ -210,6 +210,13 @@ export class Fighter {
     this.hair = [];
     this.hairUse = null;
     this.warped = null; // the two ends of the wormhole he just went through, for spacetime.js to open
+    // Supers (js/supers.js): uses left this life, and the frames the one under way has been held (in
+    // the air, waiting for the pitch, or with the box in his hands, and then `boxed` too).
+    this.superLeft = this.supersPerStock;
+    this.superHeld = 0;
+    this.boxed = null;
+    this.blast = null; // a box that has just gone off ({ held, bad }), for supers.js
+    this.undo = null; // what the move a button just started used up, in case the other one makes it a super
     // Slow time and wormholes, whoever they are (js/spacetime.js): steps spent in a bubble of slow
     // time (0 outside), frames before it can go through a hole again, and of floating off (a throw).
     this.slowed = 0;
@@ -300,6 +307,8 @@ export class Fighter {
     this.jug = this.jugFull = 0;
     this.hair = [];
     this.hairUse = this.warped = null;
+    this.superLeft = this.supersPerStock;
+    this.boxed = this.blast = this.undo = null;
     this.slowed = this.warpLock = this.floating = 0;
     this.lastHitBy = null;
     this.lastHitJuiced = false;
@@ -438,7 +447,10 @@ export class Fighter {
 
     // Hanging and climbing follow their own path, not physics; a held fighter goes where its
     // holder puts it (combat.resolveGrabs).
-    if (this.state !== 'ledge' && this.state !== 'ledgeclimb' && this.state !== 'grabbed') this.moveAndCollide(stage);
+    if (this.aloft && this.aloft !== 'fall') {
+      this.x += this.vx; // up through whatever there is, and over it all (supers.js breaks what can be broken)
+      this.y += this.vy;
+    } else if (this.state !== 'ledge' && this.state !== 'ledgeclimb' && this.state !== 'grabbed') this.moveAndCollide(stage);
     if (this.snap > 0) this.flyOn(input, stage);
     if (this.ledgeRegrab > 0) this.ledgeRegrab--;
     if (this.grounded) this.ledgeFresh = true;
@@ -478,6 +490,11 @@ export class Fighter {
     const p = this.p;
     const dir = input.dirX;
     const [aimX, dirY] = this.aim(input);
+    // Attack and special together: the super, if there is one left.
+    if (!input.shield && this.bothPressed && this.startSuper(aimX)) {
+      this.vx = approach(this.vx, 0, p.groundFriction);
+      return;
+    }
     // Tap-jump: up is also jump, so up + attack/special must not jump. It starts the up move.
     if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove(aimX)) {
       this.vx = approach(this.vx, 0, p.groundFriction);
@@ -753,6 +770,7 @@ export class Fighter {
   }
 
   updateAttack(input, stage) {
+    if (this.undo && this.secondButton(input)) return;
     const move = this.move;
     // Charge: paused on charge.at while the button that started the move is held. The frame is
     // rewound so the move resumes from charge.at once released (or fully charged).
@@ -766,6 +784,7 @@ export class Fighter {
       this.charging = false;
     }
 
+    if (move.super && this.updateSuper(input, move)) return;
     if (move.repeat && this.tapRepeat(move.repeat)) return;
     if (move.ride && inWindow(this.stateFrame, move.ride.frames)) {
       this.updateRide(input, move.ride);
@@ -773,7 +792,8 @@ export class Fighter {
     }
 
     if (this.grounded) {
-      this.vx = approach(this.vx, 0, move.slideFriction ?? this.p.groundFriction);
+      const walk = this.charging && move.wait ? input.dirX * move.wait.walk : 0;
+      this.vx = approach(this.vx, walk, move.slideFriction ?? this.p.groundFriction);
     } else {
       this.checkFastFall(input);
       if (!inWindow(this.stateFrame, move.noGravity)) this.applyGravity();
@@ -1086,6 +1106,136 @@ export class Fighter {
     this.emit('juice', { frames: this.juiceFrames });
   }
 
+  // ---- Supers (config.js "SUPERS"; js/supers.js) ----------------------------------------------
+
+  /** How many he gets a life: none without a super. */
+  get supersPerStock() {
+    return this.moveIdFor('super') ? this.mech.supersPerStock ?? 0 : 0;
+  }
+
+  /** Attack and special were pressed together, or as good as. */
+  get bothPressed() {
+    return this.attackBuffer > 0 && this.specialBuffer > 0 && Math.abs(this.attackBuffer - this.specialBuffer) <= this.mech.superWindow;
+  }
+
+  /** The super, facing the way held. False (and nothing happens) with none left. */
+  startSuper(dirX) {
+    if (this.superLeft <= 0) return false;
+    if (dirX !== 0) this.facing = dirX;
+    this.attackBuffer = 0;
+    return this.startAttack('super', 'special');
+  }
+
+  /**
+   * Nobody's thumbs are that exact: the other button came a few steps after the first, which had
+   * started a move by then. That move never happened, and it is the super after all.
+   */
+  secondButton(input) {
+    const was = this.undo;
+    const late = this.stateFrame > this.mech.superWindow || !this.grounded || this.hitIds.length > 0;
+    if (late) this.undo = null;
+    const other = this.attackButton === 'special' ? this.attackBuffer : this.specialBuffer;
+    if (late || other <= 0 || input.shield || this.superLeft <= 0) return false;
+    delete this.cooldowns[was.id];
+    delete this.cooldowns[`ground:${was.id}`];
+    this.jug = was.jug;
+    this.jugFull = was.jugFull;
+    this.hair = was.hair;
+    this.vx = approach(this.vx, 0, this.p.groundFriction);
+    return this.startSuper(input.dirX);
+  }
+
+  /** It is used up, on the frame it goes off. Endless training never runs out. */
+  spendSuper() {
+    if (this.stocks !== null) this.superLeft--;
+    this.emit('super', { move: this.moveId });
+  }
+
+  /** What a super does that other moves don't. True if it has moved him itself. */
+  updateSuper(input, move) {
+    const n = this.stateFrame;
+    if (move.turnsUntil > n && input.dirX !== 0) this.facing = input.dirX;
+    if (move.wait?.at === n) this.awaitPress(input, move.wait);
+    if (move.box) this.holdBox(input, move.box);
+    if (move.spend === n && !this.charging) this.spendSuper();
+    if (move.flop?.frame === n && this.hitIds.length === 0) {
+      this.flop(move.flop);
+      return true;
+    }
+    if (!move.aloft || n < move.aloft.from) return false;
+    this.flyOver(input, move.aloft);
+    return true;
+  }
+
+  /** `wait`: held on that frame until a button is pressed, or he has stood there long enough. */
+  awaitPress(input, w) {
+    if (this.superHeld >= w.max || this.attackBuffer > 0 || this.specialBuffer > 0) {
+      this.attackBuffer = this.specialBuffer = 0;
+      return;
+    }
+    this.superHeld++;
+    this.stateFrame--;
+    this.charging = true;
+    if (input.dirX !== 0) this.facing = input.dirX;
+  }
+
+  /** `box`: it is in his hands for as long as a button is held, and open on frame `fire`. */
+  holdBox(input, b) {
+    if (this.stateFrame === b.at) {
+      if (input.attack || input.special) {
+        this.superHeld++;
+        this.stateFrame--;
+        this.charging = true;
+      }
+      this.boxed = this.superHeld;
+    } else if (this.stateFrame === b.fire && this.boxed !== null) this.openBox(false);
+  }
+
+  /** The box goes off, `bad` if that wasn't his doing. supers.js does the rest. */
+  openBox(bad) {
+    this.blast = { held: this.boxed, bad };
+    this.boxed = null;
+    this.charging = false;
+    if (this.superLeft > 0) this.spendSuper();
+  }
+
+  /** `flop`: a swing like that with nobody at the end of it takes him along. */
+  flop({ vx, vy, stun, limp }) {
+    this.applyHit({ vx: this.facing * vx, vy: -vy, hitstun: stun, facing: this.facing });
+    this.emit('flop', { limp });
+  }
+
+  /** On his way up, steering about over the picture, or on his way down (`aloft`); null otherwise. */
+  get aloft() {
+    const a = this.state === 'attack' ? this.move.aloft : null;
+    if (!a || this.stateFrame < a.from) return null;
+    return this.stateFrame >= a.from + a.rise ? 'fall' : this.superHeld > 0 ? 'hover' : 'rise';
+  }
+
+  /** `aloft`: up and away, over to wherever the way held takes him, and straight down from there. */
+  flyOver(input, a) {
+    const top = a.from + a.rise;
+    this.fastFalling = false;
+    if (this.stateFrame === a.from) {
+      this.groundId = null;
+      this.attackAerial = true;
+      this.emit('blastoff');
+    }
+    if (this.stateFrame === top) {
+      const pressed = this.attackBuffer > 0 || this.specialBuffer > 0 || input.downPressed;
+      if (this.superHeld < a.hover && !(pressed && this.superHeld >= a.least)) {
+        this.superHeld++;
+        this.stateFrame--;
+      } else {
+        this.attackBuffer = this.specialBuffer = 0;
+        this.emit('plunge');
+      }
+    }
+    const falling = this.stateFrame >= top;
+    this.vx = falling ? 0 : approach(this.vx, input.dirX * a.speed, a.accel);
+    this.vy = falling ? a.fall : this.superHeld > 0 ? 0 : -a.height / a.rise;
+  }
+
   /** Shield + attack on the ground: the moveset's `grab`. False (nothing happens) without one. */
   startGrab() {
     if (!this.moveIdFor('grab')) return false;
@@ -1127,6 +1277,7 @@ export class Fighter {
 
   /** Caught by a grab: no control, held in place. Mashing (new presses or directions) frees it sooner. */
   enterGrabbed() {
+    if (this.boxed !== null) this.openBox(true); // in both their faces
     this.setState('grabbed');
     this.vx = this.vy = 0;
     this.groundId = null;
@@ -1306,8 +1457,10 @@ export class Fighter {
       this.emit('cooldown', { move: id }); // still cooling down: the press is eaten (a dud click)
       return false;
     }
+    const was = { id, jug: this.jug, jugFull: this.jugFull, hair: this.hair };
     this.attackButton = button;
     this.startMove(id);
+    if (this.grounded && this.superLeft > 0 && slot !== 'grab' && slot !== 'super') this.undo = was;
     if (gush) {
       this.jug = this.jugFull = 0;
       this.emit('gush');
@@ -1324,7 +1477,9 @@ export class Fighter {
     this.invincible = 0; // attacking gives up respawn invincibility, so it can't be used to bully
     this.attackSeq++;
     this.moveId = id;
-    this.hitIds.length = 0; // a new use can hit everyone again
+    if (!this.moves[id].keepsHits) this.hitIds.length = 0; // a new use can hit everyone again
+    this.superHeld = 0;
+    this.undo = null;
     this.charge = 0;
     this.charging = false;
     this.attackAerial = !this.grounded;
@@ -1535,6 +1690,7 @@ export class Fighter {
     this.doubleJumpTimer = 0;
     this.fastFalling = false;
     this.launched = true;
+    if (this.boxed !== null) this.openBox(true); // that sets it off
     this.charging = false;
     this.airDodgeUsed = false; // launched: gets its air dodge back to recover with
     this.ledgeFresh = true; // and its next ledge grab is intangible again
@@ -1672,6 +1828,7 @@ export class Fighter {
 
   /** A launched fighter going this fast breaks through a breakable surface instead of hitting it. */
   smashes(s, speed) {
+    if (s.smash && this.aloft === 'fall') return s.oneWay; // through the planks, down onto the floor
     return !!s.smash && this.state === 'hitstun' && Math.abs(speed) >= s.smash.speed;
   }
 
@@ -1680,7 +1837,7 @@ export class Fighter {
    * step (demolition/site.js) reads the event and takes the pieces away.
    */
   smashThrough(surfaces, nx, ny) {
-    const { keep } = surfaces[0].smash;
+    const keep = this.aloft ? 1 : surfaces[0].smash.keep;
     this.emit('crashthrough', { nx, ny, vx: this.vx, vy: this.vy, kinds: surfaces.map((s) => s.kind), strength: Math.abs(nx !== 0 ? this.vx : this.vy) });
     this.vx *= keep;
     this.vy *= keep;
@@ -1721,6 +1878,7 @@ export class Fighter {
 
   /** Touch down on `surface`, coming down at `speed` (wu/frame; the `land` event carries it). */
   land(surface, speed = 0) {
+    const plunged = this.aloft === 'fall';
     this.y = surfaceTop(surface, this.x);
     this.vy = 0;
     this.groundId = surface.id;
@@ -1736,12 +1894,14 @@ export class Fighter {
     } else if (this.state === 'attack' && this.attackAerial) {
       const move = this.move;
       if (move.ride && inWindow(this.stateFrame, move.ride.frames)) this.attackAerial = false; // still in the saddle
+      else if (move.super && !move.onLand) this.attackAerial = false; // it takes more than a hole in the floor
       else if (move.onLand && this.moves[move.onLand]) this.startMove(move.onLand);
       else this.startLanding(move.landingLag ?? p.landFrames ?? 0);
     }
     this.landTimer = this.p.landSquashFrames;
     this.doubleJumpTimer = 0; // landing ends the double-jump flip
     this.emit('land', { surfaceId: surface.id, speed });
+    if (plunged) this.emit('splashdown', { surfaceId: surface.id });
   }
 
   leaveGround() {

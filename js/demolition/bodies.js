@@ -179,18 +179,19 @@ export function rouseCpu(brain, self, want) {
  * that someone sent out over the pit can still recover as usual), lies where it lands, and gets
  * back up with a moment of invincibility. But once its time is up on a long way down it only takes a
  * press of a button to come round (`canComeRound`), and each hit on a body that is limp already
- * counts for less.
+ * counts for less. Whoever threw himself over with a super (`flop`) lies there too.
  */
 export function stepLimp(game, events, seen) {
   const c = LIMP;
   const limpFor = (speed) => Math.min(c.max, Math.round(c.base + (speed - c.minSpeed) * c.per));
   for (let n = 0; n < seen; n++) {
     const e = events[n];
-    if (e.type !== 'hit' && e.type !== 'throw' && e.type !== 'crashthrough') continue;
+    if (e.type !== 'hit' && e.type !== 'throw' && e.type !== 'crashthrough' && e.type !== 'flop') continue;
     const f = game.fighters.find((o) => o.id === e.id);
     if (!f || f.out || f.state !== 'hitstun') continue;
     let frames = 0;
-    if (e.type === 'crashthrough') frames = c.smashMin;
+    if (e.type === 'flop') frames = e.limp; // his own doing: a super that hit nobody
+    else if (e.type === 'crashthrough') frames = c.smashMin;
     else if (e.strength >= c.minSpeed) frames = limpFor(e.strength);
     // Tonnes of steel: anybody it sends flying goes floppy.
     else if (HEAVY.includes(e.item) && e.strength >= c.heavySpeed) frames = c.smashMin;

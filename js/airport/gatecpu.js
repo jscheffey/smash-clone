@@ -62,6 +62,7 @@ function decide(stage, brain, self, target, want) {
     return true;
   }
   rouseCpu(brain, self, want);
+  if (brain.urgent) return true; // about a super (js/supercpu.js)
   if (!self.grounded) {
     if (['hitstun', 'ledge', 'ledgeclimb', 'grabbed'].includes(self.state) || self.y < -4) brain.climbing = false;
     if (self.state === 'air' && site.roll.mode !== 'gate' && self.x < GATE.jet.left - self.p.ecbWidth / 2 && self.y > -60) {

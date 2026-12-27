@@ -25,6 +25,7 @@ import { createEngine, stepEngine } from './engine.js';
 import { adjustCpu, groundFor } from './gatecpu.js';
 import { ROLL, createRoll, rideAlong, stepRoll } from './roll.js';
 import { createSlide, stepSlide } from './slide.js';
+import { wreckers } from '../supers.js';
 
 export const GATE = {
   thick: 36, // of the deck
@@ -260,6 +261,9 @@ function impactDamage(game, st, e, events) {
     const wide = e.ny ? 14 : 34;
     const tall = e.ny ? 46 : 6;
     hit({ left: body.left - wide, right: body.right + wide, top: body.top - tall, bottom: body.bottom + tall }, null, 'smash', e.kinds);
+  } else if (e.type === 'splashdown') {
+    // All of Juice Boy, out of the sky: what he comes down on is gone.
+    hit({ left: e.x - 1, right: e.x + 1, top: e.y - 2, bottom: e.y + 4 }, null, 'smash', ['deck', 'plank', 'glass']);
   } else if (e.type === 'land' && e.speed >= c.landSpeed) {
     hit({ left: body.left, right: body.right, top: f.y - 2, bottom: f.y + 4 }, (e.speed - c.landSpeed + 1) * c.landPer, 'land', ['deck', 'plank']);
   } else if (e.type === 'bounce' || e.type === 'splat') {
@@ -281,10 +285,12 @@ function attackDamage(game, st, live, events) {
         if (!once(st, `${f.id}:${f.attackSeq}:${p.key}`)) break;
         const under = floor && f.y > p.rect.bottom + 20;
         const pound = floor && (/dspecial|dair/.test(f.moveId ?? '') || f.move?.quake != null) ? 3 : 1;
-        const amount = (data.damage ?? 0) * f.chargeMul * c.attack[p.kind] * (under ? c.under : pound);
+        // (Whatever is standing in the way of a super isn't afterwards.)
+        const clean = f.move?.super && !floor;
+        const amount = clean ? hpOf(st, p) : (data.damage ?? 0) * f.chargeMul * c.attack[p.kind] * (under ? c.under : pound);
         const x = Math.max(p.rect.left, Math.min((rect.left + rect.right) / 2, p.rect.right));
         const y = Math.max(p.rect.top, Math.min((rect.top + rect.bottom) / 2, p.rect.bottom));
-        damage(game, st, p, amount, { x, y, vx: f.facing * data.damage * 0.8, vy: under ? -10 : floor ? 6 : -3, cause: 'attack', by: f.id }, events);
+        damage(game, st, p, amount, { x, y, vx: f.facing * data.damage * 0.8, vy: under ? -10 : floor ? 6 : -3, cause: clean ? 'smash' : 'attack', by: f.id }, events);
         break;
       }
     }
@@ -296,6 +302,13 @@ function attackDamage(game, st, live, events) {
     for (const p of livePieces(st)) {
       if (!overlaps(reach, p.rect) || !once(st, `${pr.id}:${p.key}`)) continue;
       damage(game, st, p, pr.damage * c.attack[p.kind], { x: pr.x, y: pr.y, vx: pr.vx, vy: pr.vy, cause: 'attack', by: pr.owner }, events);
+    }
+  }
+  // What nothing stops: the siege gun and its shot, and Juice Boy coming and going.
+  for (const w of wreckers(game)) {
+    for (const p of livePieces(st)) {
+      if ((p.kind === 'deck' && !w.floor) || !overlaps(w.rect, p.rect)) continue;
+      damage(game, st, p, hpOf(st, p), { x: (w.rect.left + w.rect.right) / 2, y: (p.rect.top + p.rect.bottom) / 2, vx: w.vx * 0.6, vy: w.vy, cause: 'smash', by: w.by }, events);
     }
   }
 }

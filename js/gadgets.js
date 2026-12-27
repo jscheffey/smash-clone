@@ -1,11 +1,14 @@
 // Gadgets: things a fighter leaves standing on the stage, which anyone can knock about. Napoleon's
-// hat (knocked off by a big hit; he is in a tantrum until he reaches it) and his field cannon
-// (fires once its fuse runs out, the way it points then, for whoever turned it last).
+// hat (knocked off by a big hit; he is in a tantrum until he reaches it), his field cannon (fires once
+// its fuse runs out, the way it points then, for whoever turned it last) and the siege gun of his super,
+// the same only bigger, and nobody knows when.
 // Pure: no DOM, timers or randomness. `game.gadgets` holds plain objects, so snapshots copy them.
 import { angleVector, overlaps } from './combat.js';
 import { GADGETS } from './config.js';
+import { itemHit } from './items.js';
 import { Projectile } from './projectile.js';
 import { surfaceTop } from './stage.js';
+import { chance } from './supers.js';
 
 const round6 = (v) => Math.round(v * 1e6) / 1e6;
 
@@ -29,7 +32,10 @@ export function stepGadgets(game, live, events) {
     if (f.deploying) {
       const { kind, x, y, facing, move, stale } = f.deploying;
       f.deploying = null;
-      const g = addGadget(game, kind, { owner: f.id, aimedBy: f.id, x, y: y - GADGETS[kind].h / 2, facing, move, stale, fuse: GADGETS[kind].fuse });
+      const d = GADGETS[kind];
+      const at = d.heavy ? overhead(game.stage, f, x, y, d) : { x, y };
+      const fuse = Array.isArray(d.fuse) ? d.fuse[0] + Math.floor(chance(game) * (d.fuse[1] - d.fuse[0] + 1)) : d.fuse;
+      const g = addGadget(game, kind, { owner: f.id, aimedBy: f.id, x: at.x, y: at.y - d.h / 2, facing, move, stale, fuse });
       events.push({ type: 'deploy', id: g.id, kind, owner: f.id, x: g.x, y: g.y });
     }
     if (f.p.bicorne && f.hatOff > 0 && !game.gadgets.some((g) => g.kind === 'hat' && g.owner === f.id)) dropHat(game, f, events);
@@ -44,7 +50,10 @@ export function stepGadgets(game, live, events) {
       if (g.age >= life) g.dead = true;
       continue;
     }
+    const speed = g.vy;
     fall(g, game.stage);
+    if (GADGETS[g.kind].crush && !g.groundId) crush(game, g, live, events);
+    else if (GADGETS[g.kind].heavy && g.groundId && speed > 4) events.push({ type: 'gadgetland', id: g.id, kind: g.kind, x: g.x, y: g.y + g.h / 2, strength: speed });
     strike(g, live, events);
     if (g.kind === 'hat') stepHat(g, live);
     else stepCannon(g, game, events);
@@ -52,6 +61,16 @@ export function stepGadgets(game, live, events) {
     if (g.x < bz.left || g.x > bz.right || g.y > bz.bottom) g.dead = true;
   }
   game.gadgets = game.gadgets.filter((g) => !g.dead);
+}
+
+/** Where something big can come down in front of him: onto the floor he stands on, from under the next one up. */
+function overhead(stage, f, x, y, d) {
+  const floor = stage.byId[f.groundId];
+  if (floor) x = Math.max(floor.left + d.w / 2, Math.min(floor.right - d.w / 2, x));
+  for (const s of stage.solids) {
+    if (x > s.left && x < s.right && s.bottom <= f.y && s.bottom + d.h > y) y = s.bottom + d.h;
+  }
+  return { x, y };
 }
 
 /** The hat leaves his head as he is hit; once lost off the stage, a new one floats down in time. */
@@ -87,7 +106,7 @@ function fall(g, stage) {
   g.vy = Math.min(g.vy + d.gravity, d.maxFall);
   g.y += g.vy;
   if (g.vy < 0) return;
-  for (const s of [...stage.solids, ...stage.platforms]) {
+  for (const s of d.heavy ? stage.solids : [...stage.solids, ...stage.platforms]) {
     if (g.x < s.left || g.x > s.right) continue;
     const top = surfaceTop(s, g.x);
     if (before <= top + 0.001 && g.y + g.h / 2 >= top) {
@@ -96,6 +115,18 @@ function fall(g, stage) {
       g.groundId = s.id;
       return;
     }
+  }
+}
+
+/** On its way down onto somebody's head, once each, but for whoever called for it. */
+function crush(game, g, live, events) {
+  const c = GADGETS[g.kind].crush;
+  if (g.vy < c.speed) return;
+  const r = rectOf(g);
+  for (const f of live) {
+    if (f.id === g.owner || g.crushed?.includes(f.id) || f.intangible || f.invincible > 0 || !overlaps(r, f.hurtboxRect())) continue;
+    g.crushed = [...(g.crushed ?? []), f.id];
+    itemHit(game, f, c, Math.sign(f.x - g.x) || g.facing, { x: f.x, y: f.hurtboxRect().top, by: g.owner, item: g.kind }, events);
   }
 }
 
@@ -117,7 +148,7 @@ function strike(g, live, events) {
     g.vx = round6(dir * d.whackSpeed * ux);
     g.vy = round6(-d.whackSpeed * uy);
     g.groundId = null;
-    if (g.kind === 'cannon' && !g.fired) {
+    if (d.projectile && !g.fired) {
       g.facing = dir;
       g.aimedBy = f.id;
       g.fuse = Math.max(g.fuse, d.minFuse); // time to see which way it points now
@@ -139,31 +170,39 @@ function stepHat(g, live) {
   f.putHatOn();
 }
 
+/** A loaded cannon, Napoleon's own or the siege gun. */
 function stepCannon(g, game, events) {
-  const d = GADGETS.cannon;
+  const d = GADGETS[g.kind];
   if (g.fired) {
     if (--g.linger <= 0) g.dead = true;
     return;
   }
-  if (--g.fuse > 0) return;
+  g.fuse--;
+  if (g.fuse === d.warn) events.push({ type: 'siegewarn', id: g.id, x: g.x, y: g.y, facing: g.facing });
+  if (g.fuse > 0) return;
   g.fired = true;
   g.linger = d.linger;
   g.vx = -g.facing * d.recoil;
   const own = g.aimedBy === g.owner;
-  const pr = new Projectile({
-    id: `proj${game.projectileCount++}`,
-    kind: d.projectile,
-    owner: g.aimedBy,
-    // Turned round by someone else, the shot isn't a use of any move of theirs.
-    move: own ? g.move : null,
-    stale: own ? g.stale : 1,
-    x: g.x + g.facing * d.muzzleX,
-    y: g.y + d.muzzleY,
-    vx: g.facing * d.speed,
-    vy: 0,
-    facing: g.facing,
-  });
-  game.projectiles.push(pr);
-  events.push({ type: 'projectile', id: pr.id, kind: pr.kind, owner: pr.owner, x: pr.x, y: pr.y });
-  events.push({ type: 'cannonfire', id: g.id, by: pr.owner, x: pr.x, y: pr.y, facing: g.facing });
+  const shoot = (kind, x, y, vx) => {
+    const pr = new Projectile({
+      id: `proj${game.projectileCount++}`,
+      kind,
+      owner: g.aimedBy,
+      // Turned round by someone else, the shot isn't a use of any move of theirs.
+      move: own ? g.move : null,
+      stale: own ? g.stale : 1,
+      x: g.x + g.facing * x,
+      y: g.y + y,
+      vx: g.facing * vx,
+      vy: 0,
+      facing: g.facing,
+    });
+    game.projectiles.push(pr);
+    events.push({ type: 'projectile', id: pr.id, kind: pr.kind, owner: pr.owner, x: pr.x, y: pr.y });
+    return pr;
+  };
+  if (d.back) shoot(d.back.projectile, -d.back.x, d.back.y, 0);
+  const pr = shoot(d.projectile, d.muzzleX, d.muzzleY, d.speed);
+  events.push({ type: 'cannonfire', id: g.id, by: pr.owner, x: pr.x, y: pr.y, facing: g.facing, ...(d.heavy && { siege: true }) });
 }

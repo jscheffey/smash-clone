@@ -32,6 +32,7 @@ import { LOO, createLoo, dodgeLoo, looRect, looSolid, passLoo, stepLoo } from '.
 import { PROPS, batProps, createLoose, createProp, flingProps, leaveLumps, noteBurdens, propInputs, stepHeld, stepLoose, stepThrown, sweepProps } from './props.js';
 import { dodgeThrown, propCpu } from './propscpu.js';
 import { countTurn, hangBack, makeUpMind } from './turns.js';
+import { wreckers } from '../supers.js';
 
 export const SITE = {
   deck: { count: 7, width: 120, left: -420, top: 0, thick: 36, hp: 95, smashSpeed: 11, keep: 0.62 },
@@ -235,6 +236,7 @@ function adjustCpu(stage, brain, self, target, want) {
     return false;
   }
   rouseCpu(brain, self, want);
+  if (brain.urgent) return true; // about a super (js/supercpu.js)
   if (!self.grounded) {
     // (Off the end of the floor, or below it, getting back comes first.)
     const over = self.state === 'air' && self.y < SITE.deck.top + 10 && Math.abs(self.x) < -SITE.deck.left;
@@ -634,6 +636,14 @@ function impactDamage(game, st, e, events) {
     }
     return;
   }
+  if (e.type === 'splashdown') {
+    // All of Juice Boy, out of the sky: what he comes down on is gone.
+    for (const p of livePieces(st)) {
+      if (e.x <= p.rect.left || e.x >= p.rect.right || Math.abs(p.rect.top - e.y) > 2) continue;
+      damage(game, st, p, hpOf(st, p), { x: e.x, y: e.y, vx: 0, vy: 12, cause: 'smash', by: f.id }, events);
+    }
+    return;
+  }
   let amount = 0;
   let cause = e.type;
   let reach = null;
@@ -677,10 +687,12 @@ function attackDamage(game, st, live, events) {
         // up at it from below.
         const under = floor && f.y > p.rect.bottom + 20;
         const pound = floor && (/dspecial|dair/.test(f.moveId ?? '') || f.move?.quake != null) ? 3 : 1;
-        const amount = (data.damage ?? 0) * f.chargeMul * c.attack[p.kind] * (under ? c.under : pound);
+        // (Whatever is standing in the way of a super isn't afterwards.)
+        const clean = f.move?.super && !floor;
+        const amount = clean ? hpOf(st, p) : (data.damage ?? 0) * f.chargeMul * c.attack[p.kind] * (under ? c.under : pound);
         const x = Math.max(p.rect.left, Math.min((rect.left + rect.right) / 2, p.rect.right));
         const y = Math.max(p.rect.top, Math.min((rect.top + rect.bottom) / 2, p.rect.bottom));
-        damage(game, st, p, amount, { x, y, vx: f.facing * data.damage * 0.8, vy: under ? -10 : floor ? 6 : -3, cause: 'attack', by: f.id }, events);
+        damage(game, st, p, amount, { x, y, vx: f.facing * data.damage * 0.8, vy: under ? -10 : floor ? 6 : -3, cause: clean ? 'smash' : 'attack', by: f.id }, events);
         break;
       }
     }
@@ -692,6 +704,13 @@ function attackDamage(game, st, live, events) {
     for (const p of livePieces(st)) {
       if (!overlaps(reach, p.rect) || !once(st, `${pr.id}:${p.key}`)) continue;
       damage(game, st, p, pr.damage * c.attack[p.kind], { x: pr.x, y: pr.y, vx: pr.vx, vy: pr.vy, cause: 'attack', by: pr.owner }, events);
+    }
+  }
+  // What nothing stops: the siege gun and its shot, and Juice Boy coming and going.
+  for (const w of wreckers(game)) {
+    for (const p of livePieces(st)) {
+      if ((p.kind === 'deck' && !w.floor) || !overlaps(w.rect, p.rect)) continue;
+      damage(game, st, p, hpOf(st, p), { x: (w.rect.left + w.rect.right) / 2, y: (p.rect.top + p.rect.bottom) / 2, vx: w.vx * 0.6, vy: w.vy, cause: 'smash', by: w.by }, events);
     }
   }
 }

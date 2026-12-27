@@ -216,8 +216,8 @@ function resolveStrikes(fighters, events, c, projectiles) {
         if (attacker.hitIds.includes(hitKey(victim.id, data.group))) continue;
         if (overlaps(rect, hurtbox)) {
           const stale = attacker.moveStale ?? 1;
-          const { bat, pogo } = attacker.move ?? {}; // read now: a trade clears the move
-          hits.push({ attacker, by: attacker.id, victim, data, mul: attacker.chargeMul * stale, stale, hitbox: rect, hurtbox, splatted: victim.splat > 0, bat, pogo });
+          const { bat, pogo, super: big } = attacker.move ?? {}; // read now: a trade clears the move
+          hits.push({ attacker, by: attacker.id, victim, data, mul: attacker.chargeMul * stale, stale, hitbox: rect, hurtbox, splatted: victim.splat > 0, bat, pogo, super: data.super ?? !!big });
           break; // earlier hitboxes win
         }
       }
@@ -233,7 +233,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
       const stale = proj.stale ?? 1;
-      hits.push({ projectile: proj, by: proj.owner, victim, data: proj, mul: (proj.mul ?? 1) * stale, stale, hitbox: rect, hurtbox, splatted: victim.splat > 0 });
+      hits.push({ projectile: proj, by: proj.owner, victim, data: proj, mul: (proj.mul ?? 1) * stale, stale, hitbox: rect, hurtbox, splatted: victim.splat > 0, super: !!proj.super });
       if (!proj.pierce) break;
     }
   }
@@ -358,6 +358,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
       ...(h.face && { face: true }),
       ...(h.bat && { bat: true }),
       ...(h.data.sweet && { sweet: true }),
+      ...(h.super && { super: true }),
     });
   }
 }
@@ -396,7 +397,7 @@ export function resolveBats(fighters, projectiles, events, c = COMBAT) {
     const boxes = attacker.activeHitboxes();
     if (!boxes.length || !attacker.move?.bat) continue;
     for (const proj of projectiles) {
-      if (proj.dead || proj.fixed || attacker.hitIds.includes(proj.id)) continue;
+      if (proj.dead || proj.fixed || (proj.heavy && !attacker.move.super) || attacker.hitIds.includes(proj.id)) continue;
       const rect = proj.hitboxRect();
       const box = boxes.find((b) => overlaps(b.rect, rect));
       if (!box) continue;
@@ -500,14 +501,14 @@ function overlapCentre(a, b) {
 /**
  * A hit on a shield: no damage, no launch. The shield wears down, the defender slides back away
  * from the attacker, and both freeze briefly. A worn-out shield breaks (the fighter emits
- * 'shieldbreak').
+ * 'shieldbreak'), and any shield does against a super.
  */
-function applyShieldHit({ attacker, projectile, body, by, victim, data, mul, hitbox, hurtbox }, events, c) {
+function applyShieldHit({ attacker, projectile, body, by, victim, data, mul, hitbox, hurtbox, super: big }, events, c) {
   const src = attacker ?? projectile ?? body;
   const damage = data.damage * mul;
   const dir = Math.sign(victim.x - src.x) || src.facing;
   victim.applyShieldHit({
-    damage: damage * c.shieldDamage,
+    damage: big ? victim.shieldHp : damage * c.shieldDamage, // no shield holds against a super
     push: dir * (c.shieldPushBase + damage * c.shieldPushPerDamage),
   });
   const pause = Math.min(c.hitpauseMax, Math.floor(c.hitpauseBase + damage * c.shieldPausePerDamage));
@@ -523,6 +524,7 @@ function applyShieldHit({ attacker, projectile, body, by, victim, data, mul, hit
     ...overlapCentre(hitbox, hurtbox),
     strength: damage,
     dir,
+    ...(big && { super: true }),
   });
 }
 
