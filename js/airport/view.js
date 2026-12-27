@@ -181,6 +181,16 @@ export class GateView extends DemolitionView {
     if (!st.roll.gone && st.glass[1][0] > 0 && st.engine.t % 3 === 0) p.emit(p.smoke, { x: wall + 14, y: rand(10, 120), z: rand(-40, 40), vx: rand(0, 1.5), vy: rand(3, 7), from: 14, to: 50, life: 18, alpha: 0.2 * on, color: this.haze, drag: 0.97 });
   }
 
+  /** And what comes out behind the engines, this one while it runs and the near one once they roll. */
+  hotAir(game) {
+    const { engine, roll } = game.site;
+    const hot = super.hotAir();
+    const on = engine.mode === 'pull' ? Math.min(1, engine.t / 30) : engine.mode === 'down' ? Math.max(0, 1 - engine.t / 40) : 0;
+    if (on) hot.push({ x: GATE.engine.left - 165, y: MOUTH.y, across: 195, up: 56, go: [-9, 0], k: 0.008 * on });
+    if (roll.v > 0) hot.push({ x: -125, y: -74, across: 135, up: 34, go: [-12, 0], k: 0.008 * Math.min(1, roll.v / 6) });
+    return hot;
+  }
+
   /** A choked engine smokes for a while. */
   smoulder(left) {
     const p = this.particles;
@@ -194,6 +204,7 @@ export class GateView extends DemolitionView {
     const p = this.particles;
     const { v } = roll;
     for (const sheet of [p.smoke, p.light, p.spark]) sheet.shove -= v * WIND;
+    p.shows.shove -= v * WIND * 0.4; // (a blast hangs on a little, to be seen)
     const fast = clamp((v - 6) / 18, 0, 1);
     if (roll.up < 60) {
       // Off the wet runway, behind every wheel.
@@ -304,6 +315,7 @@ export class GateView extends DemolitionView {
         break;
       case 'choke':
         p.explosion(x + 8, y);
+        p.burn(x + 8, y - 22, 260);
         this.debris.explode(x + 10, y, 170, 13);
         if (e.kind === 'vending') this.debris.crumbs(x + 20, y, 20, 9, 7, 14, 'metal', [5, 11]);
         else this.debris.unpack(x + 20, y, 11, 6, 14);

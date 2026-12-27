@@ -255,6 +255,9 @@ const composite = `
   uniform float hazy, laid;
   uniform float near, far, dof, exposure, bloomStrength, aberration, time, flash, darken;
   uniform vec4 waves[3]; // centre (uv), radius, strength
+  uniform vec4 heats[3]; // air hot enough to bend what is seen through it: its middle (uv), and how far it reaches across and up
+  uniform vec4 heatGo[3]; // which way it streams, how strong it is, and how many of the noise's repeats it is high
+  uniform sampler2D drift;
   uniform float aspect, shading, mirrors, shafts;
   uniform vec2 sunAt;
   varying vec2 vUv;
@@ -269,8 +272,23 @@ const composite = `
     vec3 kept = mix(x / peak * white, vec3(white), 0.75 * smoothstep(0.8, 1.0, white) * smoothstep(1.0, 8.0, peak));
     return mix(aces(x), kept, 0.6);
   }
+  float away(vec2 at) {
+    float z = texture2D(depth, at).x * 2.0 - 1.0;
+    return 2.0 * near * far / (far + near - z * (far - near));
+  }
   void main() {
     vec2 uv = vUv;
+    for (int i = 0; i < 3; i++) {
+      vec4 h = heats[i], go = heatGo[i];
+      if (go.z <= 0.0) continue;
+      vec2 d = (uv - h.xy) / h.zw;
+      float deep = 1.0 - dot(d, d);
+      if (deep <= 0.0) continue;
+      // (Not whoever stands in front of it.)
+      deep *= smoothstep(focus - 10.0, focus + 70.0, away(uv));
+      vec2 at = (uv - h.xy) * vec2(aspect, 1.0) / h.w * go.w - fract(go.xy * time);
+      uv += (texture2D(drift, at).rg + 0.7 * texture2D(drift, at * 2.4 - fract(go.xy * time)).gr - 0.85) * deep * go.z * vec2(1.0 / aspect, 1.0);
+    }
     for (int i = 0; i < 3; i++) {
       vec4 w = waves[i];
       if (w.w <= 0.0) continue;
@@ -292,8 +310,7 @@ const composite = `
       float open = mix(texture2D(shade, uv).r, 1.0, smoothstep(2.4, 6.0, max(c.r, max(c.g, c.b))));
       c *= mix(vec3(1.0), mix(vec3(0.1, 0.07, 0.13), vec3(1.0), open), shading);
     }
-    float z = texture2D(depth, uv).x * 2.0 - 1.0;
-    float dist = 2.0 * near * far / (far + near - z * (far - near));
+    float dist = away(uv);
     if (dof > 0.0) {
       vec2 px = 0.75 / vec2(textureSize(soft, 0));
       vec4 s = texture2D(soft, uv + px) + texture2D(soft, uv - px) + texture2D(soft, uv + vec2(px.x, -px.y)) + texture2D(soft, uv + vec2(-px.x, px.y));
@@ -355,6 +372,7 @@ export class Post {
       exposure: { value: 1.0 }, bloomStrength: { value: 0.34 }, aberration: { value: 0 }, time: { value: 0 },
       flash: { value: 0 }, darken: { value: 0 }, aspect: { value: 16 / 9 },
       waves: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+      heats: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 1)) }, heatGo: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, drift: { value: null },
       shade: { value: null }, glass: { value: null }, rays: { value: null },
       shading: { value: 0 }, mirrors: { value: 0 }, shafts: { value: 0 }, sunAt: { value: new THREE.Vector2() },
       air: { value: null }, hazy: { value: 0 }, over: this.over, laid: this.laid,
@@ -369,6 +387,7 @@ export class Post {
     this.behind = material(behind, { ...this.eye, scene: { value: null }, focus: this.focus, texel: { value: new THREE.Vector2() } });
     this.lensed = material(lensed, { map: { value: null }, radius: { value: new THREE.Vector2() }, taps: { value: 20 } });
     this.drift = driftMap(THREE);
+    this.composite.uniforms.drift.value = this.drift;
     this.haze = material(haze(PLACE), {
       ...this.eye, toWorld: { value: new THREE.Matrix4() }, toShadow: { value: new THREE.Matrix4() }, shadow: { value: null }, drift: { value: this.drift },
       toSun: { value: new THREE.Vector3() }, sunlight: { value: new THREE.Color() }, floodlight: { value: new THREE.Color() }, bank: { value: new THREE.Vector4() }, mist: { value: new THREE.Color() }, slab: { value: new THREE.Vector2(170, -640) },

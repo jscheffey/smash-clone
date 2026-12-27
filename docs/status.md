@@ -454,3 +454,7 @@ ambitious. I want it to look amazing". The picture only: no move, timing or coll
   wet, lightning, one of which strikes the crane that then falls. Picture and sound only (js/demolition/storm.js, rain.js).
 - The Airport: an oak and terrazzo lounge, a jet of painted and bare metal with proper wings and fans, a terminal with people in it, a
   wet apron that mirrors the lamps, trees, hangars and mist along the runway, and real clouds to climb through into the sunrise.
+- Blasts and knockouts: fire and smoke are film of a simulation of ours (tools/film.js), lit live by the stage around them: drum
+  blasts that choke on their own smoke, knockouts as a burst of burning gas in the loser's colour, always in the picture and
+  pointing into it, spilt fuel burning, soot on the floor, dust and smoke that roll and come apart; heavy blows drive the air on ahead;
+  hot air shimmers over fires and behind the Airport's engines.

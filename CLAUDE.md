@@ -13,7 +13,7 @@ Hard rules:
 - **Keep `.nojekyll`**: it makes Pages serve the files as-is.
 - **Original content only.** Characters, stages, names, art and sound must be our own. Don't copy or
   imitate another game's characters, stages, logos, music or look. All art is currently drawn
-  from canvas primitives; the only pictures are shots of the game itself (`assets/shots/`: the title's two cards and the link previews). The exception is the 3D models of Chud, Juice
+  from canvas primitives; the only pictures are shots of the game itself (`assets/shots/`: the title's two cards and the link previews) and film of our own simulation of fire and smoke (`assets/film/`, made by tools/film.js). The exception is the 3D models of Chud, Juice
   Boy, the Slugger, Napoleon and the Professor (`assets/chud.glb`, `juiceboy.glb`, `slugger.glb`, `napoleon.glb`, `professor.glb`, only for `?render=3d`), made
   with Meshy under CC BY 4.0: keep their credit (CREDITS.md). The interface's typeface is Barlow Condensed (SIL OFL,
   `assets/fonts/`).
@@ -160,7 +160,9 @@ js/demolition/framing.js what its camera frames: close on the fight, stragglers 
 js/demolition/portraits.js the fighters' faces for the score cards, badges and results, taken from their models
 js/demolition/city.js  its sky and city, by their own shaders
 js/demolition/online.js its online room screen and connections (session.js + online.js glue)
-js/demolition/air.js   the haze: beams of light and the glow round lamps; smoke.js what smoke and fire are made of (shaders, for post.js and particles.js)
+js/demolition/air.js   the haze: beams of light and the glow round lamps (shaders, for post.js)
+js/demolition/films.js which frame of the film of fire and smoke is where, and when it shows (pure; tools/film.js reads it too)
+js/demolition/footage.js, smoke.js, fire.js  loading that film (assets/film/), and lighting it as puffs and as blasts; scorch.js soot on the floor
 js/demolition/*.js     its page and renderer (main, view, world, crane, pieces, debris, fighters, standout, swings, particles, post, hud, audio, textures, geo, sway)
 airport.html           the Airport's page (docs/airport.md): demolition/main.js with js/airport/venue.js
 js/airport/gate.js     its layout, timetable, surfaces and breaking (pure)
@@ -201,7 +203,7 @@ js/session.js  OnlineSession: one page of an online match of up to four (hello/v
 js/online.js   RoomLink: the room server's WebSocket, a WebRTC connection per peer (guests only to the host), relay fallback; createRoom, cleanCode
 server/        the room server (Cloudflare Worker + Durable Object; deployed by hand, not by Pages): worker.js, room.js, wrangler.toml
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
-tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
+tools/            numbers.js (every physics/KO number), film.js and flow.js (simulate fire and smoke and film it), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
 ```
 
 ## Rules the code relies on
