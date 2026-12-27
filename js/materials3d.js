@@ -22,7 +22,7 @@ export const KINDS = {
   cotton: { rough: 0.92, fuzz: 0.45, pattern: ['weave', 170, 0.18], crease: 0.62, worn: 0.12 },
   denim: { rough: 0.86, fuzz: 0.3, pattern: ['twill', 120, 0.3], crease: 0.8, worn: 0.7 },
   wool: { rough: 1, fuzz: 0.9, pattern: ['felt', 120, 0.3], crease: 0.8, worn: 0.2 },
-  knit: { rough: 1, fuzz: 1, pattern: ['knit', 44, 0.6], crease: 0.85, worn: 0.2 },
+  knit: { rough: 1, fuzz: 1, pattern: ['knit', 34, 0.5], crease: 0.85, worn: 0.2 },
   rib: { rough: 1, fuzz: 0.8, pattern: ['rib', 84, 0.36], crease: 0.8, worn: 0.2 },
   jersey: { rough: 0.68, fuzz: 0.35, pattern: ['mesh', 84, 0.24], crease: 0.7, worn: 0.12 },
   satin: { rough: 0.36, fuzz: 0.3, crease: 0.75, worn: 0.25 },
@@ -202,8 +202,8 @@ const PATTERN = `
       p -= along * dot(vRest - vec3(0.0, 0.7, 0.0), along) * vStuffB.y * 0.92;
     }
     vec3 px = dFdx(p), py = dFdy(p);
-    // Finer than the picture's own dots it is left out, or it would crawl.
-    float near = 1.0 - smoothstep(0.28, 0.75, max(length(px), length(py)) * (kind == 8 ? 0.6 : 1.0));
+    // Too fine for the picture's own dots it is left out, or it would crawl (and stitches would look like dots themselves).
+    float near = 1.0 - smoothstep(kind == 3 ? 0.1 : 0.28, kind == 3 ? 0.4 : 0.75, max(length(px), length(py)) * (kind == 8 ? 0.6 : 1.0));
     if (near > 0.01) {
       vec3 w = pow(abs(normalize(vRestN)), vec3(6.0));
       w /= w.x + w.y + w.z;

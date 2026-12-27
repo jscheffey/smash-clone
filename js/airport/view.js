@@ -33,6 +33,7 @@ export class GateView extends DemolitionView {
   buildStage(RAPIER) {
     const { THREE, mats, scene } = this;
     this.framing = new GateFraming();
+    this.opening = { up: 40, wide: 1.15, turn: 0.62, tilt: 0.12 }; // round from in front of the jet's nose
     this.world = buildWorld(THREE, this.renderer, scene, mats);
     this.jet = buildJet(THREE, mats);
     scene.add(this.jet.group);

@@ -49,7 +49,7 @@ const fragment = `
     float hot = mix(texture2D(heat, uv.xy).r, texture2D(heat, uv.zw).r, vBetween) * ${HOTTEST} * vHeat.w;
     // Of a colour: white where it is hottest, then its neighbour (as fire is yellow before it is red), then its own,
     // deep and dim, and darker in its folds.
-    float tint = max(vHeat.r, max(vHeat.g, vHeat.b));
+    float tint = max(vHeat.r, max(vHeat.g, vHeat.b)), dark = 1.0;
     vec3 glow;
     if (tint > 0.0) {
       vec3 own = vHeat.rgb / tint;
@@ -57,8 +57,12 @@ const fragment = `
       glow = mix(mix(own * own, own, smoothstep(0.1, 0.5, hot)), next, smoothstep(0.55, 1.0, hot));
       glow = mix(glow, vec3(1.0), 0.8 * smoothstep(0.85, 1.35, hot));
       glow *= tint * hot * hot * (0.3 + 0.7 * hot * hot) * (0.25 + 2.6 * s.b * s.b);
-    } else glow = fire(hot);
-    gl_FragColor = vec4(vColor.rgb * lit(s) * a + glow * (a / max(s.a, 0.004)), a);
+    } else {
+      // Fire: soot in a flame is dark but for its own glow, and darkest deep in the folds.
+      glow = fire(hot) * (0.22 + 2.6 * s.b * s.b);
+      dark -= 0.9 * smoothstep(0.1, 0.55, hot);
+    }
+    gl_FragColor = vec4(vColor.rgb * lit(s) * dark * a + glow * (a / max(s.a, 0.004)), a);
   }`;
 
 export const fireMaterial = (THREE, shared) => smokeMaterial(THREE, shared, vertex, fragment);

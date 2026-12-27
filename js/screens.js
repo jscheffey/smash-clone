@@ -9,6 +9,7 @@ import { SLOT_COLORS, lookOf, nameOf, slotColor } from './render.js';
 import { formatStats } from './matchstats.js';
 import { GauntletRun } from './gauntlet.js';
 import { STAGES, STAGE_KEYS } from './stage.js';
+import { createTitle } from './title.js';
 
 // ---- Settings ---------------------------------------------------------------
 // Match rules picked on the select screen, remembered between visits: CPU difficulty, items, a
@@ -67,6 +68,7 @@ export function makeModes(app) {
 export function createScreens(app) {
   const MODES = app.MODES;
   const menuEl = document.getElementById('menu');
+  const title = createTitle(menuEl);
   const selectEl = document.getElementById('select');
   const resultsEl = document.getElementById('results');
   const lessonEl = document.getElementById('lesson');
@@ -89,6 +91,7 @@ export function createScreens(app) {
   function show(name) {
     app.screen = name;
     menuEl.hidden = name !== 'menu';
+    title.show(name === 'menu');
     selectEl.hidden = name !== 'select';
     resultsEl.hidden = name !== 'results';
     onlineEl.hidden = name !== 'online';

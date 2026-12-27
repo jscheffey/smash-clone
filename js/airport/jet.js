@@ -632,6 +632,11 @@ export function buildJet(THREE, mats, look = LIVERIES.home, simple = false) {
   const skin = painted(fuselage(THREE, colors, name, size), { emissive: 0xffffff, emissiveIntensity: 1.1 });
   const fin = painted(finPaint(THREE, colors, size), { emissive: 0xffe2b8, emissiveIntensity: 0 });
   const metal = painted(wingPaint(THREE, colors, size));
+  // (A lamp or the low sun square on it is a sheen, not a white-hot wing.)
+  metal.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular /= 1.0 + 1.6 * max(reflectedLight.directSpecular.r, reflectedLight.directSpecular.b);');
+  };
+  metal.customProgramCacheKey = () => 'wing';
   const white = painted(cowlPaint(THREE, body, accent, false, size));
   const teal = painted(cowlPaint(THREE, stripe, accent, !simple, size));
   const plain = new THREE.MeshStandardMaterial({ color: 0xccd2da, roughness: 0.3, metalness: 0.9 });

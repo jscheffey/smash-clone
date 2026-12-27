@@ -2,6 +2,7 @@
 // clothes out of suitcases. The physics is ../demolition/debris.js's; once the jet moves, whatever
 // lies on the ground is left behind and whatever is on the jet blows off it. Cosmetic only.
 import { Debris } from '../demolition/debris.js';
+import { lump } from '../demolition/geo.js';
 import { CASES } from './luggage.js';
 import { GATE, boardRect, bridgeRect, paneRect } from './gate.js';
 
@@ -29,7 +30,7 @@ export class Rubble extends Debris {
     splinter.computeVertexNormals();
     return {
       glass: this.pool(splinter, std({ color: 0xbfeaf2, roughness: 0.05, metalness: 0.25, emissive: 0x3a8a96, emissiveIntensity: 0.28 }), 420),
-      rubble: this.pool(new THREE.DodecahedronGeometry(0.6, 0), std({ color: 0xaab0ba, roughness: 0.8 }), 140),
+      rubble: this.pool(lump(THREE), std({ color: 0xaab0ba, roughness: 0.8 }), 140),
       metal: this.pool(unit, std({ color: 0xc9ced6, roughness: 0.4, metalness: 0.4 }), 90),
       wood: this.pool(unit, std({ color: 0x24566a, roughness: 1 }), 60), // (what the shared effects ask for: here it is carpet)
       cloth: this.pool(unit, std({ color: 0xffffff, roughness: 1 }), 120),

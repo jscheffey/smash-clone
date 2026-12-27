@@ -6,6 +6,7 @@ import { FACADE, seeded } from './textures.js';
 /** Where the sun goes down, flat along the ground (the scene: +x right, -z away). */
 const SUNSET = [-0.4, -0.917];
 const WINDOW = 24; // wu from one window, or floor, to the next
+export const GROUND = -620; // what the towers stand on; the streets nearer in are higher (blocks.js)
 
 /** The uniforms every backdrop shader shares: set once per frame by world.js. */
 export function backdropUniforms(THREE) {
@@ -25,7 +26,7 @@ export const sunDirection = (y) => {
   return [SUNSET[0] / len, y / len, SUNSET[1] / len];
 };
 
-const NOISE = `
+export const NOISE = `
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -107,19 +108,23 @@ export function sky(THREE, uniforms) {
   return dome;
 }
 
-/** The haze between here and there: warm toward the sunset, thicker low down. */
-const HAZE = `
+/** The haze between here and there: warm toward the sunset, thicker low down. (Stepping back from it all adds little.) */
+export const HAZE = `
   uniform vec3 hazeWarm, hazeCool, sunDir;
   uniform float haze;
   vec3 hazed(vec3 c, vec3 world) {
     vec3 d = world - cameraPosition;
-    float far = length(d);
+    float far = length(d) - 0.85 * max(length(cameraPosition) - 1300.0, 0.0);
     float side = pow(max(dot(normalize(d.xz), normalize(sunDir.xz)), 0.0), 7.0);
     float thick = 1.0 - exp(-max(far - 1700.0, 0.0) / mix(2100.0, 3700.0, smoothstep(-300.0, 900.0, world.y)));
     return mix(c, mix(hazeCool, hazeWarm, side), clamp(thick * haze, 0.0, 0.95));
   }`;
 
-const WORLD_VERTEX = `
+/** The low sun only gets to the upper floors: down between the houses it is evening already. */
+export const SUNLIT = `
+  float sunlit(vec3 w) { return smoothstep(-320.0, 40.0, w.y + 90.0 * noise(w.xz * 0.004) - 45.0); }`;
+
+export const WORLD_VERTEX = `
   varying vec2 vUv;
   varying vec3 vN, vW;
   void main() {
@@ -143,22 +148,24 @@ function walls(THREE, uniforms, maps, { group, glass }) {
       varying vec3 vN, vW;
       ${NOISE}
       ${HAZE}
+      ${SUNLIT}
       void main() {
         vec4 wall = texture2D(map, vUv);
         vec3 n = normalize(vN);
         vec3 eye = normalize(vW - cameraPosition);
-        float sun = max(dot(n, normalize(vec3(sunDir.x, max(sunDir.y, 0.02), sunDir.z))), 0.0);
-        vec3 c = wall.rgb * (cityLight * (1.4 + 0.5 * n.y) + glow * sun * citySun * 5.0);
+        float open = sunlit(vW);
+        float sun = max(dot(n, normalize(vec3(sunDir.x, max(sunDir.y, 0.02), sunDir.z))), 0.0) * open;
+        vec3 c = wall.rgb * (cityLight * (1.4 + 0.5 * n.y) * (0.6 + 0.4 * smoothstep(-340.0, -200.0, vW.y)) + glow * sun * citySun * 5.0);
         // The panes give back the sky, and the sun itself off the sides that face it.
         vec3 r = reflect(eye, n);
         vec3 lamp = texture2D(lamps, vUv).rgb;
         float pane = 1.0 - smoothstep(0.04, 0.16, lamp.g);
         vec3 seen = mix(horizon * 0.55, top, smoothstep(-0.05, 0.45, r.y));
         c = mix(c, seen, (1.0 - pane) * glass * (0.25 + 0.75 * pow(1.0 - abs(dot(n, eye)), 3.0)));
-        c += glow * pow(max(dot(r, sunDir), 0.0), 26.0) * (1.0 - pane) * citySun * 5.0;
-        // Every window has its own time to come on. The lower floors, which are what the fighters are
-        // seen against, stay dimmer as it gets dark, so that nobody is lost among the lights.
-        float calm = mix(1.0, smoothstep(-420.0, 420.0, vW.y) * 0.7 + 0.3, smoothstep(0.2, 0.42, lit));
+        c += glow * pow(max(dot(r, sunDir), 0.0), 26.0) * (1.0 - pane) * citySun * 5.0 * open;
+        // Every window has its own time to come on. The lower floors and the houses close by, which are what the
+        // fighters are seen against, stay dimmer, so that nobody is lost among the lights.
+        float calm = mix(1.0, smoothstep(-420.0, 420.0, vW.y) * 0.7 + 0.3, smoothstep(0.2, 0.42, lit)) * mix(0.4, 1.0, smoothstep(1900.0, 3100.0, length(vW.xz)));
         vec2 cell = floor(vUv * vec2(${FACADE.cols}.0, ${FACADE.rows}.0));
         float when = hash(vec2(floor(cell.x / group), cell.y) + 0.17) * 0.75 + hash(cell + 3.1) * 0.25;
         c += lamp * smoothstep(when - 0.02, when + 0.02, lit) * windowsPower * calm * (0.35 + 0.65 * hash(cell + 7.7));
@@ -167,32 +174,39 @@ function walls(THREE, uniforms, maps, { group, glass }) {
   });
 }
 
-/** Plain far-off stuff: roofs, tanks, masts, the bridge. */
-function plain(THREE, uniforms, color) {
+/** Plain far-off stuff: roofs, tanks, masts, the bridge. Without a `color`, each corner has its own (`tint`). */
+export function plain(THREE, uniforms, color = null) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, color: { value: new THREE.Color(color) } },
-    vertexShader: WORLD_VERTEX,
+    uniforms: color === null ? uniforms : { ...uniforms, color: { value: new THREE.Color(color) } },
+    vertexShader: color === null ? WORLD_VERTEX.replace('void main() {', 'attribute vec3 tint; varying vec3 color; void main() { color = tint;') : WORLD_VERTEX,
     fragmentShader: `
-      uniform vec3 color, cityLight, glow;
+      ${color === null ? 'varying' : 'uniform'} vec3 color;
+      uniform vec3 cityLight, glow;
       uniform float citySun;
       varying vec2 vUv;
       varying vec3 vN, vW;
+      ${NOISE}
       ${HAZE}
+      ${SUNLIT}
       void main() {
         vec3 n = normalize(vN);
-        float sun = max(dot(n, normalize(vec3(sunDir.x, 0.25, sunDir.z))), 0.0);
-        gl_FragColor = vec4(hazed(color * (cityLight * 1.6 + glow * sun * citySun * 5.0), vW), 1.0);
+        float sun = max(dot(n, normalize(vec3(sunDir.x, 0.25, sunDir.z))), 0.0) * sunlit(vW);
+        gl_FragColor = vec4(hazed(color * (cityLight * (1.35 + 0.4 * n.y) + glow * sun * citySun * 5.0), vW), 1.0);
       }`,
   });
 }
 
-/** Small lights a long way off (aircraft beacons, bridge lamps, traffic): brighter as it darkens. */
-function farLights(THREE, uniforms, list) {
+/**
+ * Small lights a long way off (aircraft beacons, street lamps, traffic): brighter as it darkens. Each is { at, color,
+ * size, blink, speed, half, along }: traffic runs along x, `half` either way of the middle, or along z either way of `along`.
+ */
+export function farLights(THREE, uniforms, list) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap((l) => l.at), 3));
   geo.setAttribute('tint', new THREE.Float32BufferAttribute(list.flatMap((l) => l.color), 3));
-  // size (wu), blink rate, and for traffic: how fast it runs along x and the road's half length.
-  geo.setAttribute('kind', new THREE.Float32BufferAttribute(list.flatMap((l) => [l.size, l.blink ?? 0, l.speed ?? 0, l.half ?? 0]), 4));
+  // Its size (wu), blink rate, and for traffic how fast it runs and the road's half length (less than nothing: along z).
+  geo.setAttribute('kind', new THREE.Float32BufferAttribute(list.flatMap((l) => [l.size, l.blink ?? 0, l.speed ?? 0, (l.half ?? 0) * (l.along === undefined ? 1 : -1)]), 4));
+  geo.setAttribute('along', new THREE.Float32BufferAttribute(list.map((l) => l.along ?? 0), 1));
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms: { ...uniforms, tall: { value: 720 } },
     transparent: true,
@@ -201,11 +215,13 @@ function farLights(THREE, uniforms, list) {
     vertexShader: `
       attribute vec3 tint;
       attribute vec4 kind;
+      attribute float along;
       uniform float time, lit, tall;
       varying vec3 vC;
       void main() {
         vec3 p = position;
         if (kind.w > 0.0) p.x = mod(p.x + kind.w + time * kind.z, kind.w * 2.0) - kind.w;
+        else if (kind.w < 0.0) p.z = along + mod(p.z - along - kind.w + time * kind.z, -kind.w * 2.0) + kind.w;
         float on = kind.y > 0.0 ? smoothstep(0.6, 0.95, sin(time * kind.y + p.x)) : 1.0;
         vC = tint * on * smoothstep(0.1, 0.55, lit);
         vec4 mv = viewMatrix * vec4(p, 1.0);
@@ -224,13 +240,13 @@ function farLights(THREE, uniforms, list) {
   return points;
 }
 
-/** Whole windows across and up each side of a block `w` × `h` × `d`; `shift` picks another floor. */
-function facade(THREE, geo, w, h, d, shift) {
+/** Whole windows across and up each side of a block `w` × `h` × `d`, `pane` apart; `shift` picks another floor. */
+function facade(THREE, geo, w, h, d, shift, pane) {
   const uv = geo.attributes.uv;
-  const floors = Math.max(1, Math.round(h / WINDOW)) / FACADE.rows;
+  const floors = Math.max(1, Math.round(h / pane)) / FACADE.rows;
   // BoxGeometry's faces, four vertices each: +x, -x, +y, -y, +z, -z.
   [d, d, 0, 0, w, w].forEach((side, face) => {
-    const across = Math.max(2, Math.round(side / WINDOW)) / FACADE.cols;
+    const across = Math.max(2, Math.round(side / pane)) / FACADE.cols;
     for (let i = face * 4; i < face * 4 + 4; i++) {
       if (side) uv.setXY(i, uv.getX(i) * across + (face % 3) * 5, uv.getY(i) * floors + shift);
       else uv.setXY(i, 0.001, 0.001);
@@ -239,9 +255,11 @@ function facade(THREE, geo, w, h, d, shift) {
   return geo;
 }
 
-/** The city: three rows of towers with roofs, tanks and masts, some landmarks, a bridge, traffic. */
-export function city(THREE, mats, group, uniforms) {
-  const R = seeded(77);
+/**
+ * What a cityscape is built from: walls with windows (`styles`), plain stuff, and how to put them up in its `group`
+ * (of the moment). `lights` collects the small lights far off, to be drawn together (farLights).
+ */
+export function cityKit(THREE, mats, uniforms) {
   const styles = [
     ['#5a5270', '#ffd58a', 'office', { group: 3, glass: 0.5 }],
     ['#4b5078', '#e4ecff', 'office', { group: 4, glass: 0.6 }],
@@ -251,19 +269,18 @@ export function city(THREE, mats, group, uniforms) {
   ].map(([wall, lit, style, how], i) => walls(THREE, uniforms, mats.windows(60 + i, wall, lit, style), how));
   const roof = plain(THREE, uniforms, 0x4a4260);
   const steel = plain(THREE, uniforms, 0x6a5a70);
-  const lights = [];
-  const red = [3.2, 0.5, 0.35];
+  const kit = { group: new THREE.Group(), styles, roof, steel, lights: [] };
   const add = (geo, material, x, y, z, turn = 0) => {
     const m = new THREE.Mesh(geo, material);
     m.position.set(x, y, z);
     m.rotation.y = turn;
-    group.add(m);
+    kit.group.add(m);
     return m;
   };
   const block = (w, h, d, x, y, z, material = roof) => add(new THREE.BoxGeometry(w, h, d), material, x, y + h / 2, z);
-  const ground = -620;
-  const tier = (w, h, d, x, y, z, material, shift, taper = 1) => {
-    const geo = facade(THREE, new THREE.BoxGeometry(w, h, d), w, h, d, shift);
+  /** A box with windows all round, standing at (x, y, z). `taper`: how much of its width is left at the top. */
+  const tier = (w, h, d, x, y, z, material, shift, taper = 1, pane = WINDOW) => {
+    const geo = facade(THREE, new THREE.BoxGeometry(w, h, d), w, h, d, shift, pane);
     if (taper !== 1) {
       const p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * taper, p.getY(i), p.getZ(i) * taper);
@@ -271,6 +288,15 @@ export function city(THREE, mats, group, uniforms) {
     }
     add(geo, material, x, y + h / 2, z);
   };
+  return Object.assign(kit, { add, block, tier });
+}
+
+/** The city: three rows of towers with roofs, tanks and masts, some landmarks, a bridge, traffic. */
+export function city(THREE, uniforms, kit) {
+  const R = seeded(77);
+  const { styles, roof, steel, lights, add, block, tier } = kit;
+  const red = [3.2, 0.5, 0.35];
+  const ground = GROUND;
   const beacon = (x, y, z) => lights.push({ at: [x, y, z], color: red, size: 34, blink: 0.05 + R() * 0.02 });
 
   const tower = (x, z, w, h, far) => {
@@ -365,9 +391,7 @@ export function city(THREE, mats, group, uniforms) {
     lights.push({ at: [x, y0 + 8, z + 10], color: [2.4, 1.7, 0.9], size: 22 });
   }
 
-  // Headlamps one way and tail lamps the other: the bridge, and an elevated road nearer in.
-  block(7000, 20, 60, 0, ground + 250, -2150, roof);
-  for (let x = -3300; x <= 3300; x += 330) block(26, 250, 40, x, ground, -2150);
+  // Headlamps one way and tail lamps the other, over the bridge.
   const traffic = (y, depth, half, n, speed, size) => {
     for (let i = 0; i < n; i++) {
       const away = i % 2;
@@ -376,8 +400,5 @@ export function city(THREE, mats, group, uniforms) {
       for (const dx of [0, size * 0.55]) lights.push({ at: [x + dx, y, depth + (away ? -14 : 14)], color: away ? [2.6, 0.25, 0.16] : [2.6, 2.3, 1.7], size, speed: v, half });
     }
   };
-  traffic(ground + 280, -2125, 3300, 54, 3.4, 17);
   traffic(deckY + 34, z + 26, 2600, 36, 4.2, 20);
-  const far = farLights(THREE, uniforms, lights);
-  return { lights: far };
 }

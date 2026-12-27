@@ -20,6 +20,11 @@ forward and does their win dance (`SHOW`, fighters.js); a click, Enter, J or a p
 practice opens with whoever was picked last. Arrow keys and pads go to the nearest button that way
 (`moveFocus`). The room screen still has a CPU fight behind it.
 
+**The loading screen** (loading.js) is in both pages from the start: the title's moment for that stage (`picture`, venues.js), its name, and a
+bar. Fetching is the first half of the bar. Building the stage and drawing it all once keep the page too busy to move anything, so
+`at(k, ms)` sends the bar off towards where it will be by then, and it gets there by itself. Going to another stage in an online room shows it too.
+From the title, browsers that can (`@view-transition`, style.css) grow the picture you clicked into this one.
+
 The first 12 s of a match show the keys (`keyHelp`). The results give each fighter's place, knockouts,
 damage dealt and pieces broken (`Placings`, placings.js, pure: read off the events after each step), with
 the HUD out of the way and the winner framed above them.
@@ -318,12 +323,12 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 
 `main.js` the page and matches · `view.js` scene, camera, events → effects · `framing.js` what the camera frames (pure) · `crane.js` the ball,
 chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabin.js` the toilet · `world.js` scenery and lights ·
-`city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `storm.js` how strong the storm is, likewise (pure) · `rain.js` the rain, spray and lightning · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
+`city.js` the sky and the city · `blocks.js` the streets, houses and yards round the site · `daylight.js` the evening's colours, by the match clock (pure) · `storm.js` how strong the storm is, likewise (pure) · `rain.js` the rain, spray and lightning · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice · `../flow.js` one pose into the next · `../stride.js` running without skating ·
 `blows.js` what a landed blow does to the picture, `scuffs.js` when feet dig in (both pure) · `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` sparks, smoke, fire and the lamps they light · `films.js` (pure), `footage.js`, `smoke.js`, `fire.js` the film of simulated fire and smoke: what is where, loading it, puffs, and blasts · `scorch.js` soot on the floor · `air.js` the haze · `post.js` contact
 shadows, reflections, light shafts, haze, bloom, distance blur, tone mapping, shockwaves, hot air · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js` ·
-`warm.js` and `steady.js` smooth running.
+`warm.js` and `steady.js` smooth running · `loading.js` the loading screen.
 
 **The camera** (`Framing`, framing.js) would sooner stay close to the fight than show everybody. With
 three or four in, once the shot is wider than `FRAMING.soft`, whoever is adrift (sent flying, limp,
@@ -388,8 +393,15 @@ loop is slowed; the simulation is untouched.
 blows.js). It goes off where they left, or at the edge of the picture if that is further out than it shows, and always points into it, so
 that nobody misses one. From underneath it comes in front of the stage, which would hide it.
 
+**The opening** (`opening`, view.js): during the countdown the camera flies in from high up and to one side, so the first
+picture is the whole neighbourhood under the setting sun (at the Airport, the jet from its nose). It only adds to where the camera would
+be anyway and is gone as the fight starts: `up` and `wide` how far off, `turn` how far round (radians), `tilt`. It is seconds
+long at the Slower pace, so judge a change on several frames of it, not one. Not with `prefers-reduced-motion`.
+
 **The ending:** once the winner is stood still they dance, arms up and hopping (`cheerPose`,
-anim3d.js; `FighterView.cheer`), the camera closes on them, and the results sit low under them.
+anim3d.js; `FighterView.cheer`), the camera closes on them and goes slowly round (`glory`), and the results sit low under them.
+`honour` (view.js) turns two lights that are there anyway on them, one in their player's colour from behind, and lets golden
+sparks fall behind them (`Particles.curtain`). With `prefers-reduced-motion` the camera stays where it is.
 
 **The evening** (`daylight.js`): a match starts at sunset and ends at night. Everything follows from
 `game.clock` and the pace's finale time (`stage.times.jib`), so online players see the same sky and a
@@ -427,7 +439,14 @@ towers, landmarks (a needle, joined twins, a domed drum, a suspension bridge), h
 sunset, sides that catch the sun, and glass that gives the sky back. `windows()` (textures.js) paints
 every window lit; the shader gives each its own time to come on (`lit`), and dims the lower floors as
 the night comes on (`calm`), because the fighters are in front of those. Traffic, bridge lamps and
-beacons are one `Points`, moved in its shader.
+beacons are one `Points`, moved in its shader. The low sun only gets to the upper floors.
+
+**Round the site** (`blocks.js`, with the city's own materials, `cityKit`): a grid of streets on three sides of the pit, with
+houses, water tanks and air ducts on their roofs, trees, parked cars, street lamps, traffic, a hoarding round the site and the pit's
+own walls. `Paint` puts boxes, roofs and drums of any colour into one mesh, so all of it is a dozen draw calls. The ground is one shader (`streets`): asphalt,
+markings, crossings, pools of lamplight, and wet once it rains. Most of it is behind the camera or out of the picture in a fight, so it is in
+three parts (behind, left, right) and `look(turn, half)` leaves out the sides unless the camera has turned that way.
+The haze and the scene's fog start further off the further back the camera is (`view.fog`), or a wide shot is grey.
 
 **Wet concrete** (`wet()`, textures.js): the deck and the base have damp patches and puddles, placed by
 where they are in the world, and dark runs down their faces. How much of a mirror a point is goes in
@@ -438,7 +457,8 @@ or puddles behind it go dull.
 
 **Depth passes** (`Post.look`): contact shadows (`occlusion`), reflections (`mirror`) at half size,
 light shafts (`sunlit`, `smear`) at a quarter, and the haze. The city out of focus: `behind` keeps only what is far behind the
-fight, `lensed` blurs it over a disc, so nothing in focus runs into the blur (it used to put a pale halo round every head). `QUALITY` in view.js: all of it on high, fewer samples on
+fight, `lensed` blurs it over a disc, so nothing in focus runs into the blur (it used to put a pale halo round every head).
+Read the depth only in the middle of its dots (`mid`): `occlusion` used to look anywhere, and put stripes of shade across whatever is seen at a slant. `QUALITY` in view.js: all of it on high, fewer samples on
 medium (the start on phones), none on low.
 
 **The haze** (air.js, `Post.breathe`): each line of sight is followed through a slab behind the fight (`slab`), and at 12 or
@@ -453,8 +473,10 @@ bleeding across edges. `world.air` says what is in it; how thick it is comes fro
 is left), and films each from the front, lit from the right, the left, above and below. The pictures (`assets/film/`, about 1 MB)
 hold which side the light favours, how much of it gets there, how thick it is and how hot.
 - The game relights it: `LIT` (smoke.js) puts the sun with its shadows, the sky, the lamps and the light coming through from behind back
-  together, so the same puff is right at sunset, under the floodlights and beside a blast. `fire()` turns heat into colour; with a
-  `tint` it burns in that colour instead, its neighbour where it is hotter and white where it is hottest.
+  together, so the same puff is right at sunset, under the floodlights and beside a blast. `fire()` turns heat into colour, and
+  where it burns the light on it goes (`dark`, fire.js) and its folds are deep: soot in a flame shows by its glow alone. (Lit like the smoke
+  round it, a fireball under the floodlights was the colour of a peach.) With a `tint` it burns in that colour instead, its neighbour where
+  it is hotter and white where it is hottest.
 - `Particles.play(name, x, y, { size, dir, pace, heat, tint, since, … })` shows one on a card that faces the camera (`Shows`, at most
   24); between two frames it fades from one to the other. Puffs (`smoke`) play theirs over their life, whichever way up. `films.js` says which
   frame is where and when; the tool reads it too, so **film again after changing it**: `node tools/film.js` (ten minutes, needs ffmpeg),
@@ -502,6 +524,10 @@ boards. Anyone tearing across the deck kicks the loose stuff off it (`Debris.kic
 it jump, and what has lain still for about five seconds is cleared down to 55 lumps (`LINGER`,
 `LITTER`, debris.js). In the air a limp body's hips follow the simulation and the joints
 further out follow less (`CARRY` in ragdoll3.js), so limbs trail.
+
+**Bits** (geo.js): a crumb is a `lump`, points wrapped in flat faces, each stretched its own way; a piece of a drum is a `torn`, bent
+sheet with ragged edges. They fly close to the camera, where plain boxes and dodecahedra looked like dice. They are drawn after
+`standout.js`'s outlines (`ORDER`): nobody is lost behind a bit that size, and patches of player colour used to flash up on faces.
 
 **A blow landing** (`blows.js`, view.js `handle`; `heft` in ../impact.js says how heavy it is, 0 a jab, 0.3 an ordinary hit, 1 a
 knockout, from its damage and its launch; everything below goes by that). In order:

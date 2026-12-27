@@ -74,13 +74,17 @@ const occlusion = `
   uniform float reach, limit;
   uniform int taps;
   varying vec2 vUv;
+  // (Every look at the depth is at the middle of one of its dots: a little off it, and a surface seen at
+  // a slant has bands of shade across it.)
+  vec2 mid(vec2 uv) { return (floor(uv / texel) + 0.5) * texel; }
   void main() {
-    float d = away(vUv);
+    vec2 here = mid(vUv);
+    float d = away(here);
     if (d > limit) { gl_FragColor = vec4(1.0, d, 0.0, 1.0); return; }
-    vec3 p = place(vUv, d);
+    vec3 p = place(here, d);
     vec2 dx = vec2(texel.x, 0.0), dy = vec2(0.0, texel.y);
-    vec3 r = place(vUv + dx, away(vUv + dx)) - p, l = p - place(vUv - dx, away(vUv - dx));
-    vec3 u = place(vUv + dy, away(vUv + dy)) - p, b = p - place(vUv - dy, away(vUv - dy));
+    vec3 r = place(here + dx, away(here + dx)) - p, l = p - place(here - dx, away(here - dx));
+    vec3 u = place(here + dy, away(here + dy)) - p, b = p - place(here - dy, away(here - dy));
     vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b));
     vec2 size = reach / d / lens * 0.5;
     float turn = dither(gl_FragCoord.xy) * 6.2832;
@@ -88,7 +92,7 @@ const occlusion = `
     for (int i = 0; i < taps; i++) {
       float k = (float(i) + 0.5) / float(taps);
       float a = turn + float(i) * 2.39996;
-      vec2 at = vUv + vec2(cos(a), sin(a)) * size * k;
+      vec2 at = mid(here + vec2(cos(a), sin(a)) * size * k);
       vec3 v = place(at, away(at)) - p;
       float vv = dot(v, v);
       float fall = max(0.0, 1.0 - vv / (reach * reach));
