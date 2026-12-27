@@ -18,31 +18,35 @@ export const EVENING = {
   apart: 26, // the second bank follows the first
 };
 
-/** Sky, light and haze at four moments of the evening. Colours are hex, the rest plain numbers. */
+/**
+ * Sky, light and haze at four moments of the evening: gold against blue, a short red dusk, then cold
+ * blue with warm lamps in it. Colours are hex, the rest plain numbers. `back` is the light that casts
+ * the shadows (from behind), `key` what falls on the side you see.
+ */
 const MOMENTS = [
   {
     at: 0, // sunset
-    top: 0x232a63, mid: 0x8a5688, horizon: 0xffa257, glow: 0xffb468, sunY: 0.066, disc: 1, stars: 0,
-    key: 0xffd0a2, keyPower: 3.5, sky: 0xb4bcff, ground: 0x8a5a44, ambient: 1.02, back: 0xff9a50, backPower: 2.6, rim: 0x86a4ff, rimPower: 1.1,
-    hazeWarm: 0xd06a44, hazeCool: 0x6a4474, haze: 0.86, cityLight: 0x8c86b4, citySun: 1, lit: 0.12, windows: 1.3, env: 0.45, shafts: 1,
+    top: 0x1f4390, mid: 0x7f95c4, horizon: 0xffbd78, glow: 0xffc684, sunY: 0.066, disc: 1, stars: 0,
+    key: 0xfff0e2, keyPower: 1.35, sky: 0x9cbcff, ground: 0x7c5f4c, ambient: 1, back: 0xffb572, backPower: 6.2, rim: 0x8cb8ff, rimPower: 1.2,
+    hazeWarm: 0xe8a672, hazeCool: 0x7388b4, haze: 0.86, cityLight: 0x8ea2cc, citySun: 1, lit: 0.12, windows: 1.3, env: 0.45, shafts: 1, thick: 0.000026, misty: 0.5,
   },
   {
     at: 0.36, // the sun going under
-    top: 0x141c50, mid: 0x6e3f7c, horizon: 0xff7440, glow: 0xff8a48, sunY: 0.012, disc: 0.85, stars: 0.05,
-    key: 0xffac84, keyPower: 2.6, sky: 0x9a9cf0, ground: 0x6e4650, ambient: 0.95, back: 0xff6a38, backPower: 2.4, rim: 0x7c94ff, rimPower: 1.2,
-    hazeWarm: 0xf07446, hazeCool: 0x5c3f74, haze: 1, cityLight: 0x5c5890, citySun: 0.8, lit: 0.26, windows: 1.5, env: 0.4, shafts: 0.9,
+    top: 0x162a66, mid: 0x7c6098, horizon: 0xff8450, glow: 0xff9356, sunY: 0.012, disc: 0.85, stars: 0.05,
+    key: 0xffd6c4, keyPower: 1.1, sky: 0x86a0f4, ground: 0x5e4a50, ambient: 0.95, back: 0xff7c42, backPower: 5, rim: 0x7c9cff, rimPower: 1.2,
+    hazeWarm: 0xf08258, hazeCool: 0x5c5e92, haze: 1, cityLight: 0x5c6698, citySun: 0.8, lit: 0.26, windows: 1.5, env: 0.4, shafts: 0.9, thick: 0.00003, misty: 0.5,
   },
   {
     at: 0.62, // blue hour
-    top: 0x0a1138, mid: 0x2c3170, horizon: 0xb0567a, glow: 0xd0605a, sunY: -0.05, disc: 0, stars: 0.45,
-    key: 0xb4b2ff, keyPower: 1.6, sky: 0x8490e8, ground: 0x4a3c58, ambient: 1.15, back: 0xb0607c, backPower: 0.9, rim: 0x6c88ff, rimPower: 1.3,
-    hazeWarm: 0x944a70, hazeCool: 0x2e2f62, haze: 0.95, cityLight: 0x343a72, citySun: 0.1, lit: 0.38, windows: 1.3, env: 0.34, shafts: 0,
+    top: 0x08173e, mid: 0x284278, horizon: 0xa4667c, glow: 0xc86a5c, sunY: -0.05, disc: 0, stars: 0.45,
+    key: 0xb8c4ff, keyPower: 0.8, sky: 0x7494e4, ground: 0x34364a, ambient: 0.95, back: 0x9a7c9c, backPower: 1.5, rim: 0x6c94ff, rimPower: 1.3,
+    hazeWarm: 0x7c5074, hazeCool: 0x243a68, haze: 0.95, cityLight: 0x304478, citySun: 0.1, lit: 0.38, windows: 1.3, env: 0.32, shafts: 0, thick: 0.000036, misty: 0.36,
   },
   {
     at: 1, // night
-    top: 0x040718, mid: 0x0e1536, horizon: 0x4a3558, glow: 0x5c3c50, sunY: -0.12, disc: 0, stars: 1,
-    key: 0x8090e8, keyPower: 0.7, sky: 0x4c5cb0, ground: 0x2a2438, ambient: 0.78, back: 0x5060a0, backPower: 0.5, rim: 0x6480ff, rimPower: 1.3,
-    hazeWarm: 0x54355c, hazeCool: 0x191d44, haze: 0.9, cityLight: 0x1c2148, citySun: 0, lit: 0.44, windows: 1.15, env: 0.3, shafts: 0,
+    top: 0x030815, mid: 0x08142a, horizon: 0x26344e, glow: 0x383a4c, sunY: -0.12, disc: 0, stars: 1,
+    key: 0x8cacf0, keyPower: 0.5, sky: 0x3c64a8, ground: 0x181c28, ambient: 0.6, back: 0x5a7cb8, backPower: 0.7, rim: 0x6490ff, rimPower: 1.3,
+    hazeWarm: 0x283452, hazeCool: 0x0d1c36, haze: 0.9, cityLight: 0x141f3a, citySun: 0, lit: 0.44, windows: 1.2, env: 0.26, shafts: 0, thick: 0.000036, misty: 0.36,
   },
 ];
 const COLOURS = ['top', 'mid', 'horizon', 'glow', 'key', 'sky', 'ground', 'back', 'rim', 'hazeWarm', 'hazeCool', 'cityLight'];

@@ -1,5 +1,7 @@
-// Dust, smoke, sparks, fire and impact flashes for the Demolition Site. Camera-facing quads drawn in
-// one call per kind, stepped with the simulation. Cosmetic only; no words, ever.
+// Dust, smoke, sparks, fire, impact flashes and the light they throw, for the breakable stages. Quads
+// that face the camera, drawn in one call per kind and stepped with the simulation. Cosmetic only; no
+// words, ever.
+import { REACH, glowMaterial, smokeMaterial, smokeUniforms } from './smoke.js';
 import { glow } from './textures.js';
 
 const vertex = `
@@ -29,40 +31,31 @@ const fragment = `
     gl_FragColor = vec4(t.rgb * vColor.rgb, a);
   }`;
 
-/** One draw call's worth of billboards. */
+/** Sharp bits of light, drawn with the scene: it adds to the picture's colour but leaves its alpha, which marks the wet floor (post.js). */
+const sparkMaterial = (THREE, map) => new THREE.ShaderMaterial({
+  uniforms: { map: { value: map } }, vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false,
+  blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+});
+
+/** One draw call's worth of them. `more`: attributes it has besides, { name: numbers to each }. */
 class Sheet {
-  constructor(THREE, scene, map, size, additive) {
+  constructor(THREE, scene, material, size, order, more = {}) {
     const plane = new THREE.PlaneGeometry(1, 1);
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = plane.index;
     geo.setAttribute('position', plane.attributes.position);
     geo.setAttribute('uv', plane.attributes.uv);
-    const attr = (name, n) => {
+    this.at = {};
+    for (const [name, n] of Object.entries({ iPos: 3, iShape: 3, iColor: 4, ...more })) {
       const a = new THREE.InstancedBufferAttribute(new Float32Array(size * n), n);
       a.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute(name, a);
-      return a;
-    };
-    this.pos = attr('iPos', 3);
-    this.shape = attr('iShape', 3);
-    this.color = attr('iColor', 4);
+      this.at[name] = a;
+    }
     geo.instanceCount = 0;
-    this.mesh = new THREE.Mesh(
-      geo,
-      new THREE.ShaderMaterial({
-        uniforms: { map: { value: map } },
-        vertexShader: vertex,
-        fragmentShader: fragment,
-        transparent: true,
-        depthWrite: false,
-        // Light adds to the picture's colour but leaves its alpha, which marks the wet floor (post.js).
-        ...(additive
-          ? { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }
-          : { blending: THREE.NormalBlending }),
-      }),
-    );
+    this.mesh = new THREE.Mesh(geo, material);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = additive ? 6 : 5;
+    this.mesh.renderOrder = order;
     scene.add(this.mesh);
     this.size = size;
     this.list = [];
@@ -106,9 +99,9 @@ class Sheet {
     this.mesh.visible = this.list.length > 0;
     if (!this.mesh.visible) return;
     const left = 1 - alpha;
-    const { pos, shape, color } = this;
+    const { iPos: pos, iShape: shape, iColor: color } = this.at;
     const between = (a, b, t, i, alpha) => color.setXYZW(i, a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, alpha);
-    this.list.forEach((p, i) => {
+    this.sorted().forEach((p, i) => {
       const age = Math.max(0, p.age - left);
       const k = age / p.life;
       const grown = p.from + (p.to - p.from) * (1 - (1 - k) * (1 - k));
@@ -119,18 +112,18 @@ class Sheet {
         shape.setXYZ(i, grown + speed * p.stretch, grown, Math.atan2(p.vy, p.vx));
       } else shape.setXYZ(i, grown, grown, p.rot - p.spin * left);
       const fade = Math.min(1, age / p.rise) * (1 - k) ** p.fade;
-      if (p.ramp) {
-        // Through several colours in turn: [age share, colour] stops.
-        let j = 1;
-        while (j < p.ramp.length - 1 && k > p.ramp[j][0]) j++;
-        const [k0, a] = p.ramp[j - 1];
-        const [k1, b] = p.ramp[j];
-        between(a, b, Math.max(0, Math.min(1, (k - k0) / (k1 - k0))), i, p.alpha * fade);
-      } else between(p.color, p.cool ?? p.color, p.cool ? Math.min(1, k * 1.6) : 0, i, p.alpha * fade);
+      between(p.color, p.cool ?? p.color, p.cool ? Math.min(1, k * 1.6) : 0, i, p.alpha * fade);
+      this.also(p, i, k);
     });
     this.mesh.geometry.instanceCount = this.list.length;
-    pos.needsUpdate = shape.needsUpdate = color.needsUpdate = true;
+    for (const a of Object.values(this.at)) a.needsUpdate = true;
   }
+
+  sorted() {
+    return this.list;
+  }
+
+  also() {}
 
   clear() {
     this.list.length = 0;
@@ -138,18 +131,88 @@ class Sheet {
   }
 }
 
+/**
+ * Smoke, dust and fire. A bit of it may be hot: `heat` to begin with (1 white, 0.5 orange), all gone after
+ * `burn` of its life, glowing like fire or in a colour of its own (`tint`). `rag`: how torn it ends up.
+ */
+class Smoke extends Sheet {
+  constructor(THREE, scene, material, size, order) {
+    super(THREE, scene, material, size, order, { iHeat: 4, iLife: 3 });
+  }
+
+  /** The furthest off first. */
+  sorted() {
+    return this.list.slice().sort((a, b) => a.z - b.z);
+  }
+
+  also(p, i, k) {
+    const { iHeat: heat, iLife: life } = this.at;
+    const hot = p.heat ? p.heat * Math.max(0, 1 - k / p.burn) ** 0.75 : 0;
+    heat.setXYZW(i, p.tint?.r ?? 0, p.tint?.g ?? 0, p.tint?.b ?? 0, hot);
+    life.setXYZ(i, k, p.which, p.rag);
+  }
+}
+
+/**
+ * The light that flashes, fires and blows throw on everything round them: a few lamps, each going to
+ * whatever is brightest. Always as many of them, and never hidden, or every program would be built again.
+ */
+export class Lamps {
+  constructor(THREE, scene) {
+    this.lamps = Array.from({ length: REACH }, () => {
+      const light = new THREE.PointLight(0xffa040, 0, 700, 1);
+      scene.add(light);
+      return { light, power: 0, keep: 0.86, for: null };
+    });
+  }
+
+  /** Light up (x, y). `keep`: how much of it is left a step later. `of`: whose it is, if it goes on and on. */
+  at(x, y, power, { color, z = 80, keep = 0.86, of = null } = {}) {
+    let lamp = of && this.lamps.find((l) => l.for === of);
+    if (!lamp) {
+      lamp = this.lamps.reduce((a, b) => (b.power < a.power ? b : a));
+      if (power <= lamp.power) return;
+    }
+    lamp.for = of;
+    lamp.power = power;
+    lamp.keep = keep;
+    lamp.light.position.set(x, y, z);
+    if (color) lamp.light.color.copy(color);
+    // Of colours all as bright as each other, however bright the one given.
+    const { r, g, b } = lamp.light.color;
+    lamp.light.color.multiplyScalar(1 / Math.max(r, g, b, 1e-3));
+  }
+
+  step() {
+    for (const l of this.lamps) {
+      l.power *= l.keep;
+      if (l.power < 1) l.power = 0;
+      if (l.keep < 0.5 || !l.power) l.for = null;
+    }
+  }
+
+  draw() {
+    for (const l of this.lamps) l.light.intensity = l.power;
+  }
+
+  reset() {
+    for (const l of this.lamps) l.power = l.light.intensity = 0;
+  }
+}
+
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export class Particles {
-  constructor(THREE, scene, mats) {
+  /** `drift`: the slow noise that stirs the smoke (air.js). */
+  constructor(THREE, scene, mats, drift) {
     this.THREE = THREE;
     this.scene = scene;
-    this.smoke = new Sheet(THREE, scene, mats.puff, 900, false);
-    this.fire = new Sheet(THREE, scene, mats.puff, 400, false);
-    this.fire.mesh.renderOrder = 5.5;
-    this.light = new Sheet(THREE, scene, mats.glow, 900, true);
-    this.burst = new Sheet(THREE, scene, mats.burst, 24, true);
-    this.spark = new Sheet(THREE, scene, glow(THREE, 0.55), 700, true);
+    this.haze = new THREE.Scene(); // the smoke and the soft lights: post.js draws them by themselves
+    this.shared = smokeUniforms(THREE, drift);
+    this.smoke = new Smoke(THREE, this.haze, smokeMaterial(THREE, this.shared), 1200, 5);
+    this.light = new Sheet(THREE, this.haze, glowMaterial(THREE, mats.glow, this.shared), 900, 6);
+    this.burst = new Sheet(THREE, this.haze, glowMaterial(THREE, mats.burst, this.shared), 24, 6);
+    this.spark = new Sheet(THREE, scene, sparkMaterial(THREE, glow(THREE, 0.55)), 700, 6);
     const colour = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
     this.colours = {
       dust: colour(0xd8c4ae),
@@ -165,14 +228,10 @@ export class Particles {
       blue: colour(0x7ec8ff, 2.6),
       smoke: colour(0xfff3e4, 1.15), // off a body in flight
     };
-    // A fireball's life: white-hot, orange, a dull red, then smoke.
-    this.flame = [[0, colour(0xffdc98, 3.4)], [0.05, colour(0xff9c24, 3)], [0.34, colour(0xe0480e, 2)], [0.66, colour(0x4a1c10)], [1, colour(0x3a3230)]];
     this.fires = []; // { x, y, left }
     this.rings = [];
     this.flashes = [];
-    // One light that jumps to whatever just flashed brightest: a fixed count keeps shaders cached.
-    this.lamp = new THREE.PointLight(0xffa040, 0, 700, 1);
-    scene.add(this.lamp);
+    this.lamps = new Lamps(THREE, scene);
     this.ringGeo = new THREE.RingGeometry(0.93, 1, 48);
     this.spare = new THREE.Mesh(this.ringGeo, this.ringMaterial(0xffffff, 0)); // never shown: it keeps the rings' program (warm.js)
   }
@@ -182,11 +241,11 @@ export class Particles {
     for (const r of this.rings) this.scene.remove(r.mesh);
     this.rings = [];
     this.fires = [];
-    this.lamp.intensity = 0;
+    this.lamps.reset();
   }
 
   sheets() {
-    return [this.smoke, this.fire, this.light, this.burst, this.spark];
+    return [this.smoke, this.light, this.burst, this.spark];
   }
 
   emit(sheet, o) {
@@ -195,6 +254,7 @@ export class Particles {
       from: 10, to: 30, life: 30, age: 0, alpha: 1, rise: 2, fade: 1.2,
       drag: 0.93, gravity: 0, rot: Math.random() * 6.3, spin: rand(-0.03, 0.03),
       stretch: 0, floor: null, cool: null,
+      heat: 0, burn: 0.4, tint: null, rag: 0.5, which: Math.random(),
       ...o,
     });
   }
@@ -316,10 +376,9 @@ export class Particles {
     }
   }
 
-  lampAt(x, y, power) {
-    if (power < this.lamp.intensity) return;
-    this.lamp.position.set(x, y, 80);
-    this.lamp.intensity = power;
+  /** Light up everything round (x, y): see Lamps. */
+  lampAt(x, y, power, how) {
+    this.lamps.at(x, y, power, how);
   }
 
   /** One bit off the end of a big swing (swings.js): a drop of juice that falls, or a spark. */
@@ -366,7 +425,7 @@ export class Particles {
       }
     }
     else this.ring(x, y, 10, 30 + 40 * k, 9, 0xfff0d0, 0.24);
-    if (k > 0.75) this.lampAt(x, y, 220 * k);
+    this.lampAt(x, y, 70 + 300 * k, { color: look?.edge ?? this.colours.spark, keep: 0.8 });
   }
 
   /** The blow lets go of whoever it hit: a cloud where they were, thrown back the way they came. */
@@ -413,7 +472,7 @@ export class Particles {
   /** A knockout: a geyser in the loser's colour, thrown back the way they left (`dir`, radians). */
   plume(x, y, color, dir) {
     const c = this.colours;
-    const glow = [[0, c.white], [0.2, color], [0.6, color.clone().multiplyScalar(0.3)], [1, c.soot]];
+    const pale = color.clone().multiplyScalar(0.16).lerp(c.smoke, 0.25); // the smoke itself, once it has stopped glowing
     this.flash(x, y, 230, color, 9);
     this.star(x, y, 210, 14, color);
     this.star(x, y, 110, 10, c.white);
@@ -428,47 +487,67 @@ export class Particles {
       });
     }
     for (let i = 0; i < 38; i++) {
-      // And a thick rolling column behind them.
+      // And a thick rolling column behind them, glowing in that colour until it is spent.
       const a = dir + rand(-0.22, 0.22);
       const s = rand(3, 24);
-      this.emit(this.fire, {
+      this.emit(this.smoke, {
         x: x + rand(-18, 18), y: y + rand(-18, 18), z: rand(-20, 30), vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-        from: rand(14, 30), to: rand(40, 76), life: rand(18, 40), alpha: 0.75, color, ramp: glow,
-        drag: 0.9, gravity: -0.03, rise: 1, fade: 1.3,
+        from: rand(18, 34), to: rand(56, 104), life: rand(26, 56), alpha: 0.85, color: pale, tint: color, heat: rand(0.9, 1.3), burn: 0.75, rag: 0.7,
+        drag: 0.9, gravity: -0.03, rise: 1, fade: 0.6,
       });
     }
     this.sparks(x, y, 50, 16, { color, dir, spread: 1.2, life: 44, size: 5 });
-    this.lampAt(x, y, 900);
+    this.lampAt(x + Math.cos(dir) * 60, y + Math.sin(dir) * 60, 1300, { color, z: 110, keep: 0.93 });
   }
 
-  /** A drum going up: a rolling fireball that cools into smoke, with burning bits thrown out. */
+  /** A drum going up: tongues of flame thrown out, a rolling fireball that chokes on its own smoke, dust driven off along the floor. */
   explosion(x, y) {
     const c = this.colours;
-    this.flash(x, y, 190, c.fire, 5);
-    this.star(x, y, 170, 9);
-    for (let i = 0; i < 44; i++) {
+    this.flash(x, y, 330, c.fire, 6);
+    this.flash(x, y, 130, c.white, 4);
+    this.star(x, y, 200, 8);
+    const hot = (o) => this.emit(this.smoke, { alpha: 0.95, color: c.soot, drag: 0.86, gravity: -0.1, rise: 1, fade: 0.45, rag: 0.75, spin: rand(-0.05, 0.05), ...o });
+    for (let i = 0; i < 24; i++) {
       const a = Math.random() * Math.PI * 2;
-      const core = i < 14;
-      const s = core ? rand(0.3, 2.5) : rand(3, 10);
-      this.emit(this.fire, {
-        x: x + Math.cos(a) * rand(4, 24), y: y + Math.sin(a) * rand(4, 24), z: rand(-20, 44),
-        vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.75 + rand(0.4, 2.4), vz: rand(-1, 2),
-        from: core ? rand(46, 70) : rand(22, 40), to: core ? rand(110, 150) : rand(54, 100),
-        life: core ? rand(42, 68) : rand(24, 50),
-        ramp: this.flame, alpha: 0.95, drag: 0.86, gravity: -0.11, rise: 1, fade: 0.7, spin: rand(-0.06, 0.06),
+      const s = rand(0.4, 7);
+      hot({
+        x: x + Math.cos(a) * rand(4, 26), y: y + Math.sin(a) * rand(4, 26), z: rand(-24, 40),
+        vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.75 + rand(0.6, 3), vz: rand(-1, 2),
+        from: rand(34, 60), to: rand(96, 158), life: rand(46, 84), heat: rand(1.05, 1.5), burn: rand(0.36, 0.58),
       });
     }
-    for (let i = 0; i < 26; i++) {
+    for (let j = 0; j < 9; j++) {
+      // A tongue: a few puffs one behind the other, the furthest out the smallest.
+      const a = rand(-0.25, Math.PI + 0.25);
+      const s = rand(11, 21);
+      for (let i = 0; i < 5; i++) {
+        const k = i / 4;
+        hot({
+          x, y, z: rand(-10, 34), vx: Math.cos(a) * s * (0.35 + 0.65 * k), vy: Math.sin(a) * s * (0.35 + 0.65 * k), vz: rand(-0.6, 1.2),
+          from: 30 - 17 * k, to: 74 - 42 * k, life: rand(24, 40), heat: 1.3 - 0.25 * k, burn: 0.55, drag: 0.84, gravity: 0.04, rag: 0.8,
+        });
+      }
+    }
+    for (let i = 0; i < 18; i++) {
       this.emit(this.smoke, {
-        x: x + rand(-40, 40), y: y + rand(0, 60), z: rand(-50, 20),
-        vx: rand(-2, 2), vy: rand(1, 4.2), vz: rand(-1, 1),
-        from: rand(26, 44), to: rand(90, 160), life: rand(90, 160),
-        color: c.soot, alpha: rand(0.42, 0.62), drag: 0.95, gravity: -0.035, rise: 16,
+        x: x + rand(-40, 40), y: y + rand(0, 60), z: rand(-56, 10),
+        vx: rand(-2, 2), vy: rand(1, 4.2), vz: rand(-1, 0.6),
+        from: rand(30, 48), to: rand(100, 176), life: rand(90, 160),
+        color: c.soot, alpha: rand(0.4, 0.62), drag: 0.95, gravity: -0.035, rise: 18, rag: 0.7, fade: 0.8,
+      });
+    }
+    for (let i = 0; i < 22; i++) {
+      const side = i % 2 ? 1 : -1;
+      const s = rand(4, 17);
+      this.emit(this.smoke, {
+        x: x + side * rand(10, 40), y: y - 22 + rand(0, 10), z: rand(-40, 46), vx: side * s, vy: rand(0, 0.9), vz: rand(-0.6, 1.2),
+        from: rand(14, 24), to: rand(44, 86), life: rand(26, 52), color: c.dust, alpha: rand(0.3, 0.55), drag: 0.89, gravity: -0.02, rise: 2, rag: 0.7,
       });
     }
     this.sparks(x, y, 70, 17, { life: 46, size: 3.6 });
+    this.sparks(x, y, 26, 24, { life: 64, size: 4.6, dir: Math.PI / 2, spread: 1.5, floor: y - 28 });
     this.ring(x, y - 20, 30, 300, 22, 0xffa860, 0.2, true); // along the floor
-    this.lampAt(x, y + 30, 800);
+    this.lampAt(x, y + 30, 1500, { color: c.fire, z: 90, keep: 0.93 });
     this.fires.push({ x, y: y - 22, left: 260 });
   }
 
@@ -477,19 +556,22 @@ export class Particles {
       const f = this.fires[i];
       const k = Math.min(1, f.left / 120);
       if (f.left % 2 === 0) {
-        this.emit(this.light, {
-          x: f.x + rand(-18, 18), y: f.y + rand(-4, 6), z: rand(-18, 18),
-          vy: rand(0.6, 2), from: rand(14, 24) * k, to: 5, life: rand(14, 30),
-          color: this.colours.fire, cool: this.colours.red, alpha: 0.6, drag: 0.97, gravity: -0.03,
-        });
-      }
-      if (f.left % 9 === 0) {
         this.emit(this.smoke, {
-          x: f.x + rand(-10, 10), y: f.y + 20, z: rand(-20, 10),
-          vx: rand(-0.2, 0.5), vy: rand(0.9, 1.7), from: 16, to: rand(60, 100), life: rand(80, 130),
-          color: this.colours.soot, alpha: 0.4 * k, drag: 0.99, rise: 16,
+          x: f.x + rand(-20, 20), y: f.y + rand(-2, 8), z: rand(-18, 18), vx: rand(-0.2, 0.2), vy: rand(0.8, 2.4),
+          from: rand(12, 22) * (0.4 + 0.6 * k), to: rand(16, 30) * k, life: rand(16, 32), alpha: 0.85, color: this.colours.soot,
+          heat: rand(0.9, 1.25) * (0.6 + 0.4 * k), burn: 0.95, rag: 0.8, drag: 0.98, gravity: -0.03, rise: 2, fade: 0.4,
         });
       }
+      if (f.left % 7 === 0) {
+        this.emit(this.smoke, {
+          x: f.x + rand(-10, 10), y: f.y + 26, z: rand(-20, 10),
+          vx: rand(-0.2, 0.5), vy: rand(0.9, 1.7), from: 16, to: rand(60, 110), life: rand(80, 130),
+          color: this.colours.soot, alpha: 0.42 * k, drag: 0.99, rise: 16, rag: 0.7, fade: 0.8,
+        });
+      }
+      if (f.left % 6 === 0) this.sparks(f.x + rand(-14, 14), f.y + 10, 1, 2.4, { dir: Math.PI / 2, spread: 0.5, life: 50, size: 2 });
+      // While it burns it keeps the floor round it alight.
+      this.lampAt(f.x, f.y + 40, 150 * k * (0.75 + Math.random() * 0.5), { color: this.colours.fire, z: 50, of: f });
       if (--f.left <= 0) this.fires.splice(i, 1);
     }
     // Motes hanging in the evening light.
@@ -510,15 +592,53 @@ export class Particles {
         continue;
       }
     }
-    this.lamp.intensity *= 0.86;
-    if (this.lamp.intensity < 1) this.lamp.intensity = 0;
-    // A fire still burning keeps a little light on the floor.
-    const fire = this.fires[this.fires.length - 1];
-    if (fire) this.lampAt(fire.x, fire.y + 40, 90 * Math.min(1, fire.left / 120) * (0.8 + Math.random() * 0.4));
+    this.lamps.step();
+  }
+
+  /** The lamps, for the glow there is round each of them in the haze (Post.breathe). */
+  glows() {
+    return this.lamps.lamps.map(({ light, power }) => ({ at: light.position.toArray(), size: 26, light: light.color, power }));
+  }
+
+  /** `draw` the smoke and the soft lights once with something of each in it (warm.js). */
+  warm(draw) {
+    const meshes = this.haze.children.map((m) => [m, m.visible, m.geometry.instanceCount]);
+    for (const [m] of meshes) {
+      m.visible = true;
+      m.geometry.instanceCount = 1;
+    }
+    draw();
+    for (const [m, visible, count] of meshes) {
+      m.visible = visible;
+      m.geometry.instanceCount = count;
+    }
+  }
+
+  /**
+   * What lights the smoke: the same as everything else. `sun`, `front`: directional lights, `ambient`: the
+   * hemisphere light; `camera`: the ways are given in its own terms.
+   */
+  lit(camera, { sun, front, ambient }) {
+    const u = this.shared;
+    const way = (light, into) => into.copy(light.position).sub(light.target.position).normalize().transformDirection(camera.matrixWorldInverse);
+    way(sun, u.toSun.value);
+    way(front, u.toFront.value);
+    const full = (light, color, into) => into.copy(color).multiplyScalar(light.intensity);
+    full(sun, sun.color, u.sunlight.value);
+    full(front, front.color, u.frontlight.value);
+    full(ambient, ambient.color, u.skylight.value);
+    full(ambient, ambient.groundColor, u.groundlight.value);
+    u.shadow.value = sun.shadow.map?.texture ?? null;
+    u.toShadow.value = sun.shadow.matrix;
+    this.lamps.lamps.forEach(({ light }, i) => {
+      u.lampAt.value[i].set(light.position.x, light.position.y, light.position.z, light.distance);
+      full(light, light.color, u.lampLight.value[i]);
+    });
   }
 
   draw(alpha = 1) {
     for (const sheet of this.sheets()) sheet.draw(alpha);
+    this.lamps.draw();
     for (const r of this.rings) this.size(r, r.age - 1 + alpha);
   }
 }

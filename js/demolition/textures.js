@@ -42,7 +42,7 @@ function valueNoise(seed, cells) {
 }
 
 /** Several octaves of value noise. */
-function fbm(seed, cells, octaves = 4) {
+export function fbm(seed, cells, octaves = 4) {
   const layers = Array.from({ length: octaves }, (_, i) => valueNoise(seed + i * 101, cells << i));
   return (x, y) => {
     let sum = 0;

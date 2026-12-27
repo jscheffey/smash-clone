@@ -10,7 +10,10 @@ import { LIVERIES, buildJet } from './jet.js';
 import { sign } from './pier.js';
 import { morning, morningLight } from './morning.js';
 
-const SUN = [-0.42, 0.72, 0.56]; // from the scene toward the key light
+// From the scene toward the light that casts the shadows (behind and to the left, where the sun comes
+// up) and toward the one that lights what is turned to the camera, as on the Demolition Site.
+const SUN = [-0.62, 0.46, -0.64];
+const FRONT = [-0.3, 0.6, 0.74];
 const GROUND = -GATE.apron.top;
 const NOISE = `
   float aHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -369,14 +372,14 @@ export function buildWorld(THREE, renderer, scene, mats) {
   sun.position.set(...SUN.map((v) => v * 1600));
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -720, right: 760, top: 650, bottom: -560, near: 500, far: 2800 });
+  Object.assign(sun.shadow.camera, { left: -780, right: 780, top: 660, bottom: -640, near: 300, far: 2900 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 1.4;
-  const back = new THREE.DirectionalLight(0xffffff, 2);
-  back.position.set(-0.55, 0.3, -0.8);
+  const front = new THREE.DirectionalLight(0xffffff, 2);
+  front.position.set(...FRONT);
   const rim = new THREE.DirectionalLight(0xffffff, 1.7);
   rim.position.set(0.7, 0.45, -0.75);
-  scene.add(ambient, sun, back, rim);
+  scene.add(ambient, sun, front, rim);
 
   const slide = { gone: { value: 0 }, rush: { value: 0 } };
   const field = ground(THREE, slide);
@@ -389,7 +392,8 @@ export function buildWorld(THREE, renderer, scene, mats) {
   const range = hills(THREE, scene);
   const sky_ = clouds(THREE, mats, scene);
 
-  const world = { group, sun, sunDir: uniforms.sunDir.value, shafts: 0, night: 0.6, k: 0 };
+  const air = { sun, sunlight: [0, 0, 0], bank: { at: [0, 0, 0], reach: 1, light: [0, 0, 0] }, thick: 0, glow: 0, mist: [0, 0, 0], slab: [30, -640], lamps: [] };
+  const world = { group, sun, sunDir: uniforms.sunDir.value, shafts: 0, night: 0.6, k: 0, lights: { sun, front, ambient }, air };
   world.update = (clock, leaves, time, { gone, up, v }) => {
     const k = morning(clock, leaves, up);
     const light = morningLight(k);
@@ -398,10 +402,10 @@ export function buildWorld(THREE, renderer, scene, mats) {
     ambient.color.setRGB(...light.sky);
     ambient.groundColor.setRGB(...light.ground);
     ambient.intensity = light.ambient;
-    sun.color.setRGB(...light.key);
-    sun.intensity = light.keyPower;
-    back.color.setRGB(...light.back);
-    back.intensity = light.backPower;
+    sun.color.setRGB(...light.back);
+    sun.intensity = light.backPower;
+    front.color.setRGB(...light.key);
+    front.intensity = light.keyPower;
     rim.color.setRGB(...light.rim);
     rim.intensity = light.rimPower;
     scene.fog.color.setRGB(...light.hazeCool.map((c, i) => c * 0.6 + light.hazeWarm[i] * 0.4));
@@ -425,6 +429,10 @@ export function buildWorld(THREE, renderer, scene, mats) {
     }
     strip(gone, up);
     sky_(gone, up, light);
+    air.sunlight = light.back.map((v) => v * light.backPower);
+    air.thick = light.thick;
+    air.glow = 0.0006;
+    air.mist = light.hazeCool.map((v, i) => (v + light.hazeWarm[i]) * 0.5 * light.misty);
     world.shafts = light.shafts;
     world.night = Math.max(0, 0.75 - 1.4 * k);
     world.k = k;

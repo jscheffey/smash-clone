@@ -8,8 +8,13 @@ import { backdropUniforms, city, sky, sunDirection } from './city.js';
 import { daylight, evening, lampPower } from './daylight.js';
 import { canvas, seeded } from './textures.js';
 
-/** The key light's direction (from the scene toward it). */
-export const SUN = [-0.45, 0.68, 0.58];
+/**
+ * Where the light that casts the shadows comes from (from the scene toward it): behind the fight and to
+ * the left, where the sun goes down and the first bank of floodlights stands. So shadows come toward
+ * you, wet floors shine and everyone has a bright edge; what is turned to the camera has `front`.
+ */
+export const SUN = [-0.6, 0.5, -0.62];
+const FRONT = [-0.3, 0.55, 0.78];
 
 /** Reflections for the metalwork: a tiny copy of the sky with a couple of lamps in it. */
 export function environment(THREE, renderer, light, night) {
@@ -134,7 +139,7 @@ function frame(THREE, mats, group, lamps) {
   beam.metalness = 0.2;
   const slab = mats.concreteDark.clone();
   slab.color.set(0x66627a);
-  const steel = boxBatch(THREE, beam, { receive: true });
+  const steel = boxBatch(THREE, beam, { cast: true, receive: true });
   const rail = mats.steelYellow.clone();
   rail.color.set(0x8a7560);
   const rails = boxBatch(THREE, rail);
@@ -162,7 +167,7 @@ function frame(THREE, mats, group, lamps) {
         steel.add((a + b) / 2, y - 10, z + dz, b - a, 16, 5);
         steel.add((a + b) / 2, y - 20, z + dz, b - a, 6, 20);
       }
-      const s = box(THREE, b - a - 14, 14, 196, slab, (a + b) / 2, y + 8, z - 95, { cast: false });
+      const s = box(THREE, b - a - 14, 14, 196, slab, (a + b) / 2, y + 8, z - 95);
       if (R() > 0.25) group.add(s);
       // A guard rail along the open edge, or netting hung off it.
       if (R() < 0.6) {
@@ -388,14 +393,14 @@ export function buildWorld(THREE, renderer, scene, mats) {
   sun.position.set(SUN[0] * 1600, SUN[1] * 1600, SUN[2] * 1600);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -700, right: 700, top: 650, bottom: -560, near: 500, far: 2800 });
+  Object.assign(sun.shadow.camera, { left: -760, right: 760, top: 640, bottom: -640, near: 300, far: 2800 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 1.4;
   scene.add(sun);
-  // From behind: the sunset on one side of everyone, the sky (later a floodlight) on the other.
-  const back = new THREE.DirectionalLight(0xffffff, 2);
-  back.position.set(-0.55, 0.3, -0.8);
-  scene.add(back);
+  const front = new THREE.DirectionalLight(0xffffff, 2);
+  front.position.set(...FRONT);
+  scene.add(front);
+  // From behind on the other side: the sky, later the other bank of floodlights.
   const rim = new THREE.DirectionalLight(0xffffff, 1.7);
   rim.position.set(0.7, 0.45, -0.75);
   scene.add(rim);
@@ -422,7 +427,13 @@ export function buildWorld(THREE, renderer, scene, mats) {
   mergeStatic(THREE, group);
   const jib = fightingJib(THREE, mats, scene);
 
-  const world = { group, sun, jib, sunDir: uniforms.sunDir.value, shafts: 0, night: 0, lamps: 0 };
+  // The haze: what glows in it besides whatever has just gone off (Post.breathe).
+  const glows = [
+    ...[-1, 1].map((side) => ({ at: [side * 700, 430, -320], size: 60, light: new THREE.Color().setRGB(...FLOOD), power: 0 })),
+    ...[-190, 190].map((x) => ({ at: [x, -150, -100], size: 14, light: new THREE.Color(0xffa54a), power: 0 })),
+  ];
+  const air = { sun, sunlight: [0, 0, 0], bank: { at: glows[0].at, reach: 620, light: [0, 0, 0] }, thick: 0, glow: 0, mist: [0, 0, 0], slab: [30, -640], lamps: glows };
+  const world = { group, sun, jib, sunDir: uniforms.sunDir.value, shafts: 0, night: 0, lamps: 0, lights: { sun, front, ambient }, air };
   /**
    * The light `clock` frames into a match whose finale comes at `finale`. `time` runs the traffic
    * and clouds; `dip` (0..1) browns the floodlights out.
@@ -436,13 +447,13 @@ export function buildWorld(THREE, renderer, scene, mats) {
     ambient.color.setRGB(...light.sky);
     ambient.groundColor.setRGB(...light.ground);
     ambient.intensity = light.ambient;
-    // The left bank stands where the key light comes from, so its light takes over the shadows.
-    const flood = power[0] * 2.5;
-    const total = light.keyPower + flood;
-    sun.color.setRGB(...light.key.map((v, i) => (v * light.keyPower + FLOOD[i] * flood) / total));
+    // The left bank stands where the sun went down, so its light takes over the shadows.
+    const flood = power[0] * 4.2;
+    const total = light.backPower + flood;
+    sun.color.setRGB(...light.back.map((v, i) => (v * light.backPower + FLOOD[i] * flood) / total));
     sun.intensity = total;
-    back.color.setRGB(...light.back);
-    back.intensity = light.backPower;
+    front.color.setRGB(...light.key);
+    front.intensity = light.keyPower;
     const across = power[1] * 2.2;
     rim.color.setRGB(...light.rim.map((v, i) => (v * light.rimPower + FLOOD[i] * across) / (light.rimPower + across)));
     rim.intensity = light.rimPower + across;
@@ -458,6 +469,12 @@ export function buildWorld(THREE, renderer, scene, mats) {
     bulbs.emissiveIntensity = 2.5 + 2.5 * k;
     work.emissiveIntensity = 0.7 + 3.3 * k; // bright by day they would only pull the eye
     world.shafts = light.shafts;
+    air.sunlight = light.back.map((v) => v * light.backPower);
+    air.bank.light = FLOOD.map((v) => v * flood);
+    air.thick = light.thick;
+    air.glow = 0.00055 + 0.0004 * k;
+    air.mist = light.hazeCool.map((v, i) => (v + light.hazeWarm[i]) * 0.5 * light.misty);
+    glows.forEach((g, i) => (g.power = i < 2 ? power[i] * 420 : 40 + 110 * k));
     world.night = k;
     world.lamps = (power[0] + power[1]) / 2;
   };

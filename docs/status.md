@@ -443,3 +443,10 @@ Airport's 12.
 - Found on the way: tools/soak.js compared a hash that was nearly always 0, so its "identical" of PR 110 proved
   little. It compares the real one now, and they are.
 - Unchecked: how any of it feels in the hand, the sounds by ear, a real controller, a real graphics card, Safari.
+
+**The look of the 3D game (from 2026-12-26, in rounds):** John, after the round above: "Looks great, let's keep going. Be even more
+ambitious. I want it to look amazing". The picture only: no move, timing or collision changes. Judged from footage by Claude, not by John yet.
+- Fighters: baked creases and shadows, and cloth, skin, hair, metal, glass and leather that each take the light their own way
+  (js/materials3d.js, tools/shade.js); the blur of the far city no longer puts a halo round heads.
+- Light, both breakable stages: it comes from behind, so shadows fall toward you; haze with beams of light and shadows in it; smoke and
+  fire that are lit and cast in shadow; blows, blasts, fires and knockouts light what is round them; new colours for the sunset, the night and the morning.

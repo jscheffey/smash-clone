@@ -70,11 +70,15 @@ test('knocked out by nobody: nobody is credited, and damage counts for whoever h
 });
 
 test("a face's picture: black stays black, brighter is brighter, and nothing leaves 0..255", () => {
-  assert.equal(shown(0), 0);
+  assert.deepEqual(shown([0, 0, 0]), [0, 0, 0]);
   let last = -1;
   for (const v of [0, 0.02, 0.1, 0.3, 0.6, 1, 2]) {
-    assert.ok(Number.isInteger(shown(v)) && shown(v) > last, `${v}: ${shown(v)} after ${last}`);
-    last = shown(v);
+    const [r, g, b] = shown([v, v, v]);
+    assert.ok(Number.isInteger(r) && r > last && r === g && g === b, `${v}: ${r} after ${last}`);
+    last = r;
   }
-  assert.equal(shown(1000), 255);
+  assert.deepEqual(shown([1000, 1000, 1000]), [255, 255, 255]);
+  // A bright orange stays an orange.
+  const [r, g, b] = shown([3, 1, 0.1]);
+  assert.ok(r > g + 30 && g > b + 60, `${[r, g, b]}`);
 });

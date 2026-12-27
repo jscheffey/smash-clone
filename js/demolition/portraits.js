@@ -20,10 +20,20 @@ const ANYONE = { at: 0.7, tall: 0.7, round: 0.7 };
 
 const name = (view) => view.key + (view.alt ? '*' : '');
 
-/** One channel of the picture's light (linear) as the page shows it, 0..255: the same curve as post.js's. */
-export function shown(v) {
-  const c = Math.min(1, Math.max(0, (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14)));
-  return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const curve = (v) => clamp((v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14), 0, 1);
+
+/** The picture's light (linear r, g, b) as the page shows it, each 0..255: by the same curve as post.js's `toned`. */
+export function shown(rgb) {
+  const peak = Math.max(...rgb, 1e-4);
+  const white = curve(peak);
+  const pale = 0.75 * smooth(0.8, 1, white) * smooth(1, 8, peak);
+  return rgb.map((v) => {
+    const kept = (v / peak) * white * (1 - pale) + white * pale;
+    const c = curve(v) * 0.4 + kept * 0.6;
+    return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055));
+  });
 }
 
 export class Portraits {
@@ -115,8 +125,7 @@ export class Portraits {
         const to = (row * SIZE + i) * 4;
         const a = Math.min(1, raw[from + 3]);
         if (a <= 0) continue;
-        for (let k = 0; k < 3; k++) image.data[to + k] = shown(raw[from + k] / a);
-        image.data[to + 3] = Math.round(a * 255);
+        image.data.set([...shown([raw[from] / a, raw[from + 1] / a, raw[from + 2] / a]), Math.round(a * 255)], to);
       }
     }
     ctx.putImageData(image, 0, 0);

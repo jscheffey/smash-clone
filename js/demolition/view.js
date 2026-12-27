@@ -70,9 +70,9 @@ export class DemolitionView {
     this.buildStage(RAPIER);
     this.sun = this.world.sun;
     this.fighters = new Fighters(THREE, models, this.scene);
-    this.particles = new Particles(THREE, this.scene, this.mats);
-    this.swings = new Swings(THREE, this.scene);
     this.post = new Post(THREE, renderer);
+    this.particles = new Particles(THREE, this.scene, this.mats, this.post.drift);
+    this.swings = new Swings(THREE, this.scene);
     this.portraits = new Portraits(THREE, renderer, this.scene);
     this.gear = new Gear(THREE, this.scene); // shots, and what fighters leave on the stage
     this.v = new THREE.Vector3();
@@ -163,6 +163,7 @@ export class DemolitionView {
   async warm(game) {
     this.draw(game, 1);
     this.debris.warm();
+    this.particles.warm(() => this.post.smoke(this.particles, this.camera));
     await warm(this.THREE, this, {
       objects: [this.particles.spare, this.swings.spare],
       materials: [this.mats],
@@ -883,6 +884,8 @@ export class DemolitionView {
       const k = (w.age + alpha) / w.life;
       u.waves.value[i].set((this.v.x + 1) / 2, (this.v.y + 1) / 2, k * 0.55, w.strength * (1 - k));
     }
-    this.post.render(this.scene, this.camera, { sunDir: this.world.sunDir, shafts: this.world.shafts });
+    const { sunDir, shafts, lights, air } = this.world;
+    this.particles.lit(this.camera, lights);
+    this.post.render(this.scene, this.camera, { sunDir, shafts, particles: this.particles, air: { ...air, time: this.clock + alpha, lamps: [...this.particles.glows(), ...air.lamps] } });
   }
 }
