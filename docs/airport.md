@@ -67,21 +67,41 @@ at 30 s, 49%. Before the blast, the second run and a suitcase that stays put, th
 
 ## How it looks (cosmetic, js/airport/)
 
-`view.js` (`GateView`, extends `DemolitionView`) puts it together: `jet.js` (the jet, its paint; also
-the parked ones), `pier.js` (lounge, bridge, glass, board, belt, buggy, steps), `world.js` (sky, the
-airfield, which is painted by place in its shader so that it can slide for ever, terminal, runway
-lights, trees and hangars that come round again, hills, clouds), `morning.js` (the light: a dark blue hour
-with the lamps on, gold as the sun comes up, white above the clouds, by the match clock and height; the shadows, haze
-and lamps work as on the Demolition Site: "Where the light comes from" in [demolition.md](demolition.md)), `luggage.js` (suitcases, bags, the vending
-machine), `chute.js` (the slide, bent afresh every frame, and its box), `rubble.js` (glass, panels, clothes), `framing.js`, `audio.js`.
+`view.js` (`GateView`, extends `DemolitionView`) puts it together.
 
+| File | What it draws |
+|---|---|
+| `jet.js` | the jet, painted and lofted: `fuselage`, `aerofoil` wings, cowls, fans, wheels, lamps; also the parked ones (`simple`) |
+| `pier.js` | the lounge (oak roof and battens, terrazzo, posters, furniture), the baggage hall under it, the bridge, the glass, board, belt, buggy, steps |
+| `prints.js` | what is painted on canvases for it: the departures board, signs, posters, terrazzo, oak, ribbed metal |
+| `terminal.js` | what stands behind the gate: the concourse with people in it, the tower, parked jets, trucks, masts, taxiway lights |
+| `world.js` | the sky, the airfield, the light, what shiny things reflect, and what goes by when |
+| `fields.js` | the runway side: trees, hangars, signs, a windsock, edge lights, hills, morning mist |
+| `clouds.js` | the clouds it climbs through, and the shreds of them that go by close at hand |
+| `morning.js` | the light, by the match clock and the height: a dark blue hour with the lamps on, gold as the sun comes up, deep blue over a gold horizon above the clouds |
+| `luggage.js`, `chute.js`, `rubble.js`, `framing.js`, `audio.js` | suitcases, bags and the vending machine; the slide, bent afresh every frame, and its box; glass, panels, clothes; the camera; the sounds |
+
+Shadows, haze and lamps work as on the Demolition Site: "Where the light comes from" in [demolition.md](demolition.md).
+
+- **The jet's paint** is one picture of its colours and one of what it is made of (bumps, roughness, bare metal). Along a hull `v` runs from
+  the crest (0) to underneath (1), the same on both sides, so that words read the right way round on each. What bare metal shows is an
+  environment with a dark floor, a bright edge and lamps in it (`environment`, ../demolition/world.js): without those it looks brown or black.
+  world.js has three: the wet apron before dawn, the runway by day, the tops of the clouds.
+- **People in the concourse** are not models. `HALL` (terminal.js) follows each line of sight through the glass into a hall that is only numbers:
+  lamps, shops, a polished floor, three rows of people. It costs the pixels it covers and nothing else.
+- **The airfield is painted by place in its shader** (`ground`, world.js), so that it can slide for ever. The rain of the night stands in
+  puddles, which the mirror pass fills (`ripples`: stiller than the Demolition Site's); as the jet speeds up they draw out into streaks (`rush`).
+- **The clouds** are followed along each line of sight (ray marching) through a block of noise, in a picture a third of the size, and laid
+  behind everything solid. A swell 900 wu thick, and towers out of it. They are the dearest thing in the picture, so they are only drawn from
+  `CLOUDS.from` up, which must stay above the height of the roof at the gate (tests/airport-look.test.js). How deep in them the jet is,
+  `inside`, also thickens the haze and brings in the shreds. The ground is taken away once it can't be seen again (`below`).
 - The tail engine is toed out toward the camera, so that its mouth, fan and warning light can be seen
-  from the side. The collision doesn't know.
+  from the side. The collision doesn't know. Fast fans fade into a blur (`whirl`), and running engines glow behind (`hot`).
 - A fighter in the engine is not drawn; the casing bulges as they go through.
 - Nothing is written on screen during a fight. The words on the scenery are signs.
-- Draw calls: about 310 at high quality. The engines share one set of materials (`metals`, jet.js) so that
-  they are drawn together. The lounge's lamps move with it but are never hidden: see Smooth running in
-  [demolition.md](demolition.md).
+- Everything in the air goes by with the wind once the jet moves (`shove`, `WIND`), and streaks point the way they really go (`blown`, particles.js).
+- Draw calls: about 390 at the gate at high quality, 210 on the runway, 115 above the clouds. Things that stand still are merged by material
+  (`mergeStatic`, `fuse`). The lounge's three lamps move with it but are never hidden: see Smooth running in [demolition.md](demolition.md).
 
 ## Not checked
 

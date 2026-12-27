@@ -3,6 +3,7 @@
 import { DemolitionView } from '../demolition/view.js';
 import { propAlarms } from '../demolition/alive.js';
 import { PROPS } from '../demolition/props.js';
+import { STEPS } from '../demolition/steady.js';
 import { BUGGY } from './buggy.js';
 import { Chute } from './chute.js';
 import { ENGINE, blastAt, pullAt } from './engine.js';
@@ -19,6 +20,11 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 const MOUTH = { x: GATE.engine.right, y: -GATE.engine.top / 2 };
 const NOTHING = { x: 0, y: 0, lean: 0 };
+const WHEELS = [[236, 58], [236, -58], [452, 0]]; // where they stand (jet.js): x, z
+const WIND = 0.72; // how much of the jet's speed the air about it goes by with
+const TIP = [206, -86, 186]; // of the near wing
+/** How much of a blur a fan's blades are, turning `rate` a step. */
+const blur = (rate) => clamp((rate - 0.1) / 0.26, 0, 1);
 
 /** The wind on a fighter: into the engine, out of the back of it, or the jet's own speed. It all blows to the left. */
 const windOn = (f, st) => -Math.max(pullAt(st, f.x, f.y), blastAt(st, f.x, f.y), st.roll.v * 0.16);
@@ -47,9 +53,29 @@ export class GateView extends DemolitionView {
     this.gust = 0; // how hard the blast blows in the lounge, 0..1
   }
 
-  /** A clear morning. */
+  /** A clear morning, but for the clouds on the way up. */
   buildWeather() {
+    this.world.clouds.near(this.particles.haze, this.particles.shared);
     return null;
+  }
+
+  /** ...but there are clouds to climb through. */
+  drawWeather(game, alpha) {
+    super.drawWeather(game, alpha);
+    const { clouds, light, sunDir } = this.world;
+    const { gone, up } = this.drawn(game.site, alpha);
+    clouds.draw(this.renderer, this.camera, { light, sunDir, gone, up: up + GATE.apron.top });
+  }
+
+  async warm(game) {
+    await super.warm(game);
+    this.world.clouds.warm(this.renderer, () => this.post.smoke(this.particles, this.camera));
+  }
+
+  resize(w, h, dpr) {
+    super.resize(w, h, dpr);
+    const { main } = this.post.targets;
+    this.world.clouds.resize(main.width, main.height, STEPS[this.level].detail);
   }
 
   /** Where the airport is, `alpha` through the last step: { gone, up, v }. */
@@ -96,7 +122,7 @@ export class GateView extends DemolitionView {
     this.rate += (Math.max(full, rolling) - this.rate) * 0.12;
     this.spin += this.rate;
     if (engine.mode === 'pull') {
-      this.inflow(engine);
+      this.inflow(engine, roll.v * WIND);
       this.outflow(game.site);
     }
     const inside = engine.mode === 'pull' && !roll.gone && game.site.glass[1].some((hp) => hp <= 0);
@@ -114,17 +140,19 @@ export class GateView extends DemolitionView {
   }
 
   /** The air going into the engine: streaks off the roof, bending in to the mouth, and out behind. */
-  inflow(engine) {
+  inflow(engine, wind) {
     const p = this.particles;
     const on = Math.min(1, engine.t / 30);
     for (let i = 0; i < 6; i++) {
       if (Math.random() > on) continue;
       const far = rand(90, ENGINE.reach);
       const y = rand(-2, 170);
-      const life = rand(14, 24);
+      // (The jet's own speed brings it there sooner: it must not come out at the back.)
+      const slow = rand(14, 24);
+      const life = Math.max(4, Math.min(slow, (0.95 * far) / (far / slow + wind)));
       const aim = rand(24, 88);
       p.emit(p.spark, {
-        x: MOUTH.x + far, y, z: rand(-60, 60), vx: (-far / life) * 0.55, vy: ((aim - y) / life) * 0.9,
+        x: MOUTH.x + far, y, z: rand(-60, 60), vx: (-far / slow) * 0.55, vy: ((aim - y) / life) * 0.9,
         from: 3.4, to: 1.8, life, color: this.white, alpha: 0.7 * on, drag: 1.05, stretch: 4.2, rise: 5, fade: 0.5, spin: 0,
       });
     }
@@ -165,18 +193,15 @@ export class GateView extends DemolitionView {
   slipstream(game, roll) {
     const p = this.particles;
     const { v } = roll;
-    for (const sheet of [p.smoke, p.light, p.spark]) sheet.shove -= v * 0.72;
+    for (const sheet of [p.smoke, p.light, p.spark]) sheet.shove -= v * WIND;
     const fast = clamp((v - 6) / 18, 0, 1);
     if (roll.up < 60) {
-      if (fast > 0 && Math.random() < 0.5 * fast) p.emit(p.smoke, { x: rand(200, 250), y: -GATE.apron.top + 6, z: rand(20, 90), vx: 0, vy: rand(0.2, 1.6), from: 12, to: rand(40, 80), life: 34, alpha: 0.32, color: this.haze, drag: 1 });
+      // Off the wet runway, behind every wheel.
+      for (const [x, z] of WHEELS) if (Math.random() < 1.2 * fast) p.emit(p.smoke, { x: x - rand(20, 34), y: -GATE.apron.top + 9, z: z + rand(-12, 12), vx: rand(0, 4), vy: rand(0.4, 1.5), from: 24, to: rand(70, 120), life: rand(16, 28), alpha: 0.2 * fast, color: this.haze, drag: 0.98, gravity: 0.03, rise: 5, rag: 0.8 });
       this.shake(0.03 * fast);
-    }
+    } else if (roll.up < 2600) p.emit(p.smoke, { x: TIP[0] - 12, y: TIP[1], z: TIP[2], vx: 0, vy: 0, from: 5, to: 22, life: 26, stretch: 5, alpha: 0.26 * clamp((roll.up - 60) / 200, 0, 1) * clamp((2600 - roll.up) / 600, 0, 1), color: this.white, drag: 1, spin: 0, rise: 3 }); // (damp air wrung out off the end of the wing)
     // Thin streaks of wind over the roof.
     if (Math.random() < 0.55 * fast) p.emit(p.spark, { x: rand(420, 760), y: rand(4, 300), z: rand(-120, 70), vx: -8, vy: rand(-0.2, 0.2), from: 1.7, to: 1.2, life: rand(26, 44), color: this.white, alpha: 0.2, drag: 1, stretch: 7, rise: 8, fade: 0.6, spin: 0 });
-    if (roll.mode === 'air' && roll.up > 700 && roll.up < 3400 && game.frame % 9 === 0) {
-      // Through the clouds: wisps go by close at hand.
-      p.emit(p.smoke, { x: 820, y: rand(-360, 340), z: rand(-240, -110), vx: -6, from: 130, to: 240, life: 60, alpha: 0.26, color: this.white, drag: 1, rise: 14 });
-    }
   }
 
   // ---- Drawing ------------------------------------------------------------------------------------
@@ -192,7 +217,13 @@ export class GateView extends DemolitionView {
     const { jet } = this;
     const spin = this.spin + this.rate * alpha;
     jet.fans[0].rotation.x = spin;
-    jet.fans[1].rotation.x = jet.fans[2].rotation.x = roll.mode === 'gate' ? spin * 0.1 : spin * 1.1;
+    const gear = roll.mode === 'gate' ? 0.1 : 1.1; // the other two hardly turn before it leaves
+    jet.fans[1].rotation.x = jet.fans[2].rotation.x = spin * gear;
+    jet.pod.whirl.opacity = blur(this.rate);
+    jet.sides[0].whirl.opacity = blur(this.rate * gear);
+    for (const { disc } of [jet.pod, ...jet.sides]) disc.rotation.z = spin * 0.11;
+    jet.pod.hot.emissiveIntensity = 2.6 * clamp(this.rate / 0.5, 0, 1) ** 2;
+    jet.sides[0].hot.emissiveIntensity = 2.6 * clamp((this.rate * gear) / 0.5, 0, 1) ** 2;
     for (const w of jet.wheels) w.rotation.z = -(at.gone / 17) % (Math.PI * 2);
     // Up come the wheels.
     const up = clamp((at.up - 120) / 420, 0, 1);
@@ -202,6 +233,10 @@ export class GateView extends DemolitionView {
     // The beacon goes round while an engine runs; the mouth glows with what is coming.
     const live = roll.mode !== 'gate' || engine.mode === 'warn' || engine.mode === 'pull';
     jet.beacon.emissiveIntensity = live ? (Math.sin(t * 0.2) > 0.55 ? 9 : 0.5) : 0.5;
+    const beat = t % 80; // two quick flashes, and a wait
+    jet.strobe.emissiveIntensity = live && (beat < 3 || (beat > 9 && beat < 12)) ? 14 : 0.4;
+    jet.ahead.emissiveIntensity = roll.mode === 'gate' ? 0 : 6;
+    jet.fin.emissiveIntensity = 0.4 * Math.max(0, 1 - 1.5 * this.world.k); // the lamps on the flower
     const warn = engine.mode === 'warn' ? (0.35 + 0.65 * (engine.t / ENGINE.warn)) * (0.6 + 0.4 * Math.sin(t * 0.35)) : engine.mode === 'pull' ? 0.9 + 0.1 * Math.sin(t) : engine.choked > 60 ? 0.8 * Math.random() : 0;
     jet.throat.emissive.setRGB(1, engine.mode === 'pull' ? 0.16 : 0.42, 0.04);
     jet.throat.emissiveIntensity = warn * 2.6;

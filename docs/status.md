@@ -452,3 +452,5 @@ ambitious. I want it to look amazing". The picture only: no move, timing or coll
   fire that are lit and cast in shadow; blows, blasts, fires and knockouts light what is round them; new colours for the sunset, the night and the morning.
 - The Demolition Site's storm: cloud, wind and rain come in as night falls, the floor floods into a mirror, everything and everybody gets
   wet, lightning, one of which strikes the crane that then falls. Picture and sound only (js/demolition/storm.js, rain.js).
+- The Airport: an oak and terrazzo lounge, a jet of painted and bare metal with proper wings and fans, a terminal with people in it, a
+  wet apron that mirrors the lamps, trees, hangars and mist along the runway, and real clouds to climb through into the sunrise.

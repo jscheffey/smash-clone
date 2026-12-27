@@ -123,7 +123,7 @@ const mirror = `
   uniform mat4 toWorld;
   uniform int taps;
   uniform float grow; // each stride this much longer than the last
-  uniform float laid, rain, rainTime;
+  uniform float laid, rain, rainTime, calm;
   varying vec2 vUv;
   ${RINGS}
   float ripple(vec2 p) { return sin(p.x * 0.09 + sin(p.y * 0.13) * 1.7) * sin(p.y * 0.17 + sin(p.x * 0.05) * 2.3); }
@@ -134,7 +134,7 @@ const mirror = `
     float d = away(vUv);
     vec3 p = place(vUv, d);
     vec3 w = (toWorld * vec4(p, 1.0)).xyz;
-    vec3 up = vec3(ripple(w.xz) * 0.012, 1.0, ripple(w.zx * 1.3) * 0.012);
+    vec3 up = vec3(ripple(w.xz) * 0.012 * calm, 1.0, ripple(w.zx * 1.3) * 0.012 * calm);
     if (rain > 0.0) up.xz += rings(w.xz, rainTime) * rain * 0.05;
     vec3 n = normalize((vec4(up, 0.0) * toWorld).xyz); // the inverse of a turn is its transpose
     vec3 r = reflect(normalize(p), n);
@@ -363,7 +363,7 @@ export class Post {
     this.eye = { depth: { value: null }, lens: { value: new THREE.Vector2() }, near: { value: 10 }, far: { value: 20000 } };
     this.occlusion = material(occlusion, { ...this.eye, texel: { value: new THREE.Vector2() }, reach: { value: 34 }, limit: { value: 2200 }, taps: { value: 12 } });
     this.smooth = material(smooth4, { map: { value: null }, texel: { value: new THREE.Vector2() } });
-    this.mirror = material(mirror, { ...this.eye, scene: { value: null }, toWorld: { value: new THREE.Matrix4() }, taps: { value: 26 }, grow: { value: 1.22 }, over: this.over, laid: this.laid, rain: RAIN, rainTime: RAIN_TIME });
+    this.mirror = material(mirror, { ...this.eye, scene: { value: null }, toWorld: { value: new THREE.Matrix4() }, taps: { value: 26 }, grow: { value: 1.22 }, over: this.over, laid: this.laid, rain: RAIN, rainTime: RAIN_TIME, calm: { value: 1 } });
     this.sunlit = material(sunlit, { ...this.eye, scene: { value: null }, sun: { value: new THREE.Vector2() }, aspect: { value: 1 } });
     this.smear = material(smear, { map: { value: null }, sun: { value: new THREE.Vector2() }, reach: { value: 0.55 } }, { defines: { TAPS: 14 } });
     this.behind = material(behind, { ...this.eye, scene: { value: null }, focus: this.focus, texel: { value: new THREE.Vector2() } });
@@ -379,6 +379,7 @@ export class Post {
     this.sun = new THREE.Vector3();
     this.samples = 4;
     this.levels = 5;
+    this.dof = 0.8;
     this.detail = 2; // 0 plain, 1 some, 2 all of the depth passes
     this.targets = null;
   }
@@ -391,7 +392,7 @@ export class Post {
     this.occlusion.uniforms.taps.value = detail > 1 ? 12 : 8;
     this.mirror.uniforms.taps.value = detail > 1 ? 26 : 16;
     this.mirror.uniforms.grow.value = detail > 1 ? 1.22 : 1.42;
-    this.composite.uniforms.dof.value = dof;
+    this.dof = dof;
     this.lensed.uniforms.taps.value = detail > 1 ? 22 : 11;
     this.haze.uniforms.taps.value = detail > 1 ? 16 : 12;
     if (this.width) this.resize(this.width, this.height, true);
@@ -577,8 +578,11 @@ export class Post {
     u.sunAt.value.set(x, y);
   }
 
-  render(scene, camera, { sunDir = [0, 0, -1], shafts = 0, particles = null, air = null } = {}) {
+  /** `crisp`: how little of what is far off is blurred, 0 (all of it) to 1. `ripples`: how unquiet the puddles are. */
+  render(scene, camera, { sunDir = [0, 0, -1], shafts = 0, particles = null, air = null, crisp = 0, ripples = 1 } = {}) {
     const { main, chain } = this.targets;
+    this.mirror.uniforms.calm.value = ripples;
+    this.composite.uniforms.dof.value = this.dof * (1 - crisp);
     const r = this.renderer;
     r.setRenderTarget(main);
     r.render(scene, camera);

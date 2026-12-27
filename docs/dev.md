@@ -83,6 +83,7 @@ tests/demolition-light.test.js  the lamps blasts and blows light (always as many
 tests/demolition-props.test.js  its drums, blocks and lumps: lifting, throwing, catching, dropping, CPUs using them, rollback and netplay
 tests/demolition-practice.test.js  its practice mode: every listed move comes out by the keys shown, the site mends, the dummy resets
 tests/airport.test.js  the Airport: glass, the engine, the buggy, the take-off, its light and framing, rollback and online
+tests/airport-look.test.js  its clouds: only drawn off the ground, through them once without a jolt; rounded boxes the right size and the right way out
 tests/airborne.test.js    how the 3D fighters look in the air: from push off to landing without a still pose, leaps, the tucked second jump
 tests/evade.test.js    how the 3D fighters roll, dodge, hang and climb, on the real models: on the floor all the way round, hands on the corner, the foot that stays up
 tests/demolition-reeling.test.js  how a body takes a hit there, on the real models: gives where struck, no other pose for a frame, stays with the fighter (over a brink too), gets up once

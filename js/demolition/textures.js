@@ -491,6 +491,24 @@ export function wet(material, { amount = 1, edge = 0 } = {}) {
   return material;
 }
 
+/**
+ * Polish a floor: the fight is mirrored in it (post.js), the more the lower the angle it is seen at. Only
+ * where it faces up, or it would mirror its own edges.
+ */
+export function polished(material, amount = 0.7) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.polish = { value: amount };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float polish;')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        float graze = 1.0 - max(dot(normalize(vViewPosition), nonPerturbedNormal), 0.0);
+        float level = smoothstep(0.9, 0.98, dot(nonPerturbedNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+        gl_FragColor.a = 1.0 - polish * level * (0.12 + 0.88 * pow(graze, 3.0)) * (1.0 - 0.7 * smoothstep(0.3, 0.9, roughnessFactor));`);
+  };
+  material.customProgramCacheKey = () => 'polished';
+  return material;
+}
+
 /** Something out in the storm: darker for the water it drinks, and it shines, with puddles on whatever is level. */
 function weathered(material) {
   material.onBeforeCompile = (shader) => {

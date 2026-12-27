@@ -16,11 +16,16 @@ import { canvas, seeded } from './textures.js';
 export const SUN = [-0.6, 0.5, -0.62];
 const FRONT = [-0.3, 0.55, 0.78];
 
-/** Reflections for the metalwork: a tiny copy of the sky with a couple of lamps in it. */
-export function environment(THREE, renderer, light, night) {
+/**
+ * Reflections for the metalwork: a tiny copy of the sky with a couple of lamps in it. `floor`: the colours
+ * of what is underfoot, right below and far off, if that is to be seen in it too; `strips`: long lamps, [x, y, z, w, h, colour, power];
+ * `high`: from above the clouds.
+ */
+export function environment(THREE, renderer, light, night, { floor = null, strips = [], high = 0 } = {}) {
   const scene = new THREE.Scene();
   const uniforms = backdropUniforms(THREE);
   paintBackdrop(uniforms, light);
+  uniforms.high.value = high;
   const dome = sky(THREE, uniforms);
   dome.scale.setScalar(0.01);
   scene.add(dome);
@@ -35,6 +40,23 @@ export function environment(THREE, renderer, light, night) {
   } else {
     lamp(-30, 45, 40, 0xffd2a0, 6);
     lamp(50, 25, 10, 0x9ab4ff, 3);
+  }
+  if (floor) {
+    // Wet or not, the further off it is the more of the sky there is in it.
+    const [near, far] = floor;
+    const geo = new THREE.CircleGeometry(88, 48, 0, Math.PI * 2);
+    const tint = [near, ...Array.from({ length: geo.attributes.position.count - 1 }, () => far)].flat();
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+    const ground = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -9;
+    scene.add(ground);
+  }
+  for (const [x, y, z, w, h, color, k] of strips) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide }));
+    strip.position.set(x, y, z);
+    strip.lookAt(0, 0, 0);
+    scene.add(strip);
   }
   const pmrem = new THREE.PMREMGenerator(renderer);
   const target = pmrem.fromScene(scene, 0.04);

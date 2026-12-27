@@ -914,6 +914,6 @@ export class DemolitionView {
     }
     const { sunDir, shafts, lights, air } = this.world;
     this.particles.lit(this.camera, lights);
-    this.post.render(this.scene, this.camera, { sunDir, shafts, particles: this.particles, air: { ...air, time: this.clock + alpha, lamps: [...this.particles.glows(), ...air.lamps] } });
+    this.post.render(this.scene, this.camera, { sunDir, shafts, particles: this.particles, air: { ...air, time: this.clock + alpha, lamps: [...this.particles.glows(), ...air.lamps] }, crisp: this.world.crisp, ripples: this.world.ripples });
   }
 }
