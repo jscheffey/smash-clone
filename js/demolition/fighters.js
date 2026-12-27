@@ -1,7 +1,7 @@
 // The fighters: their skinned models posed as ?render=3d poses them (model3d.js), with a floppy
 // body (reeling.js) taking over while one is struck, held, thrown or limp, a shield bubble, a player-colour ring on the
 // floor below and the smear trails off their attacks. Cosmetic only: reads the game.
-import { layoutOf, looksLike } from '../figure.js';
+import { inOtherColours, layoutOf, looksLike } from '../figure.js';
 import { CHEER_RATE } from '../anim3d.js';
 import { shudder, throwing } from '../grapple3d.js';
 import { FighterModel, MODEL_HEIGHT } from '../model3d.js';
@@ -266,8 +266,7 @@ export class Fighters {
     let v = this.views.get(f.id);
     if (!v) {
       // A mirror match: the second of the same character wears the other colours.
-      const alt = game.fighters.some((o) => o.slot < f.slot && looksLike(o.p) === looksLike(f.p));
-      this.views.set(f.id, (v = new FighterView(this.THREE, this.models, f, this.scene, alt, this.edge, this.own)));
+      this.views.set(f.id, (v = new FighterView(this.THREE, this.models, f, this.scene, inOtherColours(f, game.fighters), this.edge, this.own)));
     }
     return v;
   }

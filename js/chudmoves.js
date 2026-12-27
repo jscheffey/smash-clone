@@ -162,6 +162,40 @@ export const TRACKS = {
 };
 TRACKS.shoulderDash = TRACKS.sspecial;
 
+// Sunday Punch, his super: one hand picks out who it is for while the other arm goes round like a
+// propeller, faster and faster, and then all of him goes in behind it. (His fist swells: models3d.js.)
+const TURNS = 5;
+const ROUND = PI * 2 * TURNS;
+const PLANTED = { footNx: -0.34, footNy: 0, footNp: 0, footFx: 0.44, footFy: 0, footFp: 0 };
+const mill = Array.from({ length: TURNS * 4 }, (_, i) => {
+  const k = (i + 1) / (TURNS * 4);
+  const over = i % 4 < 2 ? 1 : -1; // the arm's weight pulls him forward as it goes over, and back under
+  return ['w', 0.14 + 0.7 * Math.pow(k, 0.6), {
+    armN: B + ROUND * k, bendN: 0.12, growN: 1.05 + 0.3 * k, outN: 0.35, twist: -0.42 - 0.12 * over * k, lean: -0.1 + 0.07 * over * k,
+    hipX: -0.06 + 0.05 * over * k, hipY: 0.79 + 0.025 * over * k,
+  }];
+});
+/** How far his fist has swollen up behind it, 0 to 1, on `frame` of it: and it takes a while to go down again. */
+export function swollen(move, frame) {
+  if (!move?.super) return 0;
+  const { spend } = move;
+  if (frame <= spend) return Math.max(0, (frame - 8) / (spend - 8));
+  const k = Math.min(1, (frame - spend) / 34);
+  return (1 - k) * (1 + 0.3 * Math.sin(k * 14));
+}
+TRACKS.super = [
+  ['w', 0, {}],
+  ['w', 0.07, { hipY: 0.9, hipX: -0.04, footNy: 0.1, footFy: 0.08, armF: F - 0.5, bendF: 0.3 }], // hops his feet apart
+  ['w', 0.14, { ...PLANTED, armN: B, bendN: 0.2, armF: F - 0.06, bendF: 0.06, growF: 1.12, outF: 0.1, hipY: 0.77, hipX: -0.05, lean: -0.08, twist: -0.45, nod: 0.12 }],
+  ...mill,
+  ['w', 0.93, { armN: B + 0.25 + ROUND, bendN: 0.7, hipY: 0.7, hipX: -0.24, twist: -1.2, lean: -0.24, armF: F - 0.12, footFx: 0.38, footFy: 0.12, nod: 0.16 }],
+  ['w', 1, { armN: 2 * PI - 0.02 + ROUND, bendN: 0.02, growN: 1.55, outN: 0.2, twist: 0.65, hipTwist: 0.4, lean: 0.52, hipX: 0.36, hipY: 0.7, armF: B - 0.35, bendF: 0.7, growF: 1, outF: 0.6, footFx: 0.62, footFy: 0, footNx: -0.5, footNp: -0.8, nod: -0.12 }],
+  ['a', 1, { lean: 0.6, hipX: 0.4 }],
+  ['r', 0.35, { lean: 0.55, growN: 1.4 }], // and there he stays, admiring it
+  ['r', 0.62, { armN: 2 * PI + 0.5 + ROUND, bendN: 0.7, growN: 1.05, lean: 0.24, twist: 0.4, hipX: 0.14, hipY: 0.78, footNp: -0.3, armF: B - 0.8 }],
+  ['r', 1, { ...GUARD, armN: 2 * PI + GUARD.armN + ROUND }],
+];
+
 // Aerials start from and settle back to a loose tuck.
 const air = (keys) => [['w', 0, { ...AIR }], ...keys, ['r', 1, { ...AIR }]];
 Object.assign(TRACKS, {

@@ -3,6 +3,8 @@
 // when his hair is charged. His attacks' key poses are in professormoves.js. Pure and cosmetic.
 import { Animator } from './anim3d.js';
 import { GUARD, PROFESSOR_MOVES } from './professormoves.js';
+import { BOX } from './superprops3d.js';
+import { boxGrowth, boxTicks } from './supers.js';
 
 const PI = Math.PI;
 const DOWN = PI / 2;
@@ -66,6 +68,25 @@ export class ProfessorAnimator extends Animator {
     }
   }
 
+  /** The box in his hands: further apart as it swells, and himself further away, and jumping at every tick. */
+  hug(T, f, t) {
+    const { box } = f.move;
+    const grown = boxGrowth(box, f.boxed);
+    const start = boxTicks(box, f.boxed) || boxTicks(box, f.boxed - 1) ? 1 : 0;
+    const wide = ((BOX.big - BOX.small) / 2) * grown;
+    const shake = 0.03 * grown * grown;
+    T.gz += wide * 0.8;
+    T.hz -= wide * 0.8;
+    T.gx += Math.sin(t * 2.7) * shake;
+    T.hx += Math.sin(t * 2.7 + 1) * shake;
+    T.gy += 0.03 * start - 0.05 * grown;
+    T.hy += 0.03 * start - 0.05 * grown;
+    T.lean -= 0.16 * grown + 0.05 * start;
+    T.hipX -= 0.05 * grown;
+    T.hipY -= 0.03 * grown;
+    T.footNx -= 0.1 * grown;
+  }
+
   targets(f, L, t, extra, rag, roll) {
     const out = super.targets(f, L, t, extra, rag, roll);
     const { target: T, springs } = out;
@@ -74,7 +95,8 @@ export class ProfessorAnimator extends Animator {
     if (keyed) {
       if (f.charging) {
         T.gy += Math.sin(t * 1.7) * 0.015;
-        if (f.moveId === 'down') {
+        if (f.boxed !== null && f.move.box) this.hug(T, f, t);
+        else if (f.moveId === 'down') {
           // Scuffing his soles on the carpet.
           T.footNx += Math.sin(t * 0.9) * 0.13;
           T.footFx -= Math.sin(t * 0.9) * 0.13;

@@ -3129,6 +3129,7 @@ CHARACTERS.professor = withBodyBoxes({
       super: true,
       frames: 62,
       box: { at: 20, max: 190, fire: 24, from: 75, to: 235, grow: 130, weak: 0.4, safe: 50, luck: [0.02, 0.2], every: [26, 8] },
+      prop: 'box',
       pose: 'shoot',
     },
   },

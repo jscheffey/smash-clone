@@ -4,7 +4,7 @@
 // bobblehead art (`art`, or the roster key).
 import { Animator, CHUD_BODY } from './anim3d.js';
 import { CLIPS_URL, loadClips } from './chudclips.js';
-import { CHUD_MOVES } from './chudmoves.js';
+import { CHUD_MOVES, swollen } from './chudmoves.js';
 import { JuiceAnimator } from './juiceanim.js';
 import { JuiceGauge } from './juicegauge.js';
 import { loadGlb } from './model3d.js';
@@ -24,6 +24,11 @@ export const MODELS_3D = {
     clips: CLIPS_URL, // hand-animated run, guard, jab and more (chudclips.js)
     animator: () => new Animator({ body: CHUD_BODY, moves: CHUD_MOVES }),
     riseSpin: 0.7,
+    // The fist of his super.
+    finish(model, world, c, f, alpha) {
+      const move = f.state === 'attack' ? f.move : null;
+      model.bones.handR.scale.setScalar(1 + 1.5 * swollen(move, f.stateFrame + (f.frozen || f.hitpause > 0 ? 0 : alpha)));
+    },
     stuff: { star: 'gold', glove: 'suede', shoe: 'suede' }, // what a region is made of, where its name doesn't say (materials3d.js)
     // Second-slot (P2, P4) colours by region, as sRGB hex: an orange jacket so a mirror match reads.
     alt: { jacket: 0xd9771f, trim: 0x9a4f10, star: 0xd9771f, glovedark: 0xd9771f },

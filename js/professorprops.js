@@ -1,11 +1,13 @@
 // What the Professor's skinned mesh can't do (?render=3d only): both fists brought to where the poses say,
-// what he fights with (erasers, a pendulum, a light bulb, moons, a violin and its bow, papers, chalk
-// and a pile of books) and his hair, which has a joint of its own and grows and crackles as it charges.
+// what he fights with (erasers, a pendulum, a light bulb, moons, a violin and its bow, papers, chalk,
+// a pile of books and a box that ticks) and his hair, which has a joint of its own and grows and crackles as it charges.
 // In model units, unless it says otherwise. Cosmetic: it only reads the fighter.
 import { writtenFrame } from './retime.js';
 import { HandReach, STRETCH } from './handreach.js';
 import { dressPlain } from './materials3d.js';
 import { steamTexture } from './napoleonprops.js';
+import { BOX, SealedBox } from './superprops3d.js';
+import { boxGrowth, boxTicks } from './supers.js';
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -184,6 +186,8 @@ export class ProfessorProps extends HandReach {
       this.pile.add(b);
     }
 
+    this.sealed = new SealedBox(THREE, this.air);
+
     // Chalk dust.
     const map = steamTexture(THREE);
     this.dust = Array.from({ length: 9 }, () => {
@@ -195,7 +199,7 @@ export class ProfessorProps extends HandReach {
     // Sparks: round his hair, and along the floor.
     this.crackle = Array.from({ length: 6 }, () => new Spark(THREE, this.blue, model.bones.head, 7));
     this.floor = Array.from({ length: 8 }, () => new Spark(THREE, this.blue, this.air, 10));
-    this.loose = [this.bobOn, this.lamp, this.shine, ...this.shards, ...this.balls, this.track, ...this.sheets, this.pile, ...this.dust, ...this.floor.map((s) => s.mesh)];
+    this.loose = [this.bobOn, this.lamp, this.shine, ...this.shards, ...this.balls, this.track, ...this.sheets, this.pile, this.sealed.root, ...this.dust, ...this.floor.map((s) => s.mesh)];
     for (const o of this.loose) o.visible = false;
   }
 
@@ -377,6 +381,29 @@ export class ProfessorProps extends HandReach {
     const up = frame < from ? 1 : 1 - k * k;
     this.pile.position.set(this.load, 0.34 + up * 1.5, 0.05);
     this.pile.scale.setScalar(clamp((frame - from + 4) / 4, 0.01, 1) * clamp((move.frames - 6 - frame) / 5, 0.01, 1));
+  }
+
+  /** Thought Experiment: on his two fists, swelling and rattling, until the lid is off. */
+  box(f, move, frame, t) {
+    const { box } = move;
+    const out = clamp((frame - 9) / 5, 0, 1); // from behind his back
+    if (out <= 0) return;
+    const held = f.boxed ?? f.superHeld;
+    const grown = boxGrowth(box, held);
+    let since = 0;
+    while (since < 8 && !boxTicks(box, held - since)) since++;
+    const open = clamp((frame - box.fire + 1) / 3, 0, 1);
+    const gone = clamp((move.frames - 4 - frame) / 8, 0, 1); // back wherever it came from
+    const width = (BOX.small + (BOX.big - BOX.small) * smooth(grown)) * out * gone;
+    if (width <= 0) return;
+    const { root } = this.sealed;
+    root.visible = true;
+    root.position.copy(this.fist.R).add(this.fist.L).multiplyScalar(0.5);
+    if (open) root.position.lerp(this.boxAt, open); // it stays where it was, whatever his arms do
+    else (this.boxAt ??= root.position.clone()).copy(root.position);
+    root.position.y += width * 0.5 + 0.05;
+    root.rotation.y = -0.42;
+    this.sealed.pose({ width, grown, beat: held > 0 ? 1 - since / 8 : 0, open, t });
   }
 
   /** Limb tips the smear trail should follow besides hands and feet (fx3d.js): the bow's and the bob. */

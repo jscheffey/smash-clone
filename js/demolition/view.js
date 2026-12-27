@@ -30,6 +30,7 @@ import { footing, scuffOf } from './scuffs.js';
 import { SITE } from './site.js';
 import { Storm } from './rain.js';
 import { STEPS, pixelRatio } from './steady.js';
+import { SuperShow } from './supershow.js';
 import { Swings } from './swings.js';
 import { RAIN, RAIN_TIME, createMaterials, outdoors } from './textures.js';
 import { warm } from './warm.js';
@@ -85,6 +86,7 @@ export class DemolitionView {
     this.swings = new Swings(THREE, this.scene);
     this.portraits = new Portraits(THREE, renderer, this.scene);
     this.gear = new Gear(THREE, this.scene); // shots, and what fighters leave on the stage
+    this.supers = new SuperShow(THREE, this.scene);
     this.v = new THREE.Vector3();
     this.sooty = new THREE.Color(0x1a1716);
     this.level = 0; // how good a picture, 0 the best (STEPS in steady.js)
@@ -277,6 +279,7 @@ export class DemolitionView {
     this.resetStage(game);
     this.storm?.reset();
     this.gear.reset();
+    this.supers.reset();
     this.hang.reset();
     this.lumps.reset();
     this.pieces.sync(game.site, 0);
@@ -768,7 +771,11 @@ export class DemolitionView {
     for (const f of game.fighters) if (!f.out) this.swings.step(f, this.fighters.of(f, game), this.particles.shed);
     this.hang.step(game, events);
     this.lumps.step(game, this.particles);
-    for (const e of events) this.handle(e, game);
+    this.supers.step(game, this);
+    for (const e of events) {
+      this.handle(e, game);
+      this.supers.handle(e, this, game);
+    }
     this.gear.step(game, this.particles);
 
     this.debris.setFighters(game.fighters.map((f) => ({ id: f.id, x: f.x, y: f.out ? 2000 : -f.y, vx: f.vx, vy: -f.vy, halfW: f.p.ecbWidth / 2, height: f.p.ecbHeight })));
@@ -791,7 +798,7 @@ export class DemolitionView {
     for (const w of this.waves) w.age++;
     this.waves = this.waves.filter((w) => w.age < w.life);
     const overtime = game.squeeze && game.clock >= game.squeeze.start;
-    const dim = this.finisher ? 0.34 : overtime ? 0.16 + 0.05 * Math.sin(this.clock * 0.08) : 0;
+    const dim = this.finisher ? 0.34 : Math.max(this.supers.hush, overtime ? 0.16 + 0.05 * Math.sin(this.clock * 0.08) : 0);
     this.darken += (dim - this.darken) * (this.finisher ? 0.2 : 0.05);
   }
 
@@ -954,6 +961,7 @@ export class DemolitionView {
     this.lumps.draw(game, alpha, this.mine, SLOT_COLORS);
     this.fighters.drawHands(game, this.lumps);
     this.gear.draw(game, alpha, t);
+    this.supers.draw(game, this, alpha, t);
     this.debris.draw(alpha);
     this.particles.draw(alpha);
     this.drawStage(game, alpha, t);
