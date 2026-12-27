@@ -463,3 +463,16 @@ ambitious. I want it to look amazing". The picture only: no move, timing or coll
 - Found by looking closely: stripes of false shade on whatever is seen at a slant, rubble like dice, player colours flashing up on
   faces behind flying bits, a cardigan that looked like pixels, fire as pale as a peach under the lamps, knockouts that washed out over
   the Airport's bright sky, a yellow one turning olive as it cooled.
+
+**Supers (2026-12-27):** John: "I think maybe some of the fighters should have more 'super' moves, like Captain Falcon's Falcon Punch
+or Luigi's Misfire. Something that's high risk, high reward, but super hype to land in a 4 player match". The five fighters with 3D
+models have one each, one a life, on attack + special together; every mode and page ([supers.md](supers.md)). `ONLINE.protocol` 14,
+`SITE_PROTOCOL` 19, the Airport's 13.
+- Read as: five different gambles, not five big punches. Chud commits, Juice Boy aims, the Slugger waits, Napoleon sets down
+  something nobody controls, the Professor holds his nerve. No words on the screen: a star on the score card, a stance, a sound.
+- CPU matches of four are 5 or 6 s shorter (75 s at the site, 73 s at the Airport), and about one knockout in six is a super's.
+- Found on the way: on their way down they cut the Demolition Site's hung beams loose, which took the middle of the floor out within 20 s in
+  half the matches. They go by in front of them now.
+- In Classic duels a CPU Juice Boy hardly ever uses his (it waits for a crowd).
+- Unchecked: by hand, by ear, on a real controller, phone or graphics card. Whether the wind-ups are tense or just long is the
+  first thing to ask.

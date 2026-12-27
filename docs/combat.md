@@ -218,6 +218,7 @@ All numbers are per character (shield*, roll*, airDodge*, `lyingHurtbox` in `CHA
   while down. At 0 it breaks (`shieldbreak` event): the fighter pops straight up and is dizzy
   (`shieldBreakStun` frames of hitstun, so it can bounce), with a full shield for later. Jump
   works out of shield. The normal and hard CPUs shield (see [cpu.md](cpu.md)).
+- **A super** ([supers.md](supers.md)) breaks any shield it meets.
 - **Roll**: shield + a direction on the ground (pressing either first). Fast and intangible for
   `rollIntangible` frames, then skids; it ends facing back the way it came.
   Attack within the first `rollGrabFrames` (5) of it is a grab: shield, a direction and attack were meant as one.

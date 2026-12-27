@@ -57,7 +57,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 13,
+  protocol: 14,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -284,7 +284,7 @@ export const MECHANICS = {
   escapePushRadius: 130,
   escapePush: 9,
   escapePushStun: 16,
-  // Supers (js/supers.js, docs/combat.md): attack + special together on the ground, for a fighter that
+  // Supers (js/supers.js, docs/supers.md): attack + special together on the ground, for a fighter that
   // has one. supersPerStock of them a life, back on respawn; endless training never runs out. The
   // second button may come this many frames after the first, which by then has started a move.
   supersPerStock: 1,
@@ -367,7 +367,7 @@ export const MECHANICS = {
  *              and launch grow with the blow it answers, × mul to × maxMul.
  *   hatless    the key of the move that replaces this one while a `bicorne` is off his head.
  *
- * SUPERS (slot super: attack + special together; js/supers.js, docs/combat.md "Supers"):
+ * SUPERS (slot super: attack + special together; js/supers.js, docs/supers.md):
  *   super      true: one a life (MECHANICS.supersPerStock), used up on frame `spend` and not before, so
  *              being stopped in the wind-up costs nothing. It breaks shields, and coming down from a
  *              fall doesn't cut it short. A hitbox with `super: false` is an ordinary hit.

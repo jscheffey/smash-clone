@@ -64,7 +64,7 @@ for (const character of SITE_ROSTER) {
       run(3, pressed(row, me.facing));
       run(30);
       assert.ok(tried.done.has(row.id), `${row.name} (${row.press}): got ${[...tried.done]}`);
-      run(150);
+      for (let i = 0; i < 240 && tried.now !== null; i++) run(1); // (Splashdown takes its time)
       assert.equal(tried.now, null, `${row.name} still lit`);
     }
   });

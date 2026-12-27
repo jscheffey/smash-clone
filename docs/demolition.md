@@ -124,10 +124,10 @@ platforms and ledges from it, and `snapshot.restore` calls it, so it rolls back.
 
 | Piece | Breaks by |
 |---|---|
-| 7 deck slabs | launched bodies, hard landings, bounces, attacks (ground pounds and the Slugger's Earthshaker ×3, anything from underneath ×5), blasts, the ball, the load |
-| 2 walls, 3 courses each | a body through them, or damage; courses above a gap fall |
-| 2 scaffold boards | a body through them, attacks, the ball or its chain |
-| the hung load | enough damage cuts it loose: it hits fighters and goes through the deck to the base |
+| 7 deck slabs | launched bodies, hard landings, bounces, attacks (ground pounds and the Slugger's Earthshaker ×3, anything from underneath ×5), blasts, the ball, the load, Juice Boy's super (the slab he lands on) |
+| 2 walls, 3 courses each | a body through them, a super ([supers.md](supers.md)), or damage; courses above a gap fall |
+| 2 scaffold boards | a body or a super through them, attacks, the ball or its chain |
+| the hung load | enough damage cuts it loose: it hits fighters and goes through the deck to the base. Not what a super brings down out of the sky: that goes by in front of it |
 | 3 fuel drums | any hit: a fuse, then a blast that hurts and breaks; a crane lowers a new one |
 | the portable toilet | a body through it, two or three good hits, anything thrown, a blast, the ball, a fall (below) |
 

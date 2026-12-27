@@ -15,6 +15,9 @@ rolls toward it (`pullGadgets`, engine.js). Holes and slow time hang in the air 
 the engine goes through a hole.
 URL flags are the same (`?mode=chud|kettle|slugger|2p|watch`, `&seed=`, `&pace=original`, `&quality=`).
 
+**Supers** ([supers.md](supers.md)): whatever comes out of the sky or goes along the floor as if nothing were in the way takes the
+glass, the bridge and the loose things with it; the panel Juice Boy lands on is gone.
+
 ## The simulation (js/airport/, pure)
 
 **The jet never moves.** Everything is measured from it: when it rolls, the airport slides away to the
