@@ -6,6 +6,7 @@ const GAP = 18; // wu: only what is hidden by something at least this far in fro
 const DUSK = [1, 0.62, 0.36]; // the edge light at sunset, from the sun behind them,
 const NIGHT = [0.62, 0.76, 1]; // and at night, from the floodlights and the city
 const POWER = [0.32, 0.64];
+const FACING = 0.1; // of their own colour: a little light from where the camera is, so that a face is never lost in shadow
 
 /** How bright and what colour that edge is, `night` of the way from sunset (0) to night (1): linear [r, g, b]. */
 export function edgeLight(night) {
@@ -19,16 +20,23 @@ export function addEdge(object, light) {
     for (const m of [o.material ?? []].flat()) {
       if (!m.isMeshStandardMaterial || m.userData.edge) continue;
       m.userData.edge = true;
-      m.onBeforeCompile = (shader) => {
+      const before = m.onBeforeCompile;
+      const key = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : '';
+      m.onBeforeCompile = (shader, renderer) => {
+        before?.call(m, shader, renderer); // (what it is made of: materials3d.js)
         shader.uniforms.edgeLight = light;
         shader.fragmentShader = `uniform vec3 edgeLight;\n${shader.fragmentShader}`.replace(
           '#include <opaque_fragment>',
           `float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+          #ifdef DRESSED
+            edge *= dressPit;
+          #endif
           outgoingLight += edgeLight * edge * edge * edge * smoothstep(-0.25, 0.75, normal.y + 0.5 * abs(normal.x));
+          outgoingLight += diffuseColor.rgb * (1.0 - metalnessFactor) * ${FACING} * (1.0 - edge) * (1.0 - edge);
           #include <opaque_fragment>`,
         );
       };
-      m.customProgramCacheKey = () => 'edge';
+      m.customProgramCacheKey = () => `${key}+edge`;
       m.needsUpdate = true;
     }
   });

@@ -229,9 +229,22 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
     A key after the hit that sets nothing holds the blow, but not still: the body gives on the way it was
     going (`giving`, `GIVE` in anim3d.js), the feet stay. Where that would go wrong (the bat on the floor)
     the hold has keys of its own. Outside falls and rides nobody stands still for 8 steps after a blow.
-  - **Adding a fighter:** an entry in `MODELS_3D` (file, leg measurements, animator, moves, second-slot
-    colours, and `attach` for anything a skinned mesh can't do) and the model file.
-    tests/model3d.test.js runs every entry.
+  - **What they are made of** (js/materials3d.js; every 3D page): the paint is one flat colour to a region, so
+    the rest comes from what that region is. `KINDS` is a table of materials (skin, hair, knit, denim, jersey,
+    gold, leather…): how rough, how much metal, how much light runs round its edge or comes through it, how
+    fuzzy, which weave and how fine, how it takes creases and wear. A region's name gives its kind (`REGIONS`),
+    or a fighter's own `stuff` in `MODELS_3D` does. `dress()` patches that into Three's standard material: weaves
+    are drawn in the surface's own directions at real thread size and fade out before they would shimmer; hair
+    shines in bands across the way it is combed; ears, noses and fingers let the sun through; creases are
+    shaded, edges worn. What they hold is `dressPlain()` (one kind to a part).
+  - **The baking** (`node tools/shade.js`, about 40 s a fighter): for each corner of the mesh, how open it is
+    to the sky, whether it lies in a crease or on an edge, how thin the body is there, and which way the hair
+    is combed. It goes in bytes the files had spare (`_REGION` y, z, w and the colour's alpha), so they are no
+    bigger. **Run it again whenever a model file is made anew**, or that fighter comes out flat:
+    tests/materials3d.test.js fails if one has not been baked.
+  - **Adding a fighter:** an entry in `MODELS_3D` (file, leg measurements, animator, moves, `stuff` for regions
+    whose name doesn't say what they are made of, second-slot colours, and `attach` for anything a skinned mesh
+    can't do) and the model file, baked with tools/shade.js. tests/model3d.test.js runs every entry.
 - **Chud** (`assets/chud.glb`, ~1.0 MB, 31k triangles): a lean lead in a teal varsity jacket.
   `extras.headScale` in the file sizes his head. Uair and the ledge attack use the generic
   poses. Standing, running, jogging, the jab, the sweep and the ground pound use animation clips

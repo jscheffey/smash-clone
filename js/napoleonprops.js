@@ -4,6 +4,7 @@
 // steaming). In model units unless it says otherwise. Cosmetic: it only reads the fighter.
 import { HAT, barrel, bicorne, ironBall, stickHorse } from './empire3d.js';
 import { HandReach, STRETCH } from './handreach.js';
+import { dressPlain } from './materials3d.js';
 
 const GOLD = 0xd8a63a;
 const NAVY = 0x1f3160;
@@ -116,7 +117,7 @@ export class NapoleonProps extends HandReach {
     const g = new THREE.Group();
     // Broad and bright: a true sabre's width and steel vanish against a sky.
     const steel = std(0xf2f6ff, { metalness: 0.25, roughness: 0.3, emissive: 0x6d7688 });
-    const brass = std(GOLD, { metalness: 0.45, roughness: 0.3 });
+    const brass = dressPlain(THREE, std(GOLD), 'gold');
     // The blade curves up to its point.
     const long = 1.34;
     const curve = (u) => 0.17 * u * u;
@@ -130,7 +131,7 @@ export class NapoleonProps extends HandReach {
     }
     const shape = new THREE.Shape([...back, ...edge.reverse()].map(([x, y]) => new THREE.Vector2(x, y)));
     solid(new THREE.ExtrudeGeometry(shape, { depth: 0.016, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.012, bevelSegments: 1 }), steel, g, [0, 0, -0.006]);
-    const grip = solid(new THREE.CylinderGeometry(0.03, 0.034, 0.26, 12), std(0x23222e, { roughness: 0.8 }), g, [-0.01, 0, 0]);
+    const grip = solid(new THREE.CylinderGeometry(0.03, 0.034, 0.26, 12), dressPlain(THREE, std(0x23222e), 'leather'), g, [-0.01, 0, 0]);
     grip.rotation.z = Math.PI / 2;
     const cross = solid(new THREE.CapsuleGeometry(0.02, 0.18, 6, 10), brass, g, [0.125, -0.01, 0]);
     cross.scale.z = 1.5;
@@ -148,7 +149,7 @@ export class NapoleonProps extends HandReach {
   glove() {
     const { THREE, std, solid } = this;
     const g = new THREE.Group();
-    const kid = std(CREAM, { roughness: 0.75 });
+    const kid = dressPlain(THREE, std(CREAM), 'suede');
     const cuff = solid(new THREE.CylinderGeometry(0.05, 0.075, 0.2, 14), kid, g, [0.06, 0, 0]);
     cuff.rotation.z = Math.PI / 2;
     this.flop = new THREE.Group();
@@ -170,9 +171,9 @@ export class NapoleonProps extends HandReach {
   standard() {
     const { THREE, std, solid } = this;
     const g = new THREE.Group();
-    const pole = solid(new THREE.CylinderGeometry(0.026, 0.026, 1.9, 10), std(0x7a4d2b, { roughness: 0.6 }), g, [0.6, 0, 0]);
+    const pole = solid(new THREE.CylinderGeometry(0.026, 0.026, 1.9, 10), dressPlain(THREE, std(0x7a4d2b), 'wood', { along: [1, 0, 0] }), g, [0.6, 0, 0]);
     pole.rotation.z = Math.PI / 2;
-    const brass = std(GOLD, { metalness: 0.45, roughness: 0.3 });
+    const brass = dressPlain(THREE, std(GOLD), 'gold');
     solid(new THREE.SphereGeometry(0.06, 14, 12), brass, g, [1.58, 0, 0]);
     solid(new THREE.ConeGeometry(0.04, 0.16, 10), brass, g, [1.7, 0, 0]).rotation.z = -Math.PI / 2;
     this.top = new THREE.Object3D(); // for the trail (demolition/swings.js)
@@ -183,7 +184,7 @@ export class NapoleonProps extends HandReach {
     for (const [i, color] of [0x24408e, 0xf7f4ec, 0xd0202c].entries()) {
       const geo = new THREE.PlaneGeometry(0.62, 0.3, 1, 5);
       geo.translate(1.16, 0.15 + i * 0.3, 0);
-      const m = solid(geo, std(color, { side: THREE.DoubleSide, roughness: 0.8 }), g);
+      const m = solid(geo, dressPlain(THREE, std(color, { side: THREE.DoubleSide }), 'satin'), g);
       this.cloth.push(m);
     }
     return g;
@@ -193,8 +194,8 @@ export class NapoleonProps extends HandReach {
   tail(s, alt) {
     const { THREE, std, solid } = this;
     const { bones, rest } = this.model;
-    const navy = std(alt ? 0x7e2433 : NAVY, { roughness: 0.75, side: THREE.DoubleSide });
-    const cream = std(CREAM, { roughness: 0.75, side: THREE.DoubleSide });
+    const navy = dressPlain(THREE, std(alt ? 0x7e2433 : NAVY, { side: THREE.DoubleSide }), 'wool');
+    const cream = dressPlain(THREE, std(CREAM, { side: THREE.DoubleSide }), 'cotton');
     const top = new THREE.Group();
     top.position.set(s * TAIL[0], TAIL[1], TAIL[2]).sub(rest.hips);
     top.rotation.y = s * -0.32; // round the curve of his back
@@ -220,8 +221,8 @@ export class NapoleonProps extends HandReach {
   pictureFrame() {
     const { THREE, model } = this;
     const g = new THREE.Group();
-    const gilt = this.std(GOLD, { metalness: 0.5, roughness: 0.32 });
-    const dark = this.std(0x8a6420, { metalness: 0.4, roughness: 0.45 });
+    const gilt = dressPlain(THREE, this.std(GOLD), 'gold');
+    const dark = dressPlain(THREE, this.std(0x8a6420), 'gold');
     const [w, h] = [1.72, 2.36].map((v) => v * model.unit);
     const bar = 0.14 * model.unit;
     for (const [m, t, z] of [[gilt, bar, 0], [dark, bar * 0.35, bar * 0.42]]) {

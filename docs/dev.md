@@ -94,6 +94,7 @@ tests/chud-juiceboy.test.js  Chud's Tackle and hip thrust, Juice Boy's jug (fill
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
 tests/model3d.test.js  the skinned 3D models (Chud, Juice Boy, the Slugger, Napoleon, the Professor): file size, skin weights, credit, posing, animator, key poses, the juice gauge, the bat through its hitboxes, his fists closed on the bat, his batting stance, his closed mesh, his clips and rage
+tests/materials3d.test.js  what the 3D fighters are made of: every region has a material, every model file is baked, the shader patch finds its places in Three's
 tests/render3d.test.js  the ?render=3d prototype: no remote imports, main.js loads it only behind the flag, vendored Three.js, a sky theme per stage, which frames and limb steps smear, damage cards, the KO rules shared with 2D, the boss and dummy rigs, the blink, the words and KO flare drawn over it, the replay, the clip's layers and the power-up effects
 tests/fallback.test.js  when ?render=3d gives up for 2D: the slow-frame watch and main.js's switch
 tests/players.test.js  two-player mode: spawns, per-player input, hits between players, key bindings
@@ -145,6 +146,7 @@ tools/spambot.js       `node tools/spambot.js [n] [seed] [kind|all] [stage]`: a 
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
 tools/gauntlet.js      `node tools/gauntlet.js [runs] [seed] [pilot] [character|roster]`: whole Gauntlet runs flown by a CPU; clear rate, losses per fight, run length
 tools/combos.js        `node tools/combos.js [slower|original] [percent] [attackers] [victims]`: which second hits land before the victim can act; `chains` first: the longest string it can find
+tools/shade.js         `node tools/shade.js [chud juiceboy slugger napoleon professor]` bakes creases, thin parts and the way hair is combed into the model files (docs/presentation.md); run it when one is made anew
 tools/soak.js          `node tools/soak.js [site|airport|classic] [n] [seed]`: random matches with button-mashers, looking for crashes, NaN, stuck CPUs, endless matches and rollback differences. Run it in Bun too (Safari's engine): the lines must be the same
 tools/matchlength.js   `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`: n CPU-vs-CPU matches under MATCH; length, KO-percent stats and the share of KOs before overtime
                        (tools/ is served by Pages too; harmless: the page never loads it)

@@ -194,9 +194,46 @@ const smear = `
     gl_FragColor = vec4(sum / all, 1.0);
   }`;
 
+// What lies out of focus behind the fight, by itself (its share in alpha): nothing sharp may spill
+// into the blur round it, or a white head would wear a halo.
+const FAR = `
+  uniform float focus;
+  float unsharp(float d) { return smoothstep(focus + 220.0, focus + 1500.0, d); }`;
+const behind = `
+  ${PLACE}
+  ${FAR}
+  uniform sampler2D scene;
+  uniform vec2 texel;
+  varying vec2 vUv;
+  void main() {
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 4; i++) {
+      vec2 at = vUv + texel * (vec2(float(i & 1), float(i >> 1)) - 0.5) * 1.5;
+      float w = unsharp(away(at));
+      sum += vec4(min(texture2D(scene, at).rgb, vec3(9.0)) * w, w);
+    }
+    gl_FragColor = sum * 0.25;
+  }`;
+// ...and that through a wide lens: every bright window a disc of light.
+const lensed = `
+  uniform sampler2D map;
+  uniform vec2 radius;
+  uniform int taps;
+  varying vec2 vUv;
+  void main() {
+    vec4 sum = texture2D(map, vUv);
+    for (int i = 1; i < taps; i++) {
+      float r = sqrt(float(i) / float(taps - 1));
+      float a = float(i) * 2.39996;
+      sum += texture2D(map, vUv + vec2(cos(a), sin(a)) * r * radius);
+    }
+    gl_FragColor = sum / float(taps);
+  }`;
+
 const composite = `
+  ${FAR}
   uniform sampler2D scene, bloom, soft, depth, shade, glass, rays;
-  uniform float near, far, focus, dof, exposure, bloomStrength, aberration, time, flash, darken;
+  uniform float near, far, dof, exposure, bloomStrength, aberration, time, flash, darken;
   uniform vec4 waves[3]; // centre (uv), radius, strength
   uniform float aspect, shading, mirrors, shafts;
   uniform vec2 sunAt;
@@ -230,8 +267,9 @@ const composite = `
     float z = texture2D(depth, uv).x * 2.0 - 1.0;
     float dist = 2.0 * near * far / (far + near - z * (far - near));
     if (dof > 0.0) {
-      float blur = smoothstep(focus + 220.0, focus + 1500.0, dist) * dof;
-      c = mix(c, texture2D(soft, uv).rgb, blur);
+      vec2 px = 0.75 / vec2(textureSize(soft, 0));
+      vec4 s = texture2D(soft, uv + px) + texture2D(soft, uv - px) + texture2D(soft, uv + vec2(px.x, -px.y)) + texture2D(soft, uv + vec2(-px.x, px.y));
+      if (s.a > 0.01) c = mix(c, s.rgb / s.a, unsharp(dist) * dof);
     }
     // The glare stays behind the fight, so nobody is lost in it: whoever is in front of the sun has little of it on them.
     float front = 1.0 - smoothstep(focus + 100.0, focus + 500.0, dist);
@@ -259,6 +297,8 @@ const composite = `
     gl_FragColor = vec4(c, 1.0);
   }`;
 
+const LENS = 0.0085; // how wide a point far off is blurred, as a share of the picture's height
+
 export class Post {
   constructor(THREE, renderer) {
     this.THREE = THREE;
@@ -273,9 +313,10 @@ export class Post {
       new THREE.ShaderMaterial({ vertexShader: quad, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...extra });
     this.down = material(down, { map: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 0 } });
     this.up = material(up, { map: { value: null }, texel: { value: new THREE.Vector2() }, strength: { value: 1 } }, { blending: THREE.AdditiveBlending, transparent: true });
+    this.focus = { value: 900 };
     this.composite = material(composite, {
       scene: { value: null }, bloom: { value: null }, soft: { value: null }, depth: { value: null },
-      near: { value: 10 }, far: { value: 20000 }, focus: { value: 900 }, dof: { value: 0.9 },
+      near: { value: 10 }, far: { value: 20000 }, focus: this.focus, dof: { value: 0.9 },
       exposure: { value: 1.0 }, bloomStrength: { value: 0.34 }, aberration: { value: 0 }, time: { value: 0 },
       flash: { value: 0 }, darken: { value: 0 }, aspect: { value: 16 / 9 },
       waves: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
@@ -289,6 +330,8 @@ export class Post {
     this.mirror = material(mirror, { ...this.eye, scene: { value: null }, toWorld: { value: new THREE.Matrix4() }, taps: { value: 26 }, grow: { value: 1.22 } });
     this.sunlit = material(sunlit, { ...this.eye, scene: { value: null }, sun: { value: new THREE.Vector2() }, aspect: { value: 1 } });
     this.smear = material(smear, { map: { value: null }, sun: { value: new THREE.Vector2() }, reach: { value: 0.55 } }, { defines: { TAPS: 14 } });
+    this.behind = material(behind, { ...this.eye, scene: { value: null }, focus: this.focus, texel: { value: new THREE.Vector2() } });
+    this.lensed = material(lensed, { map: { value: null }, radius: { value: new THREE.Vector2() }, taps: { value: 20 } });
     this.sun = new THREE.Vector3();
     this.samples = 4;
     this.levels = 5;
@@ -305,6 +348,7 @@ export class Post {
     this.mirror.uniforms.taps.value = detail > 1 ? 26 : 16;
     this.mirror.uniforms.grow.value = detail > 1 ? 1.22 : 1.42;
     this.composite.uniforms.dof.value = dof;
+    this.lensed.uniforms.taps.value = detail > 1 ? 22 : 11;
     if (this.width) this.resize(this.width, this.height, true);
   }
 
@@ -329,7 +373,7 @@ export class Post {
     const qw = Math.max(2, width >> 2);
     const qh = Math.max(2, height >> 2);
     const half = new THREE.WebGLRenderTarget(Math.max(2, width >> 1), Math.max(2, height >> 1), options);
-    const soft = new THREE.WebGLRenderTarget(qw, qh, options);
+    const soft = half.clone();
     const small = () => new THREE.WebGLRenderTarget(qw, qh, options);
     const deep = this.detail ? { shade: half.clone(), shadeRaw: half.clone(), glass: half.clone(), rays: small(), raysRaw: small() } : null;
     this.targets = { main, chain, half, soft, deep };
@@ -356,7 +400,7 @@ export class Post {
   /** Every pass once, wanted now or not (warm.js). */
   warm() {
     const [first] = this.targets.chain; // (none of them reads from this one)
-    for (const m of [this.down, this.up, this.occlusion, this.smooth, this.mirror, this.sunlit, this.smear]) this.pass(m, first);
+    for (const m of [this.down, this.up, this.occlusion, this.smooth, this.mirror, this.sunlit, this.smear, this.behind, this.lensed]) this.pass(m, first);
     this.pass(this.composite, null);
   }
 
@@ -369,16 +413,26 @@ export class Post {
 
   /** The passes that work from the depth of the scene. `sunDir`: toward the sun, `shafts` 0..1. */
   look(camera, sunDir, shafts) {
-    const { main, deep } = this.targets;
+    const { main, half, soft, deep } = this.targets;
     const u = this.composite.uniforms;
-    u.shading.value = u.mirrors.value = u.shafts.value = 0;
-    if (!deep) return;
     const eye = this.eye;
     eye.depth.value = main.depthTexture;
     eye.near.value = camera.near;
     eye.far.value = camera.far;
     eye.lens.value.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5]);
 
+    if (u.dof.value > 0) {
+      this.behind.uniforms.scene.value = main.texture;
+      this.behind.uniforms.texel.value.set(1 / main.width, 1 / main.height);
+      this.pass(this.behind, half);
+      this.lensed.uniforms.map.value = half.texture;
+      this.lensed.uniforms.radius.value.set((LENS * main.height) / main.width, LENS);
+      this.pass(this.lensed, soft);
+      u.soft.value = soft.texture;
+    }
+
+    u.shading.value = u.mirrors.value = u.shafts.value = 0;
+    if (!deep) return;
     this.occlusion.uniforms.texel.value.set(1 / main.width, 1 / main.height);
     this.pass(this.occlusion, deep.shadeRaw);
     this.smooth.uniforms.map.value = deep.shadeRaw.texture;
@@ -416,7 +470,7 @@ export class Post {
   }
 
   render(scene, camera, { sunDir = [0, 0, -1], shafts = 0 } = {}) {
-    const { main, chain, half, soft } = this.targets;
+    const { main, chain } = this.targets;
     const r = this.renderer;
     r.setRenderTarget(main);
     r.render(scene, camera);
@@ -428,21 +482,10 @@ export class Post {
       this.pass(this.up, chain[i - 1], false);
     }
     const u = this.composite.uniforms;
-    if (u.dof.value > 0) {
-      this.blit(main, half);
-      this.blit(half, soft);
-      // And back up through a tent filter, or the quarter-size picture shows its pixels.
-      this.up.uniforms.map.value = soft.texture;
-      this.up.uniforms.texel.value.set(1 / soft.width, 1 / soft.height);
-      this.up.blending = this.THREE.NoBlending;
-      this.pass(this.up, half);
-      this.up.blending = this.THREE.AdditiveBlending;
-    }
     this.look(camera, sunDir, shafts);
     u.scene.value = main.texture;
     u.depth.value = main.depthTexture;
     u.bloom.value = chain[0].texture;
-    u.soft.value = half.texture;
     u.near.value = camera.near;
     u.far.value = camera.far;
     this.pass(this.composite, null);

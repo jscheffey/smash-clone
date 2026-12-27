@@ -102,6 +102,7 @@ js/hud3d.js    Hud3D: countdown, clock, name tags, power-up words and rings, com
 js/fallback.js FrameWatch: when ?render=3d is too slow to play, and what the player is told when main.js switches to 2D (pure)
 js/models3d.js  MODELS_3D: the fighters that have a skinned 3D model, and what each needs (loadModels)
 js/model3d.js  FighterModel: loads a skinned, vertex-coloured .glb (assets/chud.glb, juiceboy.glb, slugger.glb, napoleon.glb, professor.glb) and poses it; render3d.js only
+js/materials3d.js  what the 3D fighters and their things are made of: KINDS (cloth, skin, hair, metal…), dress / dressPlain (shader patches on Three's material); every 3D page
 js/chudclips.js  ChudClips: guard, run, jog, jab, sweep and ground-pound clips (assets/chud-clips.json, CC0 and Mixamo) blended over the procedural pose (pure, cosmetic)
 js/chudmoves.js  Chud's hand-set key poses per move (wind-up, strike, follow-through, recovery), placed on the move's frame data (pure)
 js/anim3d.js   Animator: turns figure.js's poses (or the Ragdoll) into motion: joint springs, run cycle, foot placement, movePose (pure, cosmetic)
@@ -198,7 +199,7 @@ js/session.js  OnlineSession: one page of an online match of up to four (hello/v
 js/online.js   RoomLink: the room server's WebSocket, a WebRTC connection per peer (guests only to the host), relay fallback; createRoom, cleanCode
 server/        the room server (Cloudflare Worker + Durable Object; deployed by hand, not by Pages): worker.js, room.js, wrangler.toml
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
-tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), measure.js; never loaded by the page
+tools/            numbers.js (every physics/KO number), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
 ```
 
 ## Rules the code relies on

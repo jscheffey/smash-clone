@@ -4,6 +4,7 @@
 // In model units, unless it says otherwise. Cosmetic: it only reads the fighter.
 import { writtenFrame } from './retime.js';
 import { HandReach, STRETCH } from './handreach.js';
+import { dressPlain } from './materials3d.js';
 import { steamTexture } from './napoleonprops.js';
 
 const PI = Math.PI;
@@ -85,8 +86,8 @@ export class ProfessorProps extends HandReach {
     const glow = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
     this.blue = glow(0x9fd8ff);
 
-    const [felt, wood, brass] = [std(0x3c4250, { roughness: 0.95 }), std(0xb98652), std(0xe0ac3c, { metalness: 0.65, roughness: 0.25 })];
-    const varnish = std(0x9c4a22, { roughness: 0.28 });
+    const made = (color, kind) => dressPlain(THREE, std(color), kind, { along: [1, 0, 0] });
+    const [felt, wood, brass, varnish] = [made(0x3c4250, 'wool'), made(0xb98652, 'wood'), made(0xe0ac3c, 'gold'), made(0x9c4a22, 'wood')];
     const black = std(0x23202a, { roughness: 0.4 });
     const paper = std(0xfbf8ee, { side: THREE.DoubleSide, roughness: 0.9 });
     const steel = std(0xcfd6e2, { metalness: 0.7, roughness: 0.3 });
@@ -178,7 +179,7 @@ export class ProfessorProps extends HandReach {
       const b = new THREE.Group();
       b.position.y = 0.06 + i * 0.13;
       b.rotation.y = odd(i * 3.1) * 0.35;
-      solid(new THREE.BoxGeometry(0.56, 0.12, 0.42), std(color, { roughness: 0.7 }), b);
+      solid(new THREE.BoxGeometry(0.56, 0.12, 0.42), made(color, 'leather'), b);
       solid(new THREE.BoxGeometry(0.54, 0.09, 0.42), paper, b, [0.02, 0, 0.012]);
       this.pile.add(b);
     }
