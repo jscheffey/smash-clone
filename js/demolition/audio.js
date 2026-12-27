@@ -190,10 +190,83 @@ const SITE_SOUNDS = {
   },
 };
 
+/** The storm's rain and wind: a few seconds of drops on concrete that go round and round. */
+class Bed {
+  constructor(sound) {
+    const c = sound.ctx;
+    const rate = 22050;
+    const long = rate * 5;
+    const buffer = c.createBuffer(1, long, rate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < long; i++) data[i] = rand(-0.4, 0.4);
+    for (let n = 0; n < 900; n++) {
+      // One drop landing: a tick, higher or lower, louder or softer.
+      const at = Math.floor(Math.random() * (long - 400));
+      const f = rand(0.35, 1.5);
+      const loud = 0.9 * Math.random() ** 3;
+      const fade = rand(20, 70);
+      for (let i = 0; i < fade * 5; i++) data[at + i] += loud * Math.sin(i * f) * Math.exp(-i / fade);
+    }
+    const band = (type, f, q) => {
+      const src = c.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const filter = c.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = f;
+      filter.Q.value = q;
+      const gain = c.createGain();
+      gain.gain.value = 0;
+      src.connect(filter).connect(gain).connect(sound.out);
+      src.start(0, Math.random() * 4);
+      return { filter, gain: gain.gain };
+    };
+    this.c = c;
+    this.rain = band('highpass', 700, 0.4);
+    this.wind = band('bandpass', 260, 1.7);
+  }
+
+  /** `rain`, `wind`: 0 to 1 or so. It dies away by itself unless it is told again within half a second. */
+  set(rain, wind) {
+    const now = this.c.currentTime;
+    for (const [gain, k] of [[this.rain.gain, 0.085 * rain], [this.wind.gain, 0.26 * Math.max(0, wind - 0.2)]]) {
+      gain.cancelScheduledValues(now);
+      gain.setTargetAtTime(k, now, 0.3);
+      gain.setTargetAtTime(0, now + 0.5, 0.2);
+    }
+    this.wind.filter.frequency.setTargetAtTime(170 + 260 * wind, now, 0.4);
+  }
+}
+
 export class SiteAudio {
   constructor(sound) {
     this.sound = sound;
     this.last = new Map(); // type → frame it last played
+    this.bed = null;
+  }
+
+  /** The storm (rain.js) that goes on round the fight, told every step. */
+  weather(storm) {
+    const s = this.sound;
+    if (!storm || !s.ready) return;
+    if (storm.thunder) this.thunder(storm.thunder);
+    if (storm.time % 8) return;
+    this.bed ??= new Bed(s);
+    this.bed.set(storm.now.rain, storm.wind);
+  }
+
+  /** `k`: how loud, 0..1. From nearby it cracks first; from far off it only rolls. */
+  thunder(k) {
+    const s = this.sound;
+    if (k > 0.6) {
+      s.noise({ filter: 'highpass', f0: 2200, f1: 600, dur: 0.2, gain: 0.5 * k });
+      s.noise({ filter: 'lowpass', f0: 4200, f1: 160, dur: 0.7, gain: 0.8 * k });
+    }
+    let delay = 0;
+    for (let i = 0; i < 6; i++) {
+      s.noise({ filter: 'lowpass', f0: rand(110, 210), f1: 42, dur: rand(0.8, 1.7), gain: 2.1 * k * (1 - 0.13 * i), delay, attack: rand(0.04, 0.2) });
+      delay += rand(0.18, 0.44);
+    }
   }
 
   /** The winning blow: the bottom drops out of the sound. */

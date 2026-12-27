@@ -15,6 +15,7 @@ export function backdropUniforms(THREE) {
     sunDir: { value: new THREE.Vector3(SUNSET[0], 0.07, SUNSET[1]) },
     disc: { value: 1 }, stars: { value: 0 }, haze: { value: 1 }, citySun: { value: 1 }, lit: { value: 0.2 }, windowsPower: { value: 1 },
     time: { value: 0 },
+    cover: { value: 0 }, flash: { value: 0 }, flashAt: { value: new THREE.Vector3(0, 0.2, -1) }, // the storm (world.js)
   };
 }
 
@@ -44,8 +45,8 @@ export function sky(THREE, uniforms) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `
-      uniform vec3 top, mid, horizon, glow, sunDir;
-      uniform float disc, stars, time;
+      uniform vec3 top, mid, horizon, glow, sunDir, hazeWarm, flashAt;
+      uniform float disc, stars, time, cover, flash;
       varying vec3 vDir;
       ${NOISE}
       float clouds(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 3.7) * 0.27 + noise(p * 4.7 + 9.1) * 0.15 + noise(p * 11.0) * 0.08; }
@@ -78,6 +79,21 @@ export function sky(THREE, uniforms) {
         vec3 fire = mix(horizon * 0.8, glow * 1.5, side);
         c = mix(c, mix(dark, fire, 0.2 + 0.65 * pow(near, 2.5)), a * band * 0.72);
         c = mix(c, mix(dark * 1.2, fire * 1.15, 0.35 + 0.6 * side), b * band * 0.5);
+        if (cover > 0.0 && d.y > -0.06) {
+          // The storm: a low ceiling of heavy cloud, seen from underneath, that comes over from the left.
+          vec2 q = d.xz / (max(d.y, 0.0) + 0.2) * 1.1 + vec2(-time * 0.0011, time * 0.0003);
+          vec2 push = vec2(noise(q * 1.7 + 3.1), noise(q * 1.7 + 8.7)) - 0.5;
+          float n = clouds(q * 1.15 + push * 0.9) * 0.64 + clouds(q * 3.1 + push * 2.2 + 5.0) * 0.36;
+          float deck = smoothstep(0.0, 0.3, n - 0.74 + cover * 2.2 - 0.66 - d.x * 0.6);
+          float belly = smoothstep(0.34, 0.68, n);
+          float low_ = 1.0 - smoothstep(0.0, 0.36, d.y);
+          vec3 grey = mix(mix(mid, top, 0.45) * 0.62, top * 0.42, belly);
+          // The last of the sun, or the city, on the undersides of it.
+          grey += (mix(horizon, glow, side) * (0.12 + 0.5 * side * side) + hazeWarm * 0.9) * low_ * (1.0 - 0.85 * belly);
+          float near_ = max(dot(d, flashAt), 0.0);
+          grey += vec3(0.5, 0.64, 1.0) * flash * (pow(near_, 60.0) * (0.35 + 1.5 * (1.0 - belly)) + pow(near_, 9.0) * (0.05 + 0.2 * (1.0 - belly)) + 0.02);
+          c = mix(c, grey, deck);
+        }
         gl_FragColor = vec4(c, 1.0);
       }`,
   });

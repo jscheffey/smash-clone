@@ -1,6 +1,11 @@
 // Every surface on the Demolition Site is painted here, on canvases: no image files. Each material
 // gets a colour map and, from a height painting, a normal map, so light catches the grain.
 // Cosmetic only.
+import { SOAK } from '../materials3d.js';
+
+/** The storm, for whatever is out in it (rain.js sets them): how hard it rains, 0 to 1, and the time in steps. SOAK: how wet all is. */
+export const RAIN = { value: 0 };
+export const RAIN_TIME = { value: 0 };
 
 /** A repeatable random stream, so the site looks the same every visit. */
 export function seeded(seed) {
@@ -412,6 +417,30 @@ export function glow(THREE, hard = 0.35) {
   return texture(THREE, c);
 }
 
+/** Rain on standing water, as shader code: how the rings it makes at `p` (wu, along the floor) tip the surface. */
+export const RINGS = `
+  float wHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  // One spreading in each square, then another somewhere else in it.
+  vec2 wRing(vec2 p, float t) {
+    vec2 c = floor(p), f = fract(p) - 0.5;
+    float h = wHash(c + 0.5);
+    float turn = t * (0.8 + 0.5 * h) + h * 13.0;
+    float n = floor(turn), k = turn - n;
+    vec2 d = f - (vec2(wHash(c + n * 1.7 + 3.1), wHash(c - n * 2.3 + 9.2)) - 0.5) * 0.5;
+    float r = length(d);
+    return d / max(r, 1e-3) * sin(clamp((r - k * 0.36) * 30.0, -3.1416, 3.1416)) * (1.0 - k) * smoothstep(0.5, 0.3, r);
+  }
+  vec2 rings(vec2 p, float t) { return wRing(p / 25.0, t / 34.0) + wRing(p / 15.0 + 7.3, t / 26.0) * 0.7; }`;
+
+/** Where water stands on a floor, 0 to 1. (With RINGS before it.) */
+const FIELD = `
+  float wNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y);
+  }
+  float wField(vec2 p) { return wNoise(p) * 0.6 + wNoise(p * 2.3 + 5.2) * 0.28 + wNoise(p * 6.1 + 1.7) * 0.12; }`;
+
 /**
  * Make a floor's material wet: damp patches, puddles standing in the hollows (written into the
  * picture's alpha for post.js to mirror the fight in), and dark runs down the faces below them.
@@ -421,43 +450,83 @@ export function wet(material, { amount = 1, edge = 0 } = {}) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.wetness = { value: amount };
     shader.uniforms.lip = { value: edge };
+    Object.assign(shader.uniforms, { soak: SOAK, rain: RAIN, rainTime: RAIN_TIME });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nvarying vec3 vFace;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvFace = mat3(modelMatrix) * objectNormal;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vPlace, vFace;
-        uniform float wetness, lip;
-        float wHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float wNoise(vec2 p) {
-          vec2 i = floor(p), f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y);
-        }
-        float wField(vec2 p) { return wNoise(p) * 0.6 + wNoise(p * 2.3 + 5.2) * 0.28 + wNoise(p * 6.1 + 1.7) * 0.12; }`)
+        uniform float wetness, lip, soak, rain, rainTime;
+        ${RINGS}
+        ${FIELD}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         float up = smoothstep(0.9, 0.98, normalize(vFace).y);
         float field = wField(vPlace.xz * vec2(0.0058, 0.013) + lip * 0.01);
-        float damp = smoothstep(0.36, 0.52, field) * up * wetness;
-        float pool = smoothstep(0.5, 0.535, field) * up * wetness;
+        // The puddles spread as it rains, until there is more water than floor.
+        float damp = smoothstep(0.36 - 0.34 * soak, 0.52 - 0.34 * soak, field) * up * wetness;
+        float pool = smoothstep(0.5 - 0.1 * soak, 0.535 - 0.09 * soak, field) * up * wetness;
         // Down the faces: narrow runs, each its own length, fading as they go.
         float run = wNoise(vec2(vPlace.x * 0.06 + vPlace.z * 0.05, 3.0)) * 0.55 + wNoise(vec2(vPlace.x * 0.23, 9.0)) * 0.45;
         float down = max(0.0, lip - vPlace.y);
         float streak = smoothstep(0.42, 0.7, run) * (1.0 - smoothstep(0.0, 22.0 + 60.0 * run, down)) * (1.0 - up) * wetness;
+        streak = max(streak, soak * (1.0 - up) * 0.8);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.46, 0.46, 0.51), max(damp * 0.8, streak * 0.75));
-        diffuseColor.rgb *= 1.0 - 0.3 * pool;`)
+        diffuseColor.rgb *= 1.0 - (0.3 + 0.3 * soak) * pool;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.68, max(damp, streak * 0.7));
         roughnessFactor = mix(roughnessFactor, 0.06, pool);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(mix(normal, nonPerturbedNormal, max(pool, damp * 0.4)));`)
+        normal = normalize(mix(normal, nonPerturbedNormal, max(pool, damp * 0.4)));
+        if (rain > 0.0 && up > 0.5) {
+          vec2 ring = rings(vPlace.xz, rainTime) * rain * (0.06 + 0.2 * pool) * smoothstep(2600.0, 700.0, vViewPosition.z);
+          normal = normalize(normal + (viewMatrix * vec4(ring.x, 0.0, ring.y, 0.0)).xyz);
+        }`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
         // The lower the angle it is seen at, the more of a mirror it is.
         float graze = 1.0 - max(dot(normalize(vViewPosition), nonPerturbedNormal), 0.0);
-        gl_FragColor.a = 1.0 - (pool * 0.92 + damp * (1.0 - pool) * 0.2) * (0.08 + 0.92 * pow(graze, 4.0));`);
+        gl_FragColor.a = 1.0 - (pool * 0.92 + damp * (1.0 - pool) * (0.2 + 0.25 * soak)) * mix(0.08 + 0.92 * pow(graze, 4.0), 0.2 + 0.8 * graze * graze, 0.7 * soak);`);
   };
   material.customProgramCacheKey = () => 'wet';
   return material;
+}
+
+/** Something out in the storm: darker for the water it drinks, and it shines, with puddles on whatever is level. */
+function weathered(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.soak = SOAK;
+    // (Not on what is drawn many times over: that is mostly rubble, and water doesn't stand on that.)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vStill;').replace('#include <project_vertex>', `#include <project_vertex>
+      #ifdef USE_INSTANCING
+        vStill = 0.0;
+      #else
+        vStill = 1.0;
+      #endif`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float soak;
+      varying float vStill;
+      ${RINGS}
+      ${FIELD}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (soak > 0.0) {
+        float level = smoothstep(0.5, 0.95, dot(nonPerturbedNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+        vec3 place_ = cameraPosition - vViewPosition * mat3(viewMatrix);
+        float pool = level * vStill > 0.0 ? level * smoothstep(0.62 - 0.2 * soak, 0.7 - 0.2 * soak, wField(place_.xz * 0.0052)) : 0.0;
+        diffuseColor.rgb *= 1.0 - mix(0.42, 0.66, level) * soak * smoothstep(0.35, 0.9, roughnessFactor) * (1.0 - 0.6 * metalnessFactor);
+        // (Water fills the grain in. What is left of it, seen from afar, would only sparkle.)
+        normal = normalize(mix(normal, nonPerturbedNormal, soak * (0.35 + 0.5 * level) * smoothstep(500.0, 1100.0, vViewPosition.z)));
+        roughnessFactor *= mix(1.0, mix(0.6, 0.8, level), soak);
+        diffuseColor.rgb *= 1.0 - 0.5 * pool;
+        roughnessFactor = mix(roughnessFactor, 0.07, pool);
+      }`);
+  };
+  material.customProgramCacheKey = () => 'weathered';
+}
+
+/** Let everything in `scene`, and made of `mats`, get wet that doesn't already see to that itself. */
+export function outdoors(scene, mats) {
+  const all = new Set(Object.values(mats));
+  scene.traverse((o) => [o.material ?? []].flat().forEach((m) => all.add(m)));
+  for (const m of all) if (m.isMeshStandardMaterial && !Object.hasOwn(m, 'onBeforeCompile')) weathered(m);
 }
 
 /** Every texture and shared material of the site. */

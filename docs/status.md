@@ -450,3 +450,5 @@ ambitious. I want it to look amazing". The picture only: no move, timing or coll
   (js/materials3d.js, tools/shade.js); the blur of the far city no longer puts a halo round heads.
 - Light, both breakable stages: it comes from behind, so shadows fall toward you; haze with beams of light and shadows in it; smoke and
   fire that are lit and cast in shadow; blows, blasts, fires and knockouts light what is round them; new colours for the sunset, the night and the morning.
+- The Demolition Site's storm: cloud, wind and rain come in as night falls, the floor floods into a mirror, everything and everybody gets
+  wet, lightning, one of which strikes the crane that then falls. Picture and sound only (js/demolition/storm.js, rain.js).
