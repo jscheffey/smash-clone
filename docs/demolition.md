@@ -475,8 +475,10 @@ hold which side the light favours, how much of it gets there, how thick it is an
 - The game relights it: `LIT` (smoke.js) puts the sun with its shadows, the sky, the lamps and the light coming through from behind back
   together, so the same puff is right at sunset, under the floodlights and beside a blast. `fire()` turns heat into colour, and
   where it burns the light on it goes (`dark`, fire.js) and its folds are deep: soot in a flame shows by its glow alone. (Lit like the smoke
-  round it, a fireball under the floodlights was the colour of a peach.) With a `tint` it burns in that colour instead, its neighbour where
-  it is hotter and white where it is hottest.
+  round it, a fireball under the floodlights was the colour of a peach.) With a `tint` it burns in that colour instead: at its deepest
+  where it is dim, its neighbour where it is bright (red's is orange), white where it is brightest. That goes by how bright a part ends up,
+  folds and all, not by its heat alone: a dim yellow is olive, so yellow has to cool through amber. Its smoke is near black, or the
+  Airport's bright sky washes it out.
 - `Particles.play(name, x, y, { size, dir, pace, heat, tint, since, … })` shows one on a card that faces the camera (`Shows`, at most
   24); between two frames it fades from one to the other. Puffs (`smoke`) play theirs over their life, whichever way up. `films.js` says which
   frame is where and when; the tool reads it too, so **film again after changing it**: `node tools/film.js` (ten minutes, needs ffmpeg),
@@ -484,7 +486,8 @@ hold which side the light favours, how much of it gets there, how thick it is an
 - `footage.js` fetches the pictures with the models and sorts them out on the graphics card (at half the size on a phone). If they
   won't load, everything is a plain round puff.
 - All of it is drawn by itself at half size into a picture of its own (`particles.haze`, `Post.smoke`), so a screen full costs little,
-  and fades where it meets something solid. Sharp sparks stay in the scene.
+  and fades where it meets something solid. Laid back over the fight, outlines stay sharp (`smokeAt`, post.js: along one it reads only the
+  dots as far off as the picture is there; without it, dark smoke cut steps into whoever stood in front). Sharp sparks stay in the scene.
 - A drum's blast leaves fuel burning (`burn`), bits that trail smoke (`brands`) and soot on the floor (`scorch.js`); they go with the slab
   they are on (`quench`). In mid-air it leaves none of that: `explosion` is told what it stood on.
 - `hotAir` (view.js; the Airport adds its engines): up to three places where what is behind shimmers. Off at the lowest

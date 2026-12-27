@@ -2,6 +2,7 @@
 // /smash-clone/. And the shapes of what flies about up close (geo.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PLACES } from '../js/demolition/venues.js';
@@ -36,6 +37,20 @@ test('the style sheets and the loading screens ask only for what is there', () =
     for (const [, address] of read(sheet).matchAll(/url\(['"]?([^'")]+)['"]?\)/g)) if (!address.startsWith('data:')) there(address, sheet);
   }
   for (const place of Object.values(PLACES)) there(place.picture, place.name);
+});
+
+// Most of what draws can only run in a browser, so no other test would notice that a page does not load any more: one
+// script that does not parse, or asks another for something it does not have, and nothing comes up at all.
+test('every script parses, and every one it asks has what it asks for', () => {
+  const urls = readdirSync(new URL('js/', ROOT), { recursive: true }).map(String).filter((path) => path.endsWith('.js') && !path.startsWith('vendor')).map((path) => new URL(`js/${path}`, ROOT).href);
+  assert.ok(urls.length > 150);
+  const link = `
+    import { readFileSync } from 'node:fs';
+    import { SourceTextModule } from 'node:vm';
+    const made = new Map();
+    const script = (url) => made.get(url) ?? made.set(url, new SourceTextModule(readFileSync(new URL(url), 'utf8'), { identifier: url })).get(url);
+    for (const url of JSON.parse(process.argv[1])) if (script(url).status === 'unlinked') await script(url).link((ask, by) => script(new URL(ask, by.identifier).href));`;
+  execFileSync(process.execPath, ['--no-warnings', '--experimental-vm-modules', '--input-type=module', '-e', link, JSON.stringify(urls)], { stdio: ['ignore', 'ignore', 'pipe'] });
 });
 
 // (The title's `.name` once put every fighter's name on the score cards across their damage.)

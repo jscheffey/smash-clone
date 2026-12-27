@@ -47,16 +47,20 @@ const fragment = `
     float a = s.a * vColor.a * clear_(34.0, 26.0 * s.a);
     if (a < 0.004) discard;
     float hot = mix(texture2D(heat, uv.xy).r, texture2D(heat, uv.zw).r, vBetween) * ${HOTTEST} * vHeat.w;
-    // Of a colour: white where it is hottest, then its neighbour (as fire is yellow before it is red), then its own,
-    // deep and dim, and darker in its folds.
+    // Of a colour: as fire goes from red through orange to white, but by how bright a part is, folds and all, or what is
+    // dim of a yellow goes olive: at its deepest (cool), itself, its neighbour (next: red's is orange), white. Yellow comes late.
     float tint = max(vHeat.r, max(vHeat.g, vHeat.b)), dark = 1.0;
     vec3 glow;
     if (tint > 0.0) {
       vec3 own = vHeat.rgb / tint;
-      vec3 next = min(vec3(1.0), own + vec3(0.45 * own.g * (1.0 - own.r) * (1.0 - own.b), 0.42 * max(own.r, own.b) * (1.0 - own.g), 0.0));
-      glow = mix(mix(own * own, own, smoothstep(0.1, 0.5, hot)), next, smoothstep(0.55, 1.0, hot));
-      glow = mix(glow, vec3(1.0), 0.8 * smoothstep(0.85, 1.35, hot));
-      glow *= tint * hot * hot * (0.3 + 0.7 * hot * hot) * (0.25 + 2.6 * s.b * s.b);
+      float away = 1.0 - own.g, gold = own.r * own.g;
+      vec3 cool = own * mix(own, vec3(1.0), 0.5 * own.b) * vec3(1.0, mix(1.0, own.g, own.r), 1.0);
+      vec3 next = own + vec3(0.45 * own.g * (1.0 - own.r) * (1.0 - own.b), (0.42 * own.r + 0.85 * own.b * (1.0 - own.r)) * away * away, -0.7 * own.b * own.r * away);
+      float level = hot * hot * (0.3 + 0.7 * hot * hot) * (0.18 + 2.65 * s.b * s.b);
+      glow = mix(mix(cool, own, smoothstep(0.05, 0.5 + 1.2 * gold, level)), next, smoothstep(0.25 + gold, 1.1 + 1.5 * gold, level));
+      glow = mix(glow, vec3(1.0), 0.8 * smoothstep(0.8 + 0.7 * own.r, 2.2 + 1.2 * own.r, level)) * tint * level * (1.35 - 0.35 * own.r);
+      // Black smoke, or a bright sky washes it all out. It must not be darkest where it is barely warm: that draws outlines.
+      dark = 0.5 - 0.4 * smoothstep(0.35, 0.8, hot);
     } else {
       // Fire: soot in a flame is dark but for its own glow, and darkest deep in the folds.
       glow = fire(hot) * (0.22 + 2.6 * s.b * s.b);

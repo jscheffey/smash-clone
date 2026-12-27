@@ -280,6 +280,21 @@ const composite = `
     float z = texture2D(depth, at).x * 2.0 - 1.0;
     return 2.0 * near * far / (far + near - z * (far - near));
   }
+  // The smoke's picture is half the size: along an outline it is taken from those of its dots that are as far off as this
+  // one, or the smoke behind somebody eats steps into their edge. What is on the very edge is partly them, partly what
+  // is behind them: half of each.
+  vec4 smokeAt(vec2 uv, float dist) {
+    vec4 m = texture2D(over, uv);
+    if (m.a + m.g < 0.004) return m;
+    vec2 px = 1.0 / vec2(textureSize(depth, 0)), size = vec2(textureSize(over, 0)), at = uv * size - 0.5, f = fract(at);
+    float behind = max(max(away(uv + vec2(px.x, 0.0)), away(uv - vec2(px.x, 0.0))), max(away(uv + vec2(0.0, px.y)), away(uv - vec2(0.0, px.y))));
+    vec4 four = vec4(floor(at) + 0.5, floor(at) + 1.5) / size.xyxy;
+    vec4 off = vec4(away(four.xy), away(four.zy), away(four.xw), away(four.zw));
+    vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y) + 0.002;
+    vec4 here = w / (4.0 + abs(off - dist)), there = w / (4.0 + abs(off - max(dist, behind)));
+    w = 0.5 * (here / dot(here, vec4(1.0)) + there / dot(there, vec4(1.0)));
+    return texture2D(over, four.xy) * w.x + texture2D(over, four.zy) * w.y + texture2D(over, four.xw) * w.z + texture2D(over, four.zw) * w.w;
+  }
   void main() {
     vec2 uv = vUv;
     for (int i = 0; i < 3; i++) {
@@ -329,7 +344,7 @@ const composite = `
     }
     if (hazy > 0.0) c += airAt(air, uv, dist);
     if (laid > 0.0) {
-      vec4 m = texture2D(over, uv);
+      vec4 m = smokeAt(uv, dist);
       c = c * (1.0 - m.a) + m.rgb;
     }
     c += texture2D(bloom, uv).rgb * bloomStrength * (1.0 - 0.75 * glare);
