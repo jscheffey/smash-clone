@@ -104,9 +104,9 @@ test('?art=classic falls back to the rig drawing', () => {
   }
 });
 
-test('Napoleon’s stand-in art draws him, his hat and his cannon without touching the simulation', () => {
+test('Napoleon’s stand-in art draws him, his hat and both his cannons without touching the simulation', () => {
   const lineup = ['napoleon', 'brawler', 'napoleon', 'slugger'].map((character) => ({ kind: 'cpu', character }));
-  const game = new Game({ lineup, stocks: 2, cpuSeed: 5 });
+  const game = new Game({ lineup, stocks: 2, cpuSeed: 1 });
   const dolls = game.fighters.map((f) => new Ragdoll(f.p.body));
   const seen = new Set();
   for (let frame = 0; frame < 2400 && game.phase !== 'over'; frame++) {
@@ -129,5 +129,5 @@ test('Napoleon’s stand-in art draws him, his hat and his cannon without touchi
     assert.equal(ctx.stats.depth, 0, 'save/restore balanced');
     assert.equal(JSON.stringify(game), before, `drawing changed the game on frame ${frame}`);
   }
-  assert.deepEqual([...seen].sort(), ['cannon', 'hat']);
+  assert.deepEqual([...seen].sort(), ['cannon', 'hat', 'siege']);
 });

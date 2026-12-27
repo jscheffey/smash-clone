@@ -11,7 +11,7 @@ import { startLoop } from '../loop.js';
 import { MODELS_3D, loadModels } from '../models3d.js';
 import { Music } from '../music.js';
 import { Sound } from '../sound.js';
-import { SuperSound } from '../supersound.js';
+import { SuperSound, beats } from '../supersound.js';
 import { attachTouchControls } from '../touch.js';
 import { loadFootage } from './footage.js';
 import { COLOURS, Hud } from './hud.js';
@@ -68,7 +68,8 @@ const castButtons = venue.roster.map((key) => {
   b.type = 'button';
   b.dataset.cast = key;
   b.dataset.start = SOLO[key];
-  b.innerHTML = `<span><b>${CHARACTERS[key].name}</b><small>${CHARACTERS[key].blurb}</small></span>`;
+  const { name, blurb, superBlurb } = CHARACTERS[key];
+  b.innerHTML = `<span><b>${name}</b><small>${blurb}</small>${superBlurb ? `<small class="d-super">Super: ${superBlurb}</small>` : ''}</span>`;
   for (const type of ['pointerenter', 'focus']) b.addEventListener(type, () => screen === 'menu' && view.cast && pick(key));
   $('cast').append(b);
   return b;
@@ -410,7 +411,7 @@ function present(events) {
   if (view.sting) siteAudio.sting();
   siteAudio.thud(view.thud, game.frame);
   siteAudio.scuff(view.scuffed, game.frame);
-  if (screen === 'match') gamepads.feel(events, view.mine);
+  if (screen === 'match') gamepads.feel([...events, ...beats(game)], view.mine);
   if (touch) $('touch').classList.toggle('spent', !(game.fighters.find((f) => f.id === view.mine[0])?.superLeft > 0));
   // The key reminder gets out of the way once the fight is going.
   if (screen === 'match' && mode !== 'practice' && game.frame >= hintFor) $('hint').classList.add('gone');

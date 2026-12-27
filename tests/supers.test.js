@@ -7,6 +7,7 @@ import test from 'node:test';
 import { airportGame } from '../js/airport/match.js';
 import { CHARACTERS, GADGETS, MECHANICS, PROJECTILES, ROSTER } from '../js/config.js';
 import { siteGame } from '../js/demolition/match.js';
+import { SITE } from '../js/demolition/site.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
 import { Projectile } from '../js/projectile.js';
@@ -369,13 +370,25 @@ test('Grand Battery: his own shot doesn\'t spare him, and nobody should stand be
 });
 
 test('Grand Battery: on a breakable stage the ball goes through the wall and out', () => {
-  const s = battery({ make: siteGame, at: 200, gap: 40 }); // (not under the load that hangs in the middle)
+  const s = battery({ make: siteGame, at: 200, gap: 40 });
   s.f.placeOnGround(-330, s.main);
   s.o.placeOnGround(-280, s.main);
   s.gun.fuse = 5;
   const seen = s.run(60);
   assert.ok(types(seen, 'break').some((e) => e.kind === 'wall' && e.cause === 'smash'));
   assert.equal(types(seen, 'break').filter((e) => e.kind === 'deck').length, 0, 'the floor stays');
+});
+
+test('what comes down out of the sky goes by in front of the beams hung over the Demolition Site', () => {
+  // (They would take the middle of the floor with them, and the fight with that.)
+  const gun = battery({ make: siteGame, at: -104, gap: 340 });
+  assert.ok(Math.abs(gun.gun.x) < SITE.load.halfW, 'right under them');
+  const juice = setup('kettle', { make: siteGame });
+  juice.place(-60, 400);
+  juice.run(1, BOTH);
+  juice.until(() => types(juice.seen, 'splashdown').length > 0, {}, {}, 200);
+  assert.ok(Math.abs(juice.f.x) < SITE.load.halfW && juice.f.y > -2, 'nor does he stop on top of them');
+  for (const s of [gun, juice]) assert.equal(s.game.site.load.state, 'hung');
 });
 
 // ---- The Professor: Thought Experiment ---------------------------------------------------------

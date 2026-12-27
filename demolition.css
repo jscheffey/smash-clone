@@ -245,7 +245,7 @@ body.touch #hud .crowd .name { font-size: 10px; letter-spacing: 0.04em; }
 body.touch #hud .crowd .label { display: none; }
 body.touch #hud .crowd .percent { font-size: 20px; }
 body.touch #hud .crowd .pip { width: 6px; height: 6px; }
-body.touch #hud .crowd .star { width: 13px; height: 13px; margin-right: 0; }
+body.touch #hud .crowd .star { position: absolute; left: 0; top: 1px; width: 15px; height: 15px; margin: 0; } /* (no room beside the lives: on the corner of the face) */
 body.touch #hud .crowd .stocks { gap: 3px; }
 /* The narrowest phones: smaller cards, clear of the menu button. */
 @media (max-width: 640px) {
@@ -369,6 +369,9 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 #cast button.on span { background: var(--accent); color: #1c1422; }
 #cast button.on b { text-shadow: none; }
 #cast button.on small { opacity: 1; }
+#cast small { text-wrap: balance; }
+#cast .d-super { font-weight: 700; }
+@media (max-height: 460px) { #cast .d-super { display: none; } }
 #cast button:focus-visible span { box-shadow: 0 0 0 3px #fff; }
 
 .d-options { position: absolute; top: calc(4.5vmin + var(--safe-top)); right: calc(3vw + var(--safe-right)); display: grid; gap: 6px; justify-items: end; }
@@ -548,7 +551,7 @@ body.touch .d-net { top: auto; bottom: calc(2px + var(--safe-bottom)); left: 50%
 .p-choice button:hover { border-color: var(--accent); }
 .p-choice button.on { background: var(--accent); border-color: var(--accent); color: #1c1422; font-weight: 800; }
 .p-next { display: none; }
-.p-list { display: grid; gap: clamp(2px, 0.5vh, 9px); }
+.p-list { display: grid; gap: clamp(2px, 0.3vh, 9px); }
 .p-list h3 { margin: 0 0 1px; font-size: 0.92em; letter-spacing: 0.04em; color: var(--accent); }
 .p-list h3 small { margin-left: 6px; font-size: 0.92em; font-weight: 400; letter-spacing: 0; color: #b9aec6; }
 .p-row { display: flex; align-items: baseline; gap: 8px; padding: 0 4px; border-radius: 5px; }

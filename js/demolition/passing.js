@@ -10,6 +10,15 @@ export const PASSING = {
   ease: 0.16,
 };
 
+/**
+ * And up in the air: whatever comes down out of the sky, or goes up there (the supers: Juice Boy, the
+ * siege gun), passes in front of what hangs over the stage. wu toward the camera, by where its `top` is.
+ */
+export function overhead(top) {
+  const k = Math.min(1, Math.max(0, (-top - 190) / 80));
+  return 85 * k * k * (3 - 2 * k);
+}
+
 const busy = (f) => !!(f.holding || f.grabbedBy || f.carry || f.lugs || f.state === 'grabbing' || f.state === 'grabbed' || f.state === 'ledge' || f.state === 'ledgeclimb');
 
 /** Of two, the one who goes in front: 1 for the first, -1 for the second. */

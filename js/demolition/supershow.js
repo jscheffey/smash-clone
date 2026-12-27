@@ -618,7 +618,7 @@ export class SuperShow {
       const { from, rise } = f.move.aloft;
       const up = clamp((f.stateFrame + alpha - from) / rise, 0, 1);
       const falling = where === 'fall';
-      const floor = surfaceUnder(game.stage, x, falling ? f.y : -40);
+      const floor = surfaceUnder(game.stage, x, Math.max(f.y, -40)); // (planks don't hold him)
       if (!floor) continue;
       const far = falling ? clamp((floor.top - f.y) / f.move.aloft.height, 0, 1) : 1;
       this.mark(used++, { x, y: -floor.top, r: 82, slot: f.slot, dark: (0.35 + 0.65 * (1 - far)) * up, close: falling ? far : 0, show: up, shaft: falling ? 1 : 0.55, t });

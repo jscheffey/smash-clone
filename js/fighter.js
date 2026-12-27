@@ -1182,12 +1182,12 @@ export class Fighter {
   /** `box`: it is in his hands for as long as a button is held, and open on frame `fire`. */
   holdBox(input, b) {
     if (this.stateFrame === b.at) {
+      this.boxed = this.superHeld;
       if (input.attack || input.special) {
         this.superHeld++;
         this.stateFrame--;
         this.charging = true;
       }
-      this.boxed = this.superHeld;
     } else if (this.stateFrame === b.fire && this.boxed !== null) this.openBox(false);
   }
 
@@ -1808,6 +1808,7 @@ export class Fighter {
     }
     if (this.vy >= 0) {
       for (const s of stage.platforms) {
+        if (s.behind && this.aloft) continue; // out of the sky, and past what hangs there
         // A tilted plank's top is taken under the fighter, before and after the move.
         const crossed = feet0 <= surfaceTop(s, x0) && this.y >= surfaceTop(s, this.x);
         if (crossed && this.x + hw > s.left && this.x - hw < s.right) {

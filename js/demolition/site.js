@@ -179,7 +179,7 @@ export function syncSite(stage, st) {
     if (hp <= 0) return;
     platforms.push({ id: `plank${i}`, kind: 'plank', ...plankRect(i), oneWay: true, smash: { speed: SITE.plank.smashSpeed, keep: SITE.plank.keep } });
   });
-  if (st.load.state !== 'falling') platforms.push({ id: 'load', kind: 'load', ...loadRect(st.load), oneWay: true });
+  if (st.load.state !== 'falling') platforms.push({ id: 'load', kind: 'load', ...loadRect(st.load), oneWay: true, behind: st.load.state === 'hung' });
 
   // Ledges on the ends of each stretch of floor, unless a wall stands on that end.
   for (const s of solids) {
@@ -679,6 +679,7 @@ function attackDamage(game, st, live, events) {
     batProps(st, f, boxes, (key) => once(st, key), events);
     for (const p of livePieces(st)) {
       const floor = p.kind === 'deck';
+      if (p.kind === 'load' && f.aloft) continue; // (Juice Boy goes up, and comes down, in front of the beams)
       for (const { rect, data } of boxes) {
         // A low blow reaches the floor it is standing on.
         if (!overlaps(floor ? { ...rect, bottom: rect.bottom + 6 } : rect, p.rect)) continue;
@@ -706,10 +707,11 @@ function attackDamage(game, st, live, events) {
       damage(game, st, p, pr.damage * c.attack[p.kind], { x: pr.x, y: pr.y, vx: pr.vx, vy: pr.vy, cause: 'attack', by: pr.owner }, events);
     }
   }
-  // What nothing stops: the siege gun and its shot, and Juice Boy coming and going.
+  // What nothing stops: the siege gun and its shot, and Juice Boy coming and going. But for the beams:
+  // those take the middle of the floor with them, and that would be the fight over before it began.
   for (const w of wreckers(game)) {
     for (const p of livePieces(st)) {
-      if ((p.kind === 'deck' && !w.floor) || !overlaps(w.rect, p.rect)) continue;
+      if ((p.kind === 'deck' && !w.floor) || (p.kind === 'load' && !w.vx) || !overlaps(w.rect, p.rect)) continue;
       damage(game, st, p, hpOf(st, p), { x: (w.rect.left + w.rect.right) / 2, y: (p.rect.top + p.rect.bottom) / 2, vx: w.vx * 0.6, vy: w.vy, cause: 'smash', by: w.by }, events);
     }
   }

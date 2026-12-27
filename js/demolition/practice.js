@@ -50,7 +50,7 @@ const GROUPS = [
   ['Super', 'both at once; in a match, once a life', ['super']],
   ['Grab', 'then throw them', ['grab', 'pummel', 'fthrow', 'bthrow', 'uthrow', 'dthrow']],
   ['Guard', '', ['shield', 'roll', 'airdodge']],
-  ['Drums, blocks and people', 'beside one, or somebody knocked out', ['lift', 'hurl']],
+  ['Drums, blocks, limp people', 'beside one', ['lift', 'hurl']],
   ['The crane', 'stand under the yellow box, lamp green', ['ballcall']],
 ];
 

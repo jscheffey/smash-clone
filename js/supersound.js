@@ -70,6 +70,11 @@ export function heartbeat(held) {
   return false;
 }
 
+/** The heartbeats of this step, as events (for the pads as well: rumble.js). */
+export const beats = (game) => game.fighters
+  .filter((f) => !f.out && f.charging && f.state === 'attack' && f.move.wait && heartbeat(f.superHeld))
+  .map((f) => ({ type: 'heartbeat', id: f.id }));
+
 /** Follows the supers under way, and the fuses that are burning. */
 export class SuperSound {
   constructor(sound) {

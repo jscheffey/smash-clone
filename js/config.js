@@ -421,9 +421,11 @@ export const CHARACTERS = {
       palette: { body: '#ffb347', shade: '#e58a2e', accent: '#ff5e7a', outline: '#1d1a33', eye: '#7fe7ff' },
       altPalette: { body: '#8fd3ff', shade: '#4f9be0', accent: '#ffe45e', outline: '#1d1a33', eye: '#ffe45e' },
     },
-    // Character select: 1–5 bars (render.js / main.js draw them) and a one-line blurb.
+    // Character select: 1–5 bars (render.js / main.js draw them) and a one-line blurb. The breakable
+    // stages' select has a line about the super too.
     stats: { weight: 3, speed: 3, power: 3 },
     blurb: 'Stuntman. Hip thrust, tackle, ground pound.',
+    superBlurb: 'Sunday Punch. A whole second of wind-up, one huge punch.',
     // Environment collision box, anchored at the feet. Narrower than the drawn body (about 40 wu)
     // so a fighter walking off an edge drops cleanly instead of being shoved sideways.
     ecbWidth: 30,
@@ -891,6 +893,7 @@ const {
   ecbHeight: _ecbHeight,
   stats: _stats,
   blurb: _blurb,
+  superBlurb: _superBlurb,
   name: _name,
   art: _art,
   ...BASE_STATS
@@ -942,6 +945,7 @@ CHARACTERS.kettle = withBodyBoxes({
   },
   stats: { weight: 5, speed: 1, power: 5 },
   blurb: 'A big jug of juice. Fill up, then Gusher. Don\'t overflow.',
+  superBlurb: 'Splashdown. Up out of sight, then down on somebody.',
   weight: 145,
   runSpeed: 6.2,
   runAccel: 0.9,
@@ -1693,6 +1697,7 @@ CHARACTERS.slugger = withBodyBoxes({
   ecbHeight: 90,
   stats: { weight: 4, speed: 2, power: 5 },
   blurb: 'Washed-up slugger. Longest bat, one bottle of Juice.',
+  superBlurb: 'Called Shot. Wait for the moment, then swing once.',
   weight: 125,
   runSpeed: 6.8,
   runAccel: 1,
@@ -2444,6 +2449,7 @@ CHARACTERS.napoleon = withBodyBoxes({
   bicorne: { minSpeed: 14, runMul: 1.15, launchMul: 1.2, takenMul: 1.15, returnFrames: 600 },
   stats: { weight: 2, speed: 3, power: 3 },
   blurb: 'Tiny emperor. Cannon, stick horse. Mind the hat.',
+  superBlurb: 'Grand Battery. A siege gun that picks its own moment.',
   weight: 86,
   runSpeed: 8.4,
   runAccel: 1.4,
@@ -2825,6 +2831,7 @@ CHARACTERS.professor = withBodyBoxes({
   koThrow: 'bthrow',
   stats: { weight: 2, speed: 2, power: 4 },
   blurb: 'Absent-minded genius. Mix attacks to charge his hair.',
+  superBlurb: 'Thought Experiment. Hold the box as long as you dare.',
   weight: 100,
   runSpeed: 7.1,
   runAccel: 1.15,

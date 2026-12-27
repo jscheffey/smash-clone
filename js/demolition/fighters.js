@@ -11,7 +11,7 @@ import { keepAlpha } from './gear.js';
 import { Flow } from '../flow.js';
 import { teachHeaving } from './heaves.js';
 import { Marks, addMarks, paint } from './marks.js';
-import { PASSING, asides } from './passing.js';
+import { PASSING, asides, overhead } from './passing.js';
 import { Reeling, composed } from './reeling.js';
 import { addEdge, edgeLight, hiddenPart, ownLight } from './standout.js';
 import { Stride } from '../stride.js';
@@ -219,7 +219,7 @@ class FighterView {
       }
     }
     const z = lerp(this.wasAside, this.aside, alpha);
-    this.root.position.z = z;
+    this.root.position.z = z + (f.aloft ? overhead(y - this.L.height) : 0);
     this.ring.visible = floor !== null;
     if (floor !== null) {
       const sag = hang.under(under, x, alpha);

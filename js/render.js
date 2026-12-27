@@ -1301,8 +1301,9 @@ export class Renderer {
 
       // This life's super: a star beside them, lit until it goes off.
       if (hasSuper(f)) {
-        drawStar(ctx, right - cardH * 0.08, cardH * 0.67, cardH * (f.superLeft > 0 && !f.out ? 0.19 : 0.13), f.superLeft > 0 && !f.out ? '#ffc258' : 'rgba(255, 255, 255, 0.17)');
-        right -= cardH * 0.4;
+        const lit = f.superLeft > 0 && !f.out;
+        drawStar(ctx, right - cardH * 0.15, cardH * 0.67, cardH * (lit ? 0.18 : 0.13), lit ? '#ffc258' : 'rgba(255, 255, 255, 0.17)');
+        right -= cardH * 0.43;
       }
 
       // The Juice: a little bottle beside them while this stock still has one (bubbling while

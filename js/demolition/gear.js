@@ -9,6 +9,7 @@ import { inOtherColours } from '../figure.js';
 import { buildShot, poseShot } from '../professor3d.js';
 import { juiceWave, poseSiegeBall, poseWave, siegeBall, stepSiege } from '../superprops3d.js';
 import { BLASTS } from '../supers.js';
+import { overhead } from './passing.js';
 
 const VIOLET = 0xb9a2ff;
 const PALE = 0xe2d8ff;
@@ -117,7 +118,11 @@ export class Gear {
       else if (pr.kind === 'wave') poseWave(m, pr, t, inOtherColours(game.fighters.find((f) => f.id === pr.owner), game.fighters));
       else m.rotation.z = -(pr.x - (m.userData.from ??= pr.x)) * 0.02;
     }
-    for (const g of game.gadgets ?? []) poseGadget(at(g, g.kind), g, t);
+    for (const g of game.gadgets ?? []) {
+      const m = at(g, g.kind);
+      poseGadget(m, g, t);
+      if (g.kind === 'siege' && !g.groundId) m.position.z = overhead(-m.position.y - g.h / 2);
+    }
     for (const [id, m] of this.shown) {
       if (seen.has(id)) continue;
       this.shown.delete(id);

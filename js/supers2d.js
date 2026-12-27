@@ -51,7 +51,7 @@ export function drawSuperMarks(ctx, game, t, floorAt, colorOf) {
   }
   for (const g of game.gadgets ?? []) {
     if (g.kind !== 'siege' || g.groundId) continue;
-    const floor = floorAt(g.x, g.y + g.h / 2);
+    const floor = floorAt(g.x, Math.max(g.y + g.h / 2, -20)); // (it goes straight through the platforms)
     if (floor !== null) mark(ctx, g.x, floor, g.w * 0.6, clamp(1 - (floor - g.y) / 420, 0, 1), '#ffd98a', t);
   }
 }
