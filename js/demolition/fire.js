@@ -1,0 +1,64 @@
+// The bigger shows of fire on a breakable stage: a drum going up, a knockout's burst, spilt fuel burning.
+// Each is a film of a simulated one (films.js, footage.js) on a card that faces the camera, lit like the rest
+// of the smoke (smoke.js) and glowing by itself where it was hot. Cosmetic only.
+import { HOTTEST, SHEETS } from './films.js';
+import { LIGHTS, LIT, PLACE, SOLID, smokeMaterial } from './smoke.js';
+
+const { cols, rows } = SHEETS.fire;
+
+const vertex = `
+  ${PLACE}
+  ${LIGHTS}
+  attribute vec4 iColor; // the smoke's; how much of it all shows
+  attribute vec4 iHeat; // what the fire glows like (a colour, or none: fire), how hot it is
+  attribute vec4 iShow; // the frame before, the one after, how far between them, 1 or (the other way round) -1
+  attribute vec4 iNear; // how much of the box each of the two has in it; the point they are both about
+  varying vec2 vAt, vTurn;
+  varying vec4 vColor, vHeat;
+  varying vec4 vCells, vNear;
+  varying float vFlip, vBetween;
+  void main() {
+    vColor = iColor;
+    vHeat = iHeat;
+    vFlip = iShow.w;
+    vBetween = iShow.z;
+    vNear = iNear;
+    vAt = vec2(position.x * vFlip, position.y) + 0.5;
+    vec2 row = floor(iShow.xy / ${cols}.0);
+    vCells = vec4(iShow.x - row.x * ${cols}.0, row.x, iShow.y - row.y * ${cols}.0, row.y);
+    gl_Position = placed(position.xy - vec2((iNear.z - 0.5) * vFlip, iNear.w - 0.5), vTurn);
+    vec2 q = position.xy * iShape.xy * 0.6;
+    lights(iPos + vec3(q.x * vTurn.x - q.y * vTurn.y, q.x * vTurn.y + q.y * vTurn.x, 0.0));
+  }`;
+const fragment = `
+  ${SOLID}
+  ${LIT}
+  uniform sampler2D flames, heat, drift;
+  varying vec2 vAt;
+  varying vec4 vColor, vHeat;
+  varying vec4 vCells, vNear;
+  varying float vBetween;
+  void main() {
+    // Finer eddies than there were pixels for.
+    vec2 at = vAt + (texture2D(drift, vAt * 1.7 + vColor.a).rg - 0.5) * 0.03;
+    vec4 uv = clamp(vNear.zwzw + (at.xyxy - vNear.zwzw) / vNear.xxyy, 0.004, 0.996);
+    uv = (uv + vCells) / vec4(${cols}.0, ${rows}.0, ${cols}.0, ${rows}.0);
+    vec4 s = mix(texture2D(flames, uv.xy), texture2D(flames, uv.zw), vBetween);
+    float a = s.a * vColor.a * clear_(34.0, 26.0 * s.a);
+    if (a < 0.004) discard;
+    float hot = mix(texture2D(heat, uv.xy).r, texture2D(heat, uv.zw).r, vBetween) * ${HOTTEST} * vHeat.w;
+    // Of a colour: white where it is hottest, then its neighbour (as fire is yellow before it is red), then its own,
+    // deep and dim, and darker in its folds.
+    float tint = max(vHeat.r, max(vHeat.g, vHeat.b));
+    vec3 glow;
+    if (tint > 0.0) {
+      vec3 own = vHeat.rgb / tint;
+      vec3 next = min(vec3(1.0), own + vec3(0.45 * own.g * (1.0 - own.r) * (1.0 - own.b), 0.42 * max(own.r, own.b) * (1.0 - own.g), 0.0));
+      glow = mix(mix(own * own, own, smoothstep(0.1, 0.5, hot)), next, smoothstep(0.55, 1.0, hot));
+      glow = mix(glow, vec3(1.0), 0.8 * smoothstep(0.85, 1.35, hot));
+      glow *= tint * hot * hot * (0.3 + 0.7 * hot * hot) * (0.25 + 2.6 * s.b * s.b);
+    } else glow = fire(hot);
+    gl_FragColor = vec4(vColor.rgb * lit(s) * a + glow * (a / max(s.a, 0.004)), a);
+  }`;
+
+export const fireMaterial = (THREE, shared) => smokeMaterial(THREE, shared, vertex, fragment);

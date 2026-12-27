@@ -117,3 +117,32 @@ export function wakeOf(f, held = false) {
   for (let i = 0; i < n; i++) puffs.push([f.prevX + (dx * i) / n, middle - f.prevY + (dy * i) / n]);
   return { k: clamp((went - WAKE.from) / (WAKE.full - WAKE.from), 0, 1), dir: Math.atan2(dy, dx), puffs, off: held };
 }
+
+export const BURST = {
+  x: 620, // the furthest out it goes off, whatever the picture shows...
+  up: 560,
+  down: 320,
+  inward: 0.5, // ...pointing at least this much into the picture from the side they left by
+  size: 0.68, // of the width of the picture
+  least: 470,
+  most: 720,
+  floor: 60, // lower than this it comes from underneath: in front of the stage, which would hide it, and shorter
+  short: 0.75,
+  front: 150,
+};
+
+/**
+ * Where a knockout's burst goes off, for its event `e` ({ x, y, vx, vy }) and the `shot` ({ x, y, w }): where they
+ * left, or at the edge of the picture if that is further out than it shows, driven back the way they came.
+ * { x, y, dir } (up is +y), how long it is, and how far in front.
+ */
+export function burstOf(e, shot, aspect) {
+  const [w, h] = [shot.w, shot.w / aspect];
+  const x = clamp(e.x, Math.max(-BURST.x, shot.x - w / 2), Math.min(BURST.x, shot.x + w / 2));
+  const y = clamp(e.y, Math.max(-BURST.up, shot.y - h / 2), Math.min(BURST.down, shot.y + h / 2));
+  const speed = Math.hypot(e.vx ?? 0, e.vy ?? 0) || 1;
+  const into = (v, off) => (off ? Math.max(v * Math.sign(off), BURST.inward) * Math.sign(off) : v);
+  const dir = Math.atan2(into((e.vy ?? 0) / speed, e.y - y), into(-(e.vx ?? 0) / speed, x - e.x));
+  const under = y > BURST.floor;
+  return { x, y: -y, dir, size: clamp(w * BURST.size, BURST.least, BURST.most) * (under ? BURST.short : 1), z: under ? BURST.front : 0 };
+}

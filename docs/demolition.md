@@ -320,8 +320,8 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabin.js` the toilet · `world.js` scenery and lights ·
 `city.js` the sky and the city · `daylight.js` the evening's colours, by the match clock (pure) · `storm.js` how strong the storm is, likewise (pure) · `rain.js` the rain, spray and lightning · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice · `../flow.js` one pose into the next · `../stride.js` running without skating ·
-`blows.js` what a landed blow does to the picture, `scuffs.js` when feet dig in (both pure) · `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` sparks, smoke, fire and the lamps they light · `smoke.js` what smoke and fire are made of · `air.js` the haze · `post.js` contact
-shadows, reflections, light shafts, haze, bloom, distance blur, tone mapping, shockwaves · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
+`blows.js` what a landed blow does to the picture, `scuffs.js` when feet dig in (both pure) · `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` sparks, smoke, fire and the lamps they light · `films.js` (pure), `footage.js`, `smoke.js`, `fire.js` the film of simulated fire and smoke: what is where, loading it, puffs, and blasts · `scorch.js` soot on the floor · `air.js` the haze · `post.js` contact
+shadows, reflections, light shafts, haze, bloom, distance blur, tone mapping, shockwaves, hot air · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js` ·
 `warm.js` and `steady.js` smooth running.
 
@@ -382,8 +382,11 @@ the way it goes, in the colours of whoever threw it, and only the one struck bli
 them (`koForecast`, render.js). If they will not come back, the page steps the fight at a third of
 the speed while they fly, the camera closes on them and stays level (`FLY`, view.js: it aims ahead of their flight and may look past the stage's edges), names and arrows go, black bars slide in, the light drops, a low
 sting plays, and the hit flash is cut short (held that long it looked washed out). The knockout itself then plays at half speed for a second. Only the page's step
-loop is slowed; the simulation is untouched. A knockout anywhere throws a geyser in the loser's
-colour back the way they left (`plume`, particles.js).
+loop is slowed; the simulation is untouched.
+
+**A knockout** anywhere is a burst of burning gas in the loser's colour (`plume`, particles.js; where and which way: `burstOf`,
+blows.js). It goes off where they left, or at the edge of the picture if that is further out than it shows, and always points into it, so
+that nobody misses one. From underneath it comes in front of the stage, which would hide it.
 
 **The ending:** once the winner is stood still they dance, arms up and hopping (`cheerPose`,
 anim3d.js; `FighterView.cheer`), the camera closes on them, and the results sit low under them.
@@ -445,11 +448,25 @@ and posts and girders throw shadows through it. The floodlights' part fades with
 picture's size (a quarter on medium, not at all on low), evened out, and laid over the picture without
 bleeding across edges. `world.air` says what is in it; how thick it is comes from `thick` and `misty` in the evening's `MOMENTS`.
 
-**Smoke and fire** (smoke.js): a puff is a little heap of balls with a thickness, so the sun, the sky, the lamps and the shadows
-shade it like a solid thing. A hot one glows (`heat`, spent after `burn` of its life; `tint` for a glow of another colour),
-and it wears into rags as it goes (`rag`). They are drawn by themselves at half size into a picture of their
-own (`particles.haze`, `Post.smoke`), so a screen full costs little, and fade where they meet something solid. Sharp
-sparks stay in the scene.
+**Smoke and fire** are film of simulated ones. `tools/film.js` sets off a drum of fuel (`blast`), burning gas let out one way
+(`jet`), a fire on a floor (`flame`, a loop) and four puffs in a box of air (the solver is `tools/flow.js`: heat rises, burning gas swells, soot
+is left), and films each from the front, lit from the right, the left, above and below. The pictures (`assets/film/`, about 1 MB)
+hold which side the light favours, how much of it gets there, how thick it is and how hot.
+- The game relights it: `LIT` (smoke.js) puts the sun with its shadows, the sky, the lamps and the light coming through from behind back
+  together, so the same puff is right at sunset, under the floodlights and beside a blast. `fire()` turns heat into colour; with a
+  `tint` it burns in that colour instead, its neighbour where it is hotter and white where it is hottest.
+- `Particles.play(name, x, y, { size, dir, pace, heat, tint, since, … })` shows one on a card that faces the camera (`Shows`, at most
+  24); between two frames it fades from one to the other. Puffs (`smoke`) play theirs over their life, whichever way up. `films.js` says which
+  frame is where and when; the tool reads it too, so **film again after changing it**: `node tools/film.js` (ten minutes, needs ffmpeg),
+  or one of them small for a quick look: `node tools/film.js jet 96`, then `node tools/film.js pack`.
+- `footage.js` fetches the pictures with the models and sorts them out on the graphics card (at half the size on a phone). If they
+  won't load, everything is a plain round puff.
+- All of it is drawn by itself at half size into a picture of its own (`particles.haze`, `Post.smoke`), so a screen full costs little,
+  and fades where it meets something solid. Sharp sparks stay in the scene.
+- A drum's blast leaves fuel burning (`burn`), bits that trail smoke (`brands`) and soot on the floor (`scorch.js`); they go with the slab
+  they are on (`quench`). In mid-air it leaves none of that: `explosion` is told what it stood on.
+- `hotAir` (view.js; the Airport adds its engines): up to three places where what is behind shimmers. Off at the lowest
+  quality and with `prefers-reduced-motion`.
 
 **Lamps for blasts and blows** (`Lamps`, particles.js): three lights that go to whatever is brightest: a landed blow
 (in the attacker's colour), a knockout, a drum going up, what is on fire. Always three, never hidden: see Smooth running. Use
@@ -489,8 +506,8 @@ further out follow less (`CARRY` in ragdoll3.js), so limbs trail.
 **A blow landing** (`blows.js`, view.js `handle`; `heft` in ../impact.js says how heavy it is, 0 a jab, 0.3 an ordinary hit, 1 a
 knockout, from its damage and its launch; everything below goes by that). In order:
 
-- The freeze is the simulation's ([combat.md](combat.md)), a heavier one for more damage. In it the burst (its star lasts longer the
-  heavier it is), a flash on the body, and a shudder: whoever was hit is shaken back and forth *along the way they are
+- The freeze is the simulation's ([combat.md](combat.md)), a heavier one for more damage. In it the burst (its rays last longer the
+  heavier it is; past 0.6 of `impact`'s `k` also dust driven on ahead and a shock ring round the way it goes, past 0.9 a flare across the lens), a flash on the body, and a shudder: whoever was hit is shaken back and forth *along the way they are
   about to fly* (`shudder`, ../grapple3d.js: up to 5.5 wu, less and less). It is added after the floppy body is
   placed: before, the body was put back where it belonged and the shaking never showed. Whoever hit them stands still.
 - The camera goes with it (`Give`): knocked along the blow by up to 2.4% of the picture's width, there in 3 steps and

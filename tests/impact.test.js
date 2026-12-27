@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { GIVE, Give, WAKE, Zoom, wakeOf } from '../js/demolition/blows.js';
+import { BURST, GIVE, Give, WAKE, Zoom, burstOf, wakeOf } from '../js/demolition/blows.js';
 import { footing, scuffOf } from '../js/demolition/scuffs.js';
 import { Gamepads } from '../js/gamepad.js';
 import { blow, heft } from '../js/impact.js';
@@ -211,4 +211,29 @@ test('only a pad in use shakes, only for its own player, and a light knock never
     if (original) Object.defineProperty(globalThis, 'navigator', original);
     else delete globalThis.navigator;
   }
+});
+
+test('a knockout goes off where they left, or at the edge of the picture, and into it', () => {
+  const shot = { x: 60, y: -40, w: 800 };
+  const [w, h] = [shot.w, shot.w / 1.6];
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  // In the picture: right there, back the way they came.
+  const here = burstOf({ x: 100, y: -100, vx: 12, vy: -12 }, shot, 1.6);
+  assert.deepEqual([here.x, here.y], [100, 100]);
+  near(here.dir, (-3 * Math.PI) / 4);
+  // Out past each side of it, however they were moving: at that edge, pointing in.
+  for (const [vx, vy] of [[20, 5], [-20, -5], [0, 0], [3, -18]]) {
+    const cases = [
+      [{ x: 1000, y: 0 }, (b) => (near(b.x, shot.x + w / 2), Math.cos(b.dir) < -0.3)],
+      [{ x: -1000, y: 0 }, (b) => (near(b.x, shot.x - w / 2), Math.cos(b.dir) > 0.3)],
+      [{ x: 0, y: -900 }, (b) => (near(b.y, -(shot.y - h / 2)), Math.sin(b.dir) < -0.3)],
+      [{ x: 0, y: 600 }, (b) => (near(b.y, -(shot.y + h / 2)), Math.sin(b.dir) > 0.3)],
+    ];
+    for (const [at, right] of cases) assert.ok(right(burstOf({ ...at, vx, vy }, shot, 1.6)), JSON.stringify({ at, vx, vy }));
+  }
+  // From underneath: in front of the stage, and shorter.
+  const under = burstOf({ x: 0, y: 600, vx: 0, vy: 9 }, shot, 1.6);
+  const over = burstOf({ x: 0, y: -900, vx: 0, vy: -9 }, shot, 1.6);
+  assert.ok(under.z > 0 && over.z === 0);
+  assert.ok(under.size < over.size && over.size <= BURST.most);
 });

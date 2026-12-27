@@ -93,7 +93,7 @@ function normalFrom(height, strength) {
   });
 }
 
-function texture(THREE, source, { srgb = true, repeat = null } = {}) {
+export function texture(THREE, source, { srgb = true, repeat = null } = {}) {
   const tex = new THREE.CanvasTexture(source);
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -379,28 +379,40 @@ function puff(THREE, seed) {
   return texture(THREE, c);
 }
 
-/** A ragged star of spikes, for the instant something is struck. */
+/** The flash of a blow: a hot middle and fine rays of light, no two as long. */
 function burst(THREE, seed) {
-  const R = seeded(seed);
   const c = canvas(256, 256);
   const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 126);
+  const R = seeded(seed);
+  ctx.globalCompositeOperation = 'lighter';
+  const rays = 58;
+  for (let i = 0; i < rays; i++) {
+    const a = ((i + R() * 0.9) / rays) * Math.PI * 2;
+    const long = 40 + 86 * R() ** 1.8;
+    const wide = 0.9 + 2.6 * R() * (long / 126);
+    const g = ctx.createLinearGradient(0, 0, long, 0);
+    const bright = 0.35 + 0.5 * R();
+    g.addColorStop(0, `rgba(255,255,255,${bright})`);
+    g.addColorStop(0.45, `rgba(255,255,255,${bright * 0.4})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.setTransform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 128, 128);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(4, -wide * 0.4);
+    ctx.lineTo(long * 0.35, -wide);
+    ctx.lineTo(long, 0);
+    ctx.lineTo(long * 0.35, wide);
+    ctx.lineTo(4, wide * 0.4);
+    ctx.fill();
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 64);
   g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.45, 'rgba(255,255,255,0.8)');
+  g.addColorStop(0.18, 'rgba(255,255,255,0.62)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.16)');
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
-  const spikes = 13;
-  ctx.beginPath();
-  for (let i = 0; i < spikes; i++) {
-    const a = ((i + (R() - 0.5) * 0.6) / spikes) * Math.PI * 2;
-    const reach = i % 2 ? 50 + R() * 34 : 92 + R() * 34;
-    const at = (angle, r) => [128 + Math.cos(angle) * r, 128 + Math.sin(angle) * r];
-    ctx[i ? 'lineTo' : 'moveTo'](...at(a - 0.2, 20));
-    ctx.lineTo(...at(a, reach));
-    ctx.lineTo(...at(a + 0.2, 20));
-  }
-  ctx.closePath();
-  ctx.fill();
+  ctx.fillRect(0, 0, 256, 256);
   return texture(THREE, c);
 }
 
@@ -414,6 +426,17 @@ export function glow(THREE, hard = 0.35) {
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
+  return texture(THREE, c);
+}
+
+/** A ring of squeezed air: sharp at its front, fading away behind it. */
+export function shockRing(THREE) {
+  const c = canvas(256, 256);
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  for (const [at, a] of [[0, 0], [0.62, 0], [0.8, 0.12], [0.91, 0.5], [0.955, 1], [0.985, 0.35], [1, 0]]) g.addColorStop(at, `rgba(255,255,255,${a})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
   return texture(THREE, c);
 }
 

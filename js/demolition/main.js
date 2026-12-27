@@ -12,6 +12,7 @@ import { loadModels } from '../models3d.js';
 import { Music } from '../music.js';
 import { Sound } from '../sound.js';
 import { attachTouchControls } from '../touch.js';
+import { loadFootage } from './footage.js';
 import { COLOURS, Hud } from './hud.js';
 import { Lobby } from './online.js';
 import { PACES } from './pace.js';
@@ -667,7 +668,7 @@ async function travel(place) {
 }
 
 async function boot() {
-  [models3d] = await Promise.all([loadModels(), RAPIER.init()]);
+  [models3d] = await Promise.all([loadModels(), RAPIER.init(), loadFootage()]);
   view = new venue.View(THREE, RAPIER, $('game'), models3d);
   stages.set(home, { venue, view, audio: siteAudio });
   resize();

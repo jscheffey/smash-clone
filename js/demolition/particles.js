@@ -1,8 +1,11 @@
 // Dust, smoke, sparks, fire, impact flashes and the light they throw, for the breakable stages. Quads
-// that face the camera, drawn in one call per kind and stepped with the simulation. Cosmetic only; no
-// words, ever.
+// that face the camera, drawn in one call per kind and stepped with the simulation; the fire and smoke on
+// them is film (films.js). Cosmetic only; no words, ever.
+import { FILMS, lasts, showing } from './films.js';
+import { fireMaterial } from './fire.js';
 import { REACH, glowMaterial, smokeMaterial, smokeUniforms } from './smoke.js';
-import { glow } from './textures.js';
+import { Scorches } from './scorch.js';
+import { glow, shockRing } from './textures.js';
 
 const vertex = `
   attribute vec3 iPos;
@@ -77,6 +80,10 @@ class Sheet {
       p.wz = p.z;
       p.x += this.shove;
       if (++p.age >= p.life) continue;
+      if (p.flutter) {
+        p.vx += rand(-p.flutter, p.flutter);
+        p.vy += rand(-p.flutter, p.flutter);
+      }
       p.vx *= p.drag;
       p.vy = p.vy * p.drag - p.gravity;
       p.vz *= p.drag;
@@ -106,16 +113,17 @@ class Sheet {
     this.sorted().forEach((p, i) => {
       const age = Math.max(0, p.age - left);
       const k = age / p.life;
-      const grown = p.from + (p.to - p.from) * (1 - (1 - k) * (1 - k));
+      // It fades all the time, or (`hold`) only once so much of its life has gone.
+      const still = p.hold ? Math.min(1, (1 - k) / (1 - p.hold)) : (1 - k) ** p.fade;
+      const grown = (p.from + (p.to - p.from) * (1 - (1 - k) * (1 - k))) * (p.dwindles ? 0.3 + 0.7 * still : 1);
       const { wx = p.x, wy = p.y, wz = p.z } = p;
       pos.setXYZ(i, p.x + (wx - p.x) * left, p.y + (wy - p.y) * left, p.z + (wz - p.z) * left);
       if (p.stretch) {
         const speed = Math.hypot(p.vx, p.vy) + 0.3 * Math.abs(this.blown);
         shape.setXYZ(i, grown + speed * p.stretch, grown, Math.atan2(p.vy, p.vx + this.blown));
-      } else shape.setXYZ(i, grown, grown, p.rot - p.spin * left);
-      const fade = Math.min(1, age / p.rise) * (1 - k) ** p.fade;
-      between(p.color, p.cool ?? p.color, p.cool ? Math.min(1, k * 1.6) : 0, i, p.alpha * fade);
-      this.also(p, i, k);
+      } else shape.setXYZ(i, grown * p.long, grown * p.tall, p.rot - p.spin * left);
+      between(p.color, p.cool ?? p.color, p.cool ? Math.min(1, k * 1.6) : 0, i, p.alpha * Math.min(1, age / p.rise) * still);
+      this.also(p, i, k, age);
     });
     this.mesh.geometry.instanceCount = this.list.length;
     for (const a of Object.values(this.at)) a.needsUpdate = true;
@@ -152,6 +160,25 @@ class Smoke extends Sheet {
     const hot = p.heat ? p.heat * Math.max(0, 1 - k / p.burn) ** 0.75 : 0;
     heat.setXYZW(i, p.tint?.r ?? 0, p.tint?.g ?? 0, p.tint?.b ?? 0, hot);
     life.setXYZ(i, k, p.which, p.rag);
+  }
+}
+
+/** Films of fire (films.js), each on a card of its own: Particles.play. */
+class Shows extends Sheet {
+  constructor(THREE, scene, material, size, order) {
+    super(THREE, scene, material, size, order, { iHeat: 4, iShow: 4, iNear: 4 });
+    this.now = [];
+  }
+
+  sorted() {
+    return this.list.slice().sort((a, b) => a.z - b.z);
+  }
+
+  also(p, i, k, age) {
+    const [a, b, between, near, next] = showing(p.film, p.since + age * p.pace, this.now);
+    this.at.iHeat.setXYZW(i, p.tint?.r ?? 0, p.tint?.g ?? 0, p.tint?.b ?? 0, p.heat);
+    this.at.iShow.setXYZW(i, a, b, between, p.flip ? -1 : 1);
+    this.at.iNear.setXYZW(i, near, next, ...p.film.mid);
   }
 }
 
@@ -205,13 +232,14 @@ export class Lamps {
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export class Particles {
-  /** `drift`: the slow noise that stirs the smoke (air.js). */
-  constructor(THREE, scene, mats, drift) {
+  /** `drift`: the slow noise that stirs the smoke (air.js); `film`: of fire and smoke (footage.js). */
+  constructor(THREE, scene, mats, drift, film) {
     this.THREE = THREE;
     this.scene = scene;
     this.haze = new THREE.Scene(); // the smoke and the soft lights: post.js draws them by themselves
-    this.shared = smokeUniforms(THREE, drift);
+    this.shared = smokeUniforms(THREE, drift, film);
     this.smoke = new Smoke(THREE, this.haze, smokeMaterial(THREE, this.shared), 1200, 5);
+    this.shows = new Shows(THREE, this.haze, fireMaterial(THREE, this.shared), 24, 5.5);
     this.light = new Sheet(THREE, this.haze, glowMaterial(THREE, mats.glow, this.shared), 900, 6);
     this.burst = new Sheet(THREE, this.haze, glowMaterial(THREE, mats.burst, this.shared), 24, 6);
     this.spark = new Sheet(THREE, scene, sparkMaterial(THREE, glow(THREE, 0.55)), 700, 6);
@@ -233,11 +261,14 @@ export class Particles {
       bead: colour(0xbcd8ff, 0.7),
     };
     this.wet = 0; // how wet the floor is, 0..1: feet throw up water instead of dust
-    this.fires = []; // { x, y, left }
+    this.fires = []; // { x, y, left, from (what it had left to start with), flames }
+    this.brands = []; // burning bits in the air: { x, y, z, vx, vy, vz, left, floor }
     this.rings = [];
     this.flashes = [];
     this.lamps = new Lamps(THREE, scene);
-    this.ringGeo = new THREE.RingGeometry(0.93, 1, 48);
+    this.scorches = new Scorches(THREE, scene);
+    this.ringGeo = new THREE.PlaneGeometry(2, 2);
+    this.ringMap = shockRing(THREE);
     this.spare = new THREE.Mesh(this.ringGeo, this.ringMaterial(0xffffff, 0)); // never shown: it keeps the rings' program (warm.js)
   }
 
@@ -246,11 +277,13 @@ export class Particles {
     for (const r of this.rings) this.scene.remove(r.mesh);
     this.rings = [];
     this.fires = [];
+    this.brands = [];
     this.lamps.reset();
+    this.scorches.reset();
   }
 
   sheets() {
-    return [this.smoke, this.light, this.burst, this.spark];
+    return [this.smoke, this.shows, this.light, this.burst, this.spark];
   }
 
   emit(sheet, o) {
@@ -258,9 +291,21 @@ export class Particles {
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
       from: 10, to: 30, life: 30, age: 0, alpha: 1, rise: 2, fade: 1.2,
       drag: 0.93, gravity: 0, rot: Math.random() * 6.3, spin: rand(-0.03, 0.03),
-      stretch: 0, floor: null, cool: null,
+      stretch: 0, long: 1, tall: 1, floor: null, cool: null, hold: 0, dwindles: false, flutter: 0,
       heat: 0, burn: 0.4, tint: null, rag: 0.5, which: Math.random(),
       ...o,
+    });
+  }
+
+  /**
+   * Play one of FILMS with the point it is about at (x, y): `size` across, turned to `dir`, `pace` steps of it to one
+   * of ours. It glows like fire, or in the colour `tint`; `color` is the smoke's.
+   */
+  play(name, x, y, { size, dir = 0, pace = 1, heat = 1, flip = Math.random() < 0.5, life = lasts(FILMS[name]) / pace, since = 0, ...more }) {
+    const film = FILMS[name];
+    return this.emit(this.shows, {
+      film, x, y, z: -16, from: size, to: size, tall: film.tall, rot: flip ? dir + Math.PI * (name === 'jet') : dir, spin: 0, flip, pace, since, life, heat,
+      color: this.colours.soot, drag: 1, rise: 0.5, hold: 0.55, ...more,
     });
   }
 
@@ -370,24 +415,30 @@ export class Particles {
   /** Set ring `r` to how it is `age` steps after it went off. */
   size(r, age) {
     const k = Math.max(0, age) / r.life;
-    r.mesh.scale.setScalar(r.from + (r.to - r.from) * (1 - (1 - k) * (1 - k) * (1 - k)));
+    const wide = r.from + (r.to - r.from) * (1 - (1 - k) * (1 - k) * (1 - k));
+    r.mesh.scale.set(wide, r.flat ? Math.min(wide, 78) : wide, 1); // (one on the floor stays on it)
     r.mesh.material.opacity = r.opacity * (1 - k) * (1 - k);
   }
 
   ringMaterial(color, opacity) {
     const THREE = this.THREE;
-    return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    // (Its alpha stays out of the picture's, which marks the wet floor.)
+    return new THREE.MeshBasicMaterial({
+      map: this.ringMap, color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false,
+      blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    });
   }
 
-  /** A thin expanding ring. */
-  ring(x, y, from, to, life, color = 0xffffff, opacity = 0.8, flat = false) {
+  /** An expanding ring: facing us, `flat` on the floor, or round a line that goes the way `along` (radians). */
+  ring(x, y, from, to, life, color = 0xffffff, opacity = 0.8, flat = false, along = null) {
     const THREE = this.THREE;
     const mesh = new THREE.Mesh(this.ringGeo, this.ringMaterial(color, opacity));
-    mesh.position.set(x, y, 28);
+    mesh.position.set(x, y, flat ? -18 : 28);
     if (flat) mesh.rotation.x = -Math.PI / 2 + 0.12;
+    else if (along !== null) mesh.rotation.set(0, 1.12, along, 'ZYX');
     mesh.scale.setScalar(from);
     this.scene.add(mesh);
-    this.rings.push({ mesh, from, to, life, age: 0, opacity });
+    this.rings.push({ mesh, from, to, life, age: 0, opacity, flat });
   }
 
   /** A cloud of dust of a colour ([r, g, b], linear) knocked out of somebody. */
@@ -449,6 +500,13 @@ export class Particles {
       }
     }
     else this.ring(x, y, 10, 30 + 40 * k, 9, 0xfff0d0, 0.24);
+    if (k > 0.6) {
+      // The air itself driven on ahead of the blow, and a shock round it.
+      this.play('jet', x - Math.cos(dir) * 14, y - Math.sin(dir) * 14, { size: 70 + 95 * k, dir, heat: 0, color: this.colours.dust, alpha: 0.1 + 0.11 * k, pace: 3, since: 4, z: -34, life: 17, hold: 0.2 });
+      this.ring(x, y, 12, 46 + 62 * k, 10, 0xfff4e0, 0.3 + 0.22 * k, false, dir);
+      // The heaviest flare across the lens.
+      if (k > 0.9) this.emit(this.light, { x, y, z: 40, from: 16 * k, to: 5, long: 13, rot: 0, spin: 0, life: 7, color: look?.edge ?? this.colours.spark, alpha: 0.5, rise: 0.5, fade: 1 });
+    }
     this.lampAt(x, y, 70 + 300 * k, { color: look?.edge ?? this.colours.spark, keep: 0.8 });
   }
 
@@ -471,9 +529,9 @@ export class Particles {
     for (const [x, y] of puffs) {
       const s = rand(0.4, 2);
       this.emit(this.smoke, {
-        x: x + rand(-5, 5), y: y + rand(-8, 8), z: rand(-22, -4), vx: cos * s, vy: sin * s,
-        from: rand(13, 19) * (0.7 + 0.5 * k), to: rand(26, 40) * (0.7 + 0.6 * k), life: rand(16, 30) * (0.7 + 0.5 * k), alpha: 0.2 + 0.36 * k,
-        color: this.colours.smoke, drag: 0.92, gravity: -0.012, rise: 1,
+        x: x + rand(-5, 5), y: y + rand(-7, 7), z: rand(-26, -8), vx: cos * s, vy: sin * s,
+        from: rand(15, 22) * (0.7 + 0.5 * k), to: rand(24, 38) * (0.7 + 0.6 * k), life: rand(18, 32) * (0.7 + 0.5 * k), alpha: 0.16 + 0.3 * k,
+        color: this.colours.smoke, drag: 0.92, gravity: -0.012, rise: 2, long: 2.1, rot: dir + rand(-0.12, 0.12) + (Math.random() < 0.5 ? Math.PI : 0), spin: rand(-0.008, 0.008), rag: 0.9,
       });
     }
     if (k < 0.2) return;
@@ -493,110 +551,136 @@ export class Particles {
     this.emit(this.burst, { x, y, z: 34, from: size * 0.7, to: size * 1.45, life, color, alpha: 0.9, rise: 0.5, fade: 1.3, spin: 0 });
   }
 
-  /** A knockout: a geyser in the loser's colour, thrown back the way they left (`dir`, radians). */
-  plume(x, y, color, dir) {
+  /** A knockout: burning gas in the loser's colour, driven `size` wu back the way they left (`dir`, radians), `z` in front. */
+  plume(x, y, color, dir, size = 700, z = 0) {
     const c = this.colours;
-    const pale = color.clone().multiplyScalar(0.16).lerp(c.smoke, 0.25); // the smoke itself, once it has stopped glowing
-    this.flash(x, y, 230, color, 9);
-    this.star(x, y, 210, 14, color);
-    this.star(x, y, 110, 10, c.white);
-    for (let i = 0; i < 46; i++) {
-      // Long bright spears up the middle.
-      const a = dir + rand(-0.3, 0.3);
-      const s = rand(14, 40);
+    const k = size / 700;
+    // As bright for one colour as for another: green would outshine red three to one.
+    const pure = color.clone().multiplyScalar(1 / Math.max(color.r, color.g, color.b));
+    const tint = pure.clone().multiplyScalar(0.42 / (0.12 + 0.2126 * pure.r + 0.7152 * pure.g + 0.0722 * pure.b));
+    const smoke = pure.multiplyScalar(0.1).lerp(c.soot, 0.85); // the smoke itself, once it has stopped glowing
+    this.flash(x, y, 260 * k, color, 9);
+    this.flash(x, y, 120 * k, c.white, 5);
+    this.emit(this.light, { x, y, z: z + 10, from: 120 * k, to: 60 * k, long: 11, rot: dir, spin: 0, life: 12, color, alpha: 0.55, rise: 0.5, fade: 1.4 }); // a beam down the way it goes
+    this.play('jet', x, y, { size, dir, tint, heat: 1.2, color: smoke, z: z - 30, pace: 1.35 });
+    for (const side of [-1, 1]) {
+      this.play('jet', x, y, { size: size * rand(0.48, 0.62), dir: dir + side * rand(0.24, 0.4), tint, heat: 1.05, color: smoke, z: z + side * 24 - 40, since: -rand(2, 5), pace: 1.5, flip: side > 0 });
+    }
+    for (let i = 0; i < 54; i++) {
+      // Bright streaks out ahead of it.
+      const a = dir + rand(-0.42, 0.42);
+      const s = rand(16, 44) * k;
       this.emit(this.spark, {
-        x, y, z: 20 + rand(-14, 14), vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(-1, 1),
-        from: rand(8, 17), to: 3, life: rand(24, 52), color: i % 4 ? color : c.white, cool: color,
-        drag: 0.93, gravity: 0.08, stretch: 3.2, rise: 1, fade: 0.8,
+        x, y, z: z + 20 + rand(-14, 14), vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(-1, 1),
+        from: rand(2.6, 5.4), to: 1.2, life: rand(20, 46), color: i % 3 ? color : c.white, cool: color,
+        drag: 0.93, gravity: 0.1, stretch: 3.4, rise: 1, fade: 0.8,
       });
     }
-    for (let i = 0; i < 38; i++) {
-      // And a thick rolling column behind them, glowing in that colour until it is spent.
-      const a = dir + rand(-0.22, 0.22);
-      const s = rand(3, 24);
-      this.emit(this.smoke, {
-        x: x + rand(-18, 18), y: y + rand(-18, 18), z: rand(-20, 30), vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-        from: rand(18, 34), to: rand(56, 104), life: rand(26, 56), alpha: 0.85, color: pale, tint: color, heat: rand(0.9, 1.3), burn: 0.75, rag: 0.7,
-        drag: 0.9, gravity: -0.03, rise: 1, fade: 0.6,
-      });
-    }
-    this.sparks(x, y, 50, 16, { color, dir, spread: 1.2, life: 44, size: 5 });
-    this.lampAt(x + Math.cos(dir) * 60, y + Math.sin(dir) * 60, 1300, { color, z: 110, keep: 0.93 });
+    this.sparks(x, y, 40, 16, { color, dir, spread: 1.2, life: 44, size: 3.4 });
+    this.embers(x + Math.cos(dir) * 130 * k, y + Math.sin(dir) * 130 * k, 14, 90 * k, color);
+    this.ring(x, y, 30, 230 * k, 16, color, 0.7, false, dir);
+    this.lampAt(x + Math.cos(dir) * 60, y + Math.sin(dir) * 60, 1300 * k, { color: tint.clone().multiplyScalar(3), z: z + 110, keep: 0.9 });
   }
 
-  /** A drum going up: tongues of flame thrown out, a rolling fireball that chokes on its own smoke, dust driven off along the floor. */
-  explosion(x, y) {
+  /** Glowing scraps that hang in the hot air, and go out. */
+  embers(x, y, n, wide, color = this.colours.spark) {
+    for (let i = 0; i < n; i++) {
+      this.emit(this.spark, {
+        x: x + rand(-wide, wide), y: y + rand(-wide, wide) * 0.6, z: rand(-40, 50), vx: rand(-0.7, 0.7), vy: rand(0.2, 1.6), vz: rand(-0.2, 0.2),
+        from: rand(1.5, 3), to: 0.8, life: rand(60, 130), color, cool: this.colours.ember, drag: 0.97, gravity: -0.022, flutter: 0.11, rise: rand(6, 22), fade: 0.9,
+      });
+    }
+  }
+
+  /** A drum going up at (x, y): `on`, the floor it stood on, if any ({ left, right, top }, as the simulation has them). */
+  explosion(x, y, on = null) {
     const c = this.colours;
-    this.flash(x, y, 330, c.fire, 6);
-    this.flash(x, y, 130, c.white, 4);
-    this.star(x, y, 200, 8);
-    const hot = (o) => this.emit(this.smoke, { alpha: 0.95, color: c.soot, drag: 0.86, gravity: -0.1, rise: 1, fade: 0.45, rag: 0.75, spin: rand(-0.05, 0.05), ...o });
-    for (let i = 0; i < 24; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const s = rand(0.4, 7);
-      hot({
-        x: x + Math.cos(a) * rand(4, 26), y: y + Math.sin(a) * rand(4, 26), z: rand(-24, 40),
-        vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.75 + rand(0.6, 3), vz: rand(-1, 2),
-        from: rand(34, 60), to: rand(96, 158), life: rand(46, 84), heat: rand(1.05, 1.5), burn: rand(0.36, 0.58),
-      });
+    const side = Math.random() < 0.5 ? 1 : -1;
+    this.flash(x, y, 340, c.fire, 6);
+    this.flash(x, y, 140, c.white, 4);
+    this.play('blast', x, y, { size: 390, heat: 1.08 });
+    this.play('blast', x + side * 52, y + 14, { size: 240, z: -62, since: -4, pace: 1.15, flip: side < 0 });
+    this.play('blast', x - side * 40, y + 6, { size: 190, z: 22, since: -7, pace: 1.3, flip: side > 0, alpha: 0.9 });
+    const floor = on ? -on.top : y - 400;
+    for (let i = 0; i < 7; i++) {
+      const a = rand(0.25, Math.PI - 0.25);
+      const s = rand(8, 15);
+      this.brands.push({ x, y, z: rand(-20, 30), vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: rand(-0.8, 1), left: rand(26, 48), floor });
     }
-    for (let j = 0; j < 9; j++) {
-      // A tongue: a few puffs one behind the other, the furthest out the smallest.
-      const a = rand(-0.25, Math.PI + 0.25);
-      const s = rand(11, 21);
-      for (let i = 0; i < 5; i++) {
-        const k = i / 4;
-        hot({
-          x, y, z: rand(-10, 34), vx: Math.cos(a) * s * (0.35 + 0.65 * k), vy: Math.sin(a) * s * (0.35 + 0.65 * k), vz: rand(-0.6, 1.2),
-          from: 30 - 17 * k, to: 74 - 42 * k, life: rand(24, 40), heat: 1.3 - 0.25 * k, burn: 0.55, drag: 0.84, gravity: 0.04, rag: 0.8,
-        });
-      }
-    }
-    for (let i = 0; i < 18; i++) {
-      this.emit(this.smoke, {
-        x: x + rand(-40, 40), y: y + rand(0, 60), z: rand(-56, 10),
-        vx: rand(-2, 2), vy: rand(1, 4.2), vz: rand(-1, 0.6),
-        from: rand(30, 48), to: rand(100, 176), life: rand(90, 160),
-        color: c.soot, alpha: rand(0.4, 0.62), drag: 0.95, gravity: -0.035, rise: 18, rag: 0.7, fade: 0.8,
-      });
-    }
-    for (let i = 0; i < 22; i++) {
-      const side = i % 2 ? 1 : -1;
-      const s = rand(4, 17);
-      this.emit(this.smoke, {
-        x: x + side * rand(10, 40), y: y - 22 + rand(0, 10), z: rand(-40, 46), vx: side * s, vy: rand(0, 0.9), vz: rand(-0.6, 1.2),
-        from: rand(14, 24), to: rand(44, 86), life: rand(26, 52), color: c.dust, alpha: rand(0.3, 0.55), drag: 0.89, gravity: -0.02, rise: 2, rag: 0.7,
-      });
-    }
-    this.sparks(x, y, 70, 17, { life: 46, size: 3.6 });
-    this.sparks(x, y, 26, 24, { life: 64, size: 4.6, dir: Math.PI / 2, spread: 1.5, floor: y - 28 });
-    this.ring(x, y - 20, 30, 300, 22, 0xffa860, 0.2, true); // along the floor
+    this.sparks(x, y, 60, 17, { life: 46, size: 2.8 });
+    this.sparks(x, y, 26, 24, { life: 64, size: 3.6, dir: Math.PI / 2, spread: 1.5, floor: floor - 6 });
+    this.embers(x, y + 60, 26, 100);
     this.lampAt(x, y + 30, 1500, { color: c.fire, z: 90, keep: 0.93 });
-    this.fires.push({ x, y: y - 22, left: 260 });
+    if (!on) return;
+    // Along the floor: dust driven out both ways and a shock, and then what burns on there.
+    for (let i = 0; i < 20; i++) {
+      const way = i % 2 ? 1 : -1;
+      const s = rand(5, 19);
+      this.emit(this.smoke, {
+        x: x + way * rand(16, 46), y: floor + rand(2, 12), z: rand(-46, 46), vx: way * s, vy: rand(0, 0.7), vz: rand(-0.6, 1.2),
+        from: rand(20, 32), to: rand(56, 104), life: rand(30, 58), color: c.dust, alpha: rand(0.34, 0.6), drag: 0.89, gravity: -0.02, rise: 2, rag: 0.8, long: 1.35, spin: rand(-0.012, 0.012), rot: rand(-0.3, 0.3),
+      });
+    }
+    this.ring(x, floor + 4, 30, 340, 20, 0xffc890, 0.42, true);
+    this.scorches.burn(x, floor, on.left, on.right);
+    this.burn(x, floor, 260);
+  }
+
+  /** Spilt fuel alight on the floor at (x, y), for `left` steps. */
+  burn(x, y, left) {
+    const flame = (dx, size, z) => this.play('flame', x + dx, y - 3, { size, z, life: left * rand(0.86, 1), since: rand(0, 48), rise: 14, hold: 0.62, dwindles: true, alpha: 0.95 });
+    const flames = [flame(0, 78, 6), flame(rand(18, 30), 50, 18), flame(-rand(20, 32), 58, -12)];
+    this.fires.push({ x, y, left, from: left, flames });
+  }
+
+  /** Air hot enough to bend what is seen through it (view.js): over every fire, and more of it where the blast has just been. */
+  hotAir() {
+    return this.fires.map((f) => {
+      const just = Math.max(0, 1 - (f.from - f.left) / 60);
+      return { x: f.x, y: f.y + 125 + 40 * just, across: 64 + 130 * just, up: 160 + 60 * just, go: [0, 2.4 + 1.5 * just], k: (0.006 + 0.008 * just) * Math.min(1, f.left / 90) };
+    });
+  }
+
+  /** The floor from x0 to x1 is no longer there: nor is what burned on it. */
+  quench(x0, x1) {
+    this.scorches.clear(x0, x1);
+    this.fires = this.fires.filter((f) => {
+      if (f.x < x0 || f.x > x1) return true;
+      for (const p of f.flames) p.life = Math.min(p.life, p.age + 10);
+      return false;
+    });
   }
 
   step() {
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const f = this.fires[i];
       const k = Math.min(1, f.left / 120);
-      if (f.left % 2 === 0) {
+      if (f.left % 9 === 0) {
         this.emit(this.smoke, {
-          x: f.x + rand(-20, 20), y: f.y + rand(-2, 8), z: rand(-18, 18), vx: rand(-0.2, 0.2), vy: rand(0.8, 2.4),
-          from: rand(12, 22) * (0.4 + 0.6 * k), to: rand(16, 30) * k, life: rand(16, 32), alpha: 0.85, color: this.colours.soot,
-          heat: rand(0.9, 1.25) * (0.6 + 0.4 * k), burn: 0.95, rag: 0.8, drag: 0.98, gravity: -0.03, rise: 2, fade: 0.4,
+          x: f.x + rand(-14, 14), y: f.y + 70 * k, z: rand(-20, 0), vx: rand(-0.2, 0.6), vy: rand(1.1, 1.9), from: 20, to: rand(70, 120), life: rand(80, 130),
+          color: this.colours.soot, alpha: 0.42 * k, drag: 0.99, rise: 18, rag: 0.8, fade: 0.8,
         });
       }
-      if (f.left % 7 === 0) {
-        this.emit(this.smoke, {
-          x: f.x + rand(-10, 10), y: f.y + 26, z: rand(-20, 10),
-          vx: rand(-0.2, 0.5), vy: rand(0.9, 1.7), from: 16, to: rand(60, 110), life: rand(80, 130),
-          color: this.colours.soot, alpha: 0.42 * k, drag: 0.99, rise: 16, rag: 0.7, fade: 0.8,
-        });
-      }
-      if (f.left % 6 === 0) this.sparks(f.x + rand(-14, 14), f.y + 10, 1, 2.4, { dir: Math.PI / 2, spread: 0.5, life: 50, size: 2 });
+      if (f.left % 5 === 0) this.embers(f.x, f.y + 34, 1, 20);
       // While it burns it keeps the floor round it alight.
-      this.lampAt(f.x, f.y + 40, 150 * k * (0.75 + Math.random() * 0.5), { color: this.colours.fire, z: 50, of: f });
+      this.lampAt(f.x, f.y + 40, 190 * k * (0.75 + Math.random() * 0.5), { color: this.colours.fire, z: 50, of: f });
       if (--f.left <= 0) this.fires.splice(i, 1);
+    }
+    for (let i = this.brands.length - 1; i >= 0; i--) {
+      const b = this.brands[i];
+      const k = Math.min(1, b.left / 24);
+      for (const t of [0, 0.5]) {
+        this.emit(this.smoke, {
+          x: b.x + b.vx * t, y: b.y + b.vy * t, z: b.z, vx: b.vx * 0.12, vy: b.vy * 0.12, from: rand(9, 13) * (0.5 + 0.5 * k), to: rand(18, 28) * (0.5 + 0.5 * k), life: rand(16, 28),
+          color: this.colours.soot, alpha: 0.7, heat: 1.2 * k, burn: 0.3, drag: 0.9, gravity: -0.02, rise: 1, rag: 0.9,
+        });
+      }
+      b.x += b.vx;
+      b.y += b.vy;
+      b.z += b.vz;
+      b.vy -= 0.34;
+      b.vx *= 0.985;
+      if (--b.left <= 0 || b.y < b.floor) this.brands.splice(i, 1);
     }
     // Motes hanging in the evening light.
     if (Math.random() < 0.22) {
@@ -617,6 +701,7 @@ export class Particles {
       }
     }
     this.lamps.step();
+    this.scorches.step();
   }
 
   /** The lamps, for the glow there is round each of them in the haze (Post.breathe). */

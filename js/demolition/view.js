@@ -12,8 +12,9 @@ import { EVENING, lampsAt } from './daylight.js';
 import { Debris } from './debris.js';
 import { siteAlarms } from './alive.js';
 import { heft } from '../impact.js';
-import { GIVE, Give, Zoom, wakeOf } from './blows.js';
+import { GIVE, Give, Zoom, burstOf, wakeOf } from './blows.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
+import { footage } from './footage.js';
 import { Framing, glide } from './framing.js';
 import { Gear } from './gear.js';
 import { Lumps } from './lumps.js';
@@ -73,7 +74,7 @@ export class DemolitionView {
     this.sun = this.world.sun;
     this.fighters = new Fighters(THREE, models, this.scene);
     this.post = new Post(THREE, renderer);
-    this.particles = new Particles(THREE, this.scene, this.mats, this.post.drift);
+    this.particles = new Particles(THREE, this.scene, this.mats, this.post.drift, footage(THREE, renderer));
     this.storm = this.buildWeather();
     this.swings = new Swings(THREE, this.scene);
     this.portraits = new Portraits(THREE, renderer, this.scene);
@@ -474,7 +475,7 @@ export class DemolitionView {
         p.sparks(x, y + 26, 12, 5, { dir: Math.PI / 2, spread: 0.9 });
         break;
       case 'boom':
-        p.explosion(x, y);
+        p.explosion(x, y, game.stage.solids.find((s) => (s.kind === 'deck' || s.kind === 'base') && x > s.left && x < s.right && Math.abs(s.top + y - 22) < 30));
         this.debris.explode(x, y, e.radius * 1.2, 15);
         this.debris.breakBarrel(x, y);
         this.shake(0.85);
@@ -646,6 +647,7 @@ export class DemolitionView {
       if (e.cause === 'smash') this.zoom(x, y, 0.12, 40);
     } else if (e.kind === 'deck') {
       this.debris.breakSlab(e, this.pieces.chunks[e.i], this.pieces.chunkMesh);
+      p.quench(r.left, r.right);
       p.crumble(x, y, 130, 40, c.concrete, 9);
       this.debris.crumbs(x, y, 0, 0, 3, 22, 'rubble', [5, 13]);
       p.sparks(x - 60, y, 6, 6);
@@ -701,11 +703,9 @@ export class DemolitionView {
   knockout(e, game) {
     const f = game.fighters.find((o) => o.id === e.id);
     const color = new this.THREE.Color(SLOT_COLORS[(f?.slot ?? 0) % 4]).multiplyScalar(3);
-    const x = clamp(e.x, -620, 620);
-    const y = -clamp(e.y, -560, 320);
-    const back = Math.atan2((e.vy ?? 0), -(e.vx ?? 0));
+    const { x, y, dir, size, z } = burstOf(e, this.shot ?? { x: 0, y: -60, w: 1000 }, this.camera.aspect);
     this.koAt = { x, y: -y, age: 0 };
-    this.particles.plume(x, y, color, back);
+    this.particles.plume(x, y, color, dir, size, z);
     this.shake(0.9);
     this.flashAmount = 0.1;
   }
@@ -867,6 +867,28 @@ export class DemolitionView {
     this.post.composite.uniforms.focus.value = Math.hypot(dist, dy);
   }
 
+  /** Air hot enough to shimmer: { x, y, across, up (how far it reaches), go (which way it streams, wu a step), k (how strong) }. */
+  hotAir() {
+    return this.particles.hotAir();
+  }
+
+  /** Tell the picture (its uniforms `u`) where that is: the three hottest. */
+  shimmer(u, hot) {
+    hot.sort((a, b) => b.k - a.k);
+    const at = (x, y) => this.v.set(x, y, 0).project(this.camera);
+    for (let i = 0; i < 3; i++) {
+      const h = hot[i];
+      if (!h || this.steadied) {
+        u.heatGo.value[i].z = 0;
+        continue;
+      }
+      const [x, y] = at(h.x, h.y).toArray();
+      const across = (at(h.x + h.across, h.y).x - x) / 2;
+      u.heats.value[i].set((x + 1) / 2, (y + 1) / 2, across, (across * this.camera.aspect * h.up) / h.across);
+      u.heatGo.value[i].set(h.go[0] / 110, h.go[1] / 110, h.k, h.up / 110);
+    }
+  }
+
   /** CSS px of a point of the fighting plane (sim coordinates), or `z` in front of it. */
   toScreen = (x, y, z = 0) => {
     this.v.set(x, -y, z).project(this.camera);
@@ -912,6 +934,7 @@ export class DemolitionView {
       const k = (w.age + alpha) / w.life;
       u.waves.value[i].set((this.v.x + 1) / 2, (this.v.y + 1) / 2, k * 0.55, w.strength * (1 - k));
     }
+    this.shimmer(u, STEPS[this.level].detail ? this.hotAir(game) : []);
     const { sunDir, shafts, lights, air } = this.world;
     this.particles.lit(this.camera, lights);
     this.post.render(this.scene, this.camera, { sunDir, shafts, particles: this.particles, air: { ...air, time: this.clock + alpha, lamps: [...this.particles.glows(), ...air.lamps] }, crisp: this.world.crisp, ripples: this.world.ripples });
