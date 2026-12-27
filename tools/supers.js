@@ -38,6 +38,7 @@ function build(seed) {
 
 const tally = Object.fromEntries(roster.map((k) => [k, { matches: 0, wins: 0, tried: 0, off: 0, landed: 0, people: 0, flops: 0, kos: 0, own: 0 }]));
 const lengths = [];
+const firsts = []; // when the first of a match goes off, seconds
 let kos = 0;
 let bySuper = 0;
 for (let seed = Number(first); seed < Number(first) + Number(count); seed++) {
@@ -45,6 +46,7 @@ for (let seed = Number(first); seed < Number(first) + Number(count); seed++) {
   const of = Object.fromEntries(game.fighters.map((f, i) => [f.id, tally[lineup[i].character]]));
   const last = {}; // fighter → the last blow it took
   const open = {}; // fighter → its latest super has landed already
+  let quiet = true;
   for (const f of game.fighters) of[f.id].matches++;
   while (game.phase !== 'over' && game.frame < LONGEST) {
     game.step([]);
@@ -53,6 +55,8 @@ for (let seed = Number(first); seed < Number(first) + Number(count); seed++) {
       if (e.type !== 'super') continue;
       of[e.id].off++;
       open[e.id] = true;
+      if (quiet) firsts.push(game.clock / 60);
+      quiet = false;
     }
     for (const e of game.events) {
       if (e.type === 'attack' && e.move === 'super') of[e.id].tried++;
@@ -82,9 +86,10 @@ const share = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '-');
 const all = Object.values(tally);
 const total = (k) => all.reduce((n, o) => n + o[k], 0);
 lengths.sort((a, b) => a - b);
+firsts.sort((a, b) => a - b);
 console.log(`${place}: ${count} matches of four ${level} CPUs from seed ${first}${place === 'classic' ? '' : `, ${pace} pace`}`);
 console.log(`length: mean ${(lengths.reduce((a, b) => a + b, 0) / lengths.length).toFixed(1)} s, median ${lengths[lengths.length >> 1].toFixed(1)} s, longest ${lengths.at(-1).toFixed(0)} s`);
-console.log(`knockouts: ${(kos / count).toFixed(1)} a match, ${share(bySuper, kos)} by a super. Supers: ${(total('off') / count).toFixed(1)} go off a match, ${(total('landed') / count).toFixed(1)} land`);
+console.log(`knockouts: ${(kos / count).toFixed(1)} a match, ${share(bySuper, kos)} by a super. Supers: ${(total('off') / count).toFixed(1)} go off a match, ${(total('landed') / count).toFixed(1)} land; the first after ${(firsts[firsts.length >> 1] ?? 0).toFixed(0)} s (median)`);
 const row = (cells) => console.log(cells.map((s, i) => String(s).padEnd(i ? 12 : 16)).join(''));
 row(['', 'wins', 'tried', 'went off', 'landed', 'people hit', 'flops', 'knockouts', 'own goals']);
 for (const [k, o] of Object.entries(tally)) {

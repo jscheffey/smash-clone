@@ -3712,9 +3712,13 @@ export const CPU = {
   gangPenalty: 160,
   // Supers (supercpu.js): on think steps, at a moment that suits its own (somebody down or dizzy near
   // Chud, a crowd for Juice Boy...), it goes for it with superChance × how good a moment it is, and at any
-  // other time with superWhim. Somebody else's it sees coming, and gets out of the way of, with
-  // superHeed. Its aim is up to superSlip wu off, and its timing a third of that in frames.
-  superChance: 0.35,
+  // other time with superWhim; both × how hurt they are, from nothing at superFrom percent to all of it at
+  // superRipe, so that it isn't wasted on somebody it can't knock out. Somebody else's it sees coming, and
+  // gets out of the way of, with superHeed. Its aim is up to superSlip wu off, and its timing a third of
+  // that in frames.
+  superChance: 0.5,
+  superFrom: 25,
+  superRipe: 70,
   superWhim: 0.002,
   superHeed: 0.6,
   superSlip: 45,
@@ -3756,6 +3760,8 @@ export const CPU_LEVELS = {
     dashChance: 0.05,
     ballDodgeChance: 0.5,
     superChance: 0.12,
+    superFrom: 0,
+    superRipe: 60,
     superWhim: 0.004,
     superHeed: 0.3,
     superSlip: 90,
@@ -3782,7 +3788,7 @@ export const CPU_LEVELS = {
     escapeChance: 0.8,
     flailChance: 0.95,
     armorChance: 0.8,
-    superChance: 0.6,
+    superChance: 0.8,
     superWhim: 0,
     superHeed: 0.85,
     superSlip: 20,

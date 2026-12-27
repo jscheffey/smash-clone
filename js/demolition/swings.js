@@ -6,6 +6,7 @@
 // screen in one step still leaves its true curve, at any refresh rate. Everything shares one mesh.
 import { layoutOf, looksLike } from '../figure.js';
 import { swingWindow } from '../fx3d.js';
+import { overhead } from './passing.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smooth = (lo, hi, v) => {
@@ -360,6 +361,7 @@ export class Swings {
       const a = i / SUB;
       const x = px + (f.x - px) * a;
       const y = -(py + (f.y - py) * a);
+      const out = f.aloft ? overhead(-y - L.height) : 0;
       rig.root.position.set(x, y, 0);
       rig.model.pose(f, L, a);
       for (const t of s.move.trails) {
@@ -368,7 +370,7 @@ export class Swings {
         const own = t.world ? 0 : 1; // a limb's speed is its own, not the runner's
         t.reach = Math.max(t.reach, Math.hypot(p.bx, p.by));
         const last = t.samples[t.samples.length - 1];
-        const now = { t: s.clock - 1 + a, ...p, rx: p.x - own * x, ry: p.y - own * y, speed: 0, along: 0 };
+        const now = { t: s.clock - 1 + a, ...p, out, rx: p.x - own * x, ry: p.y - own * y, speed: 0, along: 0 };
         if (last) {
           now.speed = Math.hypot(now.rx - last.rx, now.ry - last.ry) * SUB;
           now.along = last.along + now.speed / SUB;
@@ -465,7 +467,7 @@ export class Swings {
     s.now = s.clock - (paused ? 0 : 1 - alpha);
     s.x = rig.root.position.x;
     s.y = rig.root.position.y;
-    s.z = rig.root.position.z;
+    s.z = rig.root.position.z - (rig.out ?? 0); // (each piece of a trail has its own of that)
     const g = s.glint;
     if (!g) return;
     const p = f.move && rig.model ? this.tip(rig, g.name) : null;
@@ -520,7 +522,7 @@ export class Swings {
           // A limb's trail goes with the fighter; a body's is left hanging where it went.
           const x = t.world ? p.rx : p.rx + s.x;
           const y = t.world ? p.ry : p.ry + s.y;
-          const z = Math.min(p.z, 0) - BEHIND + (s.z ?? 0);
+          const z = Math.min(p.z, 0) - BEHIND + p.out + (s.z ?? 0);
           for (let j = 0; j < rows; j++) {
             const v = ACROSS[j];
             const at = n * rows + j;

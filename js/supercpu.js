@@ -62,36 +62,43 @@ function hold(want) {
 const underWay = (world, self) =>
   world.fighters.some((f) => f !== self && f.move?.super) || (world.gadgets ?? []).some((g) => g.kind === 'siege' && !g.fired);
 
+/**
+ * Is it worth it for `f`, 0 to 1? Nobody flies far who hasn't been hurt first, and there is only the one:
+ * it keeps it until then, or until it won't be around for much longer itself.
+ */
+const ripe = (p, self, f) => Math.min(1, Math.max(0, (f.percent - p.superFrom) / (p.superRipe - p.superFrom), (self.percent - 80) / 60));
+
 /** Is this a moment for it? 0 (no) to 1 (what are you waiting for). */
-function moment(move, self, foes, main) {
+function moment(p, move, self, foes, main) {
   const near = (d, up = 90) => foes.filter((f) => Math.abs(f.x - self.x) < d && Math.abs(f.y - self.y) < up);
   // Somebody who can't help being about there, `n` steps from now.
   const sure = (f, n, d) => {
     if (open(f) < n) return false;
-    const at = whereIn(f, main.top, n);
-    return Math.abs(at.x - self.x) < d && Math.abs(at.y - self.y) < 50;
+    const there = whereIn(f, main.top, n);
+    return Math.abs(there.x - self.x) < d && Math.abs(there.y - self.y) < 50;
   };
   const coming = (f) => (self.x - f.x) * f.vx > 0 && Math.abs(f.vx) > 3;
   let good = 0;
+  const at = (k, ...them) => (good = Math.max(good, k * Math.max(...them.map((f) => ripe(p, self, f)))));
   if (move.turnsUntil) {
     // Somebody within a step of him who isn't going anywhere, or is looking the other way.
-    for (const f of foes) if (sure(f, 50, 170)) good = 1;
-    for (const f of near(220, 40)) good = Math.max(good, busy(f, self, foes) ? 0.35 : coming(f) ? 0.12 : 0);
+    for (const f of foes) if (sure(f, 50, 170)) at(1, f);
+    for (const f of near(220, 40)) at(busy(f, self, foes) ? 0.35 : coming(f) ? 0.12 : 0, f);
   } else if (move.aloft) {
     if (near(90).some((f) => f.state === 'attack')) return 0;
     for (const f of foes) {
-      const crowd = foes.filter((o) => o !== f && Math.abs(o.x - f.x) < 170 && Math.abs(o.y - f.y) < 120).length;
-      good = Math.max(good, sure(f, 66, 420) ? 0.9 : crowd ? 0.3 : 0);
+      const crowd = foes.filter((o) => o !== f && Math.abs(o.x - f.x) < 170 && Math.abs(o.y - f.y) < 120);
+      at(sure(f, 66, 420) ? 0.9 : crowd.length ? 0.3 : 0.05, f, ...crowd);
     }
   } else if (move.wait) {
     if (near(80).length) return 0;
-    for (const f of foes) if (sure(f, 40, 190)) good = 1;
-    for (const f of near(280, 70)) good = Math.max(good, coming(f) ? 0.4 : 0);
+    for (const f of foes) if (sure(f, 40, 190)) at(1, f);
+    for (const f of near(280, 70)) at(coming(f) ? 0.4 : 0, f);
   } else if (move.deploy) {
-    if (near(130).length === 0 && foes.some((f) => Math.abs(f.x - self.x) < 560 && Math.abs(f.y - self.y) < 90)) good = 0.3;
+    if (near(130).length === 0) for (const f of near(560)) at(0.3, f);
   } else if (move.box) {
-    const about = near(230).length;
-    if (near(95).length === 0) good = about > 1 ? 0.7 : about ? 0.3 : 0;
+    const about = near(230);
+    if (about.length && near(95).length === 0) at(about.length > 1 ? 0.7 : 0.3, ...about);
   }
   return good;
 }
@@ -103,8 +110,9 @@ export function chooseSuper(brain, self, main, want) {
   if (brain.tick % p.thinkEvery !== 0 || brain.held.attack || brain.held.special || !world?.fighters || underWay(world, self)) return false;
   const move = self.moves[self.moveIdFor('super')];
   const foes = foesOf(brain, self).filter((f) => !(f.invincible > 40));
-  const good = foes.length ? moment(move, self, foes, main) : 0;
-  if (random(brain) >= good * p.superChance + (good ? 0 : p.superWhim)) return false;
+  const good = moment(p, move, self, foes, main) * p.superChance;
+  const whim = p.superWhim * Math.max(0, ...foes.map((f) => ripe(p, self, f)));
+  if (random(brain) >= (good || whim)) return false;
   const nearest = foes.sort((a, b) => Math.abs(a.x - self.x) - Math.abs(b.x - self.x))[0];
   hold(want);
   want.attack = want.special = true;

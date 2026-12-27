@@ -219,7 +219,8 @@ class FighterView {
       }
     }
     const z = lerp(this.wasAside, this.aside, alpha);
-    this.root.position.z = z + (f.aloft ? overhead(y - this.L.height) : 0);
+    this.out = f.aloft ? overhead(y - this.L.height) : 0; // (swings.js)
+    this.root.position.z = z + this.out;
     this.ring.visible = floor !== null;
     if (floor !== null) {
       const sag = hang.under(under, x, alpha);

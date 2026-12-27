@@ -10,6 +10,7 @@ import { Apparition } from './apparition.js';
 import { surfaceUnder } from './bodies.js';
 import { SLOT_COLORS } from './fighters.js';
 import { keepAlpha } from './gear.js';
+import { overhead } from './passing.js';
 
 const PI = Math.PI;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -253,8 +254,9 @@ export class SuperShow {
     }
     if (f.aloft === 'rise') {
       // On a column of it.
-      this.drops(p, f.x, -f.y - 4, 7, 9, look, { dir: -PI / 2, spread: 0.35, big: 1.5 });
-      p.emit(p.smoke, { x: f.x + rand(-9, 9), y: -f.y - 10, z: -6, vx: rand(-1, 1), vy: -3, from: 20, to: 54, life: 26, alpha: 0.42, color: p.colours.smoke, drag: 0.9, rise: 1 });
+      const out = overhead(f.y - f.p.ecbHeight);
+      this.drops(p, f.x, -f.y - 4, 7, 9, look, { dir: -PI / 2, spread: 0.35, big: 1.5, z: 8 + out });
+      p.emit(p.smoke, { x: f.x + rand(-9, 9), y: -f.y - 10, z: out - 6, vx: rand(-1, 1), vy: -3, from: 20, to: 54, life: 26, alpha: 0.42, color: p.colours.smoke, drag: 0.9, rise: 1 });
     } else if (f.aloft === 'hover' && this.clock % 3 === 0) {
       // It drips.
       const floor = surfaceUnder(game.stage, f.x, -40);
