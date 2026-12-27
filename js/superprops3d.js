@@ -273,7 +273,7 @@ export function juiceWave(THREE) {
 export function poseWave(m, pr, t, alt) {
   const { wave, juice, foam, beads } = m.userData;
   const c = alt ? ALT_GAUGE : COLORS;
-  const { w, h, life } = PROJECTILES.wave;
+  const { w, h, lifetime: life } = PROJECTILES.wave;
   juice.color.setHex(c.juice);
   juice.emissive.setHex(c.juice);
   foam.color.setHex(c.shine);

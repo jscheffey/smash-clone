@@ -14,6 +14,7 @@ import { Renderer, setNameTags } from './render.js';
 import { MatchStats } from './matchstats.js';
 import { STAGE_KEYS } from './stage.js';
 import { Sound } from './sound.js';
+import { SuperSound } from './supersound.js';
 import { Music, trackFor, musicPace } from './music.js';
 import { ClipRecorder } from './clip.js';
 import { attachTouchControls } from './touch.js';
@@ -115,6 +116,7 @@ setMuted(flag('mute') ?? sound.muted);
 // Music (music.js): a loop per stage and one for the menus, through the Sound's output (so M
 // mutes it too). N turns just the music off and on, remembered; ?music=0 starts with it off.
 const music = new Music(sound);
+const superSound = new SuperSound(sound);
 if (flag('music') !== null) music.setEnabled(flag('music'));
 
 // KO clips (clip.js): the final KO's instant replay is recorded, and the results screen offers it.
@@ -830,6 +832,7 @@ const loop = startLoop({
     }
     renderer.addEvents(events, game.frame, game); // effects, particles, a step of the ragdolls
     sound.playEvents([...renderer.takeCues(), ...events], game.frame); // a KO hit's boom first
+    superSound.step(game);
     if (screen === 'match') gamepads.feel(events, playedHere(game));
     debug.onStep(frames);
   },

@@ -21,6 +21,8 @@ import { Ragdoll } from './ragdoll.js';
 import { PUNCH, REPLAY, Renderer, clampShot, heightOf, ledgeCorner, nameOf, percentColor, surfaceBelow } from './render.js';
 import { Scene3D, THEMES } from './scene3d.js';
 import { surfaceTop } from './stage.js';
+import { juiceWave, poseSiegeBall, poseWave, siegeBall } from './superprops3d.js';
+import { BLASTS } from './supers.js';
 import { Legs, Stride } from './stride.js';
 
 const THREE_URL = './vendor/three.module.js'; // Three.js r170, MIT, vendored: no CDN, no build step
@@ -1540,12 +1542,15 @@ export class Renderer3D {
       projIds.add(pr.id);
       let m = this.projectiles.get(pr.id);
       if (!m) {
-        m = pr.kind === 'cannonball' ? ironBall(THREE, pr.w / 2) : buildShot(THREE, pr.kind) ?? makeSphere(THREE, Math.max(8, (pr.w + pr.h) * 0.28), toyMat(THREE, 0xffe066, { roughness: 0.18, emissive: 0xff9f1c, emissiveIntensity: 0.45 }));
+        if (BLASTS.includes(pr.kind)) continue; // (hud3d.js draws the burst)
+        m = pr.kind === 'cannonball' ? ironBall(THREE, pr.w / 2) : pr.kind === 'siegeball' ? siegeBall(THREE) : pr.kind === 'wave' ? juiceWave(THREE) : buildShot(THREE, pr.kind) ?? makeSphere(THREE, Math.max(8, (pr.w + pr.h) * 0.28), toyMat(THREE, 0xffe066, { roughness: 0.18, emissive: 0xff9f1c, emissiveIntensity: 0.45 }));
         this.projectiles.set(pr.id, m);
         this.scene.add(m);
       }
       m.position.set(pr.x, toY(pr.y), 0);
-      if (m.userData.look) poseShot(m, pr, t);
+      if (pr.kind === 'siegeball') poseSiegeBall(m, pr, t);
+      else if (pr.kind === 'wave') poseWave(m, pr, t, false);
+      else if (m.userData.look) poseShot(m, pr, t);
     }
     for (const [id, m] of this.projectiles) {
       if (!projIds.has(id)) {

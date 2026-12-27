@@ -6,6 +6,7 @@
 //   left stick / d-pad   move; up is also jump (tap-jump, like the keyboard's ↑)
 //   A (bottom)           attack          B (right)            special
 //   X, Y (left, top)     jump            LB, RB, LT, RT       shield
+//   right stick, pressed attack and special at once: the super (the left one gets pressed by accident)
 //   Start                menus: confirm / start          Back/Select   menus: back
 // Menus read `edges` (actions pressed since the last poll) instead.
 //
@@ -35,6 +36,7 @@ export function padActions(pad) {
     jump: b(2) || b(3) || up,
     attack: b(0),
     special: b(1),
+    super: b(11),
     shield: b(4) || b(5) || b(6) || b(7),
     start: b(9),
     back: b(8),
@@ -42,6 +44,8 @@ export function padActions(pad) {
 }
 
 const GAME_ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'special', 'shield'];
+/** Is action `a` held, by its own button or as half of the super's? */
+const holds = (now, a) => !!now[a] || (!!now.super && (a === 'attack' || a === 'special'));
 
 export class Gamepads {
   /** `inputs`: one InputState per player slot; pad n drives inputs[n]. */
@@ -69,7 +73,7 @@ export class Gamepads {
       const prev = this.held[n] ?? {};
       const now = pad ? padActions(pad) : {};
       const input = this.inputs[n];
-      for (const a of GAME_ACTIONS) if (!!now[a] !== !!prev[a]) input.set('pad', a, !!now[a]);
+      for (const a of GAME_ACTIONS) if (holds(now, a) !== holds(prev, a)) input.set('pad', a, holds(now, a));
       const edge = { pad: n };
       let any = false;
       for (const [a, v] of Object.entries(now)) {

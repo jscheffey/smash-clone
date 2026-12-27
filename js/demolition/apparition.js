@@ -269,10 +269,10 @@ export class Apparition {
       face.add(eye);
       add(eye, shapes.eye, mats.iris, [0, 0, 0], 5.3);
       add(eye, shapes.pupil, mats.pupil, [0.0, 0.01, 0.01], 5.4);
-      add(face, shapes.fang, mats.tooth, [s * 0.2, -0.4, 0.92], 5.3);
-      const low = add(jawAt, shapes.fang, mats.tooth, [s * 0.17, 0.0, 0.78], 5.3);
+      add(face, shapes.fang, mats.tooth, [s * 0.21, -0.4, 0.92], 5.3).rotation.z = s * 0.06;
+      const low = add(jawAt, shapes.fang, mats.tooth, [s * 0.31, 0.0, 0.72], 5.3);
       low.rotation.x = PI;
-      low.scale.setScalar(0.8);
+      low.scale.set(0.75, 0.52, 0.75);
       return eye;
     });
     const paws = [-1, 1].map((s) => {
@@ -350,7 +350,7 @@ export class Apparition {
       root.rotation.set(lerp(0.5, 0.06, smooth(out)), f * lerp(0.9, 0.34, smooth(out)), f * -0.05 + 0.03 * Math.sin(age * 0.5));
       // Roars, and shakes with it.
       const roar = smooth(clamp((age - 1) / 5, 0, 1)) * (1 - 0.5 * smooth(clamp((k - 0.62) / 0.3, 0, 1)));
-      jaw.rotation.x = 0.1 + 0.62 * roar + 0.05 * Math.sin(age * 2.1) * roar;
+      jaw.rotation.x = 0.1 + 0.74 * roar + 0.05 * Math.sin(age * 2.1) * roar;
       jaw.position.y = -0.42 - 0.12 * roar;
       face.rotation.set(-0.2 * roar + 0.02 * Math.sin(age * 2.7), 0.03 * Math.sin(age * 1.9), 0);
       for (const e of eyes) e.scale.y = 1 - 0.25 * roar;

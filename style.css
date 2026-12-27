@@ -227,6 +227,21 @@ body {
   border-color: rgba(255, 216, 74, 0.6);
 }
 
+/* The super, further out between Attack and Special (θ = 114°), where nobody presses it by accident; dim once this life's is gone. */
+.cluster.right .super {
+  width: calc(var(--btn) * 0.72);
+  height: calc(var(--btn) * 0.72);
+  --r-super: calc(var(--jh) + var(--gap) + var(--btn) * 1.25);
+  right: calc(var(--jh) + var(--r-super) * 0.407 - var(--btn) * 0.36);
+  bottom: calc(var(--jh) + var(--r-super) * 0.914 - var(--btn) * 0.36);
+  color: #ffb94a;
+  border-color: rgba(255, 185, 74, 0.7);
+}
+
+#touch.spent .super {
+  opacity: 0.3;
+}
+
 .btn.pressed {
   background: rgba(255, 255, 255, 0.42);
   border-color: rgba(255, 255, 255, 0.85);

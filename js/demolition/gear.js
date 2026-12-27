@@ -8,6 +8,7 @@ import { buildGadget, ironBall, poseGadget } from '../empire3d.js';
 import { inOtherColours } from '../figure.js';
 import { buildShot, poseShot } from '../professor3d.js';
 import { juiceWave, poseSiegeBall, poseWave, siegeBall, stepSiege } from '../superprops3d.js';
+import { BLASTS } from '../supers.js';
 
 const VIOLET = 0xb9a2ff;
 const PALE = 0xe2d8ff;
@@ -16,7 +17,6 @@ const SPARK = 0x9fd8ff;
 /** Everything there can be, to build ahead: gadgets, then shots. */
 const GADGET_KINDS = ['hat', 'cannon', 'siege', 'hole', 'bubble'];
 const SHOT_KINDS = ['cannonball', 'well', 'mass', 'flash', 'note', 'baseball', 'siegeball', 'wave', 'ball'];
-const UNSEEN = ['backblast', 'boxblast', 'backfire']; // blasts: supershow.js has the fire
 const FRIGHTENING = { cannonball: 1, mass: 2, siegeball: 1.4 }; // shots worth ducking, × their size
 
 /** See-through things must leave the picture's alpha alone: it marks the wet floor (post.js). */
@@ -109,7 +109,7 @@ export class Gear {
       return m;
     };
     for (const pr of game.projectiles) {
-      if (pr.dead || UNSEEN.includes(pr.kind)) continue;
+      if (pr.dead || BLASTS.includes(pr.kind)) continue; // (supershow.js has the fire)
       const m = at(pr, SHOT_KINDS.includes(pr.kind) ? pr.kind : 'ball');
       if (m.userData.ball) m.userData.ball.scale.setScalar(pr.w / 2);
       if (m.userData.look) poseShot(m, pr, t);

@@ -21,6 +21,7 @@ export function attachTouchControls(root, input, { force = null, onToggle = null
   const buttons = [...root.querySelectorAll('[data-action]')].map((el) => ({
     el,
     action: el.dataset.action,
+    actions: el.dataset.action.split(' '), // (the super's button is attack and special at once)
     on: false,
     ...rect,
   }));
@@ -94,16 +95,17 @@ export function attachTouchControls(root, input, { force = null, onToggle = null
       if (!measured) measure();
       for (const c of contacts.values()) {
         const b = resolve(c);
-        if (b) held.add(b.action);
+        if (b) held.add(b);
       }
     }
+    const actions = new Set([...held].flatMap((b) => b.actions));
     for (const b of buttons) {
-      const on = held.has(b.action);
+      const on = held.has(b);
       if (on !== b.on) {
         b.on = on;
         b.el.classList.toggle('pressed', on);
       }
-      input.set('touch', b.action, on);
+      for (const a of b.actions) input.set('touch', a, actions.has(a));
     }
   };
 

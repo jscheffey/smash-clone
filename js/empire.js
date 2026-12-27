@@ -299,6 +299,13 @@ export function drawGadget(ctx, g, x, y, t) {
     return;
   }
   const d = GADGETS.cannon;
+  if (g.kind === 'siege') {
+    // The same cannon, only a great deal more of it.
+    const k = g.w / d.w;
+    ctx.translate(0, g.h / 2);
+    ctx.scale(k, k);
+    ctx.translate(0, -d.h / 2);
+  }
   if (g.fired && g.linger < 14 && Math.floor(t / 2) % 2) ctx.globalAlpha *= 0.4;
   ctx.scale(g.facing, 1);
   const hurry = g.fired ? 0 : Math.max(0, 1 - g.fuse / 45);

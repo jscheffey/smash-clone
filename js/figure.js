@@ -695,6 +695,8 @@ function poseAttack(f, L, t, pose, move, plant) {
       if (fr < tm.startup) {
         const k = smooth(Math.min(1, pre * 1.4));
         pose.fa = [lerp(DOWN - 0.42, behind ? -0.4 : DOWN + 0.7, k), armSeg * lerp(1, 0.75, k)];
+        // (Chud's super: round and round first, faster and faster.)
+        if (move.turnsUntil) pose.fa = [DOWN + 10 * PI * Math.pow(pre, 1.6), armSeg * (1.1 + 0.5 * pre)];
         pose.lean = (behind ? 0.1 : -0.1) * k;
       } else {
         pose.fa = [lerp(DOWN - 0.42, target[0], reach), lerp(armSeg, target[1], reach)];

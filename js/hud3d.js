@@ -5,8 +5,9 @@
 // (respawn blink, dodge). Cosmetic: reads the game, never writes it. render3d.js only.
 
 import {
-  EFFECTS, Renderer, drawEffect, drawParticles, drawPowerAura, drawShield, heightOf, sizeOf,
+  EFFECTS, Renderer, drawEffect, drawParticles, drawPowerAura, drawShield, heightOf, sizeOf, slotColor, surfaceBelow,
 } from './render.js';
+import { burstOfSuper, drawSuperMarks } from './supers2d.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -94,6 +95,8 @@ export class Hud3D {
     this.stepParticles();
     for (const e of events) {
       if (BURSTS.has(e.type)) this.effects.push({ ...e, frame, size: sizeOf(game, e.id) });
+      const burst = burstOfSuper(e, game);
+      if (burst) this.effects.push({ ...burst, frame });
     }
     const kos = events
       .filter((e) => e.type === 'ko')
@@ -135,6 +138,11 @@ export class Hud3D {
     const t = game.frame + alpha;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+    // Where somebody's super is about to come down.
+    this.place(0, 0, toScreen);
+    this.world();
+    drawSuperMarks(ctx, game, t, (x, y) => surfaceBelow(game.stage, x, y), slotColor);
 
     const onScreen = [];
     for (const f of game.fighters) {

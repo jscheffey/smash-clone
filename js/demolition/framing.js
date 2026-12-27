@@ -5,7 +5,7 @@
 // of the screen until they are back. Never anyone standing on the floor where the fight is, and
 // never the person at the keyboard: their own fighter is always in the picture.
 import { CAMERA3D } from '../camera3d.js';
-import { clampShot, frameFighters, heightOf } from '../render.js';
+import { ALOFT, clampShot, frameFighters, heightOf } from '../render.js';
 import { BALL } from './ball.js';
 import { JIB, jibPoint } from './jib.js';
 import { SITE } from './site.js';
@@ -63,6 +63,9 @@ function adrift(live, floorOf) {
   return live.filter((f, i) => floors[i] === null || on[floors[i]] < on[1 - floors[i]]);
 }
 
+/** Juice Boy up out of the picture (his super) counts as over his shadow: that is what there is to see. */
+const seen = (f) => (f.aloft && f.y < ALOFT ? Object.create(f, { y: { value: ALOFT } }) : f);
+
 export class Framing {
   constructor() {
     this.reset();
@@ -77,7 +80,7 @@ export class Framing {
    * played by people at this screen. `extra`: anything else to frame, as { x, y, pull }.
    */
   step(game, view, aspect, mine = [], extra = []) {
-    const live = game.fighters.filter((f) => !f.out);
+    const live = game.fighters.filter((f) => !f.out).map(seen);
     const crowd = game.fighters.length > 2;
     const cam = crowd ? CROWD : DUEL;
     const tall = (o) => o.tall ?? heightOf(o);

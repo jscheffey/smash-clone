@@ -93,8 +93,8 @@ export const KEY_BINDINGS = {
   up: ['ArrowUp', 'KeyW'],
   down: ['ArrowDown', 'KeyS'],
   jump: ['ArrowUp', 'KeyW', 'Space'],
-  attack: ['KeyJ', 'KeyX'],
-  special: ['KeyL', 'KeyC'],
+  attack: ['KeyJ', 'KeyX', 'KeyI', 'KeyV'], // (I and V are both at once: the super)
+  special: ['KeyL', 'KeyC', 'KeyI', 'KeyV'],
   shield: ['KeyK', 'KeyZ'],
 };
 
@@ -109,8 +109,8 @@ export const KEY_BINDINGS_2P = [
     up: ['KeyW'],
     down: ['KeyS'],
     jump: ['KeyW', 'Space'],
-    attack: ['KeyF', 'KeyC'],
-    special: ['KeyE', 'KeyB'],
+    attack: ['KeyF', 'KeyC', 'KeyT'], // (T is both at once: the super)
+    special: ['KeyE', 'KeyB', 'KeyT'],
     shield: ['KeyG', 'KeyV'],
   },
   {
@@ -119,8 +119,8 @@ export const KEY_BINDINGS_2P = [
     up: ['ArrowUp'],
     down: ['ArrowDown'],
     jump: ['ArrowUp'],
-    attack: ['Slash', 'Period', 'Numpad0'],
-    special: ['Semicolon', 'Quote', 'Numpad2'],
+    attack: ['Slash', 'Period', 'Numpad0', 'KeyL', 'Numpad3'], // (L and Numpad3: the super)
+    special: ['Semicolon', 'Quote', 'Numpad2', 'KeyL', 'Numpad3'],
     shield: ['Comma', 'ShiftRight', 'Numpad1'],
   },
 ];

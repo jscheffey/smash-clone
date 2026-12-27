@@ -7,6 +7,9 @@ import { round6 } from './combat.js';
 import { GADGETS, PROJECTILES } from './config.js';
 import { Projectile } from './projectile.js';
 
+/** Shots that are only a blow: over in a few steps, with nothing flying to be seen (the views have the blast itself). */
+export const BLASTS = ['backblast', 'boxblast', 'backfire'];
+
 /** Whether a fighter has a super at all. */
 export const hasSuper = (f) => f.moveIdFor('super') !== null;
 

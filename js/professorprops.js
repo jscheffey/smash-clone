@@ -399,8 +399,9 @@ export class ProfessorProps extends HandReach {
     const { root } = this.sealed;
     root.visible = true;
     root.position.copy(this.fist.R).add(this.fist.L).multiplyScalar(0.5);
+    this.boxAt ??= root.position.clone();
     if (open) root.position.lerp(this.boxAt, open); // it stays where it was, whatever his arms do
-    else (this.boxAt ??= root.position.clone()).copy(root.position);
+    else this.boxAt.copy(root.position);
     root.position.y += width * 0.5 + 0.05;
     root.rotation.y = -0.42;
     this.sealed.pose({ width, grown, beat: held > 0 ? 1 - since / 8 : 0, open, t });

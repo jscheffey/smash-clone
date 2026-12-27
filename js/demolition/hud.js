@@ -1,6 +1,7 @@
 // The showpiece's heads-up display, in the page's DOM over the canvas: clock, one card per fighter
 // with their face on it, the 3-2-1, a small marker over each head and, for whoever is off the screen
 // or behind the cards, a badge with their face at its edge. Nothing pops up on a hit.
+import { hasSuper } from '../supers.js';
 import { canComeRound } from './bodies.js';
 import { PROPS, heldBy } from './props.js';
 
@@ -59,12 +60,13 @@ export class Hud {
       el(head, 'label');
       const percent = el(card, 'percent');
       const stocks = el(card, 'stocks');
+      const star = hasSuper(f) ? el(stocks, 'star') : null;
       const tag = el(this.tags, 'tag');
       const badge = el(this.tags, 'away');
       const point = el(badge, 'point');
       picture(badge);
       for (const e of [card, tag, badge]) e.style.setProperty('--slot', COLOURS[f.slot % 4]);
-      return { card, head, percent, stocks, tag, badge, point, shown: -1, lives: -1 };
+      return { card, head, percent, stocks, star, tag, badge, point, shown: -1, lives: -1 };
     });
     labels.forEach((label, i) => this.setLabel(i, label));
   }
@@ -131,8 +133,13 @@ export class Hud {
       if (f.stocks !== p.lives) {
         p.lives = f.stocks;
         p.stocks.textContent = '';
+        if (p.star) p.stocks.append(p.star);
         for (let n = 0; n < (f.stocks ?? 0); n++) el(p.stocks, 'pip');
       }
+      // The star is this life's super: lit until it goes off, and it shakes while one is on its way.
+      const lit = f.superLeft > 0 && !f.out;
+      p.star?.classList.toggle('lit', lit);
+      p.star?.classList.toggle('going', lit && !!f.move?.super);
       p.card.classList.toggle('out', !!f.out);
     });
 
