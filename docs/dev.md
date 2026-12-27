@@ -81,7 +81,7 @@ tests/demolition-daylight.test.js  its evening: one way from sunset to night by 
 tests/demolition-storm.test.js  the storm: builds up one way, dry at first, lightning that can't flicker fast, the same for everybody
 tests/demolition-light.test.js  the lamps blasts and blows light (always as many of them), how thick the haze is, the fighters' own front light
 tests/films.test.js      the film of fire and smoke: a place for every frame, playing it forwards and round, the pictures' size, the solver that made it
-tests/pages.test.js      every file the pages, style sheets and loading screens ask for is there, by a relative address; the shapes of rubble
+tests/pages.test.js      every script parses and has what the others import from it; every file the pages, style sheets and loading screens ask for is there, by a relative address; the shapes of rubble
 tests/demolition-props.test.js  its drums, blocks and lumps: lifting, throwing, catching, dropping, CPUs using them, rollback and netplay
 tests/demolition-practice.test.js  its practice mode: every listed move comes out by the keys shown, the site mends, the dummy resets
 tests/airport.test.js  the Airport: glass, the engine, the buggy, the take-off, its light and framing, rollback and online
