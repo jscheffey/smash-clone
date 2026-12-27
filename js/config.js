@@ -377,9 +377,10 @@ export const MECHANICS = {
  *              the breakable stages).
  *   wait       { at, max, walk }: on frame `at` he waits for a press of attack or special, `max` frames
  *              at the most, facing the way held and walking that way at `walk`.
- *   aloft      { from, rise, height, hover, least, speed, accel, fall }: on frame `from` he leaves, `height`
- *              up in `rise` frames; there he steers at `speed` for `hover` frames at the most, until a
- *              press (after `least`) or ▼ brings him straight down at `fall`. `onLand` does the rest.
+ *   aloft      { from, rise, height, hover, least, speed, accel, pull, fall }: on frame `from` he leaves,
+ *              `height` up in `rise` frames; there he steers at `speed` for `hover` frames at the most, until
+ *              a press (after `least`) or ▼ brings him straight down, `pull` faster every frame up to
+ *              `fall`. `onLand` does the rest.
  *   keepsHits  true (an `onLand` move): whoever the fall hit isn't hit again by the landing.
  *   box        { at, max, fire, from, to, grow, weak, safe, luck, every }: from frame `at` it is held for
  *              as long as attack or special is, and goes off on frame `fire`. In `grow` frames its reach
@@ -871,7 +872,7 @@ export const CHARACTERS = {
         armorMax: 9,
         turnsUntil: 44,
         motion: [{ frame: 55, vx: 15 }],
-        flop: { frame: 67, vx: 5, vy: 6, stun: 46, limp: 64 },
+        flop: { frame: 67, vx: 5, vy: 6, stun: 42, limp: 54 },
         pose: 'punch',
       },
     },
@@ -1298,14 +1299,14 @@ CHARACTERS.kettle = withBodyBoxes({
       super: true,
       spend: 26,
       damage: 32,
-      baseKnockback: 13,
-      knockbackGrowth: 0.2,
+      baseKnockback: 11,
+      knockbackGrowth: 0.17,
       angle: 58,
       launchDir: 'away',
       momentumMul: 0,
-      hitboxes: [{ x: 0, y: -56, w: 112, h: 124, frames: [40, 90] }],
+      hitboxes: [{ x: 0, y: -56, w: 100, h: 124, frames: [40, 90] }],
       frames: 90,
-      aloft: { from: 26, rise: 14, height: 840, hover: 84, least: 10, speed: 10, accel: 0.9, fall: 40 },
+      aloft: { from: 26, rise: 14, height: 840, hover: 72, least: 10, speed: 10, accel: 0.9, pull: 3, fall: 40 },
       intangible: [26, 40],
       armor: [40, 90],
       armorMax: 12,
@@ -1315,18 +1316,18 @@ CHARACTERS.kettle = withBodyBoxes({
     superLand: {
       super: true,
       keepsHits: true,
-      damage: 24,
-      baseKnockback: 11,
-      knockbackGrowth: 0.16,
+      damage: 16,
+      baseKnockback: 9,
+      knockbackGrowth: 0.12,
       angle: 60,
       launchDir: 'away',
       momentumMul: 0,
-      hitboxes: [{ x: 0, y: -36, w: 190, h: 80, frames: [0, 4] }],
+      hitboxes: [{ x: 0, y: -36, w: 164, h: 80, frames: [0, 4] }],
       spawn: [
         { frame: 1, projectile: 'wave', x: 84, y: -20, vx: 9.5 },
         { frame: 1, projectile: 'wave', x: -84, y: -20, vx: -9.5 },
       ],
-      frames: 72,
+      frames: 80,
       pose: 'stomp',
     },
   },
@@ -2052,7 +2053,7 @@ CHARACTERS.slugger = withBodyBoxes({
       launchDir: 'facing',
       momentumMul: 0,
       hitboxes: [
-        { x: 96, y: -52, w: 62, h: 96, frames: [30, 33], damage: 34, baseKnockback: 16, knockbackGrowth: 0.22, angle: 36, sweet: true },
+        { x: 96, y: -52, w: 62, h: 96, frames: [30, 33], damage: 34, baseKnockback: 13.5, knockbackGrowth: 0.2, angle: 36, sweet: true },
         { x: 34, y: -50, w: 62, h: 84, frames: [30, 33], super: false },
       ],
       wait: { at: 26, max: 110, walk: 2.4 },
@@ -2783,7 +2784,7 @@ CHARACTERS.napoleon = withBodyBoxes({
     super: {
       super: true,
       spend: 30,
-      frames: 58,
+      frames: 50,
       deploy: { frame: 30, kind: 'siege', x: 104, y: -330 },
       prop: 'sabre',
       pose: 'portrait',
@@ -3127,7 +3128,7 @@ CHARACTERS.professor = withBodyBoxes({
     super: {
       super: true,
       frames: 62,
-      box: { at: 20, max: 210, fire: 24, from: 70, to: 235, grow: 150, weak: 0.45, safe: 55, luck: [0.02, 0.2], every: [26, 8] },
+      box: { at: 20, max: 190, fire: 24, from: 75, to: 235, grow: 130, weak: 0.4, safe: 50, luck: [0.02, 0.2], every: [26, 8] },
       pose: 'shoot',
     },
   },
@@ -3349,8 +3350,8 @@ export const PROJECTILES = {
     crawls: true,
     pierce: true,
     fixed: true,
-    damage: 13,
-    baseKnockback: 8,
+    damage: 10,
+    baseKnockback: 7.5,
     knockbackGrowth: 0.08,
     angle: 64,
     launchDir: 'velocity',
@@ -3370,9 +3371,9 @@ export const PROJECTILES = {
     heavy: true,
     wrecks: true,
     hitsOwner: true,
-    damage: 32,
-    baseKnockback: 14,
-    knockbackGrowth: 0.2,
+    damage: 30,
+    baseKnockback: 12.5,
+    knockbackGrowth: 0.19,
     angle: 30,
     launchDir: 'velocity',
     radius: 39,
@@ -3393,7 +3394,7 @@ export const PROJECTILES = {
     baseKnockback: 9,
     knockbackGrowth: 0.08,
     angle: 52,
-    launchDir: 'away',
+    launchDir: 'velocity',
     radius: 60,
     color: '#ffb45a',
     look: 'backblast',
@@ -3408,9 +3409,9 @@ export const PROJECTILES = {
     pierce: true,
     tough: true,
     fixed: true,
-    damage: 30,
-    baseKnockback: 12.5,
-    knockbackGrowth: 0.19,
+    damage: 32,
+    baseKnockback: 14,
+    knockbackGrowth: 0.2,
     angle: 48,
     launchDir: 'away',
     radius: 235,
@@ -3462,7 +3463,7 @@ export const GADGETS = {
   },
   siege: {
     w: 116, h: 80, gravity: 0.9, maxFall: 18, drag: 1, friction: 0.5, whackSpeed: 2.4, whackAngle: 25, over: 40,
-    fuse: [130, 260], minFuse: 22, warn: 30, linger: 46, recoil: 7, projectile: 'siegeball', speed: 17, muzzleX: 70, muzzleY: -10,
+    fuse: [100, 210], minFuse: 22, warn: 28, linger: 46, recoil: 7, projectile: 'siegeball', speed: 17, muzzleX: 70, muzzleY: -10,
     heavy: true, back: { projectile: 'backblast', x: 118, y: -4 },
     crush: { speed: 8, damage: 12, baseKnockback: 8, knockbackGrowth: 0.08, angle: 50 },
   },
@@ -3704,7 +3705,7 @@ export const CPU = {
   // Supers (supercpu.js): on think steps, at a moment that suits its own (somebody down or dizzy near
   // Chud, a crowd for Juice Boy...), it goes for it with superChance × how good a moment it is, and at any
   // other time with superWhim. Somebody else's it sees coming, and gets out of the way of, with
-  // superHeed. Its aim is up to superSlip wu off, and its timing a ninth of that in frames.
+  // superHeed. Its aim is up to superSlip wu off, and its timing a third of that in frames.
   superChance: 0.35,
   superWhim: 0.002,
   superHeed: 0.6,

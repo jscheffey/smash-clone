@@ -184,7 +184,7 @@ function stepCannon(g, game, events) {
   g.linger = d.linger;
   g.vx = -g.facing * d.recoil;
   const own = g.aimedBy === g.owner;
-  const shoot = (kind, x, y, vx) => {
+  const shoot = (kind, x, y, vx, facing = g.facing) => {
     const pr = new Projectile({
       id: `proj${game.projectileCount++}`,
       kind,
@@ -196,13 +196,13 @@ function stepCannon(g, game, events) {
       y: g.y + y,
       vx: g.facing * vx,
       vy: 0,
-      facing: g.facing,
+      facing,
     });
     game.projectiles.push(pr);
     events.push({ type: 'projectile', id: pr.id, kind: pr.kind, owner: pr.owner, x: pr.x, y: pr.y });
     return pr;
   };
-  if (d.back) shoot(d.back.projectile, -d.back.x, d.back.y, 0);
+  if (d.back) shoot(d.back.projectile, -d.back.x, d.back.y, 0, -g.facing);
   const pr = shoot(d.projectile, d.muzzleX, d.muzzleY, d.speed);
   events.push({ type: 'cannonfire', id: g.id, by: pr.owner, x: pr.x, y: pr.y, facing: g.facing, ...(d.heavy && { siege: true }) });
 }

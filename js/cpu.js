@@ -62,6 +62,7 @@ export class CpuController {
     this.superNote = null; // what it makes of the one under way
     this.superSeen = null; // the last one it decided whether to heed, and whether it does
     this.superHeeds = false;
+    this.superWay = 0; // the way it has turned back under Juice Boy's shadow, until it is out from under it
     this.urgent = false; // this step's buttons are about a super: nothing else comes first
   }
 
@@ -285,7 +286,7 @@ export class CpuController {
       return want;
     }
 
-    if (chooseSuper(this, self, want)) return want;
+    if (chooseSuper(this, self, main, want)) return want;
 
     // Pressing an advantage: chase a launched target for a follow-up, guard the edge against one
     // trying to get back.

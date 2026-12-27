@@ -1233,7 +1233,7 @@ export class Fighter {
     }
     const falling = this.stateFrame >= top;
     this.vx = falling ? 0 : approach(this.vx, input.dirX * a.speed, a.accel);
-    this.vy = falling ? a.fall : this.superHeld > 0 ? 0 : -a.height / a.rise;
+    this.vy = falling ? Math.min(a.fall, a.pull * (this.stateFrame - top + 1)) : this.superHeld > 0 ? 0 : -a.height / a.rise;
   }
 
   /** Shield + attack on the ground: the moveset's `grab`. False (nothing happens) without one. */
@@ -1900,7 +1900,7 @@ export class Fighter {
     }
     this.landTimer = this.p.landSquashFrames;
     this.doubleJumpTimer = 0; // landing ends the double-jump flip
-    this.emit('land', { surfaceId: surface.id, speed });
+    this.emit('land', { surfaceId: surface.id, speed: plunged ? 0 : speed }); // (`splashdown` has the rest of it)
     if (plunged) this.emit('splashdown', { surfaceId: surface.id });
   }
 

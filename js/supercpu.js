@@ -23,6 +23,18 @@ function open(f) {
   return f.state === 'grabbing' ? 30 : 0;
 }
 
+/** Where `f` will be in `n` steps if it does nothing about it: lying where it came down, mostly. */
+function whereIn(f, floor, n) {
+  if (f.grounded) return { x: f.x + f.vx * Math.min(n, 8), y: f.y };
+  let { x, y, vy } = f;
+  for (let i = 0; i < n && (y < floor || vy < 0); i++) {
+    vy = Math.min(vy + f.p.gravity, f.p.maxFallSpeed);
+    y += vy;
+    x += f.vx;
+  }
+  return { x, y: Math.min(y, floor) };
+}
+
 /** Is `f` taken up with somebody else, its back to `self`? */
 const busy = (f, self, foes) => (self.x - f.x) * f.facing < 0 && foes.some((o) => o !== f && Math.abs(o.x - f.x) < 130 && Math.abs(o.y - f.y) < 80);
 
@@ -51,24 +63,30 @@ const underWay = (world, self) =>
   world.fighters.some((f) => f !== self && f.move?.super) || (world.gadgets ?? []).some((g) => g.kind === 'siege' && !g.fired);
 
 /** Is this a moment for it? 0 (no) to 1 (what are you waiting for). */
-function moment(move, self, foes) {
+function moment(move, self, foes, main) {
   const near = (d, up = 90) => foes.filter((f) => Math.abs(f.x - self.x) < d && Math.abs(f.y - self.y) < up);
+  // Somebody who can't help being about there, `n` steps from now.
+  const sure = (f, n, d) => {
+    if (open(f) < n) return false;
+    const at = whereIn(f, main.top, n);
+    return Math.abs(at.x - self.x) < d && Math.abs(at.y - self.y) < 50;
+  };
+  const coming = (f) => (self.x - f.x) * f.vx > 0 && Math.abs(f.vx) > 3;
   let good = 0;
   if (move.turnsUntil) {
     // Somebody within a step of him who isn't going anywhere, or is looking the other way.
-    for (const f of near(175, 40)) good = Math.max(good, f.grounded && open(f) >= 48 ? 1 : busy(f, self, foes) ? 0.3 : 0);
+    for (const f of foes) if (sure(f, 50, 170)) good = 1;
+    for (const f of near(220, 40)) good = Math.max(good, busy(f, self, foes) ? 0.35 : coming(f) ? 0.12 : 0);
   } else if (move.aloft) {
     if (near(90).some((f) => f.state === 'attack')) return 0;
     for (const f of foes) {
       const crowd = foes.filter((o) => o !== f && Math.abs(o.x - f.x) < 170 && Math.abs(o.y - f.y) < 120).length;
-      good = Math.max(good, f.grounded && open(f) >= 60 ? 0.9 : crowd ? 0.35 : 0);
+      good = Math.max(good, sure(f, 66, 420) ? 0.9 : crowd ? 0.3 : 0);
     }
   } else if (move.wait) {
     if (near(80).length) return 0;
-    for (const f of near(280, 70)) {
-      const coming = (self.x - f.x) * f.vx > 0 && Math.abs(f.vx) > 3;
-      good = Math.max(good, open(f) >= 56 ? 1 : coming ? 0.4 : 0);
-    }
+    for (const f of foes) if (sure(f, 40, 190)) good = 1;
+    for (const f of near(280, 70)) good = Math.max(good, coming(f) ? 0.4 : 0);
   } else if (move.deploy) {
     if (near(130).length === 0 && foes.some((f) => Math.abs(f.x - self.x) < 560 && Math.abs(f.y - self.y) < 90)) good = 0.3;
   } else if (move.box) {
@@ -79,13 +97,13 @@ function moment(move, self, foes) {
 }
 
 /** Its super, now? Presses both buttons, the way it wants to face, and returns true. */
-export function chooseSuper(brain, self, want) {
+export function chooseSuper(brain, self, main, want) {
   const { p, world } = brain;
   if (!(self.superLeft > 0) || !self.grounded || !STANDING.has(self.state) || self.carry || self.lugs) return false;
   if (brain.tick % p.thinkEvery !== 0 || brain.held.attack || brain.held.special || !world?.fighters || underWay(world, self)) return false;
   const move = self.moves[self.moveIdFor('super')];
   const foes = foesOf(brain, self).filter((f) => !(f.invincible > 40));
-  const good = foes.length ? moment(move, self, foes) : 0;
+  const good = foes.length ? moment(move, self, foes, main) : 0;
   if (random(brain) >= good * p.superChance + (good ? 0 : p.superWhim)) return false;
   const nearest = foes.sort((a, b) => Math.abs(a.x - self.x) - Math.abs(b.x - self.x))[0];
   hold(want);
@@ -122,7 +140,7 @@ function solidAt(brain, x) {
   return under.length > 1 || (under.length === 1 && !under[0].smash);
 }
 
-const FALL = 23; // steps from letting go to the floor
+const FALL = 28; // steps from letting go to the floor
 
 function steerShadow(brain, self, foes, note, want) {
   const a = self.move.aloft;
@@ -151,7 +169,7 @@ function waitForPitch(brain, self, foes, note, want) {
   if (!self.charging) return;
   const { move } = self;
   const [sweet] = move.hitboxes;
-  const early = 5 + Math.round((note.slip * brain.p.superSlip) / 9); // steps from the press to the hit, more or less
+  const early = 5 + Math.round((note.slip * brain.p.superSlip) / 3); // steps from the press to the hit, more or less
   let close = null;
   for (const f of foes) {
     const x = f.x + f.vx * early;
@@ -200,10 +218,17 @@ function leave(self, main, way, want) {
 /** A super of somebody else's, or a siege gun: gets out of the way of it, or null if there is no need. */
 export function dodgeSupers(brain, self, main, want) {
   const { p, world } = brain;
-  if (!world?.fighters || !self.grounded || (!STANDING.has(self.state) && self.state !== 'shield')) return null;
+  if (!world?.fighters) return null;
+  const standing = self.grounded && (STANDING.has(self.state) || self.state === 'shield');
+  if (!standing && self.state !== 'air') return null;
   for (const f of foesOf(brain, self)) {
     const { move } = f;
     if (!move?.super || f.stateFrame + f.superHeld < p.reactionFrames + 4) continue;
+    if (move.aloft) {
+      if (fromUnder(brain, self, f, main, want)) return want;
+      continue;
+    }
+    if (!standing) continue;
     const dx = self.x - f.x;
     const d = Math.abs(dx);
     const way = Math.sign(dx) || -f.facing;
@@ -211,18 +236,30 @@ export function dodgeSupers(brain, self, main, want) {
     const front = dx * f.facing > 0;
     let clear = false;
     if (move.turnsUntil) clear = level && d < 210 && f.stateFrame < 60 && (front || f.stateFrame < move.turnsUntil);
-    else if (move.aloft) clear = d < 150;
     else if (move.wait) clear = level && d < 200 && f.stateFrame < 32 && (front || d < 60);
     else if (move.box) clear = f.boxed !== null && d < boxReach(move.box, f.superHeld) + 70 && Math.abs(self.y - f.y) < 230 && (d > 90 || f.superHeld > 60);
     if (!clear || !heeds(brain, `${f.id}:${f.attackSeq}`)) continue;
     brain.urgent = true;
-    // The punch is on its way, or he is: too late to walk.
-    const late = (move.turnsUntil && f.stateFrame > 48 && d < 150) || (f.aloft === 'fall' && d < 100);
     leave(self, main, way, want);
-    if (late && !want.jump) want.shield = true; // a roll
+    if (move.turnsUntil && f.stateFrame > 48 && d < 150 && !want.jump) want.shield = true; // too late to walk: a roll
     return want;
   }
-  return dodgeSiege(brain, self, main, want);
+  return standing ? dodgeSiege(brain, self, main, want) : null;
+}
+
+/** Juice Boy is up there somewhere: out from under his shadow, or back under it where the floor ends. */
+function fromUnder(brain, self, f, main, want) {
+  const dx = self.x - f.x;
+  const d = Math.abs(dx);
+  const away = Math.sign(dx) || -f.facing;
+  if (d > 150 || (away === brain.superWay && d > 60)) brain.superWay = 0;
+  if (d > 150 || (f.aloft === 'fall' && f.y > self.y) || !heeds(brain, `${f.id}:${f.attackSeq}`)) return false;
+  if (!brain.superWay && (away > 0 ? main.right - self.x : self.x - main.left) < 70) brain.superWay = -away;
+  hold(want);
+  want.dirX = brain.superWay || away;
+  want.shield = self.grounded && f.aloft === 'fall' && d < 90; // no time to walk: a roll
+  brain.urgent = true;
+  return true;
 }
 
 /** The siege gun: knock it round if it points this way, be in the air when it goes off, and not behind it. */
@@ -233,7 +270,7 @@ function dodgeSiege(brain, self, main, want) {
     const dx = self.x - g.x;
     const d = Math.abs(dx);
     const key = `${g.id}:${g.facing}`;
-    if (g.age < p.reactionFrames + 30 || !heeds(brain, key)) continue;
+    if (g.age < p.reactionFrames + 30 || (g.owner !== self.id && !heeds(brain, key))) continue; // (his own he knows about)
     const note = noteOf(brain, key);
     const shaking = g.fuse <= GADGETS.siege.warn - p.reactionFrames;
     if (dx * g.facing > 0) {
@@ -247,7 +284,7 @@ function dodgeSiege(brain, self, main, want) {
         if (d < Math.abs(hb.x) + hb.w / 2 + g.w / 2 - 14) want.attack = brain.cooldown === 0;
         want.dirX = -Math.sign(dx);
       } else continue;
-    } else if (d < 190 && (shaking || d < 120)) leave(self, main, Math.sign(dx) || -g.facing, want);
+    } else if (d < 200 && (shaking || d < 160)) leave(self, main, Math.sign(dx) || -g.facing, want);
     else continue;
     brain.urgent = true;
     return want;
