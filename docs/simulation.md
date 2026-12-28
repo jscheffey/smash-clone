@@ -33,7 +33,8 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
 - **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `landing`, `helpless`,
   `hitstun`, `shield`, `roll`, `airdodge`, `ledge`, `ledgeclimb`, `grabbing`, `grabbed` (see [grabs.md](grabs.md)). `stateFrame` counts frames in the current state. A timed
   state (`attack`, `landing`, `hitstun`, `roll`, `airdodge`) that ends hands over *before* that
-  frame's state logic runs, so there are no dead frames. Physics constants and frame data are per
+  frame's state logic runs, so there are no dead frames. (A super that waits, holds or hovers stands still on its frame:
+  `superHeld` counts meanwhile, `charging` says so; [supers.md](supers.md).) Physics constants and frame data are per
   character, in `CHARACTERS` in `config.js` (see [characters.md](characters.md)).
   - **Tight on the ground, floaty by choice** (John, 2026-12-25: "Movement should feel tight and responsive
     and natural"; he also asked for floaty jumps, 2026-12-19). All of it is `walk`, `updateAir` and `drift` in

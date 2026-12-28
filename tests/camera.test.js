@@ -209,7 +209,7 @@ test('instant replay: plays the recorded KO (punch-in included) without touching
 
 test('no words through a whole brawl: nothing written pops up on anything', () => {
   const r = renderer();
-  const g = new Game({ players: 0, cpuSeed: 3, stocks: 2, characters: ['kettle', 'pip'] });
+  const g = new Game({ players: 0, cpuSeed: 1, stocks: 2, characters: ['kettle', 'pip'] });
   const seen = new Set();
   for (let i = 0; i < 3600 && g.phase !== 'over'; i++) {
     if (r.holding) {

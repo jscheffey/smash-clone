@@ -25,7 +25,10 @@ Play: https://jscheffey.github.io/smash-clone/ (GitHub Pages, deployed from `mai
 | Run | A / D or ← / → | ◀ ▶ |
 | Jump: tap for a short hop, hold for a full hop, press again in the air to double jump | W, ↑ or Space | JUMP |
 | Drop through a platform | S or ↓ | ▼ |
-| Attack: a jab on the ground, a spinning neutral aerial in the air | J or X | ATTACK |
+| Attack | J or X | ATTACK |
+| Special | L or C | SPECIAL |
+| Super: once a life, for the five fighters who have one ([docs/supers.md](docs/supers.md)) | I or V, or attack and special together | ★ |
+| Shield; with a direction a roll, with attack a grab | K or Z | SHIELD |
 | Show hitboxes (red) and hurtboxes (blue) | H | small button, top right |
 | Debug overlay | ` (backquote) | add `?debug` to the URL |
 

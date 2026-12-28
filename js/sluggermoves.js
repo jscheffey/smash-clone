@@ -16,6 +16,7 @@ import { mirrorPose } from './anim3d.js';
 const PI = Math.PI;
 const TAU = PI * 2;
 const D = PI / 2;
+const U = -PI / 2;
 
 /** His stance, and where a channel starts if a track doesn't set it first. */
 export const GUARD = {
@@ -196,6 +197,25 @@ export const TRACKS = {
     ['a', 1, { ...bat(0.38, -0.18, 0.36, 0.35, -0.3), nod: -0.65 }],
     ['r', 0.6, { ...bat(0.4, -0.08, 0.33, 0.2, -0.05), hipY: 0.71, lean: -0.1, nod: -0.36, twist: 0.08 }], // the shoulders come up with it
     ['r', 1, { ...GUARD, az: 0, el: PI - GUARD.el }],
+  ],
+  // Called Shot, his super: shows everybody where it is going, waits for it with a leg in the air
+  // (sluggeranim.js has him shuffle about meanwhile), and swings out of his shoes. If it's gone, he
+  // stands there and watches it go.
+  super: [
+    ['w', 0, { ...GUARD }],
+    ['w', 0.2, { ...bat(0.36, 0.36, 0.16, 0.05, 0.7), two: 0, armF: D - 0.95, bendF: 1.9, outF: 0.7, twist: 0.3, hipTwist: 0.05, lean: -0.1, nod: -0.22, hipX: -0.02, hipY: 0.8, footFx: 0.26, footNx: -0.24 }],
+    ['w', 0.5, { ...bat(0.4, 0.42, 0.16, 0.05, 0.86), lean: -0.13 }], // there. Over that
+    ['w', 0.68, { ...bat(0.06, 0.44, 0.38, 1.7, 1.5), twist: -0.5, hipTwist: -0.3, nod: 0 }],
+    ['w', 0.86, { ...bat(-0.34, 0.45, 0.27, PI - 0.55, 2.0), two: 1, twist: -1.35, hipTwist: -0.75, hipX: -0.17, hipY: 0.75, lean: -0.06, footFx: 0.2, footFy: 0.2, footFp: -0.35, footNx: -0.32, nod: 0.06 }],
+    ['w', 0.94, { ...bat(-0.36, 0.44, 0.27, PI - 0.5, 1.9), hipX: -0.18 }],
+    ['w', 0.97, { ...bat(0.02, 0.14, 0.48, 1.9, 0), footFx: 0.46, footFy: 0.03, twist: -0.3 }],
+    ['w', 1, { ...bat(0.52, 0.14, 0.18, 0.08, 0.08), ...DRIVE, lean: 0.36, hipX: 0.24, hipY: 0.71, footFx: 0.52, footFy: 0, footFp: 0, footNx: -0.44, nod: 0 }],
+    ['a', 1, { ...bat(0.42, 0.28, -0.06, -0.8, 0.4), lean: 0.24 }],
+    ['r', 0.05, { ...bat(0.1, 0.4, -0.1, -2.1, 0.7), twist: 1.0 }],
+    ['r', 0.13, { ...bat(-0.12, 0.38, 0.1, -2.95, 0.85), twist: 1.15, lean: 0.04, hipX: 0.16, hipY: 0.77, footNp: -0.8 }],
+    ['r', 0.3, { ...bat(-0.2, 0.2, 0.4, -2.95, -0.1), two: 0, armF: U + 1.0, bendF: 1.7, outF: 0.4, twist: 0.35, hipTwist: 0.05, lean: -0.16, nod: -0.34, hipX: 0.02, hipY: 0.8, footFx: 0.3, footNx: -0.26, footNp: 0 }], // a hand up to his cap: look at that
+    ['r', 0.72, { ...bat(-0.16, 0.04, 0.42, -2.9, -0.5), nod: -0.4 }],
+    ['r', 1, { ...GUARD, az: GUARD.az - TAU }],
   ],
   // Climbs up and sweeps the bat along the edge.
   ledgeAttack: [

@@ -120,6 +120,8 @@ springy bodies: Brawler a cocky quiffed smirker, Kettle a grumpy old walrus whos
 - **The Professor** is the same: js/sage.js draws his hair (bigger with the charge), moustache, props, shots,
   holes and bubble over figure.js's rig, and js/professor3d.js the shots, holes, bubble and a plain body in 3D.
 
+The supers' look and sound, on every page: [supers.md](supers.md).
+
 ## Game feel (render.js, sound.js; cosmetic)
 
 - **Particles** (`PARTICLES` in render.js): debris flung along a hit's launch, a smoke trail behind a

@@ -10,8 +10,8 @@ import { SITE_ROSTER } from '../js/demolition/match.js';
 import { HITS_WITH, section, TIPS, tipsFor } from '../js/demolition/swings.js';
 
 test('every attack of every fighter knows what it hits with', () => {
-  // These have a show of their own: juice in the air, the roar, a slam's dust, a light bulb, sparks, papers.
-  const own = { kettle: ['nspecial', 'nspecialFull', 'uspecial', 'dspecialLand'], slugger: ['dspecial'], brawler: ['dspecialLand'], napoleon: [], professor: ['up', 'down', 'uair'] };
+  // These have a show of their own: juice in the air (his super's landing too), the roar, a slam's dust, a light bulb, sparks, papers.
+  const own = { kettle: ['nspecial', 'nspecialFull', 'uspecial', 'dspecialLand', 'superLand'], slugger: ['dspecial'], brawler: ['dspecialLand'], napoleon: [], professor: ['up', 'down', 'uair'] };
   for (const key of SITE_ROSTER) {
     const p = CHARACTERS[key];
     const art = looksLike(p);

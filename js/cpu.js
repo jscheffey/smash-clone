@@ -7,6 +7,7 @@ import { CPU, MECHANICS } from './config.js';
 import { staleMultiplier } from './combat.js';
 import { attackSlot, specialSlot, warpVector } from './fighter.js';
 import { ballAhead } from './hazards.js';
+import { chooseSuper, dodgeSupers, steerSuper } from './supercpu.js';
 
 /**
  * One CPU brain per fighter. Call `think(self, target, stage)` once per simulation step, before
@@ -56,6 +57,13 @@ export class CpuController {
     this.ballSwing = 0; // the wrecking-ball swing it last decided about (dodgeBall)
     this.ballDodging = false; // ... and whether it dodges that one
     this.overBall = false; // in the air over it: jump stays held, to come down behind it
+    // Supers (supercpu.js), its own and everybody else's, from a stream of their own.
+    this.superRngState = (Math.imul(this.seed, 0x165667b1) ^ 0x9e3779b1) >>> 0 || 1;
+    this.superNote = null; // what it makes of the one under way
+    this.superSeen = null; // the last one it decided whether to heed, and whether it does
+    this.superHeeds = false;
+    this.superWay = 0; // the way it has turned back under Juice Boy's shadow, until it is out from under it
+    this.urgent = false; // this step's buttons are about a super: nothing else comes first
   }
 
   /**
@@ -65,6 +73,7 @@ export class CpuController {
     this.tick++;
     this.stage = stage;
     this.world = world;
+    this.urgent = false;
     const seen = this.perceive(target);
     const want = this.decide(self, seen, stage);
     stage.adjustCpu?.(this, self, seen, want); // a floor with holes in it (demolition/site.js)
@@ -223,7 +232,7 @@ export class CpuController {
     const dodge = this.dodgeBall(self, stage, want);
     if (dodge) return dodge;
     // Nor near a Critical Mass about to go off (the Professor's own included).
-    const clear = this.clearOfMass(self, main, want);
+    const clear = this.clearOfMass(self, main, want) ?? dodgeSupers(this, self, main, want);
     if (clear) return clear;
 
     if (!target) {
@@ -276,6 +285,8 @@ export class CpuController {
       want.dirX = Math.sign(-self.x);
       return want;
     }
+
+    if (chooseSuper(this, self, main, want)) return want;
 
     // Pressing an advantage: chase a launched target for a follow-up, guard the edge against one
     // trying to get back.
@@ -708,6 +719,7 @@ export class CpuController {
   steerMove(self, target, main, want) {
     const p = this.p;
     const move = self.move;
+    if (move.super) return steerSuper(this, self, want);
     if (move.repeat && self.hitIds.length && self.charge < move.repeat.max - 1 && self.stateFrame === move.repeat.at - 2) {
       if (this.random('specialRngState') < p.slapChance) want.attack = true;
     }
@@ -798,7 +810,7 @@ export class CpuController {
    */
   threat(self, target) {
     const a = target?.attack;
-    if (!a || !a.move) return null;
+    if (!a || !a.move || a.move.super) return null; // (no use shielding a super: dodgeSupers)
     const now = a.frame + this.seen.length - 1;
     const me = self.hurtboxRect();
     const s = this.p.shieldSlack;
@@ -826,7 +838,7 @@ export class CpuController {
     const me = self.hurtboxRect();
     const cx = (me.left + me.right) / 2;
     for (const pr of list) {
-      if (pr.dead || pr.owner === self.id) continue;
+      if (pr.dead || pr.owner === self.id || pr.super) continue;
       const dx = cx - pr.x;
       if (Math.abs(dx) > this.p.projectileShieldRange || Math.sign(pr.vx) !== Math.sign(dx)) continue;
       if (pr.y + pr.h / 2 < me.top - 20 || pr.y - pr.h / 2 > me.bottom + 20) continue;
@@ -1041,8 +1053,8 @@ export class CpuController {
       up: dirY < 0,
       down,
       jump: want.jump && (!h.jump || want.holdJump),
-      attack: want.attack && !h.attack,
-      special: want.special && !h.special,
+      attack: want.attack && (!h.attack || !!want.holdAttack),
+      special: want.special && (!h.special || !!want.holdSpecial),
       shield: !!want.shield,
       upPressed: false,
       downPressed: false,
@@ -1054,8 +1066,8 @@ export class CpuController {
     frame.downPressed = frame.down && !h.down;
     frame.upPressed = frame.up && !h.up;
     frame.jumpPressed = frame.jump && !h.jump;
-    frame.attackPressed = frame.attack;
-    frame.specialPressed = frame.special;
+    frame.attackPressed = frame.attack && !h.attack;
+    frame.specialPressed = frame.special && !h.special;
     frame.shieldPressed = frame.shield && !h.shield;
     h.shield = frame.shield;
     h.jump = frame.jump;

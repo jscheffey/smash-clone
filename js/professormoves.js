@@ -212,6 +212,19 @@ export const TRACKS = {
   ],
 };
 TRACKS.nspecialFull = TRACKS.nspecial;
+// Thought Experiment, his super: a box out from behind him, held as far away as his arms will go while
+// he looks the other way (professoranim.js: the hands move apart as it swells). Then the lid is off.
+TRACKS.super = [
+  ['w', 0, { ...GUARD }],
+  ['w', 0.4, { ...right(-0.22, -0.12, 0.34, PI, -0.3), ...left(0.14, -0.1, -0.24, PI, -0.3), hipY: 0.63, lean: 0.12, twist: -0.3, nod: 0.12 }], // where did he put it
+  ['w', 0.8, { ...right(0.32, -0.06, 0.24), ...left(0.44, -0.02, -0.1), hipY: 0.65, lean: 0.06, twist: 0, nod: 0.1 }],
+  ['a', 0.02, { ...right(0.44, 0, 0.24, 0, 0.25), ...left(0.6, 0.04, -0.14, 0, 0.25), hipX: -0.08, hipY: 0.59, lean: -0.24, nod: -0.16, footNx: -0.27, footNp: 0, footFx: 0.12 }],
+  ['a', 0.1, {}],
+  ['a', 0.2, { ...right(0.24, 0.5, 0.46, 0.6, 1.1), ...left(0.42, 0.52, -0.32, -0.6, 1.1), lean: -0.34, hipX: -0.16, nod: -0.24, footFx: 0.3, footFy: 0.1, footFp: 0.3 }],
+  ['a', 0.6, { lean: -0.38 }],
+  ['r', 0.4, { ...right(0.3, 0.2, 0.4, 0.4, 0.8), ...left(0.46, 0.24, -0.16, 0, 0.9), lean: -0.06, hipX: -0.04, footFx: 0.2, footFy: 0, footFp: 0, nod: -0.08 }], // well
+  ['r', 1, { ...GUARD }],
+];
 for (const track of Object.values(TRACKS)) for (const [, , to] of track) {
   if ('armN' in to) to.ik ??= 0;
   if ('armF' in to) to.hk ??= 0;

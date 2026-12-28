@@ -124,10 +124,10 @@ platforms and ledges from it, and `snapshot.restore` calls it, so it rolls back.
 
 | Piece | Breaks by |
 |---|---|
-| 7 deck slabs | launched bodies, hard landings, bounces, attacks (ground pounds and the Slugger's Earthshaker ×3, anything from underneath ×5), blasts, the ball, the load |
-| 2 walls, 3 courses each | a body through them, or damage; courses above a gap fall |
-| 2 scaffold boards | a body through them, attacks, the ball or its chain |
-| the hung load | enough damage cuts it loose: it hits fighters and goes through the deck to the base |
+| 7 deck slabs | launched bodies, hard landings, bounces, attacks (ground pounds and the Slugger's Earthshaker ×3, anything from underneath ×5), blasts, the ball, the load, Juice Boy's super (the slab he lands on) |
+| 2 walls, 3 courses each | a body through them, a super ([supers.md](supers.md)), or damage; courses above a gap fall |
+| 2 scaffold boards | a body or a super through them, attacks, the ball or its chain |
+| the hung load | enough damage cuts it loose: it hits fighters and goes through the deck to the base. Not what a super brings down out of the sky: that goes by in front of it |
 | 3 fuel drums | any hit: a fuse, then a blast that hurts and breaks; a crane lowers a new one |
 | the portable toilet | a body through it, two or three good hits, anything thrown, a blast, the ball, a fall (below) |
 
@@ -364,7 +364,8 @@ lamp of their own from the front (`ownLight`, `LAMP`: a light in their material 
 and `marks.js` patch the same material after it, so each must leave the `#include` lines it finds in place.
 
 **Cards, markers and badges** (`Hud`, hud.js; both stages). Each score card is a solid plate with the
-fighter's face, which winces when they are hit. `Portraits` (portraits.js) takes each face once, before
+fighter's face, which winces when they are hit, and a star for this life's super ([supers.md](supers.md); in a small window or on a
+phone it sits on the corner of the face). A card grows with its numbers: nothing may stick out of it at 188% with two lives. `Portraits` (portraits.js) takes each face once, before
 the match shows, from the fighter's own model in the main scene (`ONLY`, a layer that only its camera
 sees), so there are no picture files and nothing new to build; a new fighter needs a line in `FACES`.
 A small triangle in the player's colour marks each head; only people get a word over it (You, P1). Whoever
@@ -551,7 +552,12 @@ knockout, from its damage and its launch; everything below goes by that). In ord
   light smoke and streaks for as long as it goes faster than `WAKE.from` (11 wu a step), thicker the faster (`wakeOf`).
 - Their score card's knock goes by the damage too (`--hit`, demolition.css).
 
-With `prefers-reduced-motion` the camera neither shakes, knocks nor zooms (`view.steadied`).
+The whole picture flashes for a knockout, a blast or a super, always through `view.glare`: within a second of another a flash
+is 0.6 of what it would be, then 0.36 and so on (`Glares`; lightning counts as two). A super can send three people off at once, and
+their knockouts were three or four full flashes in half a second: past the three a second that are held to be safe for people with
+photosensitive epilepsy.
+
+With `prefers-reduced-motion` the camera neither shakes, knocks nor zooms, and the picture doesn't flash (`view.steadied`).
 
 **Feet** (`scuffs.js`, pure): `scuffOf(was, f)` spots somebody stopping short, turning round at a run or setting off; dust comes off their
 feet (`Particles.skid`), and soles scrape, softly, for those played here (`SiteAudio.scuff`).

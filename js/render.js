@@ -10,6 +10,8 @@ import { NO_INPUT } from './input.js';
 import { Ragdoll, torsoToWorld } from './ragdoll.js';
 import { drawBall, drawSite, paintSiteBackground } from './site.js';
 import { surfaceTop } from './stage.js';
+import { hasSuper } from './supers.js';
+import { burstOfSuper, drawSuperBurst, drawSuperMarks, drawSuperProps, drawSuperShot } from './supers2d.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -136,6 +138,8 @@ export const EFFECTS = {
   shortcut: { frames: 18, front: true },
   hairfull: { frames: 22, front: true },
   collapse: { frames: 20, front: true },
+  // Any of the supers going off (supers2d.js).
+  superburst: { frames: 24, front: true },
 };
 
 // No words pop up during a fight (John, twice): hits, combos, power-ups, hazards and KOs speak
@@ -240,6 +244,9 @@ export function fullView(box, w, h) {
   return { left: cx - w / s / 2, right: cx + w / s / 2, top: cy - h / s / 2, bottom: cy + h / s / 2 };
 }
 
+/** How far up the camera goes along with somebody who is `aloft` (Juice Boy's super), wu. */
+export const ALOFT = -150;
+
 /**
  * Where the camera wants to be: { x, y, w } (centre and view width, wu) for a w/h `aspect` screen,
  * framing `fighters` (those not out) inside `view` (fullView), at least CAMERA.minWidth wide.
@@ -253,9 +260,10 @@ export function frameFighters(fighters, view, aspect, heightOf = () => 80, cam =
   let bottom = -Infinity;
   for (const f of fighters) {
     if (f.out) continue;
-    // Someone flying off is followed to the edge of the view, no further.
+    // Someone flying off is followed to the edge of the view, no further; and Juice Boy, on his way up out
+    // of the picture, hardly at all: it stays with the floor that he is about to land on.
     const x = Math.max(view.left, Math.min(view.right, f.x));
-    const y = Math.max(view.top, Math.min(view.bottom, f.y));
+    const y = Math.max(f.aloft ? ALOFT : view.top, Math.min(view.bottom, f.y));
     left = Math.min(left, x - cam.padX);
     right = Math.max(right, x + cam.padX);
     top = Math.min(top, y - heightOf(f) - cam.padTop);
@@ -820,6 +828,11 @@ export class Renderer {
       // The KO flare and confetti come from the edge of the view as it was when the fighter left.
       const view = e.type === 'ko' && this.cam ? this.viewRect() : null;
       if (EFFECTS[e.type]) this.effects.push({ ...e, frame, size: sizeOf(game, e.id), ...(view && { view }) });
+      const burst = burstOfSuper(e, game);
+      if (burst) {
+        this.effects.push({ ...burst, frame });
+        this.addShake(SHAKE.max, frame);
+      }
       if (e.type === 'hit') {
         this.addShake(e.strength * SHAKE.perHit, frame);
         // A KO hit: a short hold, flash, shockwave, boom and a hard camera kick (see PUNCH).
@@ -950,6 +963,7 @@ export class Renderer {
     this.effects = this.effects.filter((e) => ageOf(e) < EFFECTS[e.type].frames);
     for (const e of this.effects) if (!EFFECTS[e.type].front) drawEffect(ctx, e, ageOf(e), game.stage);
     drawParticles(ctx, this.particles, alpha, (p) => p.kind === 'puff');
+    drawSuperMarks(ctx, game, t, (x, y) => surfaceBelow(game.stage, x, y), slotColor);
     // Back to front, so the player (fighters[0]) is drawn on top; a held fighter goes over its
     // holder, so a big grabber can't hide a small catch.
     const order = [...game.fighters].reverse();
@@ -967,6 +981,7 @@ export class Renderer {
       if (f.invincible > 0) drawShield(ctx, f, alpha, t);
     }
     for (const g of game.gadgets ?? []) drawGadget(ctx, g, lerp(g.prevX, g.x, alpha), lerp(g.prevY, g.y, alpha), t);
+    drawSuperProps(ctx, game, t);
     drawProjectiles(ctx, game, alpha);
     drawItems(ctx, game, alpha, t);
     if (game.hazards?.ball) drawBall(ctx, game.stage, game.hazards, t);
@@ -1284,6 +1299,13 @@ export class Renderer {
         }
       }
 
+      // This life's super: a star beside them, lit until it goes off.
+      if (hasSuper(f)) {
+        const lit = f.superLeft > 0 && !f.out;
+        drawStar(ctx, right - cardH * 0.15, cardH * 0.67, cardH * (lit ? 0.18 : 0.13), lit ? '#ffc258' : 'rgba(255, 255, 255, 0.17)');
+        right -= cardH * 0.43;
+      }
+
       // The Juice: a little bottle beside them while this stock still has one (bubbling while
       // juiced).
       if (!f.out && f.p.juice) drawBottle(ctx, right - cardH * 0.08, cardH * 0.67, cardH * 0.3, f.juiceLeft > 0 || f.juiceFrames > 0, f.juiceFrames > 0, t);
@@ -1541,6 +1563,7 @@ function drawProjectiles(ctx, game, alpha) {
     const r = def.radius ?? pr.w / 2;
     const x = lerp(pr.prevX, pr.x, alpha);
     const y = lerp(pr.prevY, pr.y, alpha);
+    if (drawSuperShot(ctx, pr, x, y, game)) continue;
     const ground = surfaceBelow(game.stage, x, y + r);
     if (ground !== null) {
       const k = clamp01(1 - (ground - y) / 300);
@@ -2303,6 +2326,9 @@ export function drawEffect(ctx, e, age, stage) {
     case 'collapse':
       drawRipple(ctx, e.x, e.y, k, '#ffffff');
       break;
+    case 'superburst':
+      drawSuperBurst(ctx, e, k);
+      break;
     case 'counter':
     case 'batted': {
       // A hard white star where the bat met it, or where a blow met Napoleon's palm.
@@ -2627,6 +2653,19 @@ export function drawPowerAura(ctx, f, alpha, t, frames = f.powerFrames, rgb = '2
   ctx.ellipse(x, y, h * 0.55, h * 0.62, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
+}
+
+/** The star that stands for a super, `r` from its middle to a point. */
+function drawStar(ctx, x, y, r, color) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 - Math.PI / 2;
+    const d = i % 2 ? r * 0.36 : r;
+    ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
 }
 
 /** The HUD's Juice bottle at (x, y), `h` tall: full and green, or an empty outline once used. */

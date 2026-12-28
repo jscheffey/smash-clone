@@ -5,16 +5,20 @@
 // Cosmetic only: reads the game.
 import { PROJECTILES } from '../config.js';
 import { buildGadget, ironBall, poseGadget } from '../empire3d.js';
+import { inOtherColours } from '../figure.js';
 import { buildShot, poseShot } from '../professor3d.js';
+import { juiceWave, poseSiegeBall, poseWave, siegeBall, stepSiege } from '../superprops3d.js';
+import { BLASTS } from '../supers.js';
+import { overhead } from './passing.js';
 
 const VIOLET = 0xb9a2ff;
 const PALE = 0xe2d8ff;
 const SPARK = 0x9fd8ff;
 
 /** Everything there can be, to build ahead: gadgets, then shots. */
-const GADGET_KINDS = ['hat', 'cannon', 'hole', 'bubble'];
-const SHOT_KINDS = ['cannonball', 'well', 'mass', 'flash', 'note', 'baseball', 'ball'];
-const FRIGHTENING = { cannonball: 1, mass: 2 }; // shots worth ducking, × their size
+const GADGET_KINDS = ['hat', 'cannon', 'siege', 'hole', 'bubble'];
+const SHOT_KINDS = ['cannonball', 'well', 'mass', 'flash', 'note', 'baseball', 'siegeball', 'wave', 'ball'];
+const FRIGHTENING = { cannonball: 1, mass: 2, siegeball: 1.4 }; // shots worth ducking, × their size
 
 /** See-through things must leave the picture's alpha alone: it marks the wet floor (post.js). */
 export function keepAlpha(THREE, object) {
@@ -53,6 +57,8 @@ export class Gear {
     const { THREE } = this;
     if (GADGET_KINDS.includes(kind)) return buildGadget(THREE, kind);
     if (kind === 'cannonball') return ironBall(THREE, PROJECTILES.cannonball.w / 2);
+    if (kind === 'siegeball') return siegeBall(THREE);
+    if (kind === 'wave') return juiceWave(THREE);
     const his = buildShot(THREE, kind);
     if (his) return his;
     const g = new THREE.Group();
@@ -104,13 +110,19 @@ export class Gear {
       return m;
     };
     for (const pr of game.projectiles) {
-      if (pr.dead) continue;
+      if (pr.dead || BLASTS.includes(pr.kind)) continue; // (supershow.js has the fire)
       const m = at(pr, SHOT_KINDS.includes(pr.kind) ? pr.kind : 'ball');
       if (m.userData.ball) m.userData.ball.scale.setScalar(pr.w / 2);
       if (m.userData.look) poseShot(m, pr, t);
+      else if (pr.kind === 'siegeball') poseSiegeBall(m, pr, t);
+      else if (pr.kind === 'wave') poseWave(m, pr, t, inOtherColours(game.fighters.find((f) => f.id === pr.owner), game.fighters));
       else m.rotation.z = -(pr.x - (m.userData.from ??= pr.x)) * 0.02;
     }
-    for (const g of game.gadgets ?? []) poseGadget(at(g, g.kind), g, t);
+    for (const g of game.gadgets ?? []) {
+      const m = at(g, g.kind);
+      poseGadget(m, g, t);
+      if (g.kind === 'siege' && !g.groundId) m.position.z = overhead(-m.position.y - g.h / 2);
+    }
     for (const [id, m] of this.shown) {
       if (seen.has(id)) continue;
       this.shown.delete(id);
@@ -122,6 +134,7 @@ export class Gear {
   step(game, p) {
     for (const g of game.gadgets ?? []) {
       if (g.kind === 'cannon' && !g.fired && g.age % 4 === 0) p.sparks(g.x - g.facing * 20, -g.y + 17, 1, 3, { dir: Math.PI / 2, spread: 1, size: 2, life: 12 });
+      if (g.kind === 'siege' && this.shown.has(g.id)) stepSiege(this.shown.get(g.id), g);
     }
     for (const pr of game.projectiles) {
       if (pr.dead) continue;
@@ -144,6 +157,7 @@ export class Gear {
     const y = -(e.y ?? 0);
     switch (e.type) {
       case 'deploy':
+        if (e.kind === 'siege') break; // (nowhere near the floor yet)
         if (e.kind === 'cannon') p.dust(x, y - 14, 8, 2.4, 15, { alpha: 0.45 });
         else {
           p.ring(x, y, 20, 120, 20, VIOLET, 0.5);
@@ -151,6 +165,7 @@ export class Gear {
         }
         break;
       case 'cannonfire':
+        if (e.siege) break; // (supershow.js)
         p.flash(x, y, 90, p.colours.fire, 6);
         p.sparks(x, y, 16, 11, { dir: e.facing > 0 ? 0 : Math.PI, spread: 0.5 });
         for (let i = 0; i < 9; i++) {

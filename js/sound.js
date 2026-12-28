@@ -4,6 +4,7 @@
 // Browsers only start audio after a user gesture, so `attach()` resumes the AudioContext on the
 // first key, click or touch. On iPhone the ring/silent switch also silences Web Audio.
 import { blow, heft } from './impact.js';
+import { SUPER_SOUNDS } from './supersound.js';
 
 const MASTER = 0.5;
 // Blows are worked out ahead (impact.js): so many takes of each of these weights, at this sample rate.
@@ -31,6 +32,7 @@ export class Sound {
     }
     this.playedThisFrame = 0;
     this.lastFrame = -1;
+    this.played = new Set(); // what `once` has said yes to this step
   }
 
   /** Resume (or create) the audio context on the first user gesture. */
@@ -125,14 +127,21 @@ export class Sound {
     if (frame !== this.lastFrame) {
       this.lastFrame = frame;
       this.playedThisFrame = 0;
+      this.played.clear();
     }
     for (const e of events) {
-      if (this.playedThisFrame >= 4) return; // a pile-up in one step: the first few are enough
+      if (SUPER_SOUNDS[e.type]?.(this, e) === 'instead') continue; // (those are always heard)
+      if (this.playedThisFrame >= 4) continue; // a pile-up in one step: the first few are enough
       const fn = SOUNDS[e.type];
       if (!fn) continue;
       fn(this, e);
       this.playedThisFrame++;
     }
+  }
+
+  /** True the first time in a step that anything asks for `name`: a sound that is enough once. */
+  once(name) {
+    return !this.played.has(name) && !!this.played.add(name);
   }
 
   /**

@@ -6,7 +6,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 
 - **Characters.** `CHARACTERS` in config.js holds one entry per character, and the entry is all
   that makes it play and look different: physics stats, `body` (the rig, below), `hurtbox`,
-  `moveset`, `moves`, plus `stats` (1–5 select-screen bars: weight, speed, power) and `blurb`.
+  `moveset`, `moves`, plus `stats` (1–5 select-screen bars: weight, speed, power), `blurb` and, with a super, `superBlurb`.
   `ROSTER` is the select order. `FIGHTER` and `MOVES` are aliases for `brawler`
   (`DEFAULT_CHARACTER`). `scaleCharacter(base, k, changes)` makes a `k`-times-bigger copy (body, derived boxes, hitboxes, grab boxes, spawns, throw swings; the Gauntlet's `bigKettle` is Kettle at 2). `makeCharacter(base, changes)` copies a character and changes only the
   listed stats and move fields (`{ moves: { jab: { damage: 5 } } }`). `new Game({ characters:
@@ -206,6 +206,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     raw object; config objects are never mutated. `new Fighter` normalises its moves table
     (`normaliseMoves`), so `fighter.moves` / `fighter.move` are always normalised while
     `CHARACTERS[...].moves` stay raw (tests can spread and tweak them).
+- **Supers** (slot `super`, attack + special together; Chud, Juice Boy, the Slugger, Napoleon and the Professor): [supers.md](supers.md).
 - **Moveset** (`character.moveset`, slot → move key). Selection is in fighter.js
   (`attackSlot`, `specialSlot`; `fighter.moveIdFor(slot)` applies fallbacks):
   - Ground attack: ▲ → `up`, ▼ → `down`, ◀/▶ → `side` (turns to face it), else `jab`.

@@ -6,6 +6,7 @@
 // screen in one step still leaves its true curve, at any refresh rate. Everything shares one mesh.
 import { layoutOf, looksLike } from '../figure.js';
 import { swingWindow } from '../fx3d.js';
+import { overhead } from './passing.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smooth = (lo, hi, v) => {
@@ -53,6 +54,7 @@ export const HITS_WITH = {
     shoulderDash: ['body'],
     uspecial: ['handR', 'body'],
     dspecial: ['body'],
+    super: ['handR'],
     ledgeAttack: ['footR'],
   },
   kettle: {
@@ -67,6 +69,7 @@ export const HITS_WITH = {
     dair: ['footR', 'footL'],
     sspecial: ['body'],
     dspecial: ['body'],
+    super: ['body'],
     ledgeAttack: ['footR'],
   },
   slugger: {
@@ -82,6 +85,7 @@ export const HITS_WITH = {
     nspecial: ['bat'],
     sspecial: ['bat'],
     uspecial: ['bat'],
+    super: ['bat'],
     ledgeAttack: ['footR'],
     fthrow: ['bat'],
     bthrow: ['bat'],
@@ -129,10 +133,15 @@ const LOOKS = {
   professor: { edge: 0xf4eeff, body: 0x9a7bff, tail: 0x3c2a9c, wet: 0 },
   professorAlt: { edge: 0xe8fbff, body: 0x35b4e8, tail: 0x155a9c, wet: 0 },
   juiced: { edge: 0xffb060, body: 0xff2a1c, tail: 0x8c0a14, wet: 0 }, // the Slugger on the Juice
+  hot: { edge: 0xfff2c0, body: 0xff7a14, tail: 0xb81e08, wet: 0 }, // Chud's super, once the arm is going round
+  gold: { edge: 0xffffff, body: 0xffa416, tail: 0xd8400a, wet: 0 }, // and the Slugger's
 };
+/** Supers whose trail isn't in the fighter's own colours. */
+const BLAZING = { brawler: 'hot', slugger: 'gold' };
 
 const SUB = 4; // times the limb is posed within one step
 const BEFORE = 5; // steps of the wind-up's end that count as the swing...
+const EARLY = { brawler: { super: 50 } }; // (an arm going round leaves one all along)
 const AFTER = 5; // ...and of the follow-through
 const SLOW = [5, 2.5]; // moving this far a step (wu) or less leaves nothing (a tap, a haymaker)...
 const FAST = [16, 10]; // ...and from here up, everything
@@ -332,7 +341,7 @@ export class Swings {
 
     const swing = f.out || !rig.model ? null : swingWindow(f);
     const fr = f.stateFrame;
-    const on = swing && fr >= swing.from - BEFORE && fr <= swing.to + AFTER;
+    const on = swing && fr >= swing.from - (EARLY[looksLike(f.p)]?.[f.moveId] ?? BEFORE) && fr <= swing.to + AFTER;
     const same = on && s.move && s.move.id === f.moveId && fr >= s.move.frame;
     if (same) s.move.frame = fr;
     else if (on || s.move) {
@@ -352,6 +361,7 @@ export class Swings {
       const a = i / SUB;
       const x = px + (f.x - px) * a;
       const y = -(py + (f.y - py) * a);
+      const out = f.aloft ? overhead(-y - L.height) : 0;
       rig.root.position.set(x, y, 0);
       rig.model.pose(f, L, a);
       for (const t of s.move.trails) {
@@ -360,7 +370,7 @@ export class Swings {
         const own = t.world ? 0 : 1; // a limb's speed is its own, not the runner's
         t.reach = Math.max(t.reach, Math.hypot(p.bx, p.by));
         const last = t.samples[t.samples.length - 1];
-        const now = { t: s.clock - 1 + a, ...p, rx: p.x - own * x, ry: p.y - own * y, speed: 0, along: 0 };
+        const now = { t: s.clock - 1 + a, ...p, out, rx: p.x - own * x, ry: p.y - own * y, speed: 0, along: 0 };
         if (last) {
           now.speed = Math.hypot(now.rx - last.rx, now.ry - last.ry) * SUB;
           now.along = last.along + now.speed / SUB;
@@ -368,16 +378,43 @@ export class Swings {
         t.samples.push(now);
       }
     }
-    for (const t of s.move.trails) this.shed(t, sparks);
+    for (const t of s.move.trails) {
+      if (t.blaze) this.heat(t, clamp((fr - swing.from + 34) / 26, 0, 1));
+      this.shed(t, sparks);
+    }
+  }
+
+  /** A super's trail turns from his own colours to a blaze: `k` of the way. */
+  heat(t, k) {
+    const [cool, hot] = t.blaze;
+    for (const c of ['edge', 'body', 'tail']) t.look[c].lerpColors(cool[c], hot[c], k);
+  }
+
+  /** Where `name` (one of TIPS) of a fighter is now, in the scene, whatever they are doing; null without a model. */
+  where(f, rig, name) {
+    if (!rig.model) return null;
+    rig.facing.scale.x = f.facing >= 0 ? 1 : -1;
+    rig.root.position.set(f.x, -f.y, 0);
+    rig.model.pose(f, layoutOf(f), 1);
+    return this.tip(rig, name);
+  }
+
+  /** Make the end of what they hold glint, if it isn't glinting. */
+  shine(f, rig, name = tipsFor(f)[0]) {
+    const s = this.fighters.get(f.id);
+    if (s && !s.glint) this.glint(f, rig, s, name);
   }
 
   open(f, rig, name, heavy) {
     const scale = rig.scale;
+    const own = this.lookOf(f, rig);
+    const blaze = f.move.super && this.looks[BLAZING[looksLike(f.p)]];
     const base = name === 'bat' ? 34 : name === 'sabre' || name === 'bob' ? 28 : name === 'bow' ? 16 : name === 'body' ? 46 : name === 'head' ? 54 : 21;
     return {
       name,
       heavy,
-      look: this.lookOf(f, rig),
+      look: blaze ? { ...own, edge: own.edge.clone(), body: own.body.clone(), tail: own.tail.clone() } : own,
+      blaze: blaze ? [own, blaze] : null,
       width: base * scale * (0.72 + 0.62 * heavy),
       life: (name === 'body' ? 9 : 6) + 7 * heavy, // steps
       slow: SLOW[0] + (SLOW[1] - SLOW[0]) * heavy,
@@ -415,10 +452,9 @@ export class Swings {
     return sprite;
   }
 
-  glint(f, rig, s) {
-    const name = tipsFor(f)[0];
+  glint(f, rig, s, name = tipsFor(f)[0]) {
     if (!name) return;
-    const sprite = this.glintSprite(this.lookOf(f, rig).edge);
+    const sprite = this.glintSprite((f.move?.super && this.looks[BLAZING[looksLike(f.p)]] || this.lookOf(f, rig)).edge);
     this.scene.add(sprite);
     s.glint = { sprite, name, age: 0, size: 50 * rig.scale };
   }
@@ -431,7 +467,7 @@ export class Swings {
     s.now = s.clock - (paused ? 0 : 1 - alpha);
     s.x = rig.root.position.x;
     s.y = rig.root.position.y;
-    s.z = rig.root.position.z;
+    s.z = rig.root.position.z - (rig.out ?? 0); // (each piece of a trail has its own of that)
     const g = s.glint;
     if (!g) return;
     const p = f.move && rig.model ? this.tip(rig, g.name) : null;
@@ -486,7 +522,7 @@ export class Swings {
           // A limb's trail goes with the fighter; a body's is left hanging where it went.
           const x = t.world ? p.rx : p.rx + s.x;
           const y = t.world ? p.ry : p.ry + s.y;
-          const z = Math.min(p.z, 0) - BEHIND + (s.z ?? 0);
+          const z = Math.min(p.z, 0) - BEHIND + p.out + (s.z ?? 0);
           for (let j = 0; j < rows; j++) {
             const v = ACROSS[j];
             const at = n * rows + j;

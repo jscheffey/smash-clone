@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BURST, GIVE, Give, WAKE, Zoom, burstOf, wakeOf } from '../js/demolition/blows.js';
+import { BURST, GIVE, GLARES, Give, Glares, WAKE, Zoom, burstOf, wakeOf } from '../js/demolition/blows.js';
 import { footing, scuffOf } from '../js/demolition/scuffs.js';
 import { Gamepads } from '../js/gamepad.js';
 import { blow, heft } from '../js/impact.js';
@@ -43,6 +43,21 @@ test('the camera goes along with a blow and is home again in a quarter of a seco
   give.reset();
   assert.deepEqual(give.at(1), [0, 0]);
   assert.ok(GIVE.heaviest <= 0.03, 'never enough of the picture to make anyone seasick');
+});
+
+test('knockouts one after the other do not strobe', () => {
+  const glares = new Glares();
+  // A super lands on three people, and they go one by one half a second later.
+  const shown = [100, 131, 136, 144].map((clock) => glares.of(0.1, clock));
+  assert.equal(shown[0], 0.1);
+  assert.ok(shown.every((v, i) => !i || v < shown[i - 1]), `each less than the last: ${shown}`);
+  // The picture is lit up 1 + 7 × that (post.js): under a tenth of full brightness, over a bright sky, it doesn't count.
+  assert.ok(shown[2] * 7 * 0.35 < 0.1 && shown[3] * 7 * 0.35 < 0.06, `from the third on it is a glimmer: ${shown}`);
+  assert.equal(glares.of(0.1, 144 + GLARES.within), 0.1, 'a second later it is as bright as ever');
+  // Two in the same moment are one flash; lightning counts for what it is.
+  const two = new Glares();
+  assert.deepEqual([two.of(0.09, 10), two.of(0.08, 10), two.of(0.08, 12)], [0.09, 0.08, 0.08]);
+  assert.ok(Math.abs(new Glares().of(0.1, 10, 2) - 0.036) < 1e-9);
 });
 
 test('the camera closes in on a blow quickly, without a jolt, from one blow to the next too', () => {

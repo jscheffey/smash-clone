@@ -30,6 +30,9 @@ export const layoutOf = (f) => bodyLayout(f.p.body);
 /** Whose model, moves' poses and trails a fighter has: its bobblehead art, or its own mark (the key in MODELS_3D). */
 export const looksLike = (p) => p.art ?? (p.bicorne ? 'napoleon' : p.hair ? 'professor' : 'brawler');
 
+/** Whether `f` is in the other colours: somebody before them looks the same (the breakable stages). */
+export const inOtherColours = (f, fighters) => fighters.some((o) => o.slot < f.slot && looksLike(o.p) === looksLike(f.p));
+
 /** startup / active / recovery used for drawing; hitless moves time off their spawn frame. */
 export function timingOf(move) {
   if (move.grabbox) {
@@ -692,6 +695,8 @@ function poseAttack(f, L, t, pose, move, plant) {
       if (fr < tm.startup) {
         const k = smooth(Math.min(1, pre * 1.4));
         pose.fa = [lerp(DOWN - 0.42, behind ? -0.4 : DOWN + 0.7, k), armSeg * lerp(1, 0.75, k)];
+        // (Chud's super: round and round first, faster and faster.)
+        if (move.turnsUntil) pose.fa = [DOWN + 10 * PI * Math.pow(pre, 1.6), armSeg * (1.1 + 0.5 * pre)];
         pose.lean = (behind ? 0.1 : -0.1) * k;
       } else {
         pose.fa = [lerp(DOWN - 0.42, target[0], reach), lerp(armSeg, target[1], reach)];

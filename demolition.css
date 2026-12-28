@@ -151,6 +151,7 @@ body.demolition { background: #14111f; font-family: var(--font); }
   justify-content: space-between;
   align-items: center;
   column-gap: 16px;
+  width: auto; /* (not the 2D select's) */
   min-width: clamp(210px, 34vmin, 320px);
   padding: 7px 16px 7px calc(var(--face) + 22px);
   background: linear-gradient(180deg, rgba(34, 28, 54, 0.93), rgba(17, 13, 28, 0.96));
@@ -170,15 +171,27 @@ body.demolition { background: #14111f; font-family: var(--font); }
 /* --hit: how hard the blow was, 0.45 to 1.8 (hud.js) */
 @keyframes d-jolt { 25% { transform: translate(calc(-4px * var(--hit, 1)), calc(2px * var(--hit, 1))) scale(calc(1 + 0.16 * var(--hit, 1))); } 60% { transform: translate(calc(3px * var(--hit, 1)), calc(-1px * var(--hit, 1))); } }
 @keyframes d-wince { 20% { transform: translate(calc(-3px * var(--hit, 1)), 1px) rotate(calc(-5deg * var(--hit, 1))); filter: brightness(1.3); } 55% { transform: translate(calc(3px * var(--hit, 1)), 0) rotate(calc(3deg * var(--hit, 1))); } }
-#hud .stocks { display: flex; gap: 5px; justify-content: flex-end; }
+#hud .stocks { display: flex; gap: 5px; justify-content: flex-end; align-items: center; }
 #hud .pip { width: 11px; height: 11px; border-radius: 50%; background: var(--slot); }
+/* This life's super: a star, lit until it goes off. */
+#hud .star { width: 21px; height: 21px; margin-right: 3px; transition: filter 0.3s; }
+#hud .star::before { content: ''; display: block; height: 100%; background: rgba(255, 255, 255, 0.17); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); transform: scale(0.78); transition: transform 0.35s cubic-bezier(0.3, 2.2, 0.5, 1), background 0.2s; }
+#hud .star.lit { filter: drop-shadow(0 0 4px rgba(255, 170, 50, 0.85)); }
+#hud .star.lit::before { background: #ffc258; transform: none; }
+#hud .star.going { animation: d-going 0.13s steps(2, jump-none) infinite alternate; }
+@keyframes d-going { from { transform: scale(1.05); } to { transform: scale(1.5); filter: drop-shadow(0 0 9px #ffd98a) brightness(1.5); } }
 
 /* Three or four fighters: a slim row along the bottom edge. */
 #hud .cards.crowd { justify-content: center; bottom: calc(8px + var(--safe-bottom)); gap: clamp(8px, 1.6vw, 24px); }
-#hud .crowd .card { --face: clamp(38px, 8.4vmin, 74px); column-gap: 10px; min-width: clamp(148px, 29vmin, 250px); padding: 3px 12px 3px calc(var(--face) + 14px); border-bottom-width: 3px; }
+#hud .crowd .card { --face: clamp(38px, 8.4vmin, 74px); column-gap: 7px; min-width: clamp(148px, 29vmin, 250px); padding: 3px 12px 3px calc(var(--face) + 14px); border-bottom-width: 3px; }
 #hud .crowd .card .face { left: 6px; }
 #hud .crowd .percent { font-size: clamp(22px, 5vmin, 40px); }
 #hud .crowd .pip { width: 9px; height: 9px; }
+#hud .crowd .star { width: 17px; height: 17px; margin-right: 0; }
+/* In a small window there is no room for it beside the lives: on the corner of the face, as on a phone. */
+@media (max-height: 690px), (max-width: 690px) {
+  #hud .crowd .star { position: absolute; left: 0; top: 1px; width: 15px; height: 15px; margin: 0; }
+}
 
 /* A small marker over each head, with a word only for people. */
 #hud .tag {
@@ -237,6 +250,8 @@ body.touch #hud .crowd .name { font-size: 10px; letter-spacing: 0.04em; }
 body.touch #hud .crowd .label { display: none; }
 body.touch #hud .crowd .percent { font-size: 20px; }
 body.touch #hud .crowd .pip { width: 6px; height: 6px; }
+body.touch #hud .crowd .star { position: absolute; left: 0; top: 1px; width: 15px; height: 15px; margin: 0; }
+body.touch #hud .crowd .stocks { gap: 3px; }
 /* The narrowest phones: smaller cards, clear of the menu button. */
 @media (max-width: 640px) {
   body.touch #hud .cards.crowd { gap: 4px; }
@@ -359,6 +374,9 @@ body.touch #hud .clock { top: calc(8px + var(--safe-top)); }
 #cast button.on span { background: var(--accent); color: #1c1422; }
 #cast button.on b { text-shadow: none; }
 #cast button.on small { opacity: 1; }
+#cast small { text-wrap: balance; }
+#cast .d-super { font-weight: 700; }
+@media (max-height: 460px) { #cast .d-super { display: none; } }
 #cast button:focus-visible span { box-shadow: 0 0 0 3px #fff; }
 
 .d-options { position: absolute; top: calc(4.5vmin + var(--safe-top)); right: calc(3vw + var(--safe-right)); display: grid; gap: 6px; justify-items: end; }
@@ -538,7 +556,7 @@ body.touch .d-net { top: auto; bottom: calc(2px + var(--safe-bottom)); left: 50%
 .p-choice button:hover { border-color: var(--accent); }
 .p-choice button.on { background: var(--accent); border-color: var(--accent); color: #1c1422; font-weight: 800; }
 .p-next { display: none; }
-.p-list { display: grid; gap: clamp(2px, 0.5vh, 9px); }
+.p-list { display: grid; gap: clamp(2px, 0.3vh, 9px); }
 .p-list h3 { margin: 0 0 1px; font-size: 0.92em; letter-spacing: 0.04em; color: var(--accent); }
 .p-list h3 small { margin-left: 6px; font-size: 0.92em; font-weight: 400; letter-spacing: 0; color: #b9aec6; }
 .p-row { display: flex; align-items: baseline; gap: 8px; padding: 0 4px; border-radius: 5px; }

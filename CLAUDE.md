@@ -37,6 +37,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
 | [docs/characters.md](docs/characters.md) | `CHARACTERS`, body rigs, the move format, moveset slots, adding a move or character |
 | [docs/combat.md](docs/combat.md) | hit resolution, launch formula, KO-percent tables, match length, projectiles, momentum/rally/splat/flail/wriggle, shield/roll/air dodge |
 | [docs/grabs.md](docs/grabs.md) | grabs, pummels, throws, thrown bodies |
+| [docs/supers.md](docs/supers.md) | the supers: one huge, risky move a life for five fighters; their rules, buttons, CPUs, look and sound |
 | [docs/cpu.md](docs/cpu.md) | the CPU (cpu.js, `CPU`, `CPU_LEVELS`) and the training dummy |
 | [docs/presentation.md](docs/presentation.md) | anything cosmetic: ragdoll, comic effects, bobblehead art, particles, poses, sound |
 | [docs/party.md](docs/party.md) | free-for-all lineups, items, mutators, the tutorial, the character select |
@@ -56,7 +57,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Add or update a test for every gameplay change.
 - Numbers: `node tools/numbers.js` (jump and KO numbers), `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`.
   Gauntlet: `node tools/gauntlet.js [runs] [seed] [pilot]` (clear rate and run length).
-  Bugs: `node tools/soak.js [site|airport|classic] [n] [seed]` (random matches; also in Bun, Safari's engine). Combos: `node tools/combos.js` (which second hits are real).
+  Bugs: `node tools/soak.js [site|airport|classic] [n] [seed]` (random matches; also in Bun, Safari's engine). Combos: `node tools/combos.js` (which second hits are real). Supers: `node tools/supers.js [site|airport|classic] [n] [seed]`.
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss] [people]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
   `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`, `napoleon`, `professor`), `?stage=construction`, `?music=0`, `?rumble=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
@@ -84,6 +85,9 @@ js/fighter.js  Fighter: state machine, move selection (attackSlot/specialSlot), 
 js/combat.js   normaliseMove, hit resolution: hitboxes and projectiles vs hurtboxes, damage, launch, weight, armor, hitstun, hit-pause, clanks; grabs, pummels, throws, thrown-body hits (pure)
 js/retime.js   retimeMove: a move with a longer wind-up and recovery around the same hit; writtenFrame for art set to fixed frames (pure)
 js/curve.js    smooth curves through keys: a throw's path, the 3D key poses and jumps (pure)
+js/supers.js   what the supers need of the whole match: luck, the Professor's box, what goes crashing through a breakable stage (pure)
+js/supercpu.js when CPUs go for their super, how they carry it out, and how they dodge other people's (pure)
+js/supersound.js, supers2d.js, superprops3d.js  their sounds; their plain shapes in the Classic game; the siege gun, box and wave in 3D (cosmetic)
 js/projectile.js  Projectile: flight, gravity, bounces off the stage, lifetime, boomerang return/catch, hit data (pure)
 js/gadgets.js  what a fighter leaves on the stage: Napoleon's hat and field cannon (`GADGETS`), only in matches with him (pure); and the Professor's holes and bubble
 js/spacetime.js  the Professor's gravity well, wormhole, slow-time bubble and Critical Mass's collapse (pure)
@@ -145,10 +149,11 @@ js/demolition/practice.js its practice mode: move lists, the dummy, mending the 
 js/demolition/placings.js the results' places, knockouts and damage (pure)
 js/demolition/report.js the match report and machine test as text (pure); reports.js their buttons and box
 js/demolition/gear.js  shots, and what fighters set down there (hat, cannon, holes, bubble), pooled (cosmetic)
+js/demolition/supershow.js, apparition.js  what the supers do to the picture; the cat in the Professor's box (cosmetic)
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
 js/demolition/alive.js  what fighters notice: looking, ducking, teetering, slumping, windmilling; their weight in starts, stops and turns (cosmetic)
-js/demolition/blows.js  what a landed blow does to the picture: the camera's knock and zoom, smoke behind a body in flight (pure, cosmetic)
+js/demolition/blows.js  what a landed blow does to the picture: the camera's knock and zoom, how often it may flash, smoke behind a body in flight (pure, cosmetic)
 js/demolition/scuffs.js when feet dig in: stops, turns, starts (pure, cosmetic)
 js/demolition/marks.js  soot, dust, blue and scuffs on the fighters (cosmetic)
 js/demolition/steady.js how good a picture this machine can keep up with (pure, cosmetic)
@@ -206,12 +211,12 @@ js/session.js  OnlineSession: one page of an online match of up to four (hello/v
 js/online.js   RoomLink: the room server's WebSocket, a WebRTC connection per peer (guests only to the host), relay fallback; createRoom, cleanCode
 server/        the room server (Cloudflare Worker + Durable Object; deployed by hand, not by Pages): worker.js, room.js, wrangler.toml
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
-tools/            numbers.js (every physics/KO number), film.js and flow.js (simulate fire and smoke and film it), titlefilm.js (shoots the title's films and the loading and link pictures out of the game), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
+tools/            numbers.js (every physics/KO number), film.js and flow.js (simulate fire and smoke and film it), titlefilm.js (shoots the title's films and the loading and link pictures out of the game), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), supers.js (how often the supers land and what that does to a match), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
 ```
 
 ## Rules the code relies on
 
-**Pure modules** (stage, hazards, fighter, combat, projectile, gadgets, spacetime, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, lug, propscpu, placings and match, airport/gate, engine, buggy, roll, slide, gatecpu and match, retime, curve, grapplemoves)
+**Pure modules** (stage, hazards, fighter, combat, supers, supercpu, projectile, gadgets, spacetime, game, snapshot, netplay, fakenet, session, input's `InputState`, loop's `FixedStepper`, config, demolition/site, bodies, ball, controls, loo, jib, pace, turns, props, lug, propscpu, placings and match, airport/gate, engine, buggy, roll, slide, gatecpu and match, retime, curve, grapplemoves)
 must not touch the DOM, timers, `Date`, `performance` or `Math.random`. They run in Node tests and
 must stay deterministic: the same inputs always give the same state, which keeps replays and
 rollback netcode possible later. Rendering reads simulation state and never writes it.
@@ -240,7 +245,7 @@ Built and merged to main: movement, combat, slapstick bounces and ragdolls, two 
 (three levels), seven characters (Chud the stuntman, Juice Boy the heavy jug of juice, Pip the small, the Slugger with his
 Juice, the Looksmaxxer with his glass face, Napoleon with his hat and cannon, the Professor with his hair, wormhole and slow time, both still stand-in bodies in 2D), two stages (Hover Deck and
 the Construction Site with a wrecking ball, seesaw and girder walls), stocks and the match
-loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle,
+loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle, supers (one a life, five fighters),
 overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, a
 word-free fight HUD and dark menu style, the
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and

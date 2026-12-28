@@ -14,6 +14,7 @@ import { Renderer, setNameTags } from './render.js';
 import { MatchStats } from './matchstats.js';
 import { STAGE_KEYS } from './stage.js';
 import { Sound } from './sound.js';
+import { SuperSound, beats } from './supersound.js';
 import { Music, trackFor, musicPace } from './music.js';
 import { ClipRecorder } from './clip.js';
 import { attachTouchControls } from './touch.js';
@@ -115,6 +116,7 @@ setMuted(flag('mute') ?? sound.muted);
 // Music (music.js): a loop per stage and one for the menus, through the Sound's output (so M
 // mutes it too). N turns just the music off and on, remembered; ?music=0 starts with it off.
 const music = new Music(sound);
+const superSound = new SuperSound(sound);
 if (flag('music') !== null) music.setEnabled(flag('music'));
 
 // KO clips (clip.js): the final KO's instant replay is recorded, and the results screen offers it.
@@ -674,7 +676,8 @@ else if (flag('cpu') === false) startMatch('training');
 else if (flag('menu') === false) startMatch('cpu');
 else showMenu();
 
-attachTouchControls(document.getElementById('touch'), input, {
+const touchRoot = document.getElementById('touch');
+attachTouchControls(touchRoot, input, {
   force: flag('touch'),
   onToggle(name) {
     if (name === 'boxes') setBoxes(!renderer.showBoxes);
@@ -830,7 +833,13 @@ const loop = startLoop({
     }
     renderer.addEvents(events, game.frame, game); // effects, particles, a step of the ragdolls
     sound.playEvents([...renderer.takeCues(), ...events], game.frame); // a KO hit's boom first
-    if (screen === 'match') gamepads.feel(events, playedHere(game));
+    superSound.step(game);
+    if (screen === 'match') {
+      const ids = playedHere(game);
+      gamepads.feel([...events, ...beats(game)], ids);
+      const mine = game.fighters.find((f) => f.id === ids.find(Boolean));
+      touchRoot.classList.toggle('spent', !(mine?.superLeft > 0)); // the super's button, once it is used up
+    }
     debug.onStep(frames);
   },
   // Online the others play on, so this page does too; a replay or a menu can wait.

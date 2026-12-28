@@ -137,7 +137,8 @@ test('one-player keyboard bindings: every action bound, tap-jump on the up keys,
     for (const code of codes) {
       assert.ok(!uiCodes.includes(code), `${code} is also a UI key`);
       const shared = used.get(code);
-      assert.ok(!shared || [shared, action].sort().join() === 'jump,up', `${code} in ${shared} and ${action}`);
+      // (Up is jump as well, and the super's key is both buttons.)
+      assert.ok(!shared || ['jump,up', 'attack,special'].includes([shared, action].sort().join()), `${code} in ${shared} and ${action}`);
       used.set(code, action);
     }
   }

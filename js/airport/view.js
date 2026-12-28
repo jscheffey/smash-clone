@@ -323,7 +323,7 @@ export class GateView extends DemolitionView {
         this.shake(0.8);
         this.wave(x, y, 0.03);
         this.zoom(x, y, 0.1, 46);
-        this.flashAmount = 0.05;
+        this.glare(0.05);
         break;
       case 'buggygo':
         p.dust(x - 50, y, 12, 4, 18, { alpha: 0.5 });

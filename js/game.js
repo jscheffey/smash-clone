@@ -11,6 +11,7 @@ import { Projectile } from './projectile.js';
 import { restoreGame, snapshotGame } from './snapshot.js';
 import { stepSpacetime } from './spacetime.js';
 import { createStage, spawnsFor } from './stage.js';
+import { hasSuper, stepSupers } from './supers.js';
 
 /**
  * The whole simulation: stage + fighters, advanced one fixed step at a time.
@@ -160,6 +161,8 @@ export class Game {
       this.gadgets = [];
       this.gadgetCount = 0;
     }
+    // Luck, for the supers that depend on it (supers.js): a seeded number that is thrown on.
+    if (this.fighters.some(hasSuper)) this.luck = (Math.imul(cpuSeed, 0x9e3779b1) ^ 0x5bd1e995) >>> 0;
     // A stage that changes during the match (demolition/site.js) keeps its state here, so that a
     // snapshot holds it. No other stage adds the field.
     if (stage.createState) {
@@ -320,6 +323,8 @@ export class Game {
       stepSpacetime(this, live, this.events); // the Professor's pull, slow time and wormholes
     }
 
+    if (this.luck !== undefined) stepSupers(this, live, this.events);
+
     // Items drop, move, and do their thing to whoever touches (or whacks) them.
     if (this.items) this.items.step(this, this.events);
 
@@ -330,7 +335,8 @@ export class Game {
     stepHazards(this, this.events);
 
     for (const f of live) {
-      if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) {
+      // (Juice Boy on his way over: up there is where he means to be.)
+      if (f.x < bz.left || f.x > bz.right || (f.y < bz.top && !f.aloft) || f.y > bz.bottom) {
         if (this.phase === 'over') {
           f.respawn(respawn.x, respawn.y, this.invincibleFrames); // it is decided: nobody loses a life now
           continue;

@@ -40,15 +40,17 @@ const PRESS = {
   grab: ['shield', 'attack'], pummel: ['attack'], fthrow: ['ahead'], bthrow: ['behind'], uthrow: ['up'], dthrow: ['down'],
   shield: ['shield'], roll: ['shield', 'side'], airdodge: ['shield'],
   lift: ['shield', 'attack'], hurl: ['attack'], ballcall: ['up', 'attack'],
+  super: ['attack', 'special'],
 };
 
 const GROUPS = [
   ['On the ground', 'hold attack to wind up', ['jab', 'side', 'up', 'down']],
   ['In the air', '', ['nair', 'fair', 'bair', 'uair', 'dair']],
   ['Specials', '', ['nspecial', 'nspecialFull', 'sspecial', 'shoulderDash', 'uspecial', 'dspecial']],
+  ['Super', 'both at once; in a match, once a life', ['super']],
   ['Grab', 'then throw them', ['grab', 'pummel', 'fthrow', 'bthrow', 'uthrow', 'dthrow']],
   ['Guard', '', ['shield', 'roll', 'airdodge']],
-  ['Drums, blocks and people', 'beside one, or somebody knocked out', ['lift', 'hurl']],
+  ['Drums, blocks, limp people', 'beside one', ['lift', 'hurl']],
   ['The crane', 'stand under the yellow box, lamp green', ['ballcall']],
 ];
 
@@ -59,31 +61,31 @@ export const NAMES = {
   brawler: {
     jab: 'Jab', side: 'Haymaker', up: 'Uppercut', down: 'Sweep',
     nair: 'Spin', fair: 'Hip Thrust', bair: 'Back Kick', uair: 'Flip Kick', dair: 'Stomp',
-    nspecial: 'Bouncing Ball', sspecial: 'Tackle', shoulderDash: 'Shoulder Dash (in the air)', uspecial: 'Corkscrew', dspecial: 'Ground Pound',
+    nspecial: 'Bouncing Ball', sspecial: 'Tackle', shoulderDash: 'Shoulder Dash (in the air)', uspecial: 'Corkscrew', dspecial: 'Ground Pound', super: 'Sunday Punch',
     grab: 'Collar Grab', pummel: 'Headbutt', fthrow: 'Shoulder Throw', bthrow: 'Suplex', uthrow: 'Pop-up', dthrow: 'Body Slam',
   },
   kettle: {
     jab: 'Slap', side: 'Haymaker', up: 'Lid Whack', down: 'Sweep',
     nair: 'Belly Spin', fair: 'Big Boot', bair: 'Back Kick', uair: 'Double Club', dair: 'Anvil Stomp',
-    nspecial: 'Juice Splash', nspecialFull: 'Gusher (when his jug is full)', sspecial: 'Belly Barge', uspecial: 'Juice Jet', dspecial: 'Belly Flop',
+    nspecial: 'Juice Splash', nspecialFull: 'Gusher (when his jug is full)', sspecial: 'Belly Barge', uspecial: 'Juice Jet', dspecial: 'Belly Flop', super: 'Splashdown (steer; attack to drop)',
     grab: 'Bear Hug', pummel: 'Belly Bonk', fthrow: 'Press Throw', bthrow: 'Giant Swing', uthrow: 'Belly Pop', dthrow: 'Slam',
   },
   slugger: {
     jab: 'Triple Play', side: 'Home Run Swing', up: 'Moonshot', down: 'Earthshaker',
     nair: 'Batting Circle', fair: 'Chop Swing', bair: 'Backhand', uair: 'Can of Corn', dair: 'Stake Driver',
-    nspecial: 'Fungo', sspecial: 'Dizzy Bat', uspecial: 'Pole Vault', dspecial: 'The Juice',
+    nspecial: 'Fungo', sspecial: 'Dizzy Bat', uspecial: 'Pole Vault', dspecial: 'The Juice', super: 'Called Shot (attack to swing)',
     grab: 'Bat Clinch', pummel: 'Knob Knock', fthrow: 'Line Drive', bthrow: 'Batting Practice', uthrow: 'Pop Fly', dthrow: 'Slide into Home',
   },
   napoleon: {
     jab: 'Glove Slap', side: 'Sabre Lunge', up: 'Raise the Standard', down: 'Foot Stamp',
     nair: 'Fit of Rage', fair: 'Sabre Cut', bair: 'Boot Heel', uair: 'Hat Butt', dair: 'Waterloo',
-    nspecial: 'Field Cannon', sspecial: 'Cavalry Charge', uspecial: 'Human Cannonball', dspecial: 'The Portrait',
+    nspecial: 'Field Cannon', sspecial: 'Cavalry Charge', uspecial: 'Human Cannonball', dspecial: 'The Portrait', super: 'Grand Battery',
     grab: 'Lapel Grab', pummel: 'Finger Jab', fthrow: 'Exile', bthrow: 'Retreat', uthrow: 'Loading Drill', dthrow: 'Coronation',
   },
   professor: {
     jab: 'Eraser Clap', side: 'Pendulum', up: 'Bright Idea', down: 'Static Shuffle',
     nair: 'Orbit', fair: 'Violin Bow', bair: 'Elbow Patch', uair: 'Loose Papers', dair: 'Falling Elevator',
-    nspecial: 'Gravity Well', nspecialFull: 'Critical Mass (when his hair is charged)', sspecial: 'Sour Note', uspecial: 'Wormhole', dspecial: 'Slow Time',
+    nspecial: 'Gravity Well', nspecialFull: 'Critical Mass (when his hair is charged)', sspecial: 'Sour Note', uspecial: 'Wormhole', dspecial: 'Slow Time', super: 'Thought Experiment (hold it)',
     grab: 'Absent-minded Hug', pummel: 'Chalk Tap', fthrow: 'Shortcut', bthrow: 'Equal and Opposite', uthrow: 'Zero Gravity', dthrow: 'Heavy Reading',
   },
 };
@@ -95,7 +97,7 @@ export function moveList(key) {
 }
 
 /** Moves that count as another: the way it is thrown, how it ends, Napoleon's without his hat. */
-const AS = { hurlUp: 'hurl', hurlDown: 'hurl', dspecialLand: 'dspecial', stamps: 'down', headbutt: 'uair', riposte: 'dspecial' };
+const AS = { superLand: 'super', hurlUp: 'hurl', hurlDown: 'hurl', dspecialLand: 'dspecial', stamps: 'down', headbutt: 'uair', riposte: 'dspecial' };
 
 /** The row of the list that `f` is doing just now, or null. */
 export function doing(f) {

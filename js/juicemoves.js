@@ -249,5 +249,31 @@ export const TRACKS = {
     ['r', 1, { ...GUARD }],
   ],
 };
+// Splashdown, his super: pumps himself up, goes off like a bottle rocket, and comes down out of the
+// clouds hugging his knees. Then he sits there until his head has stopped going round.
+TRACKS.super = [
+  ['w', 0, {}],
+  ['w', 0.25, { hipY: 0.62, lean: 0.24, armN: D + 0.3, bendN: 1.2, armF: D - 0.1, bendF: 1.2, outN: 0.8, outF: 0.8, sx: 1.18, sy: 0.84, nod: 0.2, footNx: -0.3, footFx: 0.3 }],
+  ['w', 0.4, { hipY: 0.68, lean: 0.1, sx: 1.08, sy: 0.93 }],
+  ['w', 0.6, { hipY: 0.52, lean: 0.3, sx: 1.32, sy: 0.72, nod: 0.3, armN: D + 0.6, armF: D + 0.2 }],
+  ['w', 0.7, { hipY: 0.96, lean: 0, armN: D + 0.35, bendN: 0.08, armF: D - 0.2, bendF: 0.08, outN: 0.35, outF: 0.35, growN: 1.15, growF: 1.15, footNx: -0.08, footNy: 0.05, footNp: -1.1, footFx: 0.08, footFy: 0.02, footFp: -1.1, sx: 0.8, sy: 1.28, nod: -0.4 }],
+  ['w', 1, {}],
+  ['a', 0.05, { hipY: 0.86, lean: 0.3, armN: F + 0.75, bendN: 1.3, armF: F + 0.55, bendF: 1.4, outN: 0.9, outF: 0.7, growN: 1.1, growF: 1.1, footNx: 0.2, footNy: 0.5, footNp: 0.2, footFx: 0.34, footFy: 0.44, footFp: 0.2, sx: 1.08, sy: 0.94, nod: 0.1, rot: 0 }],
+  ['a', 0.6, { rot: PI * 2 }],
+  ['r', 1, {}],
+];
+const SAT = { hipY: 0.4, lean: -0.05, footNx: 0.42, footNy: 0.02, footNp: 0.5, footFx: 0.5, footFy: 0.02, footFp: 0.5, armN: D + 0.75, bendN: 0.25, armF: D - 0.85, bendF: 0.5, outN: 0.7, outF: 0.6 };
+TRACKS.superLand = [
+  ['w', 0, { ...GUARD, ...SAT, hipY: 0.36, footNy: 0.3, footFy: 0.26, armN: U - 0.9, armF: U + 0.6, outN: 1.2, outF: 1.2, growN: 1.2, growF: 1.2, sx: 1.42, sy: 0.6, rot: 0 }],
+  ['a', 1, { sx: 1.34, sy: 0.66 }],
+  ['r', 0.08, { hipY: 0.52, sx: 0.88, sy: 1.14, footNy: 0.2, footFy: 0.18 }], // he bounces, once
+  ['r', 0.17, { ...SAT, growN: 1, growF: 1, sx: 1.14, sy: 0.88 }],
+  ['r', 0.26, { sx: 1, sy: 1, sway: 0.16, nod: 0.12 }],
+  ['r', 0.42, { sway: -0.16, nod: -0.1 }],
+  ['r', 0.58, { sway: 0.1, nod: 0.14 }],
+  ['r', 0.72, { sway: 0, nod: 0.1, hipY: 0.44, lean: 0.3, armN: D + 0.1, armF: D - 0.5, bendN: 0.2, bendF: 0.2 }], // hands to the floor, and up
+  ['r', 0.86, { hipY: 0.68, lean: 0.34, footNx: -0.24, footNy: 0, footNp: 0, footFx: 0.26, footFy: 0, footFp: 0 }],
+  ['r', 1, { ...GUARD }],
+];
 /** For anim3d.js's movePose. */
 export const JUICE_MOVES = { tracks: TRACKS, guard: GUARD, hold: HOLD };

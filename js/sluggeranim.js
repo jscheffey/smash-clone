@@ -1,7 +1,7 @@
 // How the Slugger's 3D model moves (anim3d.js's Animator; ?render=3d only): a hitter's stance
 // with the bat up by his back shoulder, and where the bat points in every state that has no key poses
 // of its own (those are in sluggermoves.js). Pure (no DOM, clock or randomness) and cosmetic.
-import { Animator, CHEER_RATE } from './anim3d.js';
+import { Animator, CHEER_RATE, gait } from './anim3d.js';
 import { through } from './curve.js';
 import { GUARD, SLUGGER_MOVES } from './sluggermoves.js';
 
@@ -145,6 +145,18 @@ export class SluggerAnimator extends Animator {
     }
   }
 
+  /** After them in quick little steps, the bat still cocked, while he waits for his moment (his super). */
+  creep(T, springs, fwd) {
+    const [stride, stance] = [0.2 * Math.sign(fwd), 0.6];
+    this.phase += (Math.abs(fwd) / this.unit) * (stance / (2 * Math.abs(stride)));
+    [T.footNx, T.footNy, T.footNp] = gait(this.phase, stride, stance);
+    [T.footFx, T.footFy, T.footFp] = gait(this.phase + 0.5, stride, stance);
+    T.footNx -= 0.06;
+    T.footFx += 0.06;
+    T.hipX = 0;
+    for (const k of ['footNx', 'footNy', 'footFx', 'footFy']) springs[k] = this.springs.feet;
+  }
+
   targets(f, L, t, extra, rag, roll) {
     const out = super.targets(f, L, t, extra, rag, roll);
     const { target: T, springs } = out;
@@ -156,6 +168,7 @@ export class SluggerAnimator extends Animator {
       // Quivering with it.
       T.el += Math.sin(t * 2.1) * 0.05;
       T.gy += Math.sin(t * 1.7) * 0.012;
+      if (f.move.wait && f.grounded && Math.abs(f.vx) > 0.4) this.creep(T, springs, f.vx * f.facing);
     }
     if (f.carry || f.lugs) T.ik = T.two = 0;
     for (const k of EXTRA) {

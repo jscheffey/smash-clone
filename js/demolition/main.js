@@ -11,6 +11,7 @@ import { startLoop } from '../loop.js';
 import { MODELS_3D, loadModels } from '../models3d.js';
 import { Music } from '../music.js';
 import { Sound } from '../sound.js';
+import { SuperSound, beats } from '../supersound.js';
 import { attachTouchControls } from '../touch.js';
 import { loadFootage } from './footage.js';
 import { COLOURS, Hud } from './hud.js';
@@ -56,6 +57,7 @@ const sound = new Sound();
 sound.attach();
 if (params.has('mute')) sound.setMuted(params.get('mute') !== '0');
 const music = new Music(sound);
+const superSound = new SuperSound(sound);
 let siteAudio = new venue.Audio(sound);
 const hud = new Hud($('hud'));
 
@@ -66,7 +68,8 @@ const castButtons = venue.roster.map((key) => {
   b.type = 'button';
   b.dataset.cast = key;
   b.dataset.start = SOLO[key];
-  b.innerHTML = `<span><b>${CHARACTERS[key].name}</b><small>${CHARACTERS[key].blurb}</small></span>`;
+  const { name, blurb, superBlurb } = CHARACTERS[key];
+  b.innerHTML = `<span><b>${name}</b><small>${blurb}</small>${superBlurb ? `<small class="d-super">Super: ${superBlurb}</small>` : ''}</span>`;
   for (const type of ['pointerenter', 'focus']) b.addEventListener(type, () => screen === 'menu' && view.cast && pick(key));
   $('cast').append(b);
   return b;
@@ -242,10 +245,10 @@ function keyHelp(kind) {
   if (kind === 'practice') return group([['← →', 'run'], ['↑', 'jump, twice for a second one'], ...page]);
   const tip = `${venue.tip ? `<div class="tip">${venue.tip}</div>` : ''}<div class="tip">Knocked limp? When your marker flashes, press any button to come round</div>`;
   if (kind === '2p') {
-    return group([['A D', 'run'], ['W', 'jump'], ['F', 'attack'], ['E', 'special'], ['G', 'shield'], ['G + F', 'grab or lift']], 'P1')
-      + group([['← →', 'run'], ['↑', 'jump'], ['/', 'attack'], [';', 'special'], [',', 'shield'], [', + /', 'grab or lift']], 'P2') + tip;
+    return group([['A D', 'run'], ['W', 'jump'], ['F', 'attack'], ['E', 'special'], ['T', 'super'], ['G', 'shield'], ['G + F', 'grab or lift']], 'P1')
+      + group([['← →', 'run'], ['↑', 'jump'], ['/', 'attack'], [';', 'special'], ['L', 'super'], [',', 'shield'], [', + /', 'grab or lift']], 'P2') + tip;
   }
-  return group([['← →', 'run'], ['↑', 'jump'], ['J', 'attack'], ['L', 'special'], ['K', 'shield'], ['K + J', lift]]) + tip + group(page, '', 'page');
+  return group([['← →', 'run'], ['↑', 'jump'], ['J', 'attack'], ['L', 'special'], ['K', 'shield'], ['K + J', lift], ['I', 'super, once a life while your star is lit']]) + tip + group(page, '', 'page');
 }
 
 /** Kept in this browser from one visit to the next (null if it isn't there, or storage is off). */
@@ -400,6 +403,7 @@ function present(events) {
   view.step(game, events);
   document.body.classList.toggle('finisher', view.finishing || (view.finished && overFor < MATCH.slowMoFrames));
   siteAudio.play(events, game.frame);
+  superSound.step(game);
   if (screen !== 'menu' && screen !== 'online') {
     if (view.struck) siteAudio.lamps();
     siteAudio.weather(view.storm);
@@ -407,7 +411,8 @@ function present(events) {
   if (view.sting) siteAudio.sting();
   siteAudio.thud(view.thud, game.frame);
   siteAudio.scuff(view.scuffed, game.frame);
-  if (screen === 'match') gamepads.feel(events, view.mine);
+  if (screen === 'match') gamepads.feel([...events, ...beats(game)], view.mine);
+  if (touch) $('touch').classList.toggle('spent', !(game.fighters.find((f) => f.id === view.mine[0])?.superLeft > 0));
   // The key reminder gets out of the way once the fight is going.
   if (screen === 'match' && mode !== 'practice' && game.frame >= hintFor) $('hint').classList.add('gone');
   music.update(screen === 'menu' || screen === 'online' ? 'menu' : game.phase === 'over' ? null : venue.music, game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);

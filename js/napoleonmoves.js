@@ -242,6 +242,18 @@ export const TRACKS = {
   ],
 };
 TRACKS.headbutt = TRACKS.uair;
+// Grand Battery, his super: out with the sabre, up on his toes with it over his head, and down: fire
+// everything. What comes is gadgets.js's.
+TRACKS.super = [
+  ['w', 0, { ...GUARD, tuck: 0 }],
+  ['w', 0.45, { ...hold(0.06, 0.02, 0.42, 2.4, 0.35), twist: -0.3, hipX: -0.05, hipY: 0.74, nod: 0.02 }],
+  ['w', 1, { ...hold(0.08, 0.6, 0.24, 0, D + 0.05), twist: -0.15, hipX: 0, hipY: 0.83, lean: -0.14, nod: -0.34, footNx: -0.16, footFx: 0.2, footNp: -0.45, footFp: -0.35 }],
+  ['a', 0.5, { ...hold(0.02, 0.64, 0.24, 0, D + 0.3), hipY: 0.845, lean: -0.2 }],
+  ['a', 0.72, { ...hold(0.6, 0.18, 0.12, 0, -0.06), twist: 0.6, hipTwist: 0.3, hipX: 0.16, hipY: 0.66, lean: 0.3, nod: -0.1, footFx: 0.5, footNx: -0.36, footNp: -0.6, footFp: 0, armF: PI + 0.4, bendF: 0.3, hip: 0 }],
+  ['a', 1, { ...hold(0.6, 0.14, 0.12, 0, -0.12), lean: 0.34 }],
+  ['r', 0.5, { ...hold(0.52, 0.2, 0.18, 0, 0.1), lean: 0.2, twist: 0.45 }],
+  ['r', 1, { ...GUARD, tuck: 0 }],
+];
 for (const track of Object.values(TRACKS)) for (const [, , to] of track) if ('armF' in to) to.hip ??= 0;
 
 export const NAPOLEON_MOVES = { tracks: TRACKS, guard: GUARD, hold: HOLD };

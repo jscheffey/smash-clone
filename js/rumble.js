@@ -7,7 +7,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** { strong, weak (0 to 1: the deep motor and the light one), ms } for one event as fighter `id` feels it, or null. */
 function felt(e, id) {
   const mine = e.id === id;
-  const by = e.by === id;
+  const by = (e.by ?? e.owner) === id;
   if (!mine && !by) return null;
   switch (e.type) {
     case 'hit':
@@ -31,6 +31,22 @@ function felt(e, id) {
     }
     case 'ko':
       return mine ? { strong: 1, weak: 1, ms: 420 } : null;
+    // His own super (supers.js), from the inside: his heart while he waits, what is ticking in his
+    // hands, and what he has set off.
+    case 'heartbeat':
+      return mine ? { strong: 0.35, weak: 0, ms: 60 } : null;
+    case 'boxtick':
+      return mine ? { strong: 0.5 * e.grown, weak: 0.2 + 0.5 * e.grown, ms: 40 + 60 * e.grown } : null;
+    case 'boxblast':
+      return by ? { strong: 0.6 + 0.4 * e.grown, weak: 0.6, ms: 280 } : null;
+    case 'cannonfire':
+      return by && e.siege ? { strong: 0.8, weak: 0.6, ms: 280 } : null;
+    case 'blastoff':
+      return mine ? { strong: 0.7, weak: 0.5, ms: 240 } : null;
+    case 'splashdown':
+      return mine ? { strong: 1, weak: 0.7, ms: 320 } : null;
+    case 'flop':
+      return mine ? { strong: 0.5, weak: 0.3, ms: 160 } : null;
     default:
       return null;
   }

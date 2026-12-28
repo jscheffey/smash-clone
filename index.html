@@ -45,11 +45,12 @@
       </div>
     </div>
     <!-- Right thumb: Shield, Attack and Special on an arc around Jump. Hold SHIELD + tap ATTACK
-         to grab. -->
+         to grab. The star is Attack and Special at once: the super. -->
     <div class="cluster right">
       <div class="btn shield" data-action="shield" aria-label="Shield (with a direction: roll; in the air: dodge; with attack: grab)">SHIELD</div>
       <div class="btn attack" data-action="attack" aria-label="Attack">ATTACK</div>
       <div class="btn special" data-action="special" aria-label="Special">SPECIAL</div>
+      <div class="btn super" data-action="attack special" aria-label="Super: once a life"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 14.8 9.2 23 12l-8.2 2.8L12 23l-2.8-8.2L1 12l8.2-2.8z"/></svg></div>
       <div class="btn big jump" data-action="jump" aria-label="Jump">JUMP</div>
     </div>
     <!-- Tap button: leave the match for the title screen. -->
@@ -81,13 +82,14 @@
       Drop / fast-fall <kbd>S</kbd> <kbd>↓</kbd> ·
       Attack <kbd>J</kbd> <kbd>X</kbd> (+ direction; hold to charge) ·
       Special <kbd>L</kbd> <kbd>C</kbd> (+ direction) ·
+      Super <kbd>I</kbd> <kbd>V</kbd> (once a life) ·
       Shield <kbd>K</kbd> <kbd>Z</kbd> (+ direction: roll, in the air: dodge) ·
       Grab: shield + attack, then a direction throws ·
       In a combo, shield wriggles free (once a life) ·
     </span>
     <span class="hint-2p">
-      <b>P1</b> <kbd>A</kbd><kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop, <kbd>F</kbd> attack, <kbd>E</kbd> special, <kbd>G</kbd> shield ·
-      <b>P2</b> <kbd>←</kbd><kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop, <kbd>/</kbd> attack, <kbd>;</kbd> special, <kbd>,</kbd> shield ·
+      <b>P1</b> <kbd>A</kbd><kbd>D</kbd> run, <kbd>W</kbd> jump, <kbd>S</kbd> drop, <kbd>F</kbd> attack, <kbd>E</kbd> special, <kbd>T</kbd> super, <kbd>G</kbd> shield ·
+      <b>P2</b> <kbd>←</kbd><kbd>→</kbd> run, <kbd>↑</kbd> jump, <kbd>↓</kbd> drop, <kbd>/</kbd> attack, <kbd>;</kbd> special, <kbd>L</kbd> super, <kbd>,</kbd> shield ·
       shield + attack grabs ·
     </span>
     Gamepads: plug in and press <b>A</b> ·

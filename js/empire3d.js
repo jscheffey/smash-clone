@@ -4,6 +4,7 @@
 import { GADGETS } from './config.js';
 import { dressPlain } from './materials3d.js';
 import { buildSpacetime, poseSpacetime } from './professor3d.js';
+import { poseSiege, siegeGun } from './superprops3d.js';
 
 const PI = Math.PI;
 
@@ -216,8 +217,9 @@ export function barrel(THREE, s) {
   return g;
 }
 
-/** A loose hat, the field cannon pointing along +x, or one of the Professor's (professor3d.js); its centre at the origin. */
+/** A loose hat, the field cannon or the siege gun (superprops3d.js) pointing along +x, or one of the Professor's (professor3d.js); its centre at the origin. */
 export function buildGadget(THREE, kind) {
+  if (kind === 'siege') return siegeGun(THREE);
   const g = new THREE.Group();
   if (GADGETS[kind].life) return buildSpacetime(THREE, g, { kind, ...GADGETS[kind] });
   if (kind === 'hat') {
@@ -267,6 +269,7 @@ export function buildGadget(THREE, kind) {
 /** Turn a gadget's mesh the way it faces, and burn its fuse. */
 export function poseGadget(m, g, t) {
   if (GADGETS[g.kind].life) return poseSpacetime(m, g, GADGETS[g.kind].life, t);
+  if (g.kind === 'siege') return poseSiege(m, g, t);
   if (g.kind === 'hat') {
     m.rotation.z = g.groundId ? 0 : Math.sin(g.age * 0.13) * 0.35;
     return;

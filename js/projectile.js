@@ -2,6 +2,7 @@
 // flies, falls, bounces off the stage and hits fighters through combat.resolveHits.
 // Pure: no DOM, timers or randomness. Plain fields only, so JSON.stringify(game) still works.
 import { PROJECTILES } from './config.js';
+import { surfaceTop } from './stage.js';
 
 export class Projectile {
   /**
@@ -48,6 +49,10 @@ export class Projectile {
     this.harmless = !!def.harmless;
     this.fixed = !!def.fixed; // can't be batted
     this.hitsOwner = !!def.hitsOwner;
+    this.super = !!def.super; // breaks shields
+    this.heavy = !!def.heavy; // only a super can bat it
+    this.wrecks = !!def.wrecks; // breaks whatever is in its way on a breakable stage (supers.js wreckers)
+    this.crawls = !!def.crawls; // runs along the floor
     this.slowed = 0; // steps spent in someone else's slow time, and frames before another wormhole
     this.warpLock = 0;
     this.mul = mul; // damage and launch × this (a charged throw)
@@ -86,6 +91,7 @@ export class Projectile {
       this.homeTo(owner);
     }
     this.vy = Math.min(this.vy + this.gravity, this.maxFall);
+    if (this.crawls && !this.floorAhead(stage)) return this.fizzle(events);
     if (!this.solid) {
       this.x += this.vx;
       this.y += this.vy;
@@ -120,6 +126,14 @@ export class Projectile {
         }
       }
     }
+  }
+
+  /** Is there still floor under it, one step on? (A wave stops where the floor does.) */
+  floorAhead(stage) {
+    const x = this.x + this.vx;
+    const bottom = this.y + this.h / 2;
+    const under = (s) => x > s.left && x < s.right && Math.abs(surfaceTop(s, x) - bottom) < 2;
+    return stage.solids.some(under) || stage.platforms.some(under);
   }
 
   /**

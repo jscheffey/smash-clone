@@ -1,5 +1,7 @@
 # Gauntlet
 
+(The Big Kettle has Juice Boy's super, [supers.md](supers.md); the clear rate didn't move.)
+
 The solo run: six fights in a row against CPUs, three continues, a score, a local best and the
 run's best KO. Read before changing js/gauntlet.js, `GAUNTLET` in config.js, the Gauntlet card
 in screens.js or tools/gauntlet.js.
