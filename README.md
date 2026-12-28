@@ -51,4 +51,5 @@ Moves and combat rules are plain numbers in `js/config.js` (`MOVES`, `COMBAT`). 
 
 ## Credits
 
-Chud's 3D model was made with [Meshy](https://www.meshy.ai) (CC BY 4.0), modified. See [CREDITS.md](CREDITS.md).
+The 3D models were made with [Meshy](https://www.meshy.ai) (CC BY 4.0), modified. The voices and most other sounds are cut from
+recordings that their makers gave to everybody (CC0) on [Freesound](https://freesound.org). All of them: [CREDITS.md](CREDITS.md).

@@ -247,6 +247,7 @@ export function createScreens(app) {
     selects++;
     document.body.classList.toggle('two-player', app.slots[0] === 'player' && app.slots[1] === 'player');
     show('select');
+    app.choosing?.();
     if (m === 'online') syncOnline();
     updateSelect();
   }
@@ -492,6 +493,7 @@ export function createScreens(app) {
   function moveCursor(p, dir) {
     if (sel.ready[p] || app.slots[p] !== 'player') return;
     sel.cursor[p] = (sel.cursor[p] + dir + ROSTER.length) % ROSTER.length;
+    app.moved?.();
     if (sel.mode === 'online') app.onlinePick(ROSTER[sel.cursor[p]], false);
     updateSelect();
   }
@@ -506,6 +508,7 @@ export function createScreens(app) {
     if (app.slots[p] !== 'player') return;
     sel.ready[p] = true;
     app.picks[p] = ROSTER[sel.cursor[p]];
+    app.picked?.(app.picks[p]);
     if (sel.mode === 'online') app.onlinePick(app.picks[p], true);
     updateSelect();
   }

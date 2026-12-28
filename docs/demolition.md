@@ -426,7 +426,8 @@ only: it moves, hides and slows nobody, and it follows from the match clock, so 
 - Wet things: `wet()` floors flood until most of the deck is a mirror with rings spreading in it (`RINGS`, the same in the
   mirror pass); everything else goes darker and glossier with puddles on level ground (`outdoors`, called once the stage is
   built). Feet, landings and blows throw up water instead of dust (`Particles.wet`, `spray`).
-- Its sound (`SiteAudio.weather`, `thunder`) is a bed of drops and wind that dies away by itself when no longer told to go on.
+- Its sound (`SiteAudio.weather`, `thunder`) is a bed of rain that dies away by itself when no longer told to go on. What the rest of the
+  site sounds like: `RUIN` and `SITE` in foley.js ([sound.md](sound.md)).
 
 **Where the light comes from** (`SUN` and `FRONT`, world.js; the Airport's in its own world.js): the one light that casts shadows
 stands behind the fight and to the left, where the sun goes down and the first bank of floodlights is, so

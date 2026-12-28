@@ -126,11 +126,12 @@ test('whoever has one says so on the fighter select, and it is on the practice l
 
 // ---- Hearing one coming ------------------------------------------------------------------------
 
-/** A Sound that only counts what it is asked for. */
-function ear() {
+/** A Sound that only counts what it is asked for; no recordings have arrived, unless `recorded`. */
+function ear(recorded = false) {
   const heard = { made: 0, ducked: 0 };
   const make = () => heard.made++;
-  return { heard, ready: true, tone: make, noise: make, blow: make, once: () => true, music: { duck: () => heard.ducked++ } };
+  const sample = () => (recorded ? make() || true : null);
+  return { heard, ready: true, tone: make, noise: make, blow: make, sample, bank: { has: () => recorded }, once: () => true, music: { duck: () => heard.ducked++ } };
 }
 
 /** `key` going for it on the classic stage, with nobody near: { game, f, sound, superSound, step }. */

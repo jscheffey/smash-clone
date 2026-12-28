@@ -82,7 +82,7 @@ at 30 s, 49%. Before the blast, the second run and a suitcase that stays put, th
 | `fields.js` | the runway side: trees, hangars, signs, a windsock, edge lights, hills, morning mist |
 | `clouds.js` | the clouds it climbs through, and the shreds of them that go by close at hand |
 | `morning.js` | the light, by the match clock and the height: a dark blue hour with the lamps on, gold as the sun comes up, deep blue over a gold horizon above the clouds |
-| `luggage.js`, `chute.js`, `rubble.js`, `framing.js`, `audio.js` | suitcases, bags and the vending machine; the slide, bent afresh every frame, and its box; glass, panels, clothes; the camera; the sounds |
+| `luggage.js`, `chute.js`, `rubble.js`, `framing.js`, `audio.js` | suitcases, bags and the vending machine; the slide, bent afresh every frame, and its box; glass, panels, clothes; the camera; the sounds (`GATE` in ../foley.js: [sound.md](sound.md)) |
 
 Shadows, haze and lamps work as on the Demolition Site: "Where the light comes from" in [demolition.md](demolition.md).
 

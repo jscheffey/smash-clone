@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { MATCH } from '../js/config.js';
+import { airportGame } from '../js/airport/match.js';
+import { CHARACTERS, MATCH } from '../js/config.js';
+import { siteGame } from '../js/demolition/match.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
 
@@ -155,4 +157,30 @@ test('a full match is deterministic', () => {
     return JSON.stringify(game);
   };
   assert.equal(run(), run());
+});
+
+test('late in overtime, coming back doesn\'t cost the next life too: a double jump stays in the picture', () => {
+  const lineup = ['slugger', 'pip', 'kettle'].map((key) => ({ kind: 'player', character: CHARACTERS[key] }));
+  const stages = {
+    arena: () => new Game({ ...MATCH, lineup, stage: 'arena' }),
+    construction: () => new Game({ ...MATCH, lineup, stage: 'construction' }),
+    'the Demolition Site': () => siteGame({ pace: 'slower', seed: 3, lineup }),
+    'the Airport': () => airportGame({ pace: 'slower', seed: 3, lineup }),
+  };
+  for (const [name, make] of Object.entries(stages)) {
+    const game = make();
+    while (game.phase === 'countdown') game.step([]);
+    game.clock = game.squeeze.start + game.squeeze.frames + 1; // (as far in as it closes)
+    game.step([]);
+    assert.equal(game.squeezeT, 1, name);
+    for (const f of game.fighters) {
+      const { stocks } = f;
+      f.respawn(0, game.blastZone.bottom + 60);
+      game.step([]);
+      assert.equal(f.stocks, stocks - 1, `${name}: ${f.p.voice} is out`);
+      // Up, first of all, as anybody does who is put down in mid-air.
+      for (let i = 0; i < 70; i++) game.step(game.fighters.map((o) => (o === f ? input({ jump: true, jumpPressed: i === 2 }) : NO_INPUT)));
+      assert.equal(f.stocks, stocks - 1, `${name}: ${f.p.voice} is back, and stays`);
+    }
+  }
 });

@@ -6,7 +6,8 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 
 - **Characters.** `CHARACTERS` in config.js holds one entry per character, and the entry is all
   that makes it play and look different: physics stats, `body` (the rig, below), `hurtbox`,
-  `moveset`, `moves`, plus `stats` (1–5 select-screen bars: weight, speed, power), `blurb` and, with a super, `superBlurb`.
+  `moveset`, `moves`, plus `stats` (1–5 select-screen bars: weight, speed, power), `voice` (whose recordings and page of
+  soundbook.js: [sound.md](sound.md)), `blurb` and, with a super, `superBlurb`.
   `ROSTER` is the select order. `FIGHTER` and `MOVES` are aliases for `brawler`
   (`DEFAULT_CHARACTER`). `scaleCharacter(base, k, changes)` makes a `k`-times-bigger copy (body, derived boxes, hitboxes, grab boxes, spawns, throw swings; the Gauntlet's `bigKettle` is Kettle at 2). `makeCharacter(base, changes)` copies a character and changes only the
   listed stats and move fields (`{ moves: { jab: { damage: 5 } } }`). `new Game({ characters:
@@ -231,7 +232,8 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 - **`FIGHTER.hurtbox`** is one box matching the drawn body (40×78), so it's a little wider than
   the ECB.
 - **Adding a move:**
-  1. Add an entry to the character's `moves` (the `hitboxes` form), with a `pose`.
+  1. Add an entry to the character's `moves` (the `hitboxes` form), with a `pose`. It sounds like any move in its slot
+     (`MOVES` in soundbook.js) until the fighter's page there says otherwise.
   2. Point a slot of the character's `moveset` at it (slots listed under Moveset). A brand-new
      slot also needs selection logic in fighter.js (`attackSlot`/`specialSlot`, `SLOT_FALLBACK`).
   3. Add tests; run `node tools/numbers.js` if it's meant to KO.

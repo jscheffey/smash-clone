@@ -300,8 +300,10 @@ export class Game {
     for (const f of live) if (f.events.some((e) => e.type === 'wriggle')) this.wriggleShove(f, live);
 
     // Projectiles: the ones already out move, then this step's throws appear where they were fired.
-    const { respawn } = this.stage;
     const bz = this.blastZone;
+    // Late in overtime the top edge comes down to where people come back, and past it on the breakable stages:
+    // they come back lower, far enough in that a double jump (177 at most) doesn't cost them the next life too.
+    const respawn = { x: this.stage.respawn.x, y: Math.max(this.stage.respawn.y, bz.top + 190) };
     for (const pr of this.projectiles) {
       pr.step(this.stage, this.events, this.fighters);
       if (!pr.dead && (pr.x < bz.left || pr.x > bz.right || pr.y < bz.top || pr.y > bz.bottom)) pr.dead = true;

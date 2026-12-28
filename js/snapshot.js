@@ -58,6 +58,14 @@ function assignFields(obj, state, skip) {
   return obj;
 }
 
+/**
+ * A copy of a fighter to try something out on (render.js, koForecast): what never changes in a match
+ * is shared with the real one, everything else is its own, so that stepping it leaves the match alone.
+ */
+export function copyFighter(f) {
+  return Object.assign(Object.create(Object.getPrototypeOf(f)), f, fieldsOf(f, STATIC.fighter));
+}
+
 /** Everything about `game` that changes during a match, as plain data. */
 export function snapshotGame(game) {
   return {

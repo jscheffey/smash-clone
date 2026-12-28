@@ -1,5 +1,6 @@
-// The sounds of the site coming apart, synthesised with the game's Sound (no audio files): the
-// ordinary fight sounds stay sound.js's own.
+// The sounds of the site coming apart: recordings (../foley.js), and under them, or in place of any that
+// hasn't arrived, sounds synthesised with the game's Sound. The ordinary fight sounds stay sound.js's own.
+import { SITE, foley } from '../foley.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -190,27 +191,32 @@ const SITE_SOUNDS = {
   },
 };
 
-/** The storm's rain and wind: a few seconds of drops on concrete that go round and round. */
+/** Five seconds of drops on concrete, for want of a recording. */
+function drops(c) {
+  const rate = 22050;
+  const long = rate * 5;
+  const buffer = c.createBuffer(1, long, rate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < long; i++) data[i] = rand(-0.4, 0.4);
+  for (let n = 0; n < 900; n++) {
+    // One drop landing: a tick, higher or lower, louder or softer.
+    const at = Math.floor(Math.random() * (long - 400));
+    const f = rand(0.35, 1.5);
+    const loud = 0.9 * Math.random() ** 3;
+    const fade = rand(20, 70);
+    for (let i = 0; i < fade * 5; i++) data[at + i] += loud * Math.sin(i * f) * Math.exp(-i / fade);
+  }
+  return { buffer, at: 0, dur: 5 };
+}
+
+/** The storm's rain and wind: a few seconds of it that go round and round. */
 class Bed {
   constructor(sound) {
     const c = sound.ctx;
-    const rate = 22050;
-    const long = rate * 5;
-    const buffer = c.createBuffer(1, long, rate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < long; i++) data[i] = rand(-0.4, 0.4);
-    for (let n = 0; n < 900; n++) {
-      // One drop landing: a tick, higher or lower, louder or softer.
-      const at = Math.floor(Math.random() * (long - 400));
-      const f = rand(0.35, 1.5);
-      const loud = 0.9 * Math.random() ** 3;
-      const fade = rand(20, 70);
-      for (let i = 0; i < fade * 5; i++) data[at + i] += loud * Math.sin(i * f) * Math.exp(-i / fade);
-    }
+    const { buffer, at, dur } = sound.bank.take('site', 'rain') ?? drops(c);
     const band = (type, f, q) => {
       const src = c.createBufferSource();
-      src.buffer = buffer;
-      src.loop = true;
+      Object.assign(src, { buffer, loop: true, loopStart: at, loopEnd: at + dur });
       const filter = c.createBiquadFilter();
       filter.type = type;
       filter.frequency.value = f;
@@ -218,7 +224,7 @@ class Bed {
       const gain = c.createGain();
       gain.gain.value = 0;
       src.connect(filter).connect(gain).connect(sound.out);
-      src.start(0, Math.random() * 4);
+      src.start(0, at + Math.random() * 4);
       return { filter, gain: gain.gain };
     };
     this.c = c;
@@ -258,6 +264,7 @@ export class SiteAudio {
   /** `k`: how loud, 0..1. From nearby it cracks first; from far off it only rolls. */
   thunder(k) {
     const s = this.sound;
+    if (s.sample('site', 'thunder', { gain: 0.25 + 0.75 * k, pitch: 0.8 + 0.25 * k, vary: 0.08, room: 0.1, cut: k > 0.6 ? 0 : 1400 })) return;
     if (k > 0.6) {
       s.noise({ filter: 'highpass', f0: 2200, f1: 600, dur: 0.2, gain: 0.5 * k });
       s.noise({ filter: 'lowpass', f0: 4200, f1: 160, dur: 0.7, gain: 0.8 * k });
@@ -288,11 +295,12 @@ export class SiteAudio {
   }
 
   /** Soles dug into the floor, to stop or to turn round at a run. */
-  scuff(k, frame) {
+  scuff(k, frame, x = null) {
     const s = this.sound;
     if (!(k > 0) || !s.ready) return;
     if (frame >= (this.scuffAt ?? 0) && frame - (this.scuffAt ?? -99) < 9) return;
     this.scuffAt = frame;
+    if (s.sample('common', 'scuff', { x, gain: 0.3 + 0.5 * k, vary: 0.12 })) return;
     s.noise({ filter: 'bandpass', f0: rand(900, 1250), f1: 480, q: 0.9, dur: 0.07 + 0.05 * k, gain: 0.05 + 0.05 * k });
   }
 
@@ -300,8 +308,14 @@ export class SiteAudio {
   thud(weight, frame) {
     const s = this.sound;
     if (!(weight > 0.15) || !s.ready) return;
-    if (frame >= (this.thudAt ?? 0) && frame - (this.thudAt ?? -99) < 7) return;
+    const real = s.bank.has('stage', 'brick');
+    const since = frame - (this.thudAt ?? -99); // (less than nothing: a new match)
+    if (since >= 0 && since < (real ? 14 : 7)) return; // a real brick is heard for longer
     this.thudAt = frame;
+    if (real) {
+      s.sample('stage', weight > 0.6 ? 'concrete' : 'brick', { gain: 0.4 * weight, pitch: 1 - 0.3 * weight, vary: 0.12, room: 0.12 });
+      return;
+    }
     s.tone({ f0: 95, f1: 34, dur: 0.22, gain: 0.34 * weight });
     s.noise({ filter: 'lowpass', f0: 600, f1: 70, dur: 0.2, gain: 0.3 * weight });
     rattle(s, 3, 0.2, 0.08 * weight, 900, 0.02);
@@ -312,13 +326,22 @@ export class SiteAudio {
     // The blast has its own sound here, and so has anybody coming down.
     s.playEvents(events.filter((e) => e.type !== 'boom' && e.type !== 'ballswing' && e.type !== 'bounce'), frame);
     if (!s.ready) return;
+    for (const e of events) if (e.type === 'bounce') s.fighters?.event(e);
+    this.own(events, frame, SITE_SOUNDS, this.page ?? SITE);
+  }
+
+  /** This stage's own: `sounds` synthesised, `page` recorded (foley.js). The same one isn't begun again at once. */
+  own(events, frame, sounds, page, name = '') {
+    const s = this.sound;
     for (const e of events) {
-      const fn = SITE_SOUNDS[e.type];
+      const fn = sounds[e.type];
       if (!fn) continue;
-      const key = e.type === 'break' ? `break:${e.kind}` : e.type;
+      const key = `${name}${e.type}${e.type === 'break' ? `:${e.kind}` : ''}`;
       if (frame - (this.last.get(key) ?? -99) < 5 && frame >= (this.last.get(key) ?? 0)) continue;
       this.last.set(key, frame);
-      fn(s, e);
+      s.from(e.x);
+      fn(foley(s, page, e) ? s.deep : s, e);
     }
+    s.from(null);
   }
 }

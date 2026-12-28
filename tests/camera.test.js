@@ -54,6 +54,7 @@ test('koForecast agrees with what actually happens, low to high percent', () => 
 
 test('koForecast reads the game and never changes it', () => {
   sideStrong(180, (game, d) => {
+    d.cooldowns = { sspecial: 170 }; // (once shared with the copy: every hard hit ran it down)
     const before = JSON.stringify(game);
     assert.equal(koForecast(game, d.id), true);
     assert.equal(JSON.stringify(game), before);

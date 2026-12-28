@@ -57,7 +57,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 15,
+  protocol: 16,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -408,6 +408,7 @@ export const CHARACTERS = {
   // Tackle grabs, the forward air is a flying hip thrust). Key `brawler` (URLs, online picks).
   brawler: {
     name: 'Chud',
+    voice: 'brawler', // whose recordings (js/soundbook.js)
     grabHold: { lift: 0 }, // stands them up against him
     art: 'brawler',
     // How it is drawn (js/body.js): proportions in body units × scale. hurtbox, lyingHurtbox and
@@ -895,6 +896,7 @@ const {
   blurb: _blurb,
   superBlurb: _superBlurb,
   name: _name,
+  voice: _voice,
   art: _art,
   ...BASE_STATS
 } = CHARACTERS.brawler;
@@ -917,6 +919,7 @@ const FULL_MOVESET = Object.fromEntries(
 CHARACTERS.kettle = withBodyBoxes({
   ...BASE_STATS,
   name: 'Juice Boy',
+  voice: 'kettle',
   grabHold: { lift: 22 }, // a bear hug, their feet off the floor
   art: 'kettle', // key `kettle` (URLs, online picks); bobble.js draws a jug of juice
   // The jug (fighter.jug, 0..max): fills with the damage he deals (× gainDealt) and takes
@@ -1346,6 +1349,7 @@ CHARACTERS.kettle = withBodyBoxes({
 CHARACTERS.pip = withBodyBoxes({
   ...BASE_STATS,
   name: 'Pip',
+  voice: 'pip',
   body: {
     scale: 0.78,
     torsoW: 32,
@@ -1669,6 +1673,7 @@ CHARACTERS.pip = withBodyBoxes({
 CHARACTERS.slugger = withBodyBoxes({
   ...BASE_STATS,
   name: 'Slugger',
+  voice: 'slugger',
   art: 'slugger',
   body: {
     scale: 1,
@@ -2080,6 +2085,7 @@ CHARACTERS.slugger = withBodyBoxes({
 CHARACTERS.looks = withBodyBoxes({
   ...BASE_STATS,
   name: 'Looksmaxxer',
+  voice: 'looks',
   art: 'looks',
   body: {
     scale: 1,
@@ -2423,6 +2429,7 @@ CHARACTERS.looks = withBodyBoxes({
 CHARACTERS.napoleon = withBodyBoxes({
   ...BASE_STATS,
   name: 'Napoleon',
+  voice: 'napoleon',
   body: {
     scale: 0.8,
     torsoW: 40,
@@ -2808,6 +2815,7 @@ CHARACTERS.napoleon = withBodyBoxes({
 CHARACTERS.professor = withBodyBoxes({
   ...BASE_STATS,
   name: 'The Professor',
+  voice: 'professor',
   body: {
     scale: 1,
     torsoW: 34,

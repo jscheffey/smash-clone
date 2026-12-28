@@ -144,6 +144,7 @@ tests/snapshot.test.js Game.snapshot/restore round trips: every character pair, 
 tests/determinism.test.js lint of the pure modules: no Math.hypot, **, unrounded trig/exp/log/pow, Math.random, time or DOM
 tests/netplay.test.js  input encoding, prediction, event dedupe, perfect link, seeded matches over a bad fake network, rollback depth at 100 ms, desync → resync, KOs shown once
 tests/session.test.js  online sessions of 2-4 over fake links: picks, host rules, CPUs, lossy matches identical on every page, late joiner, leaver and frozen tab, old server, version mismatch, silence, bad data
+tests/sounds.test.js   the recordings and their index, every name anything asks for, the sound book on both paces, who may cry out, whole matches on paper, listening never changes a match
 tests/music.test.js    music tracks: pattern shapes, notes per step, track per screen, overtime tempo
 tests/clip.test.js     KO clips: container pick (WebM, MP4 fallback) and clip size
 tests/server.test.js   the room server: codes, seats, key, expiry, what is relayed, routes, Origin check, rate limits, TURN credentials (fake bindings)
@@ -154,6 +155,7 @@ tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, a
 tools/gauntlet.js      `node tools/gauntlet.js [runs] [seed] [pilot] [character|roster]`: whole Gauntlet runs flown by a CPU; clear rate, losses per fight, run length
 tools/supers.js        `node tools/supers.js [site|airport|classic] [n] [seed]`: CPU matches of four; how often each super is tried, goes off, lands and knocks somebody out, wins, length (docs/supers.md)
 tools/superuse.js      `node tools/superuse.js [n] [seed] [level] [person]`: matches with somebody in the first place, one on one and four at a time, every stage and the Gauntlet; how often the CPUs use their supers on them (docs/supers.md)
+tools/listen.js        `node tools/listen.js [site|airport|classic] [n] [seed] [fighters] [names]`: what CPU matches sound like, on paper: cries a minute, how much of the time, how many at once, which recordings (docs/sound.md)
 tools/combos.js        `node tools/combos.js [slower|original] [percent] [attackers] [victims]`: which second hits land before the victim can act; `chains` first: the longest string it can find
 tools/shade.js         `node tools/shade.js [chud juiceboy slugger napoleon professor]` bakes creases, thin parts and the way hair is combed into the model files (docs/presentation.md); run it when one is made anew
 tools/film.js          `node tools/film.js [blast|jet|flame|puff0..3 [cells]] | pack`: simulates fire and smoke and films it into assets/film/ (docs/demolition.md, "Smoke and fire"); run it again when js/demolition/films.js changes
