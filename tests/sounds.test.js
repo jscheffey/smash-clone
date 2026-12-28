@@ -18,6 +18,7 @@ import { SOUNDBOOK, beatsOf, cuesOf, pageOf } from '../js/soundbook.js';
 import { Sound } from '../js/sound.js';
 import { CRIES, ROOM, VoiceDirector } from '../js/voices.js';
 import { BANK, Ear, listen, together } from '../tools/listen.js';
+import { CRY, eventName, moveName } from '../tools/soundnames.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url));
 const FOLDER = 'assets/sound/';
@@ -434,4 +435,13 @@ test('listening never changes the match', () => {
     assert.ok(ear.heard.length > 50);
     assert.equal(encodeSnapshot(heard.snapshot()), encodeSnapshot(silent.snapshot()));
   }
+});
+
+test('the page with every sound on a button (tools/sounds.html) leaves nothing out', () => {
+  for (const kind of Object.keys(CRIES)) assert.ok(CRY[kind], `cry-${kind}`);
+  const events = [FOLEY, RUIN, SITE, GATE].flatMap(Object.keys);
+  for (const key of events) assert.ok(eventName(key), key);
+  // What a move turns into halfway is heard with the move itself.
+  const later = new Set(['dspecialLand', 'superLand', 'stamps', 'headbutt', 'riposte']);
+  for (const key of ROSTER) for (const id of Object.keys(CHARACTERS[key].moves)) assert.ok(moveName(key, id) || later.has(id), `${key} ${id}`);
 });
