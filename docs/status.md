@@ -472,7 +472,8 @@ models have one each, one a life, on attack + special together; every mode and p
   something nobody controls, the Professor holds his nerve. No words on the screen: a star on the score card, a stance, a sound.
 - CPU matches of four are 3 or 4 s shorter (77 s at the site, 75 s at the Airport). A super makes one knockout in four at the site, one
   in six at the Airport. CPUs keep theirs until somebody is hurt enough to fly.
-- Found on the way: on their way down they cut the Demolition Site's hung beams loose, which took the middle of the floor out within 20 s in
-  half the matches. They go by in front of them now.
+- Found on the way: on their way down they cut the Demolition Site's hung beams loose, which took the middle of the floor out early on in
+  half the matches. They go by in front of them now. Three knockouts at once were a strobe (`Glares`, blows.js), and past 100% the lives
+  stuck out of the score cards on smaller windows.
 - Unchecked: by hand, by ear, on a real controller, phone or graphics card. Whether the wind-ups are tense or just long is the
   first thing to ask.

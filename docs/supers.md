@@ -53,7 +53,7 @@ through a floor from under it, the gun coming down, the ball on its way. Where h
 with it). In 60 matches that was 0, 1 or 2 slabs a match, 0.9 on average.
 The beams hung over the middle of the Demolition Site are left alone by all that comes out of the sky
 (`behind`, site.js; `overhead`, passing.js, draws it going by in front of them). They take three slabs with them,
-and at first that was the middle of the stage gone within 15 s in half the matches, and no portable toilet.
+and at first that was the middle of the stage gone early on in half the matches, and no portable toilet.
 
 ## The CPUs (supercpu.js; `CPU.superChance`, `superWhim`, `superFrom`, `superRipe`, `superHeed`, `superSlip`)
 
