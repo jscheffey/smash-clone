@@ -477,3 +477,7 @@ models have one each, one a life, on attack + special together; every mode and p
   stuck out of the score cards on smaller windows.
 - Unchecked: by hand, by ear, on a real controller, phone or graphics card. Whether the wind-ups are tense or just long is the
   first thing to ask.
+- 2026-12-28, John: "The CPUs don't use the supers". True one on one (none in 4 of 5 Classic duels, 2 of 3 Gauntlet fights, about half
+  of those on the breakable stages): only matches of four CPUs had been measured. They now look for a moment with time to wind up,
+  don't die with it unused, and are quicker about it against one opponent; Napoleon knocks his own gun round at whoever got behind it.
+  tools/superuse.js counts it with a person in the match. `ONLINE.protocol` 15, `SITE_PROTOCOL` 20, the Airport's 14.

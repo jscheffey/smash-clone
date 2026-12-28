@@ -165,7 +165,7 @@ test('glow-up and the face survive a snapshot round trip', () => {
 
 test('the CPU Looksmaxxer flashes the Ring Light, pokes with the stick and Mogs', () => {
   const used = new Set();
-  for (let seed = 1; seed <= 6 && used.size < 3; seed++) {
+  for (let seed = 1; seed <= 20 && used.size < 3; seed++) { // (he Mogs in one match in four)
     const game = new Game({ players: 0, cpuSeed: seed, characters: ['looks', 'brawler'], stocks: 2 });
     const lk = game.fighters[0];
     for (let i = 0; i < 60 * 90 && game.phase !== 'over'; i++) {

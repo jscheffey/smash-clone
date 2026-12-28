@@ -62,6 +62,8 @@ export class CpuController {
     this.superNote = null; // what it makes of the one under way
     this.superSeen = null; // the last one it decided whether to heed, and whether it does
     this.superHeeds = false;
+    this.superLife = -1; // which life it is on (its stocks), and since when it has carried this life's
+    this.superSince = 0;
     this.superWay = 0; // the way it has turned back under Juice Boy's shadow, until it is out from under it
     this.urgent = false; // this step's buttons are about a super: nothing else comes first
   }

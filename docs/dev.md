@@ -120,7 +120,7 @@ tests/camera3d.test.js the 3D camera: closer than 2D, nobody lost on either stag
 tests/camera.test.js  camera framing, KO forecast (matches the real outcome, never changes the game), KO-hit effects, match-point hold/zoom/slow motion, instant replay, no comic words
 tests/spam.test.js     stale moves (multiplier, queue, multi-hit, projectiles), Pip's seed cooldown/limit, up-special ground cooldowns, snapshots, spam bots lose to the CPU
 tests/cpulevels.test.js  CPU levels, shielding, spacing, finishers, CPU wriggling, free-for-all targeting
-tests/supers.test.js   the supers: once a life and only once it goes off, what stops each one, misses, shields, the gun's fuse and who it is for, the box's luck, breakable stages, CPUs using and dodging them, rollback and online
+tests/supers.test.js   the supers: once a life and only once it goes off, what stops each one, misses, shields, the gun's fuse and who it is for, the box's luck, breakable stages, CPUs using and dodging them, against a person as well (one on one and four at a time, every stage and level), rollback and online
 tests/supers-page.test.js  what the pages make of them: keys, pad and touch, the select's and practice's lines, a sound for each, the heartbeat, rumble, the camera while he is up there
 tests/gauntlet.test.js the Gauntlet: teams, the Big Kettle boss, continues and score, the tracker, the hard-CPU clear rate
 tests/party.test.js    free-for-all lineups, items (each kind, drops, determinism), mutators
@@ -153,6 +153,7 @@ tools/spambot.js       `node tools/spambot.js [n] [seed] [kind|all] [stage]`: a 
 tools/numbers.js       `node tools/numbers.js` prints every physics/KO number, and an attacker × victim table for the roster
 tools/gauntlet.js      `node tools/gauntlet.js [runs] [seed] [pilot] [character|roster]`: whole Gauntlet runs flown by a CPU; clear rate, losses per fight, run length
 tools/supers.js        `node tools/supers.js [site|airport|classic] [n] [seed]`: CPU matches of four; how often each super is tried, goes off, lands and knocks somebody out, wins, length (docs/supers.md)
+tools/superuse.js      `node tools/superuse.js [n] [seed] [level] [person]`: matches with somebody in the first place, one on one and four at a time, every stage and the Gauntlet; how often the CPUs use their supers on them (docs/supers.md)
 tools/combos.js        `node tools/combos.js [slower|original] [percent] [attackers] [victims]`: which second hits land before the victim can act; `chains` first: the longest string it can find
 tools/shade.js         `node tools/shade.js [chud juiceboy slugger napoleon professor]` bakes creases, thin parts and the way hair is combed into the model files (docs/presentation.md); run it when one is made anew
 tools/film.js          `node tools/film.js [blast|jet|flame|puff0..3 [cells]] | pack`: simulates fire and smoke and films it into assets/film/ (docs/demolition.md, "Smoke and fire"); run it again when js/demolition/films.js changes

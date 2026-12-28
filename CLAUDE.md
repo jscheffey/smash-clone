@@ -57,7 +57,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
   Add or update a test for every gameplay change.
 - Numbers: `node tools/numbers.js` (jump and KO numbers), `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`.
   Gauntlet: `node tools/gauntlet.js [runs] [seed] [pilot]` (clear rate and run length).
-  Bugs: `node tools/soak.js [site|airport|classic] [n] [seed]` (random matches; also in Bun, Safari's engine). Combos: `node tools/combos.js` (which second hits are real). Supers: `node tools/supers.js [site|airport|classic] [n] [seed]`.
+  Bugs: `node tools/soak.js [site|airport|classic] [n] [seed]` (random matches; also in Bun, Safari's engine). Combos: `node tools/combos.js` (which second hits are real). Supers: `node tools/supers.js [site|airport|classic] [n] [seed]`; against a person, one on one too: `node tools/superuse.js [n]`.
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss] [people]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
   `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`, `napoleon`, `professor`), `?stage=construction`, `?music=0`, `?rumble=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
@@ -211,7 +211,7 @@ js/session.js  OnlineSession: one page of an online match of up to four (hello/v
 js/online.js   RoomLink: the room server's WebSocket, a WebRTC connection per peer (guests only to the host), relay fallback; createRoom, cleanCode
 server/        the room server (Cloudflare Worker + Durable Object; deployed by hand, not by Pages): worker.js, room.js, wrangler.toml
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
-tools/            numbers.js (every physics/KO number), film.js and flow.js (simulate fire and smoke and film it), titlefilm.js (shoots the title's films and the loading and link pictures out of the game), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), supers.js (how often the supers land and what that does to a match), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
+tools/            numbers.js (every physics/KO number), film.js and flow.js (simulate fire and smoke and film it), titlefilm.js (shoots the title's films and the loading and link pictures out of the game), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), supers.js (how often the supers land and what that does to a match), superuse.js (whether CPUs use them on a person), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
 ```
 
 ## Rules the code relies on
