@@ -9,6 +9,7 @@ import { drawFigure, drawRagdollFigure, layoutOf, poseFigure } from './figure.js
 import { NO_INPUT } from './input.js';
 import { Ragdoll, torsoToWorld } from './ragdoll.js';
 import { drawBall, drawSite, paintSiteBackground } from './site.js';
+import { copyFighter } from './snapshot.js';
 import { surfaceTop } from './stage.js';
 import { hasSuper } from './supers.js';
 import { burstOfSuper, drawSuperBurst, drawSuperMarks, drawSuperProps, drawSuperShot } from './supers2d.js';
@@ -219,14 +220,9 @@ export function isMatchPoint(game, id) {
 export function koForecast(game, id, lookahead = PUNCH.lookahead) {
   const src = game.fighters.find((f) => f.id === id);
   if (!src || src.out || src.state !== 'hitstun') return false;
-  const f = Object.assign(Object.create(Object.getPrototypeOf(src)), src);
-  // Step mutates these in place; give the copy its own.
+  const f = copyFighter(src); // its own copy of everything a step changes, down to the cooldowns
   f.events = [];
   f.spawns = [];
-  f.hitIds = [...src.hitIds];
-  f.flailDir = { ...src.flailDir };
-  f.flailSum = { ...src.flailSum };
-  if (src.bodyHit) f.bodyHit = { ...src.bodyHit };
   const bz = game.blastZone ?? game.stage.blastZone;
   for (let i = 0; i < lookahead; i++) {
     f.step(NO_INPUT, game.stage, new Set());

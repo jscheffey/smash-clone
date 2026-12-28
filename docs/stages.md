@@ -81,5 +81,5 @@ and plank rotated by `hazards.seesaw.tilt`) and `drawBall` (chain links, iron ba
 band, a smear while it swings fast; drawn over the fighters). render.js picks them when
 `stage.key === 'construction'`, records `game.hazards` for the instant replay, and adds
 shake on a slam (no words: the beacon, the straining ball and the horn are the warning) and a ragdoll fling on a
-catapult. sound.js: a two-note crane horn, a whoosh on the swing, a clunk at rest, a thunk on a
-slam and a rising boing on a catapult.
+catapult. Its sounds: an air horn, a whoosh and its chain on the swing, the chain at rest, a thunk on a slam (recordings,
+`FOLEY` in foley.js) and a rising boing on a catapult.

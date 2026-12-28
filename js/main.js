@@ -13,7 +13,8 @@ import { pickMutator } from './mutators.js';
 import { Renderer, setNameTags } from './render.js';
 import { MatchStats } from './matchstats.js';
 import { STAGE_KEYS } from './stage.js';
-import { Sound } from './sound.js';
+import { Sound, menuSounds } from './sound.js';
+import { FighterSound } from './fightersound.js';
 import { SuperSound, beats } from './supersound.js';
 import { Music, trackFor, musicPace } from './music.js';
 import { ClipRecorder } from './clip.js';
@@ -117,6 +118,9 @@ setMuted(flag('mute') ?? sound.muted);
 // mutes it too). N turns just the music off and on, remembered; ?music=0 starts with it off.
 const music = new Music(sound);
 const superSound = new SuperSound(sound);
+const fighterSound = new FighterSound(sound);
+menuSounds(sound, document.getElementById('touch'));
+fighterSound.ahead();
 if (flag('music') !== null) music.setEnabled(flag('music'));
 
 // KO clips (clip.js): the final KO's instant replay is recorded, and the results screen offers it.
@@ -161,6 +165,10 @@ const app = {
   room: null, // { code, link } of that room, to invite more people
   gauntlet: null, // the GauntletRun while in a run (gauntlet.js)
   gauntletBest: () => loadBest(),
+  /** The select screen's sounds: it opened, the cursor moved, or `key` was picked. */
+  choosing: () => fighterSound.ahead(ROSTER.map((key) => CHARACTERS[key].voice)),
+  moved: () => sound.menu('tick'),
+  picked: (key) => fighterSound.pick(CHARACTERS[key]),
   renderer,
   gamepads,
   statsOn,
@@ -289,6 +297,8 @@ function enterMatch(split) {
   replayed = false;
   clips.clear();
   setNameTags();
+  sound.setPlace(app.game.stage.key);
+  fighterSound.load(app.game.fighters.map((f) => f.p.voice));
   screens.show('match');
   showHint();
 }
@@ -776,6 +786,13 @@ function stepGame(sampled, frames) {
   return game.events;
 }
 
+/** What one step of `game` (or of its replay) sounds like. */
+function hear(game, events, frame) {
+  sound.look(renderer.cam ?? renderer.shot);
+  fighterSound.step(game);
+  sound.playEvents([...renderer.takeCues(), ...events], frame); // a KO hit's boom first
+}
+
 const loop = startLoop({
   step() {
     // Every InputState is sampled every step (so presses don't linger); each person's slot gets its
@@ -789,7 +806,7 @@ const loop = startLoop({
     if (screen === 'match' && renderer.replay) {
       const skip = inputs.map((s) => s.sample()).some((f) => f.attackPressed || f.jumpPressed);
       const events = skip ? null : renderer.replayStep();
-      if (events) sound.playEvents([...renderer.takeCues(), ...events], game.frame + renderer.replay.i);
+      if (events) hear(renderer.replay.view, events, game.frame + renderer.replay.i);
       else {
         renderer.endReplay();
         clips.stop().then(showClipButton);
@@ -832,7 +849,7 @@ const loop = startLoop({
       return;
     }
     renderer.addEvents(events, game.frame, game); // effects, particles, a step of the ragdolls
-    sound.playEvents([...renderer.takeCues(), ...events], game.frame); // a KO hit's boom first
+    hear(game, events, game.frame);
     superSound.step(game);
     if (screen === 'match') {
       const ids = playedHere(game);
@@ -856,6 +873,7 @@ const loop = startLoop({
 });
 
 function showResults() {
+  fighterSound.won(app.game);
   if (app.mode === 'gauntlet' && app.gauntlet) return gauntletResults();
   app.online?.showResults();
   screens.showResults();

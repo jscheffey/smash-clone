@@ -10,7 +10,8 @@ import { InputState, NO_INPUT, attachKeyboard } from '../input.js';
 import { startLoop } from '../loop.js';
 import { MODELS_3D, loadModels } from '../models3d.js';
 import { Music } from '../music.js';
-import { Sound } from '../sound.js';
+import { Sound, menuSounds } from '../sound.js';
+import { FighterSound } from '../fightersound.js';
 import { SuperSound, beats } from '../supersound.js';
 import { attachTouchControls } from '../touch.js';
 import { loadFootage } from './footage.js';
@@ -58,6 +59,8 @@ sound.attach();
 if (params.has('mute')) sound.setMuted(params.get('mute') !== '0');
 const music = new Music(sound);
 const superSound = new SuperSound(sound);
+const fighterSound = new FighterSound(sound);
+menuSounds(sound, $('touch'));
 let siteAudio = new venue.Audio(sound);
 const hud = new Hud($('hud'));
 
@@ -233,6 +236,7 @@ function startMatch(key) {
     panel.update(practice.tried);
   }
   remind(practice ? 'practice' : key);
+  if (MODES[key].players === 1) fighterSound.pick(game.fighters[0].p, 0.4);
   show('match');
 }
 
@@ -317,6 +321,7 @@ function results() {
   $('to-lobby').querySelector('b').textContent = online && lobby.session.host ? 'Change stage or fighter' : 'Change fighter';
   $('again').disabled = false;
   show('results');
+  fighterSound.won(game);
   $('again').focus();
 }
 
@@ -402,6 +407,9 @@ function present(events) {
   }
   view.step(game, events);
   document.body.classList.toggle('finisher', view.finishing || (view.finished && overFor < MATCH.slowMoFrames));
+  sound.look(view.shot);
+  fighterSound.level = screen === 'online' ? 0.35 : 1; // (a match behind the room screen)
+  fighterSound.step(game);
   siteAudio.play(events, game.frame);
   superSound.step(game);
   if (screen !== 'menu' && screen !== 'online') {
@@ -642,6 +650,8 @@ window.addEventListener('resize', resize);
 /** This page shows that stage from here on (one that has been loaded). */
 function use(stage) {
   ({ venue, view, audio: siteAudio } = stage);
+  sound.setPlace(venue.room);
+  sound.bank.load(venue.sounds);
   resize();
   view.setQuality(steady.level);
   steady.pause();
@@ -683,6 +693,8 @@ async function boot() {
   await new Promise((done) => setTimeout(done, 30)); // (the bar gets going before the page is too busy to start it)
   view = new venue.View(THREE, RAPIER, $('game'), models3d);
   stages.set(home, { venue, view, audio: siteAudio });
+  sound.setPlace(venue.room);
+  fighterSound.load(venue.roster.map((key) => CHARACTERS[key].voice), venue.sounds); // (nothing waits for it)
   resize();
   view.setQuality(steady.level);
   attachTouchControls($('touch'), inputs[0], {

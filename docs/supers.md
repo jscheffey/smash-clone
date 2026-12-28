@@ -88,7 +88,8 @@ and at first that was the middle of the stage gone early on in half the matches,
 
 ## How it sounds, and what a pad does
 
-supersound.js, two halves. `SuperSound.step(game)` follows whoever is winding one up, so it falls silent the moment
+Each has its shout (`cry: 'super'` in soundbook.js) and recordings where there are any ([sound.md](sound.md)): a crowd for the
+Slugger, a ruff on a real drum for Napoleon, a real cat for the box. The rest is supersound.js, two halves. `SuperSound.step(game)` follows whoever is winding one up, so it falls silent the moment
 he is stopped: the arm going round, glugs, a gleam and then his heartbeat, a drum roll; the music steps back
 meanwhile. `SUPER_SOUNDS` is what goes off, one function per event; those are heard however much else happens in that step.
 Measured (loudest tenth of a second, share of full scale): .19 to .35, against .19 to .24 for the heaviest everyday blow,

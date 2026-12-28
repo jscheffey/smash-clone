@@ -16,7 +16,8 @@ Hard rules:
   from canvas primitives; the only pictures are shots and films of the game itself (`assets/title/`: the title and the loading screens, `assets/shots/`: the link previews; made by tools/titlefilm.js) and film of our own simulation of fire and smoke (`assets/film/`, made by tools/film.js). The exception is the 3D models of Chud, Juice
   Boy, the Slugger, Napoleon and the Professor (`assets/chud.glb`, `juiceboy.glb`, `slugger.glb`, `napoleon.glb`, `professor.glb`, only for `?render=3d`), made
   with Meshy under CC BY 4.0: keep their credit (CREDITS.md). The interface's typeface is Barlow Condensed (SIL OFL,
-  `assets/fonts/`).
+  `assets/fonts/`). The sounds are synthesised by the game, or cut and mixed for it from recordings that are free for any use (CC0
+  only, `assets/sound/`, every one listed in CREDITS.md); never another game's or film's.
 
 **Design direction:** fun, arcade-like play with ragdoll, slapstick physics. It is not trying to
 copy Smash or be realistic. Prefer big launches, bounces, floppy bodies and comic hit effects over
@@ -39,7 +40,8 @@ before you change it, and keep it up to date in the same commit when behaviour o
 | [docs/grabs.md](docs/grabs.md) | grabs, pummels, throws, thrown bodies |
 | [docs/supers.md](docs/supers.md) | the supers: one huge, risky move a life for five fighters; their rules, buttons, CPUs, look and sound |
 | [docs/cpu.md](docs/cpu.md) | the CPU (cpu.js, `CPU`, `CPU_LEVELS`) and the training dummy |
-| [docs/presentation.md](docs/presentation.md) | anything cosmetic: ragdoll, comic effects, bobblehead art, particles, poses, sound |
+| [docs/presentation.md](docs/presentation.md) | anything cosmetic that is seen: ragdoll, comic effects, bobblehead art, particles, poses |
+| [docs/sound.md](docs/sound.md) | anything heard: the fighters' voices, what every move sounds like, recordings, blows, echo, loudness, music |
 | [docs/party.md](docs/party.md) | free-for-all lineups, items, mutators, the tutorial, the character select |
 | [docs/gauntlet.md](docs/gauntlet.md) | the Gauntlet solo run (gauntlet.js, `GAUNTLET`), lineup teams, the Big Kettle boss, tools/gauntlet.js |
 | [docs/demolition.md](docs/demolition.md) | the Demolition Site, the destructible 3D stage (`demolition.html`, js/demolition/): breaking, limp ragdolls, rubble, its renderer |
@@ -58,6 +60,7 @@ before you change it, and keep it up to date in the same commit when behaviour o
 - Numbers: `node tools/numbers.js` (jump and KO numbers), `node tools/matchlength.js [n] [seed] [p1 p2 | roster] [stage]`.
   Gauntlet: `node tools/gauntlet.js [runs] [seed] [pilot]` (clear rate and run length).
   Bugs: `node tools/soak.js [site|airport|classic] [n] [seed]` (random matches; also in Bun, Safari's engine). Combos: `node tools/combos.js` (which second hits are real). Supers: `node tools/supers.js [site|airport|classic] [n] [seed]`; against a person, one on one too: `node tools/superuse.js [n]`.
+  Sound: `node tools/listen.js [site|airport|classic] [n] [seed]` (who cries out how often, how much at once).
   Online: `node tools/netsim.js [n] [seed] [rtt] [jitter] [loss] [people]` (seeded matches over a fake network; must end identical).
 - Handy flags: `?menu=0` (straight into VS CPU), `?cpu=0` (training dummy), `?players=2`, `?ffa=3|4`,
   `?p1=brawler&p2=kettle` (keys `brawler` = Chud, `kettle` = Juice Boy, `pip`, `slugger`, `looks`, `napoleon`, `professor`), `?stage=construction`, `?music=0`, `?rumble=0`, `?debug`, `?boxes`, `?touch=1`, `?mute`, `?camera=0`, `?render=3d` (experimental Three.js renderer),
@@ -191,7 +194,12 @@ js/professorprops.js ProfessorProps: his hair as it charges, erasers, pendulum, 
 js/professor3d.js the well, Critical Mass, note, holes and bubble in 3D, and a body for when his model fails to load
 js/sage.js     the Professor's stand-in 2D art, props, shots, holes and bubble
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
-js/sound.js    Sound: Web Audio sound effects synthesised from oscillators and noise, one per event type
+js/sound.js    Sound: the mixer, sample() for recordings, left and right, the echo, and the synthesised sounds, one per event type
+js/bank.js     Bank: the recordings (assets/sound/: an MP3 per fighter or place, cut up by bank.json), fetched in the background
+js/soundbook.js what every fighter's moves, steps and falls sound like; js/foley.js the same for whatever isn't a fighter (data, cosmetic)
+js/voices.js   CRIES, VoiceDirector: who cries out, how often, and who has to wait (pure, cosmetic)
+js/fightersound.js FighterSound: follows the fighters and plays that book; what is heard when something happens to them (cosmetic)
+js/room.js     ROOMS: the echo of each place (pure, cosmetic)
 js/impact.js   heft: how heavy a blow is, for the picture, the sound and the pad; blow: what it sounds like, sample by sample (pure)
 js/music.js    Music + TRACKS: a synthesised loop per stage and the menus, faster in overtime, stepping back for a heavy blow (notesAt, trackFor, musicPace are pure)
 js/clip.js     ClipRecorder: records the final KO's instant replay as a WebM/MP4 clip for the results screen
@@ -211,7 +219,7 @@ js/session.js  OnlineSession: one page of an online match of up to four (hello/v
 js/online.js   RoomLink: the room server's WebSocket, a WebRTC connection per peer (guests only to the host), relay fallback; createRoom, cleanCode
 server/        the room server (Cloudflare Worker + Durable Object; deployed by hand, not by Pages): worker.js, room.js, wrangler.toml
 tests/*.test.js   one file per area (sim, combat, cpu, moves, roster, tuning, …); list in docs/dev.md
-tools/            numbers.js (every physics/KO number), film.js and flow.js (simulate fire and smoke and film it), titlefilm.js (shoots the title's films and the loading and link pictures out of the game), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), supers.js (how often the supers land and what that does to a match), superuse.js (whether CPUs use them on a person), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
+tools/            numbers.js (every physics/KO number), film.js and flow.js (simulate fire and smoke and film it), titlefilm.js (shoots the title's films and the loading and link pictures out of the game), matchlength.js (CPU-vs-CPU match stats), gauntlet.js (Gauntlet runs flown by a CPU), netsim.js (online matches over a fake network), spambot.js (one-move spam bots vs the CPU), soak.js (random matches, looking for bugs), combos.js (which combos are real), supers.js (how often the supers land and what that does to a match), superuse.js (whether CPUs use them on a person), listen.js (what matches sound like, on paper), shade.js (bakes creases, thin parts and combed hair into the model files), measure.js; never loaded by the page
 ```
 
 ## Rules the code relies on
@@ -253,6 +261,7 @@ Sprint 1's tight controls (coyote time, short-hop aerial, run burst) and CPU fol
 with retuned pace, and Sprint 2's rollback netcode core (snapshots, netplay.js, fake-network harness,
 `?netsim`), workstream C's online play from a room link (screens.js, session.js, online.js, server/; the room server is deployed on Cloudflare, STUN only), now for up to four with CPUs in empty places, workstream D's Gauntlet (six-fight solo run with continues, score and a double-size Kettle boss), and workstream G's anti-spam (stale moves, special cooldowns) and big-hit feel
 (no comic words; KO flash/kick/boom; zoom and slow motion only on the match-winning hit), and workstream F's
-KO clips (the final replay as a video to save) and music (a loop per stage, faster in overtime). Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
+KO clips (the final replay as a video to save) and music (a loop per stage, faster in overtime), and a voice and sounds of its
+own for every fighter, out of recordings. Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
 crouch, more than two stages, teams (beyond the Gauntlet's 2-v-1), holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).

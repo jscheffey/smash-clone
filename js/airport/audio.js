@@ -1,6 +1,7 @@
-// The Airport's own sounds, synthesised like the rest (no audio files). Whatever the two stages share
-// (blows, things thrown and landing) stays ../demolition/audio.js's.
+// The Airport's own sounds: recordings (../foley.js) over synthesised ones, like the Demolition Site's.
+// Whatever the two stages share (blows, things thrown and landing) stays ../demolition/audio.js's.
 import { SiteAudio } from '../demolition/audio.js';
+import { GATE, RUIN } from '../foley.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -116,17 +117,10 @@ const SOUNDS = {
 };
 
 export class GateAudio extends SiteAudio {
+  page = RUIN;
+
   play(events, frame) {
     super.play(events, frame);
-    const s = this.sound;
-    if (!s.ready) return;
-    for (const e of events) {
-      const fn = SOUNDS[e.type];
-      if (!fn) continue;
-      const key = `gate:${e.type}`;
-      if (frame - (this.last.get(key) ?? -99) < 4 && frame >= (this.last.get(key) ?? 0)) continue;
-      this.last.set(key, frame);
-      fn(s, e);
-    }
+    if (this.sound.ready) this.own(events, frame, SOUNDS, GATE, 'gate:');
   }
 }

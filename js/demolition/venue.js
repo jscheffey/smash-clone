@@ -15,6 +15,8 @@ export const venue = {
   roster: SITE_ROSTER,
   practice: true,
   music: 'construction', // a key of TRACKS (music.js)
+  room: 'construction', // what it all sounds like in there: a key of ROOMS (../room.js)
+  sounds: ['site'], // and its own files of recordings (../bank.js)
   tip: 'Hit the hanging box while its lamp is green to swing the wrecking ball',
   things: 'a drum, a block or anyone out cold', // what there is to lift
   tally: (game) => `${game.site.broken} pieces wrecked`,

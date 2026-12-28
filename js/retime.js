@@ -53,3 +53,6 @@ function between(fr, from, to) {
  * motion clip, a spray of juice). A move that was never retimed: `fr` itself.
  */
 export const writtenFrame = (move, fr) => (move?.was ? between(fr, move.was.now, move.was) : fr);
+
+/** And the other way round: where a frame written in config.js falls on the timing of `move` itself. */
+export const playedFrame = (move, fr) => (move?.was ? between(fr, move.was, move.was.now) : fr);

@@ -1,6 +1,6 @@
-# Presentation: art, effects, sound
+# Presentation: art and effects
 
-Everything cosmetic: the ragdoll and comic effects, the bobblehead art, particles, grab feel, poses and sound. The simulation never reads any of it. Read before changing render.js, figure.js, bobble.js, ragdoll.js or sound.js.
+Everything cosmetic that is seen: the ragdoll and comic effects, the bobblehead art, particles, grab feel and poses. The simulation never reads any of it. Read before changing render.js, figure.js, bobble.js or ragdoll.js. What is heard: [sound.md](sound.md).
 
 The Construction Site's art, words and sounds are in "Look" in [stages.md](stages.md).
 
@@ -148,32 +148,7 @@ The supers' look and sound, on every page: [supers.md](supers.md).
   spiral eyes, attacking narrows the eye, hitstun shows X eyes (and the ragdoll), shield crouches
   behind a bubble sized to the body that shrinks with `shieldHp`, a roll is a cartwheel, a dodge
   is see-through with afterimages, a charge trembles inside a glow ring.
-- **Sound** (js/sound.js): one synthesised sound per event type (`SOUNDS`): jump blips, landing
-  thuds, whooshes, boings on bounces, a KO boom, shield tinks and a glassy shield break; a heavy `smash` boom under
-  a KO hit (longer for the match winner) and a dud click (`cooldown`) for a special still cooling
-  down. No audio files.
-  - **Blows** (js/impact.js, pure): `heft({ damage, strength })` is how heavy one is, 0 to 1, and `blow(weight, rate, seed)`
-    works one out sample by sample, as layers of an impact: a snap at once, a slap, flesh giving, a thump that drops in pitch, a sub
-    under the heavy ones, and the room answering. A jab is a slap; the heavier, the longer, the louder and the more
-    of it is low. Six weights, three takes of each, are worked out just after the first key press (`workOut`, 5 to 9 ms each, one
-    every 40 ms), and `Sound.blow` never plays the same take twice running, nor at quite the same pitch. A hard launch
-    adds the rush of air as they leave (`flight`, after the freeze). It was a sine bonk and, on big launches, a slide whistle.
-  - The two 3D stages have a body coming down thud (js/demolition/audio.js); here it still boings.
-  - A heavy blow has the music step back for a moment (`Music.duck`, `MUSIC.duck`).
-  - After the compressor a soft ceiling (`softly`) rounds off what is left over: three heavy blows in one step crackled.
-  - The AudioContext starts on the first key, click or touch (browser rule); the iPhone silent switch
-    also mutes it. At most 4 sounds per step.
-- **Music** (js/music.js, `TRACKS`, `MUSIC`): a synthesised loop per stage (`arena` bright and
-  driving at 132 bpm, `construction` a clanky groove at 120) and one for the menus (`menu`, 108),
-  each a tempo, one chord per bar and 16-step patterns (bass, square arpeggio, kick, snare, hats).
-  `notesAt(track, step, hurry)` is pure and tested; `Music` schedules notes 0.12 s ahead of the
-  audio clock from a 25 ms timer, through the Sound's output (so M mutes it) at 0.32 of the
-  effects' volume. `trackFor(screen, game, replaying)`: the stage's loop in a match, silence after
-  GAME! and over the KO replay, the menu loop on the title, select, room, Gauntlet and results
-  screens. Overtime: `musicPace(game)` takes the tempo to ×1.12 when the squeeze starts, rising to
-  ×1.3 as the blast zone closes, and hats fill every off-step. N turns the music alone off and on
-  (remembered, `platform-fighter-music`); `?music=0` starts with it off. Cosmetic: never read by
-  the simulation, so online and rollback are unaffected.
+- **Sound and music** have a file of their own: [sound.md](sound.md).
 
 ## The title (js/title.js, `#menu` in style.css; cosmetic)
 

@@ -147,6 +147,8 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
     `stocks`). At 0 the fighter is `out`: no longer stepped, drawn or hittable. When one fighter or
     none is left, `game.phase` becomes `'over'`, `game.winner` is its id (null = draw, both out on
     one step), `game.overFrame` is set and a `gameover` event goes out. The winner keeps playing.
+  - They come back at `stage.respawn`, or 190 below the top edge if overtime has brought that lower: far enough in
+    that a double jump (177 at most) doesn't cost the next life too.
   - `invincibleFrames`: respawn invincibility (`fighter.invincible`, 150 = 2.5 s). Hitboxes pass
     through; it counts down only on unfrozen steps and ends early when the fighter attacks.
   - `countdownFrames`: `phase` is `'countdown'` first and every fighter (CPUs too) gets `NO_INPUT`;

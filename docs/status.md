@@ -481,3 +481,18 @@ models have one each, one a life, on attack + special together; every mode and p
   of those on the breakable stages): only matches of four CPUs had been measured. They now look for a moment with time to wind up,
   don't die with it unused, and are quicker about it against one opponent; Napoleon knocks his own gun round at whoever got behind it.
   tools/superuse.js counts it with a person in the match. `ONLINE.protocol` 15, `SITE_PROTOCOL` 20, the Airport's 14.
+
+**Sound (2026-12-28):** John: "We need better audio in general. I want fighter-specific noises for moves, getting hit, jumps, KOs, etc".
+Until now everybody made the same synthesised blips. How it works and how to change it: [sound.md](sound.md). `ONLINE.protocol` 16,
+`SITE_PROTOCOL` 21, the Airport's 15.
+- A voice for each of the seven, each with a main performer of its own, and sounds of their own for every move, step, landing and fall: 666 takes cut out of
+  348 recordings of real people and things, all free for any use (CC0, [CREDITS.md](../CREDITS.md)). They are the first recordings in the game; the rule in
+  CLAUDE.md says so now. Mostly grunts, yelps, laughs and screams; words are rare.
+- The stages too: rubble, steel, glass, drums, rain, thunder, the crane, the jet, a boxing bell to start and end. Left and right follow the picture, and each
+  place has its own echo. Menus tick; each fighter has a line when picked and another when it wins.
+- One mouth per fighter and room for one or two voices at a time: the first version had somebody crying out three quarters of the time.
+- 4.9 MB, fetched after everything else; until it is there the old sounds stand in.
+- Found on the way: late in overtime the top edge came down to where people come back, so coming back could cost the next life too (once it left a
+  match without an end); and the picture's forecast of a knockout ran down the real fighter's cooldowns, so that a hard hit brought a special back
+  early, and online the two sides disagreed until the next resync. Both fixed.
+- Unchecked: all of it by ear. What to ask John: which voice doesn't fit, what gets on his nerves after ten minutes, whether it is too loud or too much.
