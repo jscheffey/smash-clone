@@ -87,7 +87,6 @@ renderer.hud = false;
 
 // ---- What there is to hear ----
 
-const SHOT = new Set(['nspecial', 'super']); // from further away
 const press = (fields) => ({ ...NO_INPUT, ...fields });
 
 /** A stage of its own for `key` and somebody to hit: { game, f, o }. */
@@ -111,8 +110,9 @@ function meet(key, apart = 70, { height = 0, foe = 'brawler', talks = false } = 
 function doing(key, id) {
   const air = /air$/.test(id);
   const box = meet(key).f.moves[id].hitboxes?.[0];
-  const reach = box ? box.x + 14 : 60;
-  const s = meet(key, air ? (id === 'bair' ? -40 : 26) : SHOT.has(id) ? 170 : Math.max(38, reach), { height: air ? 190 : 0 });
+  const reach = Math.max(38, box ? box.x + 14 : 60);
+  const far = id === 'nspecial' || (id === 'super' && key !== 'slugger'); // a shot, or a run-up; his bat has to reach them
+  const s = meet(key, air ? (id === 'bair' ? -40 : 26) : far ? 170 : reach, { height: air ? 190 : 0 });
   if (air) s.o.y = s.f.y + (id === 'uair' ? -70 : id === 'dair' ? 60 : 0);
   if (GRABS[id]) {
     const way = { fthrow: { dirX: 1 }, bthrow: { dirX: -1 }, uthrow: { dirY: -1, up: true, upPressed: true }, dthrow: { dirY: 1, down: true, downPressed: true } }[id];
