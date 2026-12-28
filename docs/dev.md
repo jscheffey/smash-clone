@@ -156,6 +156,7 @@ tools/gauntlet.js      `node tools/gauntlet.js [runs] [seed] [pilot] [character|
 tools/supers.js        `node tools/supers.js [site|airport|classic] [n] [seed]`: CPU matches of four; how often each super is tried, goes off, lands and knocks somebody out, wins, length (docs/supers.md)
 tools/superuse.js      `node tools/superuse.js [n] [seed] [level] [person]`: matches with somebody in the first place, one on one and four at a time, every stage and the Gauntlet; how often the CPUs use their supers on them (docs/supers.md)
 tools/listen.js        `node tools/listen.js [site|airport|classic] [n] [seed] [fighters] [names]`: what CPU matches sound like, on paper: cries a minute, how much of the time, how many at once, which recordings (docs/sound.md)
+tools/sounds.html      a page: every sound on a button, by fighter and by stage; mark the ones that are wrong and copy the list. Live at /tools/sounds.html, linked from nowhere
 tools/combos.js        `node tools/combos.js [slower|original] [percent] [attackers] [victims]`: which second hits land before the victim can act; `chains` first: the longest string it can find
 tools/shade.js         `node tools/shade.js [chud juiceboy slugger napoleon professor]` bakes creases, thin parts and the way hair is combed into the model files (docs/presentation.md); run it when one is made anew
 tools/film.js          `node tools/film.js [blast|jet|flame|puff0..3 [cells]] | pack`: simulates fire and smoke and films it into assets/film/ (docs/demolition.md, "Smoke and fire"); run it again when js/demolition/films.js changes

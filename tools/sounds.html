@@ -1,0 +1,350 @@
+<!doctype html>
+<!-- Every sound of the game on buttons, by fighter and by stage, played by the game's own code (docs/sound.md). Not linked from the game. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Every sound, by fighter</title>
+<style>
+  @font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-display: swap; src: url('../assets/fonts/barlow-condensed-latin-600-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'Barlow Condensed'; font-weight: 700; font-display: swap; src: url('../assets/fonts/barlow-condensed-latin-700-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'Barlow Condensed'; font-weight: 800; font-display: swap; src: url('../assets/fonts/barlow-condensed-latin-800-normal.woff2') format('woff2'); }
+  :root { color-scheme: dark; --bg: #0b0e17; --panel: #141a2a; --line: rgba(255, 255, 255, 0.14); --text: #f5f7fb; --muted: #aab3c5; --accent: #ffb21e; --bad: #ff4d5e; }
+  * { box-sizing: border-box; min-width: 0; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 0 max(16px, 3vw) 96px; background: var(--bg); color: var(--text); font: 600 18px/1.35 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; }
+  h1 { margin: 24px 0 4px; font-size: clamp(32px, 5vw, 46px); font-weight: 800; line-height: 1.05; }
+  h2 { margin: 0 0 8px; font-size: 21px; font-weight: 700; }
+  p { margin: 0 0 14px; max-width: 64ch; color: var(--muted); }
+  button { min-height: 44px; border: 1px solid var(--line); border-radius: 2px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+  button:hover { border-color: rgba(255, 255, 255, 0.4); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  nav button { padding: 0 16px; font-weight: 700; }
+  nav button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  .desk { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 22px; align-items: start; }
+  .view { position: sticky; top: 12px; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+  #now { min-height: 26px; margin: 8px 0 0; color: var(--text); }
+  section { margin-bottom: 20px; }
+  .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+  .row { display: flex; }
+  .row button:first-child { flex: 1; padding: 6px 12px; border-right: 0; text-align: left; line-height: 1.15; }
+  .row .mark { width: 44px; flex: none; color: var(--muted); font-weight: 700; }
+  .row .mark[aria-pressed=true] { background: var(--bad); border-color: var(--bad); color: #fff; }
+  footer { position: fixed; inset: auto 0 0; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px max(16px, 3vw); background: #1a2136; border-top: 1px solid var(--line); }
+  footer b { flex: 1; font-weight: 700; }
+  footer button { padding: 0 16px; }
+  footer textarea { flex-basis: 100%; height: 72px; background: var(--bg); color: inherit; font: inherit; border: 1px solid var(--line); }
+  .desk.plain { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .plain canvas { display: none; }
+  .plain .view { z-index: 1; padding: 6px 0; background: var(--bg); top: 0; }
+  .plain #now { margin: 0; }
+  @media (max-width: 1000px) { .rows { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+  @media (max-width: 620px) { .desk { grid-template-columns: minmax(0, 1fr); gap: 12px; } .view { z-index: 1; top: 0; padding: 8px 0 6px; background: var(--bg); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Every sound, by fighter</h1>
+  <p>Press one to hear it the way the game plays it, and again for another take. Mark the ones you don't like with ✕, then copy the list.</p>
+  <nav id="who" aria-label="Whose sounds"></nav>
+  <div class="desk">
+    <div class="view"><canvas id="view"></canvas><p id="now" role="status">Getting the recordings…</p></div>
+    <div id="sounds"></div>
+  </div>
+</main>
+<footer id="marked" hidden><b></b><button type="button" id="copy">Copy the list</button><button type="button" id="clear">Clear</button><textarea id="list" aria-label="What is marked" readonly hidden></textarea></footer>
+
+<script type="module">
+import { GateAudio } from '../js/airport/audio.js';
+import { Bank } from '../js/bank.js';
+import { CHARACTERS, ROSTER } from '../js/config.js';
+import { SiteAudio } from '../js/demolition/audio.js';
+import { FighterSound } from '../js/fightersound.js';
+import { FOLEY, GATE, RUIN, SITE } from '../js/foley.js';
+import { Game } from '../js/game.js';
+import { NO_INPUT } from '../js/input.js';
+import { startLoop } from '../js/loop.js';
+import { Renderer } from '../js/render.js';
+import { Sound } from '../js/sound.js';
+import { SuperSound } from '../js/supersound.js';
+import { CRY, GRABS, eventName, moveName } from './soundnames.js';
+
+const $ = (id) => document.getElementById(id);
+const sound = new Sound();
+sound.muted = false; // (whatever the game was left at)
+sound.bank = new Bank('../assets/sound/');
+const fighters = new FighterSound(sound, () => 0); // (everybody has the breath for it, every time)
+const supers = new SuperSound(sound);
+const site = new SiteAudio(sound);
+const gate = new GateAudio(sound);
+sound.fighters = fighters;
+const renderer = new Renderer($('view'));
+renderer.hud = false;
+
+// ---- What there is to hear ----
+
+const press = (fields) => ({ ...NO_INPUT, ...fields });
+
+/** A stage of its own for `key` and somebody to hit: { game, f, o }. */
+function meet(key, apart = 70, { height = 0, foe = 'brawler', talks = false } = {}) {
+  const game = new Game(talks ? { players: 2, characters: [key, foe] } : { characters: [key, foe] });
+  const [f, o] = game.fighters;
+  if (height) {
+    f.respawn(-30, -height);
+    o.respawn(-30 + apart, -height + 10);
+  } else {
+    f.placeOnGround(-30, game.stage.byId.main);
+    o.placeOnGround(-30 + apart, game.stage.byId.main);
+  }
+  f.facing = 1;
+  o.facing = -1;
+  f.invincible = o.invincible = 0;
+  return { game, f, o, at: 0, steps: 170, keys: () => [NO_INPUT] };
+}
+
+/** Move `id` of `key`, on the dummy. */
+function doing(key, id) {
+  const air = /air$/.test(id);
+  const box = meet(key).f.moves[id].hitboxes?.[0];
+  const reach = Math.max(38, box ? box.x + 14 : 60);
+  const far = id === 'nspecial' || (id === 'super' && key !== 'slugger'); // a shot, or a run-up; his bat has to reach them
+  const s = meet(key, air ? (id === 'bair' ? -40 : 26) : far ? 170 : reach, { height: air ? 190 : 0 });
+  if (air) s.o.y = s.f.y + (id === 'uair' ? -70 : id === 'dair' ? 60 : 0);
+  if (GRABS[id]) {
+    const way = { fthrow: { dirX: 1 }, bthrow: { dirX: -1 }, uthrow: { dirY: -1, up: true, upPressed: true }, dthrow: { dirY: 1, down: true, downPressed: true } }[id];
+    s.o.placeOnGround(s.f.x + 44, s.game.stage.byId.main);
+    s.keys = (n) => {
+      const held = s.f.state === 'grabbing';
+      s.held = held ? (s.held ?? 0) + 1 : 0;
+      if (id === 'pummel' && s.held === 8 && n < 100) return [press({ attack: true, attackPressed: true })];
+      return [way && s.held > 8 ? press(way) : NO_INPUT];
+    };
+    s.begin = () => s.f.startMove('grab');
+  } else {
+    s.begin = () => (id === 'super' ? s.f.startSuper(1) : s.f.startMove(id));
+    // (A super is held for a while, and let go or pressed again.)
+    if (id === 'super') {
+      s.steps = 420;
+      s.keys = (n) => [n < 95 ? press({ attack: true, special: true }) : n === 100 ? press({ attack: true, attackPressed: true }) : NO_INPUT];
+    }
+  }
+  return s;
+}
+
+/** What happens to `key`. */
+function done(key, how) {
+  const s = meet(key, 80, { talks: true });
+  const hit = (strength, damage, launch) => () => {
+    const { f, o, game } = s;
+    f.percent = damage * 5;
+    f.applyHit({ ...launch, hitstun: 24 + strength, facing: 1 });
+    f.hitpause = Math.round(strength / 2);
+    game.events.push({ type: 'hit', id: f.id, by: o.id, x: f.x + 10, y: f.y - 40, damage, strength, pause: f.hitpause, percent: f.percent });
+  };
+  const ways = {
+    light: hit(6, 4, { vx: -3, vy: -2 }),
+    hard: hit(15, 12, { vx: -9, vy: -9 }),
+    flying: hit(26, 17, { vx: -13, vy: -16 }),
+    out: hit(40, 24, { vx: -34, vy: -20 }),
+  };
+  s.after = { 4: ways[how] };
+  s.steps = how === 'out' ? 260 : 190;
+  return s;
+}
+
+function about(key, how) {
+  const s = meet(key, 230);
+  if (how === 'run') {
+    s.f.placeOnGround(-330, s.game.stage.byId.main);
+    s.keys = (n) => [n < 75 ? press({ dirX: 1, right: true }) : n < 80 ? press({ dirX: -1, left: true }) : NO_INPUT];
+  } else if (how === 'jump') s.keys = (n) => [press({ jump: n < 30, jumpPressed: n === 5 || n === 32 })];
+  else if (how === 'fall') s.begin = () => s.f.respawn(-30, -330);
+  else if (how === 'dodge') s.keys = (n) => [press(n < 60 ? { shield: n > 4 && n < 30, shieldPressed: n === 5, dirX: n > 8 && n < 14 ? 1 : 0 } : { jump: n < 75, jumpPressed: n === 60, shield: n > 74, shieldPressed: n === 75 })];
+  else if (how === 'back') s.after = { 4: () => { s.f.respawn(0, -200); s.game.events.push({ type: 'respawn', id: s.f.id, x: 0, y: -200 }); } };
+  return s;
+}
+
+const PLACES = [
+  {
+    title: 'Items, and the Classic stages', place: 'arena', page: FOLEY, play: (e, n) => sound.playEvents([e], n),
+    more: [['The bell: go', () => fighters.play(null, 'bell', { gain: 1.1, room: 0.12 })], ['The bell: over', () => fighters.play(null, 'bells', { gain: 0.9, room: 0.12 })]],
+  },
+  { title: 'Both breakable stages', place: 'construction', page: RUIN, play: (e, n) => site.play([e], n) },
+  {
+    title: 'The Demolition Site', place: 'construction', page: Object.fromEntries(Object.entries(SITE).filter(([key]) => !RUIN[key])), play: (e, n) => site.play([e], n),
+    more: [['Thunder', () => sound.sample('site', 'thunder', { room: 0.1 })], ['Rain', () => sound.sample('site', 'rain', { long: 5, swell: 1, gain: 0.6 })]],
+  },
+  { title: 'The Airport', place: 'terminal', page: GATE, play: (e, n) => gate.play([e], n) },
+];
+
+/** Everything on `who`'s page: [title, [[name, what to do], …]]. */
+function pageOf(who) {
+  if (who === 'stages') {
+    return PLACES.map(({ title, place, page, play, more = [] }) => {
+      const here = (go) => () => {
+        sound.setPlace(place);
+        go();
+      };
+      const happens = (key) => () => {
+        const [type, kind] = key.split(':');
+        play({ type, kind, x: 0, y: 0, strength: 12 }, (ticks += 40)); // (far enough on from the last for it to be heard)
+      };
+      return [title, [...Object.keys(page).map((key) => [eventName(key), here(happens(key))]), ...more.map(([name, go]) => [name, here(go)])]];
+    });
+  }
+  const { voice, moves } = CHARACTERS[who];
+  const scene = (make) => () => play(make());
+  return [
+    ['The voice', Object.entries(CRY).filter(([kind]) => sound.bank.index?.files[voice][`cry-${kind}`]).map(([kind, name]) => [name, () => say(who, kind)])],
+    ['What happens to them', [['A light hit', 'light'], ['A hard hit', 'hard'], ['Sent flying', 'flying'], ['Knocked out', 'out']].map(([name, how]) => [name, scene(() => done(who, how))])],
+    ['Getting about', [['Running', 'run'], ['Jump and double jump', 'jump'], ['A long fall', 'fall'], ['Roll, dodge', 'dodge'], ['Coming back', 'back']].map(([name, how]) => [name, scene(() => about(who, how))])],
+    ['Moves', [...Object.keys(moves).filter((id) => moveName(who, id) && !GRABS[id]), ...Object.keys(GRABS)].map((id) => [moveName(who, id), scene(() => doing(who, id))])],
+  ];
+}
+
+// ---- Playing ----
+
+let ticks = 0;
+let now = null; // what is being acted out: { game, at, steps, keys, begin, after }
+let who = ROSTER[0];
+
+function play(scene) {
+  now = scene;
+  renderer.reset();
+  sound.setPlace('arena');
+  fighters.voices.mouths.clear();
+}
+
+function say(key, kind) {
+  play({ ...meet(key, 230), steps: 60 });
+  fighters.step(now.game);
+  fighters.cry(now.f, kind, { chance: 1, x: null });
+}
+
+startLoop({
+  step() {
+    if (!now || now.at > now.steps) return;
+    const { game, at } = now;
+    if (at === 0) now.begin?.();
+    game.step(now.keys(at));
+    now.after?.[at]?.();
+    now.at++;
+    renderer.addEvents(game.events, game.frame, game);
+    sound.look(renderer.cam ?? renderer.shot);
+    fighters.step(game);
+    sound.playEvents([...renderer.takeCues(), ...game.events], game.frame);
+    supers.step(game);
+  },
+  render(alpha) {
+    if (now) renderer.draw(now.game, alpha);
+  },
+});
+
+// ---- The page ----
+
+const KEY = 'platform-fighter-sounds-marked';
+let marked = new Set();
+try {
+  marked = new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]'));
+} catch {
+  // Storage blocked: the marks last as long as the page.
+}
+const title = (key) => (key === 'stages' ? 'Stages and items' : CHARACTERS[key].name);
+
+function showMarked() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify([...marked]));
+  } catch {
+    // (as above)
+  }
+  $('marked').hidden = !marked.size;
+  $('marked').querySelector('b').textContent = `${marked.size} marked`;
+  $('list').hidden = true;
+}
+
+/** "Pip: Hit hard, Jab. Chud: …" */
+function listed() {
+  const by = new Map();
+  for (const m of marked) {
+    const [key, group, name] = m.split(' / ');
+    by.set(key, [...(by.get(key) ?? []), group === 'Moves' ? name : `${name} (${group.toLowerCase()})`]);
+  }
+  return `Sounds to change. ${[...by].map(([key, names]) => `${title(key)}: ${names.join(', ')}.`).join(' ')}`;
+}
+
+function size() {
+  const { clientWidth: w, clientHeight: h } = $('view');
+  if (w) renderer.resize(w, h, Math.min(2, window.devicePixelRatio || 1));
+}
+
+function show(key) {
+  who = key;
+  for (const b of $('who').children) b.setAttribute('aria-pressed', b.dataset.who === who);
+  $('sounds').replaceChildren(...pageOf(who).map(([group, list]) => {
+    const section = document.createElement('section');
+    const rows = Object.assign(document.createElement('div'), { className: 'rows' });
+    section.append(Object.assign(document.createElement('h2'), { textContent: group }), rows);
+    for (const [name, go] of list) {
+      const id = `${who} / ${group} / ${name}`;
+      const row = Object.assign(document.createElement('div'), { className: 'row' });
+      const hear = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+      const mark = Object.assign(document.createElement('button'), { type: 'button', className: 'mark', textContent: '✕' });
+      mark.setAttribute('aria-label', `Mark ${name}`);
+      mark.setAttribute('aria-pressed', marked.has(id));
+      hear.onclick = async () => {
+        await sound.ensure()?.resume();
+        $('now').textContent = `${title(who)}: ${name}`;
+        go();
+      };
+      mark.onclick = () => {
+        if (!marked.delete(id)) marked.add(id);
+        mark.setAttribute('aria-pressed', marked.has(id));
+        showMarked();
+      };
+      row.append(hear, mark);
+      rows.append(row);
+    }
+    return section;
+  }));
+  now = who === 'stages' ? null : { ...meet(who, 230), at: 1, steps: 0 };
+  renderer.reset();
+  document.querySelector('.desk').classList.toggle('plain', !now);
+  size();
+}
+
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(listed());
+    $('copy').textContent = 'Copied';
+    setTimeout(() => ($('copy').textContent = 'Copy the list'), 1500);
+  } catch {
+    Object.assign($('list'), { hidden: false, value: listed() }).select();
+  }
+};
+$('clear').onclick = () => {
+  marked.clear();
+  showMarked();
+  show(who);
+};
+window.addEventListener('resize', size);
+size();
+$('who').append(...[...ROSTER, 'stages'].map((key) => {
+  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: title(key), onclick: () => show(key) });
+  b.dataset.who = key;
+  return b;
+}));
+showMarked();
+const all = ['common', 'stage', ...ROSTER.map((key) => CHARACTERS[key].voice), 'site', 'gate'];
+let here = 0;
+sound.bank.load(['common', CHARACTERS[who].voice]).then(() => {
+  show(who);
+  sound.bank.load(all, () => ($('now').textContent = ++here < all.length ? `Getting the recordings… ${here} of ${all.length}` : 'Press one.'));
+});
+window.__sounds = { sound, fighters, show, pageOf, get now() { return now; } };
+</script>
+</body>
+</html>

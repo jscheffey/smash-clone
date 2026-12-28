@@ -495,4 +495,4 @@ Until now everybody made the same synthesised blips. How it works and how to cha
 - Found on the way: late in overtime the top edge came down to where people come back, so coming back could cost the next life too (once it left a
   match without an end); and the picture's forecast of a knockout ran down the real fighter's cooldowns, so that a hard hit brought a special back
   early, and online the two sides disagreed until the next resync. Both fixed.
-- Unchecked: all of it by ear. What to ask John: which voice doesn't fit, what gets on his nerves after ten minutes, whether it is too loud or too much.
+- Unchecked: all of it by ear; `tools/sounds.html` has every sound on a button, to be marked. What to ask John: which voice doesn't fit, what gets on his nerves after ten minutes, whether it is too loud or too much.

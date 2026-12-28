@@ -16,6 +16,7 @@ and rollback are unaffected. Read before changing any of these.
 | js/supersound.js, js/demolition/audio.js, js/airport/audio.js | the supers; the breakable stages' synthesised half, rain, thunder, scuffs |
 | js/music.js | the music |
 | tools/listen.js | what whole matches sound like, on paper |
+| tools/sounds.html | every one of them on a button, to be judged by ear: https://jscheffey.github.io/smash-clone/tools/sounds.html |
 
 John (2026-12-28): "We need better audio in general. I want fighter-specific noises for moves, getting hit, jumps, KOs, etc".
 Until then everything was synthesised, and every fighter made the same blips.
@@ -117,6 +118,9 @@ fill every off-step. N turns the music alone off and on (remembered, `platform-f
 ## Checking it
 
 - `npm test` (tests/sounds.test.js, impact, heft, supers-page, music) and `node tools/listen.js site 12 1 "" names` (which recordings are heard, and how often).
+- By ear: `tools/sounds.html` (also live) has a button for every cry, move and thing that breaks, by fighter and by stage. It plays them with
+  the game's own code, in a small Classic match of their own, so whatever changes in the books is heard there too. ✕ marks one that is
+  wrong, *Copy the list* names them all in one line. What the buttons are called is in `tools/soundnames.js`; a test says when a new sound has no name there.
 - Claude, who made this, can't hear. What was checked: the recordings' titles and descriptions, their spectra and loudness, a speech recogniser
   (for stray words), a model that matches sounds with descriptions, and whole matches rendered to a file and measured. Whether it is any
   good takes ears.
