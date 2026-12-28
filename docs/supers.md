@@ -66,9 +66,9 @@ and at first that was the middle of the stage gone early on in half the matches,
   `superRipe`, or it is gone in the first seconds, on people it can't knock out. Near its own end it stops being choosy; and
   from `superKeep` steps into a life it cares less and less, and `superItch` later not at all, or it dies with it unused.
 - **Doing it:** Chud turns with them, Juice Boy steers for the spot worth most with floor under it, the Slugger
-  presses as they come onto the end of the bat, the Professor lets go once enough are inside or his nerve goes. Once they have
-  all got behind his gun, Napoleon may go past it, into the way of it, and knock it round at them (`turnIt`). All of it is off
-  by up to `superSlip`.
+  presses as they come onto the end of the bat, the Professor lets go once enough are inside or his nerve goes. Once most of
+  them have got behind his gun, Napoleon may go past it, into the way of it, and knock it round at them (`turnIt`). All of it is
+  off by up to `superSlip`.
 - **Other people's:** it heeds one with `superHeed` (easy 0.3, normal 0.6, hard 0.85), late as with everything it sees: walks away or
   rolls, out from under the shadow, over the ball, and turns the gun round if it is brave.
 - `brain.urgent` tells the stages' own rules (turns, props, holes) to keep out of it for that step.
