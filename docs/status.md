@@ -496,3 +496,13 @@ Until now everybody made the same synthesised blips. How it works and how to cha
   match without an end); and the picture's forecast of a knockout ran down the real fighter's cooldowns, so that a hard hit brought a special back
   early, and online the two sides disagreed until the next resync. Both fixed.
 - Unchecked: all of it by ear; `tools/sounds.html` has every sound on a button, to be marked. What to ask John: which voice doesn't fit, what gets on his nerves after ten minutes, whether it is too loud or too much.
+
+**Chud's forward air (2026-12-28):** John sent a picture of it ("slapstick flying hip-thrust"), with numbers: a deep C of a back, arms and
+legs flung behind, a golden burst off the star on his belt on a clean hit, and a wink. Only how it looks has changed: its reach, timing,
+damage and launch are as they were (`sweet: true` on the belt's hitbox tells the picture which hits are clean ones; it is in the online
+build's fingerprint, like everything in config.js).
+- His numbers are in `TRACKS.fair`, but for two. `nod` 0.55 would have put his chin on his chest (it turns the other way round from how it
+  sounds): it is 0.05, and the chin comes up with the wink. The far foot can't get as far back as −0.65: that leg is out straight.
+- The painted buckle is too small to see in a match, so a star swells out of it for the move, and is gone after it.
+- When it only just reaches there is still air between the star and whoever it hits: 13 wu to Juice Boy, 30 to the Slugger (it was 23 and 40;
+  he is 78 tall). The burst fills that. To close it for good the belt's hitbox would have to get shorter, which changes the match.

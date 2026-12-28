@@ -5,7 +5,7 @@ import { FILMS, lasts, showing } from './films.js';
 import { fireMaterial } from './fire.js';
 import { REACH, glowMaterial, smokeMaterial, smokeUniforms } from './smoke.js';
 import { Scorches } from './scorch.js';
-import { glow, shockRing } from './textures.js';
+import { buckleBurst, glow, goldStar, hoop, shockRing } from './textures.js';
 
 const vertex = `
   attribute vec3 iPos;
@@ -39,6 +39,9 @@ const sparkMaterial = (THREE, map) => new THREE.ShaderMaterial({
   uniforms: { map: { value: map } }, vertexShader: vertex, fragmentShader: fragment, transparent: true, depthWrite: false,
   blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
 });
+
+/** The same, but solid: it covers what is behind it. */
+const solidMaterial = (THREE, map) => Object.assign(sparkMaterial(THREE, map), { blendDst: THREE.OneMinusSrcAlphaFactor });
 
 /** One draw call's worth of them. `more`: attributes it has besides, { name: numbers to each }. */
 class Sheet {
@@ -243,6 +246,11 @@ export class Particles {
     this.light = new Sheet(THREE, this.haze, glowMaterial(THREE, mats.glow, this.shared), 900, 6);
     this.burst = new Sheet(THREE, this.haze, glowMaterial(THREE, mats.burst, this.shared), 24, 6);
     this.spark = new Sheet(THREE, scene, sparkMaterial(THREE, glow(THREE, 0.55)), 700, 6);
+    // Off Chud's belt buckle: what bursts out of it, the hoop round that, and little stars.
+    this.spear = new Sheet(THREE, scene, sparkMaterial(THREE, buckleBurst(THREE)), 8, 6.1);
+    this.spear.mesh.geometry.translate(0.25, 0, 0); // (it grows out of the point it bursts from)
+    this.hoops = new Sheet(THREE, scene, sparkMaterial(THREE, hoop(THREE)), 8, 6.1);
+    this.stars = new Sheet(THREE, scene, solidMaterial(THREE, goldStar(THREE)), 60, 6.2);
     const colour = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
     this.colours = {
       dust: colour(0xd8c4ae),
@@ -256,6 +264,9 @@ export class Particles {
       white: colour(0xfff2d8, 2.6),
       spark: colour(0xffd070, 3.5),
       gold: colour(0xffc850, 6),
+      star: colour(0xffffff, 1.15),
+      hoop: colour(0xfff2cc, 2.4),
+      blaze: colour(0xffeec4, 1.7),
       amber: colour(0xff8a28, 3),
       blue: colour(0x7ec8ff, 2.6),
       smoke: colour(0xfff3e4, 1.15), // off a body in flight
@@ -285,7 +296,7 @@ export class Particles {
   }
 
   sheets() {
-    return [this.smoke, this.shows, this.light, this.burst, this.spark];
+    return [this.smoke, this.shows, this.light, this.burst, this.spark, this.spear, this.hoops, this.stars];
   }
 
   emit(sheet, o) {
@@ -521,6 +532,31 @@ export class Particles {
       if (k > 0.9) this.emit(this.light, { x, y, z: 40, from: 16 * k, to: 5, long: 13, rot: 0, spin: 0, life: 7, color: look?.edge ?? this.colours.spark, alpha: 0.5, rise: 0.5, fade: 1 });
     }
     this.lampAt(x, y, 70 + 300 * k, { color: look?.edge ?? this.colours.spark, keep: 0.8 });
+  }
+
+  /**
+   * The star on Chud's belt landing a clean one, from (x, y) on along `dir`: a jagged burst with a long spear to it,
+   * a hoop of golden light driven off through it, and little stars.
+   */
+  buckle(x, y, dir, k) {
+    const c = this.colours;
+    const [cos, sin] = [Math.cos(dir), Math.sin(dir)];
+    const at = (ahead, z = 40) => ({ x: x + cos * ahead, y: y + sin * ahead, z, rot: dir, spin: 0 });
+    this.emit(this.spear, { ...at(1), from: 80, to: 130 + 54 * k, life: 12, color: c.blaze, rise: 0.5, hold: 0.35 });
+    this.emit(this.hoops, { ...at(10, 44), vx: cos * 4.2, vy: sin * 4.2, drag: 0.86, from: 26, to: 98 + 24 * k, long: 0.3, life: 17, color: c.hoop, rise: 0.5, hold: 0.35 });
+    this.sparks(x + cos * 10, y + sin * 10, Math.round(10 + 14 * k), 8 + 9 * k, { dir, spread: 0.8, size: 4.2, color: c.gold });
+    this.play('jet', x - cos * 6, y - sin * 6, { size: 70 + 95 * k, dir, heat: 0, color: c.dust, alpha: 0.1 + 0.11 * k, pace: 3, since: 4, z: -34, life: 17, hold: 0.2 });
+    // Three big ones, one of them high and one low, and a scatter of small.
+    for (let i = 0; i < 9 + 3 * k; i++) {
+      const big = i < 3;
+      const a = dir + (big ? [0.62, -0.5, 0.12][i] * Math.sign(cos || 1) + rand(-0.12, 0.12) : rand(-1, 1));
+      const s = big ? rand(9, 12) : rand(5, 14);
+      this.emit(this.stars, {
+        x: x + Math.cos(a) * 16, y: y + Math.sin(a) * 16, z: rand(46, 54), vx: Math.cos(a) * s, vy: Math.sin(a) * s + 1, vz: rand(-0.3, 0.6),
+        from: big ? 11 : 5, to: big ? rand(19, 24) : rand(8, 13), life: big ? rand(40, 50) : rand(24, 40), color: c.star, drag: 0.9, gravity: 0.17, rot: rand(-0.4, 0.4), spin: rand(-0.13, 0.13), rise: 1, hold: 0.6, dwindles: true,
+      });
+    }
+    this.lampAt(x + cos * 16, y + sin * 16, 70 + 300 * k, { color: c.hoop, z: 60, keep: 0.84 });
   }
 
   /** The blow lets go of whoever it hit: a cloud where they were, thrown back the way they came. */

@@ -121,6 +121,7 @@ js/grapple3d.js Grapple: a held, thrown or limp fighter's floppy body and the ha
 js/grapplemoves.js GRAPPLES: how each hold, pummel and throw carries the body and where the hands hold it (pure)
 js/roll.js     rolled: no limb or fist flips over about its own length in one step (handreach.js, ragdoll3.js; cosmetic)
 js/ragdoll3.js  Ragdoll3: the verlet floppy body that drives a skinned model; grapple3d.js only
+js/chudprops.js  ChudProps: his wink and the star that swells out of his belt buckle, both for the hip thrust (cosmetic); models3d.js only
 js/juiceanim.js  JuiceAnimator: the Animator made heavy (stance, waddle, springs, ledge reach) (pure, cosmetic)
 js/juicemoves.js Juice Boy's hand-set key poses per move (pure)
 js/juicegauge.js JuiceGauge: the juice strip, the cap and the juice sprays on his model; render3d.js only

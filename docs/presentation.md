@@ -242,6 +242,14 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   (js/chudclips.js, `assets/chud-clips.json`: Quaternius CC0 for run, jog and jab, Mixamo for the rest),
   blended over the procedural pose; an attack's clip is warped so its strike is on the first active frame
   (`MOVE_CLIPS`), and the ragdoll, ledge, grab and roll still win.
+  js/chudprops.js (`ChudProps`) is what his mesh can't do by itself, all of it for the forward air (the flying hip thrust,
+  `TRACKS.fair`) and all of it gone in any other move: a **wink** and a **gold star** that swells out of his belt buckle on a
+  spring. When: `winking` and `starring` in js/chudmoves.js, off the move's own timing. There is no rig in his face, but eyes,
+  lashes, brows and mouth are pieces laid on whole skin, so `winked` moves their corners: the near eye shuts to a line, its
+  brow slants, the far brow goes up, the mouth widens, and the head comes round to the camera with its chin up (`LOOK`).
+  Each Chud has corners of his own, so two of them don't wink together. The star (`starShape`, two tones of gold that glow a
+  little by themselves) is turned to the camera, which is always on his right. Its front (`buckle`) is what the breakable
+  stages hang the move's trail and burst on.
 - **Juice Boy** (`assets/juiceboy.glb`, ~1.3 MB, 33k triangles): the jug is rigid on his chest, the
   face is on its front and `head` is the screw cap. He is animated as a heavy (js/juiceanim.js,
   `JuiceAnimator`): a wide low stance with slow breaths, a stamping waddle, softer springs, a squash

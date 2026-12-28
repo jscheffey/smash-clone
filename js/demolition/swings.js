@@ -24,6 +24,7 @@ export const TIPS = {
   kneeL: ['thighL', 'shinL'],
   head: ['chest', 'head'],
   body: ['hips', 'chest'],
+  belt: ['hips', 'belt'],
   bat: ['handR', 'bat'],
   sabre: ['handR', 'sabre'],
   flag: ['handR', 'flag'],
@@ -34,11 +35,11 @@ export const TIPS = {
 };
 /** Ends that are no joint of the model but part of something it holds (`model.extra`). */
 const HELD = {
-  bat: (x) => x.tip, sabre: (x) => x.tip, bow: (x) => x.tip, flag: (x) => x.top, bob: (x) => x.bob,
+  belt: (x) => x.buckle, bat: (x) => x.tip, sabre: (x) => x.tip, bow: (x) => x.tip, flag: (x) => x.top, bob: (x) => x.bob,
   moon: (x) => x.balls?.[0], otherMoon: (x) => x.balls?.[1],
 };
 
-/** What each attack hits with. A `body` leaves its streak through the world, not off a limb. */
+/** What each attack hits with. A `body` or a `belt` leaves its streak through the world, not off a limb. */
 export const HITS_WITH = {
   brawler: {
     jab: ['handR'],
@@ -46,7 +47,7 @@ export const HITS_WITH = {
     up: ['handR'],
     down: ['footR'],
     nair: ['footR', 'footL'],
-    fair: ['kneeR'],
+    fair: ['belt'],
     bair: ['footL'],
     uair: ['footR', 'footL'],
     dair: ['footR', 'footL'],
@@ -135,13 +136,16 @@ const LOOKS = {
   juiced: { edge: 0xffb060, body: 0xff2a1c, tail: 0x8c0a14, wet: 0 }, // the Slugger on the Juice
   hot: { edge: 0xfff2c0, body: 0xff7a14, tail: 0xb81e08, wet: 0 }, // Chud's super, once the arm is going round
   gold: { edge: 0xffffff, body: 0xffa416, tail: 0xd8400a, wet: 0 }, // and the Slugger's
+  star: { edge: 0xfffbe0, body: 0xffc93a, tail: 0xe8860e, wet: 0 }, // off Chud's belt buckle
 };
 /** Supers whose trail isn't in the fighter's own colours. */
 const BLAZING = { brawler: 'hot', slugger: 'gold' };
+/** Tips with a colour of their own, whoever's they are. */
+const OWN = { belt: 'star' };
 
 const SUB = 4; // times the limb is posed within one step
 const BEFORE = 5; // steps of the wind-up's end that count as the swing...
-const EARLY = { brawler: { super: 50 } }; // (an arm going round leaves one all along)
+const EARLY = { brawler: { super: 50, fair: 2 } }; // (an arm going round leaves one all along; hips drawn back leave none)
 const AFTER = 5; // ...and of the follow-through
 const SLOW = [5, 2.5]; // moving this far a step (wu) or less leaves nothing (a tap, a haymaker)...
 const FAST = [16, 10]; // ...and from here up, everything
@@ -149,7 +153,8 @@ const SECTIONS = 480; // cross-sections in the mesh, for everyone at once
 const ACROSS = [0, 0.18, 0.55, 1]; // vertices over each one, from the leading edge in
 const GLINT = 14; // steps before a big hit lands that it glints
 const GLINT_LIFE = 10;
-const BEHIND = 14; // wu: trails hang behind the fighters, never over them
+const BEHIND = 14; // wu: trails hang behind the fighters, never over them...
+const OVER = { z: 18, from: 1, to: 9 }; // ...but for the one off Chud's belt: a comet's tail over his near hip, that begins this far behind the star
 
 const vertex = `
   attribute vec4 iTrail; // along (wu), across (0 leading edge .. 1 inner), life left, strength
@@ -304,7 +309,9 @@ export class Swings {
     this.fighters.delete(id);
   }
 
-  lookOf(f, rig) {
+  /** The colours of what `f` throws, or of their tip `name` (one of TIPS) if it has some of its own. */
+  lookOf(f, rig, name = null) {
+    if (OWN[name]) return this.looks[OWN[name]];
     const art = looksLike(f.p);
     if (f.juiceFrames > 0) return this.looks.juiced;
     return this.looks[rig.alt ? `${art}Alt` : art] ?? this.looks.brawler;
@@ -407,23 +414,24 @@ export class Swings {
 
   open(f, rig, name, heavy) {
     const scale = rig.scale;
-    const own = this.lookOf(f, rig);
+    const own = this.lookOf(f, rig, name);
     const blaze = f.move.super && this.looks[BLAZING[looksLike(f.p)]];
-    const base = name === 'bat' ? 34 : name === 'sabre' || name === 'bob' ? 28 : name === 'bow' ? 16 : name === 'body' ? 46 : name === 'head' ? 54 : 21;
+    const base = name === 'bat' ? 34 : name === 'sabre' || name === 'bob' ? 28 : name === 'bow' ? 16 : name === 'body' ? 46 : name === 'head' ? 54 : name === 'belt' ? 15 : 21;
     return {
       name,
       heavy,
       look: blaze ? { ...own, edge: own.edge.clone(), body: own.body.clone(), tail: own.tail.clone() } : own,
       blaze: blaze ? [own, blaze] : null,
       width: base * scale * (0.72 + 0.62 * heavy),
-      life: (name === 'body' ? 9 : 6) + 7 * heavy, // steps
+      life: (name === 'body' || name === 'belt' ? 9 : 6) + 7 * heavy, // steps
       slow: SLOW[0] + (SLOW[1] - SLOW[0]) * heavy,
       fast: FAST[0] + (FAST[1] - FAST[0]) * heavy,
       seed: Math.random() * 900,
       samples: [],
       live: true,
       reach: 1, // the limb's length on screen, at its longest
-      world: name === 'body',
+      world: name === 'body' || name === 'belt',
+      over: name === 'belt',
     };
   }
 
@@ -492,6 +500,7 @@ export class Swings {
         let prev = false;
         let start = 0; // how far along this stroke began
         const list = t.samples;
+        const tip = list[list.length - 1]?.along;
         for (let i = 0; i < list.length && n < SECTIONS; i++) {
           let p = list[i];
           if (p.t > s.now) {
@@ -510,7 +519,7 @@ export class Swings {
           const lc = Math.hypot(cx, cy);
           // Doubling back, from a wind-up into the swing, is not one stroke: leave a gap at the turn.
           const straight = la && lc ? smooth(0.1, 0.75, (ax * cx + ay * cy) / (la * lc)) : 1;
-          const strength = smooth(t.slow, t.fast, fast) * smooth(0, 0.18, left) * straight;
+          const strength = smooth(t.slow, t.fast, fast) * smooth(0, 0.18, left) * straight * (t.over ? smooth(OVER.from, OVER.to, tip - p.along) : 1);
           if (strength <= 0.01) {
             prev = false;
             continue;
@@ -518,11 +527,12 @@ export class Swings {
           // Pointed where it starts, and thinning as it goes.
           if (!prev) start = p.along;
           const w = t.width * (0.12 + 0.88 * smooth(-4, 34, p.along - start)) * (0.25 + 0.75 * smooth(0, 0.75, left)) * (0.55 + 0.45 * smooth(t.slow, 30, fast));
-          const c = section(b.rx - a.rx, b.ry - a.ry, p.bx, p.by, t.reach, w);
+          const limb = t.over ? 0 : 1; // (a belt is on no limb: a wake, whichever way it goes)
+          const c = section(b.rx - a.rx, b.ry - a.ry, p.bx * limb, p.by * limb, t.reach, w);
           // A limb's trail goes with the fighter; a body's is left hanging where it went.
           const x = t.world ? p.rx : p.rx + s.x;
           const y = t.world ? p.ry : p.ry + s.y;
-          const z = Math.min(p.z, 0) - BEHIND + p.out + (s.z ?? 0);
+          const z = (t.over ? OVER.z : Math.min(p.z, 0) - BEHIND) + p.out + (s.z ?? 0);
           for (let j = 0; j < rows; j++) {
             const v = ACROSS[j];
             const at = n * rows + j;
