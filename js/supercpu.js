@@ -63,13 +63,29 @@ const underWay = (world, self) =>
   world.fighters.some((f) => f !== self && f.move?.super) || (world.gadgets ?? []).some((g) => g.kind === 'siege' && !g.fired);
 
 /**
- * Is it worth it for `f`, 0 to 1? Nobody flies far who hasn't been hurt first, and there is only the one:
- * it keeps it until then, or until it won't be around for much longer itself.
+ * Is it worth it for `f`, 0 to 1? Nobody flies far who hasn't been hurt first, and there is only the one: it
+ * keeps it until then, or until it won't be around for much longer itself. But not for ever: the longer it has
+ * carried it about, the less it asks for.
  */
-const ripe = (p, self, f) => Math.min(1, Math.max(0, (f.percent - p.superFrom) / (p.superRipe - p.superFrom), (self.percent - 80) / 60));
+function ripe(brain, self, f) {
+  const { p } = brain;
+  const hurt = (f.percent - p.superFrom) / (p.superRipe - p.superFrom);
+  const carried = (brain.tick - brain.superSince - p.superKeep) / p.superItch;
+  return Math.min(1, Math.max(0, hurt, carried, (self.percent - 80) / 60));
+}
 
-/** Is this a moment for it? 0 (no) to 1 (what are you waiting for). */
-function moment(p, move, self, foes, main) {
+/** How many steps it takes `f` to get here and do something about it: out of what it is in, and then the way. */
+function away(self, f, floor) {
+  const there = whereIn(f, floor, open(f));
+  const [dx, dy] = [there.x - self.x, there.y - self.y];
+  return open(f) + Math.max(0, Math.sqrt(dx * dx + dy * dy) - 110) / f.p.runSpeed;
+}
+
+/**
+ * Is this a moment for it? 0 (no) to 1 (what are you waiting for). Two kinds: somebody who can't get away from it,
+ * and a `lead`, time to get it going before anybody can be here. With one opponent there is mostly only the second.
+ */
+function moment(brain, move, self, foes, main) {
   const near = (d, up = 90) => foes.filter((f) => Math.abs(f.x - self.x) < d && Math.abs(f.y - self.y) < up);
   // Somebody who can't help being about there, `n` steps from now.
   const sure = (f, n, d) => {
@@ -78,27 +94,35 @@ function moment(p, move, self, foes, main) {
     return Math.abs(there.x - self.x) < d && Math.abs(there.y - self.y) < 50;
   };
   const coming = (f) => (self.x - f.x) * f.vx > 0 && Math.abs(f.vx) > 3;
+  const lead = Math.min(...foes.map((f) => away(self, f, main.top)));
+  // On the ledge, or on the way back to it with nothing underneath: there is only the one way up.
+  const below = (f) => f.state === 'ledge' || (!f.grounded && !brain.stage.solids.some((s) => f.x > s.left && f.x < s.right && s.top >= f.y));
   let good = 0;
-  const at = (k, ...them) => (good = Math.max(good, k * Math.max(...them.map((f) => ripe(p, self, f)))));
+  const at = (k, ...them) => (good = Math.max(good, k * Math.max(...them.map((f) => ripe(brain, self, f)))));
   if (move.turnsUntil) {
-    // Somebody within a step of him who isn't going anywhere, or is looking the other way.
+    // Somebody within a step of him who isn't going anywhere, or is looking the other way, or trusts a shield.
     for (const f of foes) if (sure(f, 50, 170)) at(1, f);
     for (const f of near(220, 40)) at(busy(f, self, foes) ? 0.35 : coming(f) ? 0.12 : 0, f);
+    for (const f of near(170, 130)) if (f.state === 'shield' || f.state === 'ledge') at(0.6, f);
+    if (lead > 30) for (const f of near(450, 400)) at(0.3, f);
   } else if (move.aloft) {
     if (near(90).some((f) => f.state === 'attack')) return 0;
     for (const f of foes) {
       const crowd = foes.filter((o) => o !== f && Math.abs(o.x - f.x) < 170 && Math.abs(o.y - f.y) < 120);
-      at(sure(f, 66, 420) ? 0.9 : crowd.length ? 0.3 : 0.05, f, ...crowd);
+      at(sure(f, 66, 420) ? 0.9 : crowd.length ? 0.3 : lead > 20 ? 0.3 : 0.05, f, ...crowd);
     }
   } else if (move.wait) {
     if (near(80).length) return 0;
     for (const f of foes) if (sure(f, 40, 190)) at(1, f);
     for (const f of near(280, 70)) at(coming(f) ? 0.4 : 0, f);
+    if (lead > move.wait.at) for (const f of near(340, 400)) at(below(f) ? 0.6 : 0.3, f);
   } else if (move.deploy) {
     if (near(130).length === 0) for (const f of near(560)) at(0.3, f);
+    if (lead > move.deploy.frame) for (const f of near(560, 400)) at(0.5, f);
   } else if (move.box) {
     const about = near(230);
     if (about.length && near(95).length === 0) at(about.length > 1 ? 0.7 : 0.3, ...about);
+    if (lead > move.box.at) for (const f of near(420, 400)) at(0.3, f);
   }
   return good;
 }
@@ -106,12 +130,17 @@ function moment(p, move, self, foes, main) {
 /** Its super, now? Presses both buttons, the way it wants to face, and returns true. */
 export function chooseSuper(brain, self, main, want) {
   const { p, world } = brain;
+  if (brain.superLife !== self.stocks) {
+    brain.superLife = self.stocks;
+    brain.superSince = brain.tick;
+  }
   if (!(self.superLeft > 0) || !self.grounded || !STANDING.has(self.state) || self.carry || self.lugs) return false;
   if (brain.tick % p.thinkEvery !== 0 || brain.held.attack || brain.held.special || !world?.fighters || underWay(world, self)) return false;
   const move = self.moves[self.moveIdFor('super')];
   const foes = foesOf(brain, self).filter((f) => !(f.invincible > 40));
-  const good = moment(p, move, self, foes, main) * p.superChance;
-  const whim = p.superWhim * Math.max(0, ...foes.map((f) => ripe(p, self, f)));
+  // (One opponent leaves fewer openings than three, and there is no crowd to wait for: so it is quicker to take one.)
+  const good = moment(brain, move, self, foes, main) * p.superChance * (foes.length === 1 ? p.superDuel : 1);
+  const whim = p.superWhim * Math.max(0, ...foes.map((f) => ripe(brain, self, f)));
   if (random(brain) >= (good || whim)) return false;
   const nearest = foes.sort((a, b) => Math.abs(a.x - self.x) - Math.abs(b.x - self.x))[0];
   hold(want);
@@ -270,6 +299,28 @@ function fromUnder(brain, self, f, main, want) {
   return true;
 }
 
+/** Can his strong to the side reach this gun from `d` away, to knock it round? */
+function reaches(self, g, d) {
+  const [hb] = self.moves[self.moveIdFor('side')].hitboxes;
+  return d < Math.abs(hb.x) + hb.w / 2 + g.w / 2 - 14;
+}
+
+/**
+ * His own gun, and most of them have gone round behind it, where he is and it can't hurt them: so he goes past it,
+ * into the way of it, and knocks it round at them, if it gives him the time. True if that is what he is doing.
+ */
+function turnIt(brain, self, g, main, want) {
+  const about = foesOf(brain, self).filter((f) => !(f.invincible > 30) && Math.abs(f.y - self.y) < 200 && Math.abs(f.x - g.x) < 700);
+  const ahead = about.filter((f) => (f.x - g.x) * g.facing > 0).length;
+  const there = g.x + g.facing * 90;
+  if (about.length <= ahead * 2 || there < main.left || there > main.right) return false;
+  const past = (self.x - g.x) * g.facing;
+  hold(want);
+  want.dirX = past < 50 ? g.facing : -g.facing;
+  want.attack = past >= 50 && reaches(self, g, past) && brain.cooldown === 0;
+  return true;
+}
+
 /** The siege gun: knock it round if it points this way, be in the air when it goes off, and not behind it. */
 function dodgeSiege(brain, self, main, want) {
   const { p, world } = brain;
@@ -281,15 +332,18 @@ function dodgeSiege(brain, self, main, want) {
     if (g.age < p.reactionFrames + 30 || (g.owner !== self.id && !heeds(brain, key))) continue; // (his own he knows about)
     const note = noteOf(brain, key);
     const shaking = g.fuse <= GADGETS.siege.warn - p.reactionFrames;
+    if (g.owner === self.id && !shaking && note.brave < p.cannonChance && turnIt(brain, self, g, main, want)) {
+      brain.urgent = true;
+      return want;
+    }
     if (dx * g.facing > 0) {
       if (shaking) {
         hold(want);
         want.jump = want.holdJump = true;
       } else if (note.brave < p.cannonChance && d < 420) {
         // Round it goes, and it is somebody else's worry.
-        const { hitboxes: [hb] } = self.moves[self.moveIdFor('side')];
         hold(want);
-        if (d < Math.abs(hb.x) + hb.w / 2 + g.w / 2 - 14) want.attack = brain.cooldown === 0;
+        want.attack = reaches(self, g, d) && brain.cooldown === 0;
         want.dirX = -Math.sign(dx);
       } else continue;
     } else if (d < 200 && (shaking || d < 160)) leave(self, main, Math.sign(dx) || -g.facing, want);

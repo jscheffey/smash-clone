@@ -57,7 +57,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 14,
+  protocol: 15,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -3713,12 +3713,17 @@ export const CPU = {
   // Supers (supercpu.js): on think steps, at a moment that suits its own (somebody down or dizzy near
   // Chud, a crowd for Juice Boy...), it goes for it with superChance × how good a moment it is, and at any
   // other time with superWhim; both × how hurt they are, from nothing at superFrom percent to all of it at
-  // superRipe, so that it isn't wasted on somebody it can't knock out. Somebody else's it sees coming, and
-  // gets out of the way of, with superHeed. Its aim is up to superSlip wu off, and its timing a third of
-  // that in frames.
+  // superRipe, so that it isn't wasted on somebody it can't knock out. But it doesn't die with it unused
+  // either: from superKeep steps into a life it cares less and less how hurt they are, and superItch
+  // steps later not at all. With only one opponent left it is superDuel times as quick to take a moment, for
+  // there are fewer of them. Somebody else's it sees coming, and gets out of the way of, with superHeed. Its
+  // aim is up to superSlip wu off, and its timing a third of that in frames.
   superChance: 0.5,
   superFrom: 25,
   superRipe: 70,
+  superKeep: 360,
+  superItch: 480,
+  superDuel: 3,
   superWhim: 0.002,
   superHeed: 0.6,
   superSlip: 45,
@@ -3759,7 +3764,7 @@ export const CPU_LEVELS = {
     flailChance: 0.2,
     dashChance: 0.05,
     ballDodgeChance: 0.5,
-    superChance: 0.12,
+    superChance: 0.3,
     superFrom: 0,
     superRipe: 60,
     superWhim: 0.004,

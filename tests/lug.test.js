@@ -206,7 +206,7 @@ test('CPUs do it now and then, on both stages, and nobody is left hanging', () =
 
 test('online with lag and loss, both screens end the same', () => {
   const start = {
-    n: 1, seed: 20, pace: 'slower', level: 'normal',
+    n: 1, seed: 24, pace: 'slower', level: 'normal',
     players: [{ seat: 0, character: 'brawler' }, { seat: 1, character: 'kettle' }, { seat: null, character: 'slugger' }, { seat: null, character: 'napoleon' }],
   };
   const games = [onlineSiteGame(start), onlineSiteGame(start)];

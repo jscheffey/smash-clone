@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { airportGame } from '../js/airport/match.js';
-import { CHARACTERS, CPU, GADGETS, MECHANICS, PROJECTILES, ROSTER } from '../js/config.js';
+import { CHARACTERS, CPU, CPU_LEVEL_NAMES, GADGETS, MATCH, MECHANICS, PROJECTILES, ROSTER, cpuParams } from '../js/config.js';
+import { CpuController } from '../js/cpu.js';
 import { siteGame } from '../js/demolition/match.js';
 import { SITE } from '../js/demolition/site.js';
 import { Game } from '../js/game.js';
@@ -512,24 +513,97 @@ test('CPUs go for theirs, all five of them, and don\'t always land it', () => {
   assert.ok(seen.some((e) => e.type === 'boxblast' && !e.bad), 'somebody let go of the box in time');
 });
 
-test('a CPU keeps its own until somebody is hurt enough to be knocked out by it', () => {
-  let used = 0;
+test('a CPU keeps its own until somebody is hurt enough to be knocked out by it, but not for ever', () => {
+  let ripe = 0;
+  let waited = 0;
   for (let seed = 1; seed <= 6; seed++) {
     const lineup = HAVE_ONE.filter((_, i) => i !== seed % 5).map((character) => ({ kind: 'cpu', character }));
     const game = siteGame({ lineup, seed, pace: 'slower' });
+    const lives = game.fighters.map((f) => ({ stocks: f.stocks, since: 0 }));
     while (game.phase !== 'over' && game.frame < 3000) {
       const hurt = game.fighters.map((f) => f.percent); // as it was when they made up their minds
       game.step([]);
+      game.fighters.forEach((f, i) => {
+        if (f.stocks !== lives[i].stocks) lives[i] = { stocks: f.stocks, since: game.frame };
+      });
       for (const e of game.events) {
         if (e.type !== 'attack' || e.move !== 'super') continue;
-        used++;
         const me = game.fighters.findIndex((f) => f.id === e.id);
         const others = hurt.filter((_, i) => i !== me);
-        assert.ok(Math.max(...others) >= CPU.superFrom || hurt[me] >= 80, `seed ${seed}, ${e.id} at step ${game.frame}: ${hurt.map(Math.round)}`);
+        if (Math.max(...others) >= CPU.superFrom || hurt[me] >= 80) ripe++;
+        else {
+          waited++;
+          assert.ok(game.frame - lives[me].since > CPU.superKeep, `seed ${seed}, ${e.id} at step ${game.frame}: ${hurt.map(Math.round)}`);
+        }
       }
     }
   }
-  assert.ok(used >= 12, `${used} of them`);
+  assert.ok(ripe >= 12 && ripe > waited * 4, `${ripe} at somebody hurt, ${waited} for want of anybody`);
+});
+
+/**
+ * Matches with a person in them, `people` in all: how many of their CPUs' supers went off in each. (The person is
+ * a CPU's head on their shoulders, with no thought of a super.)
+ */
+function against(place, people, level, seeds) {
+  return seeds.map((seed) => {
+    const cast = Array.from({ length: people }, (_, i) => HAVE_ONE[(seed + i) % 5]);
+    const lineup = cast.map((character, i) => ({ kind: i ? 'cpu' : 'player', character, level }));
+    const game =
+      place === 'classic'
+        ? new Game({ lineup, cpuSeed: seed, stage: seed % 2 ? 'arena' : 'construction', stocks: MATCH.stocks, squeezeStart: MATCH.squeezeStart, squeezeFrames: MATCH.squeezeFrames, squeezeMin: MATCH.squeezeMin, squeezeLaunch: MATCH.squeezeLaunch })
+        : { site: siteGame, airport: airportGame }[place]({ lineup, seed, pace: 'slower' });
+    const [me] = game.fighters;
+    const head = new CpuController({ params: { ...cpuParams('normal'), superChance: 0, superWhim: 0 }, seed: seed * 31 });
+    let off = 0;
+    while (game.phase !== 'over' && game.frame < 9000) {
+      const up = game.phase === 'play' && !me.out;
+      game.step([up ? head.think(me, head.pickTarget(me, game.fighters), game.stage, game) : NO_INPUT]);
+      off += game.events.filter((e) => e.type === 'super' && e.id !== me.id).length;
+    }
+    return off;
+  });
+}
+
+test('they use them on a person too, one on one as well as four at a time, on every stage and at every level', () => {
+  const seeds = [1, 2, 3, 4, 5];
+  const sum = (list) => list.reduce((a, b) => a + b, 0);
+  for (const [place, people, least] of [['site', 2, 6], ['airport', 2, 5], ['classic', 2, 4], ['site', 4, 15]]) {
+    const off = against(place, people, 'normal', seeds);
+    assert.ok(sum(off) >= least && off.filter((n) => n === 0).length <= 1, `${place}, ${people}: ${off}`);
+  }
+  for (const level of CPU_LEVEL_NAMES) {
+    const off = against('site', 2, level, [6, 7, 8, 9, 10]);
+    assert.ok(sum(off) >= 4, `${level}: ${off}`);
+  }
+});
+
+test('Napoleon goes round his own gun and knocks it back at whoever has got behind it', () => {
+  let turned = 0;
+  let hit = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const game = new Game({ characters: ['brawler', 'napoleon'], opponent: 'cpu', stocks: 2, cpuSeed: seed, cpu: { ...cpuParams('normal'), cannonChance: 1 } });
+    while (game.phase === 'countdown') game.step([]);
+    const [o, f] = game.fighters;
+    const floor = game.stage.byId.main;
+    f.placeOnGround(0, floor);
+    f.facing = 1;
+    assert.ok(f.startAttack('super', 'special'));
+    o.placeOnGround(-260, floor);
+    for (let i = 0; i < 70; i++) game.step([]);
+    const [gun] = game.gadgets.filter((g) => g.kind === 'siege');
+    gun.fuse = 90;
+    for (let i = 0; i < 160 && !(gun.facing < 0); i++) game.step([]);
+    if (gun.facing > 0) continue;
+    assert.equal(gun.aimedBy, f.id);
+    turned++;
+    for (let i = 0; i < 60; i++) {
+      game.step([]);
+      if (game.events.some((e) => e.type === 'hit' && e.id === o.id && e.super && e.by === f.id)) hit++;
+    }
+  }
+  assert.ok(turned >= 8, `${turned} of 12`);
+  assert.ok(hit >= 4, `${hit} of ${turned}`);
 });
 
 test('a hard CPU gets out from under Juice Boy more often than an easy one', () => {

@@ -55,16 +55,20 @@ The beams hung over the middle of the Demolition Site are left alone by all that
 (`behind`, site.js; `overhead`, passing.js, draws it going by in front of them). They take three slabs with them,
 and at first that was the middle of the stage gone early on in half the matches, and no portable toilet.
 
-## The CPUs (supercpu.js; `CPU.superChance`, `superWhim`, `superFrom`, `superRipe`, `superHeed`, `superSlip`)
+## The CPUs (supercpu.js; `CPU.super…` in config.js)
 
-- **Their own:** on think steps, if the moment suits it (`moment`: somebody down or dizzy near Chud, a crowd for Juice Boy
-  and the Professor, somebody coming at the Slugger, room for the gun), with `superChance` × how good it is, and otherwise
-  with `superWhim`. Both × `ripe`: how hurt the ones it is meant for are, from nothing at 25% to all of it at 70%. (Without that
-  the first of a match went off after about 6 s and a sixth of knockouts were by a super; now after about 15 s, and a quarter.) Near its own end it
-  stops being choosy; an easy one never was. Never while somebody else is at it: one at a time.
+- **Their own:** on think steps, if the moment suits it, with `superChance` × how good it is, and otherwise with `superWhim`.
+  `moment` knows two kinds. Somebody who can't get away from it: down or dizzy near Chud, a crowd for Juice Boy and the Professor,
+  somebody coming at the Slugger, room for the gun. Or a `lead`: enough time to get it going before anybody can be here (`away`),
+  and then it is they who have to come. Against one opponent there is mostly only the second, and few of those, so it is
+  `superDuel` times as quick to take one. Never while somebody else is at it: one at a time.
+- **Saving it** (`ripe`): both × how hurt the ones it is meant for are, from nothing at `superFrom` percent to all of it at
+  `superRipe`, or it is gone in the first seconds, on people it can't knock out. Near its own end it stops being choosy; and
+  from `superKeep` steps into a life it cares less and less, and `superItch` later not at all, or it dies with it unused.
 - **Doing it:** Chud turns with them, Juice Boy steers for the spot worth most with floor under it, the Slugger
-  presses as they come onto the end of the bat, the Professor lets go once enough are inside or his nerve goes. All of it is off by
-  up to `superSlip`.
+  presses as they come onto the end of the bat, the Professor lets go once enough are inside or his nerve goes. Once most of
+  them have got behind his gun, Napoleon may go past it, into the way of it, and knock it round at them (`turnIt`). All of it is
+  off by up to `superSlip`.
 - **Other people's:** it heeds one with `superHeed` (easy 0.3, normal 0.6, hard 0.85), late as with everything it sees: walks away or
   rolls, out from under the shadow, over the ball, and turns the gun round if it is brave.
 - `brain.urgent` tells the stages' own rules (turns, props, holes) to keep out of it for that step.
@@ -95,14 +99,32 @@ with no clipping. The pad (rumble.js) has the heartbeat, the ticking, and whatev
 `node tools/supers.js [site|airport|classic] [n] [seed]` plays CPU matches and prints wins, how often each super is tried, goes
 off, lands and knocks somebody out. 200 matches each, four normal CPUs, seeds from 201 (a win share of 25% is even):
 
-| | Length (before) | Knockouts by a super | Wins: Chud / Juice Boy / Slugger / Napoleon / Professor |
+| | Length (without supers) | Knockouts by a super | Wins: Chud / Juice Boy / Slugger / Napoleon / Professor |
 |---|---|---|---|
-| Demolition Site | 77 s (81) | 24% | 20 / 32 / 28 / 19 / 26% |
-| Airport (600 matches) | 75 s (78) | 17% | 21 / 27 / 30 / 22 / 25% (before: 20 / 27 / 36 / 17 / 26%) |
-| Classic | 56 s (57) | 8% | 22 / 19 / 30 / 27 / 22% (Pip 37, Looksmaxxer 18) |
+| Demolition Site | 76 s (81) | 23% | 20 / 32 / 26 / 26 / 22% |
+| Airport (600 matches) | 73 s (78) | 22% | 19 / 26 / 31 / 25 / 24% (without: 20 / 27 / 36 / 17 / 26%) |
+| Classic | 56 s (57) | 12% | 24 / 20 / 25 / 32 / 18% (Pip 39, Looksmaxxer 17) |
 
-On the Demolition Site five go off a match and three land, the first after about 15 s. The Gauntlet is as hard as it was (33% of
-runs cleared, 35% before).
+On the Demolition Site six go off a match and three or four land, the first after about 10 s. The Gauntlet is as hard as it was
+(32% of runs cleared, 35% without).
+
+`node tools/superuse.js [n] [seed] [level] [person]` is about the matches people play: somebody as good as a CPU, but with no super of
+their own, in the first place. John, the day after they went live: "The CPUs don't use the supers". Right: they had only ever been
+measured four at a time among themselves, and one on one they hardly did. 100 matches of each kind, normal CPUs, before and since:
+
+| | CPU supers a match | Matches without one | Lives it was used in | First one after |
+|---|---|---|---|---|
+| Demolition Site, one on one | 0.7 → 1.7 | 39 → 0% | 38 → 89% | 29 → 13 s |
+| Demolition Site, four | 3.7 → 4.7 | 0 → 0% | 62 → 79% | 17 → 11 s |
+| Airport, one on one | 0.5 → 1.5 | 59 → 3% | 24 → 80% | 29 → 16 s |
+| Airport, four | 2.6 → 4.3 | 3 → 0% | 44 → 72% | 20 → 12 s |
+| Classic, one on one | 0.2 → 1.3 | 80 → 8% | 11 → 68% | 20 → 17 s |
+| Classic, four | 1.1 → 2.0 | 29 → 9% | 26 → 47% | 18 → 16 s |
+| The Gauntlet | 0.4 → 1.7 | 64 → 5% | 20 → 77% | 26 → 12 s |
+
+(Only matches with somebody who has one count; Pip and the Looksmaxxer don't.) About two in five land on a lone opponent. The person wins
+about as often as before: 54% one on one on the Demolition Site, from 65%, and within 8 points everywhere else, either way. Easy CPUs
+use them nearly as often, hard ones as often.
 
 ## Not checked
 
