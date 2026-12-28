@@ -55,11 +55,13 @@ The beams hung over the middle of the Demolition Site are left alone by all that
 (`behind`, site.js; `overhead`, passing.js, draws it going by in front of them). They take three slabs with them,
 and at first that was the middle of the stage gone within 15 s in half the matches, and no portable toilet.
 
-## The CPUs (supercpu.js; `CPU.superChance`, `superWhim`, `superHeed`, `superSlip`)
+## The CPUs (supercpu.js; `CPU.superChance`, `superWhim`, `superFrom`, `superRipe`, `superHeed`, `superSlip`)
 
 - **Their own:** on think steps, if the moment suits it (`moment`: somebody down or dizzy near Chud, a crowd for Juice Boy
   and the Professor, somebody coming at the Slugger, room for the gun), with `superChance` × how good it is, and otherwise
-  with `superWhim`. Never while somebody else is at it: one at a time.
+  with `superWhim`. Both × `ripe`: how hurt the ones it is meant for are, from nothing at 25% to all of it at 70%. (Without that
+  the first of a match went off after about 6 s, on people it could not knock out; now after about 15.) Near its own end it
+  stops being choosy; an easy one never was. Never while somebody else is at it: one at a time.
 - **Doing it:** Chud turns with them, Juice Boy steers for the spot worth most with floor under it, the Slugger
   presses as they come onto the end of the bat, the Professor lets go once enough are inside or his nerve goes. All of it is off by
   up to `superSlip`.
@@ -95,11 +97,12 @@ off, lands and knocks somebody out. 200 matches each, four normal CPUs, seeds fr
 
 | | Length (before) | Knockouts by a super | Wins: Chud / Juice Boy / Slugger / Napoleon / Professor |
 |---|---|---|---|
-| Demolition Site | 75 s (81) | 17% | 18 / 26 / 30 / 24 / 28% |
-| Airport | 73 s (78) | 18% | 24 / 28 / 29 / 23 / 23% |
-| Classic | 56 s (57) | 6% | 19 / 24 / 32 / 23 / 28% (Pip 41, Looksmaxxer 8) |
+| Demolition Site | 77 s (81) | 24% | 20 / 32 / 28 / 19 / 26% |
+| Airport (600 matches) | 75 s (78) | 17% | 21 / 27 / 30 / 22 / 25% (before: 20 / 27 / 36 / 17 / 26%) |
+| Classic | 56 s (57) | 8% | 22 / 19 / 30 / 27 / 22% (Pip 37, Looksmaxxer 18) |
 
-On the Demolition Site about six go off a match and three land. The Gauntlet is as hard as it was (35% cleared).
+On the Demolition Site five go off a match and three land, the first after about 15 s. The Gauntlet is as hard as it was (33% of
+runs cleared, 35% before).
 
 ## Not checked
 

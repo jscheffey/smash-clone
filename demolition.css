@@ -151,6 +151,7 @@ body.demolition { background: #14111f; font-family: var(--font); }
   justify-content: space-between;
   align-items: center;
   column-gap: 16px;
+  width: auto; /* (not the 2D select's) */
   min-width: clamp(210px, 34vmin, 320px);
   padding: 7px 16px 7px calc(var(--face) + 22px);
   background: linear-gradient(180deg, rgba(34, 28, 54, 0.93), rgba(17, 13, 28, 0.96));
@@ -182,11 +183,15 @@ body.demolition { background: #14111f; font-family: var(--font); }
 
 /* Three or four fighters: a slim row along the bottom edge. */
 #hud .cards.crowd { justify-content: center; bottom: calc(8px + var(--safe-bottom)); gap: clamp(8px, 1.6vw, 24px); }
-#hud .crowd .card { --face: clamp(38px, 8.4vmin, 74px); column-gap: 10px; min-width: clamp(148px, 29vmin, 250px); padding: 3px 12px 3px calc(var(--face) + 14px); border-bottom-width: 3px; }
+#hud .crowd .card { --face: clamp(38px, 8.4vmin, 74px); column-gap: 7px; min-width: clamp(148px, 29vmin, 250px); padding: 3px 12px 3px calc(var(--face) + 14px); border-bottom-width: 3px; }
 #hud .crowd .card .face { left: 6px; }
 #hud .crowd .percent { font-size: clamp(22px, 5vmin, 40px); }
 #hud .crowd .pip { width: 9px; height: 9px; }
-#hud .crowd .star { width: 18px; height: 18px; }
+#hud .crowd .star { width: 17px; height: 17px; margin-right: 0; }
+/* In a small window there is no room for it beside the lives: on the corner of the face, as on a phone. */
+@media (max-height: 690px), (max-width: 690px) {
+  #hud .crowd .star { position: absolute; left: 0; top: 1px; width: 15px; height: 15px; margin: 0; }
+}
 
 /* A small marker over each head, with a word only for people. */
 #hud .tag {
@@ -245,7 +250,7 @@ body.touch #hud .crowd .name { font-size: 10px; letter-spacing: 0.04em; }
 body.touch #hud .crowd .label { display: none; }
 body.touch #hud .crowd .percent { font-size: 20px; }
 body.touch #hud .crowd .pip { width: 6px; height: 6px; }
-body.touch #hud .crowd .star { position: absolute; left: 0; top: 1px; width: 15px; height: 15px; margin: 0; } /* (no room beside the lives: on the corner of the face) */
+body.touch #hud .crowd .star { position: absolute; left: 0; top: 1px; width: 15px; height: 15px; margin: 0; }
 body.touch #hud .crowd .stocks { gap: 3px; }
 /* The narrowest phones: smaller cards, clear of the menu button. */
 @media (max-width: 640px) {

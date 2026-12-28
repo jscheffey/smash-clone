@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { airportGame } from '../js/airport/match.js';
-import { CHARACTERS, GADGETS, MECHANICS, PROJECTILES, ROSTER } from '../js/config.js';
+import { CHARACTERS, CPU, GADGETS, MECHANICS, PROJECTILES, ROSTER } from '../js/config.js';
 import { siteGame } from '../js/demolition/match.js';
 import { SITE } from '../js/demolition/site.js';
 import { Game } from '../js/game.js';
@@ -510,6 +510,26 @@ test('CPUs go for theirs, all five of them, and don\'t always land it', () => {
   assert.ok(seen.some((e) => e.type === 'hit' && e.super));
   assert.ok(seen.some((e) => e.type === 'flop'), 'somebody swung at nothing');
   assert.ok(seen.some((e) => e.type === 'boxblast' && !e.bad), 'somebody let go of the box in time');
+});
+
+test('a CPU keeps its own until somebody is hurt enough to be knocked out by it', () => {
+  let used = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const lineup = HAVE_ONE.filter((_, i) => i !== seed % 5).map((character) => ({ kind: 'cpu', character }));
+    const game = siteGame({ lineup, seed, pace: 'slower' });
+    while (game.phase !== 'over' && game.frame < 3000) {
+      const hurt = game.fighters.map((f) => f.percent); // as it was when they made up their minds
+      game.step([]);
+      for (const e of game.events) {
+        if (e.type !== 'attack' || e.move !== 'super') continue;
+        used++;
+        const me = game.fighters.findIndex((f) => f.id === e.id);
+        const others = hurt.filter((_, i) => i !== me);
+        assert.ok(Math.max(...others) >= CPU.superFrom || hurt[me] >= 80, `seed ${seed}, ${e.id} at step ${game.frame}: ${hurt.map(Math.round)}`);
+      }
+    }
+  }
+  assert.ok(used >= 12, `${used} of them`);
 });
 
 test('a hard CPU gets out from under Juice Boy more often than an easy one', () => {

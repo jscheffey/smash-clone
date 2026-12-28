@@ -470,9 +470,9 @@ models have one each, one a life, on attack + special together; every mode and p
 `SITE_PROTOCOL` 19, the Airport's 13.
 - Read as: five different gambles, not five big punches. Chud commits, Juice Boy aims, the Slugger waits, Napoleon sets down
   something nobody controls, the Professor holds his nerve. No words on the screen: a star on the score card, a stance, a sound.
-- CPU matches of four are 5 or 6 s shorter (75 s at the site, 73 s at the Airport), and about one knockout in six is a super's.
+- CPU matches of four are 3 or 4 s shorter (77 s at the site, 75 s at the Airport). A super makes one knockout in four at the site, one
+  in six at the Airport. CPUs keep theirs until somebody is hurt enough to fly.
 - Found on the way: on their way down they cut the Demolition Site's hung beams loose, which took the middle of the floor out within 20 s in
   half the matches. They go by in front of them now.
-- In Classic duels a CPU Juice Boy hardly ever uses his (it waits for a crowd).
 - Unchecked: by hand, by ear, on a real controller, phone or graphics card. Whether the wind-ups are tense or just long is the
   first thing to ask.

@@ -364,7 +364,8 @@ lamp of their own from the front (`ownLight`, `LAMP`: a light in their material 
 and `marks.js` patch the same material after it, so each must leave the `#include` lines it finds in place.
 
 **Cards, markers and badges** (`Hud`, hud.js; both stages). Each score card is a solid plate with the
-fighter's face, which winces when they are hit. `Portraits` (portraits.js) takes each face once, before
+fighter's face, which winces when they are hit, and a star for this life's super ([supers.md](supers.md); in a small window or on a
+phone it sits on the corner of the face). A card grows with its numbers: nothing may stick out of it at 188% with two lives. `Portraits` (portraits.js) takes each face once, before
 the match shows, from the fighter's own model in the main scene (`ONLY`, a layer that only its camera
 sees), so there are no picture files and nothing new to build; a new fighter needs a line in `FACES`.
 A small triangle in the player's colour marks each head; only people get a word over it (You, P1). Whoever
