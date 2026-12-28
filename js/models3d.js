@@ -5,6 +5,7 @@
 import { Animator, CHUD_BODY } from './anim3d.js';
 import { CLIPS_URL, loadClips } from './chudclips.js';
 import { CHUD_MOVES, swollen } from './chudmoves.js';
+import { ChudProps } from './chudprops.js';
 import { JuiceAnimator } from './juiceanim.js';
 import { JuiceGauge } from './juicegauge.js';
 import { loadGlb } from './model3d.js';
@@ -23,9 +24,11 @@ export const MODELS_3D = {
     url: new URL('../assets/chud.glb', import.meta.url),
     clips: CLIPS_URL, // hand-animated run, guard, jab and more (chudclips.js)
     animator: () => new Animator({ body: CHUD_BODY, moves: CHUD_MOVES }),
+    attach: (THREE, model, opts) => new ChudProps(THREE, model, opts), // his wink, and the star of his buckle
     riseSpin: 0.7,
-    // The fist of his super.
     finish(model, world, c, f, alpha) {
+      model.extra.finish(world, alpha);
+      // The fist of his super.
       const move = f.state === 'attack' ? f.move : null;
       model.bones.handR.scale.setScalar(1 + 1.5 * swollen(move, f.stateFrame + (f.frozen || f.hitpause > 0 ? 0 : alpha)));
     },

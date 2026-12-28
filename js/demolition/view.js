@@ -31,7 +31,7 @@ import { SITE } from './site.js';
 import { Storm } from './rain.js';
 import { STEPS, pixelRatio } from './steady.js';
 import { SuperShow } from './supershow.js';
-import { Swings } from './swings.js';
+import { Swings, tipsFor } from './swings.js';
 import { RAIN, RAIN_TIME, createMaterials, outdoors } from './textures.js';
 import { warm } from './warm.js';
 import { buildWorld } from './world.js';
@@ -376,7 +376,11 @@ export class DemolitionView {
         const by = game.fighters.find((f) => f.id === e.by);
         const w = heft(e);
         const ours = this.ours(e.id, e.by);
-        p.impact(x, y, e.sweet ? e.strength + 7 : e.strength, dir, by && this.swings.lookOf(by, this.fighters.of(by, game)));
+        const rig = by && this.fighters.of(by, game);
+        // A clean one off Chud's belt buckle has a burst of its own, from the buckle on.
+        const belt = e.sweet && by && tipsFor(by).includes('belt') && this.swings.where(by, rig, 'belt');
+        if (belt) p.buckle(belt.x, belt.y, by.facing > 0 ? 0 : Math.PI, w);
+        else p.impact(x, y, e.sweet ? e.strength + 7 : e.strength, dir, by && this.swings.lookOf(by, rig));
         if (p.wet > 0.3) p.spray(x, y, Math.round((7 + 20 * w) * p.wet), 6 + 10 * w, { dir, spread: 0.9, z: 14 }); // (the rain out of their clothes)
         this.knock(Math.cos(dir), Math.sin(dir), (GIVE.tap + (GIVE.heaviest - GIVE.tap) * w) * ours);
         this.shake((0.05 + 0.4 * w) * ours, BLOWS_SHAKE);

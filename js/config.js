@@ -634,7 +634,7 @@ export const CHARACTERS = {
         angle: 40,
         launchDir: 'facing',
         hitboxes: [
-          { x: 30, y: -30, w: 30, h: 24, frames: [7, 10] },
+          { x: 30, y: -30, w: 30, h: 24, frames: [7, 10], sweet: true },
           { x: 10, y: -30, w: 34, h: 40, frames: [7, 12], damage: 6, baseKnockback: 4, knockbackGrowth: 0.05, angle: 50 },
         ],
         frames: 28,

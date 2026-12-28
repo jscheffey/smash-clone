@@ -429,6 +429,121 @@ export function glow(THREE, hard = 0.35) {
   return texture(THREE, c);
 }
 
+/** A little gold star: five points, each with a side in the light and one in the shade, and a dark edge to stand out by. */
+export function goldStar(THREE) {
+  const c = canvas(128, 128);
+  const ctx = c.getContext('2d');
+  const corner = (i) => {
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    const r = i % 2 ? 27 : 56;
+    return [64 + Math.cos(a) * r, 68 + Math.sin(a) * r];
+  };
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) ctx.lineTo(...corner(i));
+  ctx.closePath();
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = '#7a3c04';
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 10; i++) {
+    ctx.fillStyle = ctx.strokeStyle = i % 2 ? '#ffe88c' : '#f7a11a';
+    ctx.beginPath();
+    ctx.moveTo(64, 68);
+    ctx.lineTo(...corner(i));
+    ctx.lineTo(...corner(i + 1));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  return texture(THREE, c);
+}
+
+/** A hoop of light, sharp and white, with licks of flame flying off round it. */
+export function hoop(THREE) {
+  const c = canvas(512, 512);
+  const ctx = c.getContext('2d');
+  const R = seeded(5);
+  const g = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);
+  const [soft, hot] = ['255,214,130', '255,255,240'];
+  for (const [at, c, a] of [[0.56, soft, 0], [0.72, soft, 0.16], [0.775, hot, 0.55], [0.79, hot, 1], [0.83, hot, 1], [0.845, hot, 0.5], [0.9, soft, 0.12], [1, soft, 0]]) g.addColorStop(at, `rgba(${c},${a})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 15; i++) {
+    const from = (i / 15) * Math.PI * 2 + R() * 0.3;
+    const round = 0.35 + 0.6 * R();
+    const out = 8 + 34 * R() * (i % 3 ? 1 : -0.7);
+    ctx.strokeStyle = i % 2 ? 'rgba(255,240,190,0.9)' : 'rgba(255,196,84,0.9)';
+    for (let k = 0; k < 24; k++) {
+      const at = (q) => [256 + Math.cos(from + round * q) * (206 + out * q * q), 256 + Math.sin(from + round * q) * (206 + out * q * q)];
+      ctx.lineWidth = 0.6 + 6.5 * Math.sin(Math.PI * (k / 24) ** 0.6);
+      ctx.beginPath();
+      ctx.moveTo(...at(k / 24));
+      ctx.lineTo(...at((k + 1) / 24));
+      ctx.stroke();
+    }
+  }
+  return texture(THREE, c);
+}
+
+/** What bursts out of Chud's belt buckle, to the right, from a quarter of the way across: jagged flames, one long spear, and threads of lightning. */
+export function buckleBurst(THREE) {
+  const c = canvas(512, 512);
+  const ctx = c.getContext('2d');
+  const R = seeded(11);
+  const [X, Y] = [128, 256];
+  ctx.globalCompositeOperation = 'lighter';
+  const flame = (a, long, wide, color) => {
+    const g = ctx.createLinearGradient(0, 0, long, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0.9)');
+    g.addColorStop(0.3, `rgba(${color},0.9)`);
+    g.addColorStop(1, `rgba(${color},0.12)`);
+    ctx.setTransform(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), X, Y);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -wide * 0.3);
+    ctx.lineTo(long * 0.26, -wide);
+    ctx.lineTo(long, 0);
+    ctx.lineTo(long * 0.26, wide);
+    ctx.lineTo(0, wide * 0.3);
+    ctx.fill();
+  };
+  for (let i = 0; i < 30; i++) {
+    // Every other one long, the longest ahead; short behind, where he is.
+    const a = ((i + (R() - 0.5) * 0.7) / 30) * Math.PI * 2;
+    const ahead = Math.max(0, Math.cos(a) + 0.25);
+    const long = 18 + 12 * R() + (i % 2 ? 26 + 50 * R() : 80 + 90 * R()) * Math.min(1, ahead);
+    flame(a, long, 3 + long * 0.045 + 2 * R(), i % 3 ? '255,176,56' : '255,226,150');
+  }
+  flame(0, 376, 9, '255,206,110');
+  flame(0.03, 280, 16, '255,160,40');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const g = ctx.createRadialGradient(X + 12, Y, 0, X + 12, Y, 56);
+  g.addColorStop(0, 'rgba(255,255,255,0.8)');
+  g.addColorStop(0.3, 'rgba(255,236,180,0.4)');
+  g.addColorStop(1, 'rgba(255,190,80,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.lineJoin = 'bevel';
+  for (const [a, from, n] of [[-0.62, 90, 7], [-0.2, 120, 10], [0.24, 110, 9], [0.7, 84, 7]]) {
+    ctx.beginPath();
+    let [x, y] = [X + Math.cos(a) * from, Y + Math.sin(a) * from];
+    ctx.moveTo(x, y);
+    for (let i = 0; i < n; i++) {
+      const turn = a + (i % 2 ? 1 : -1) * (0.15 + 1.05 * R());
+      const step = 9 + 27 * R();
+      ctx.lineTo((x += Math.cos(turn) * step), (y += Math.sin(turn) * step));
+    }
+    for (const [wide, color] of [[7, 'rgba(255,190,80,0.35)'], [2.4, 'rgba(255,250,225,1)']]) {
+      ctx.lineWidth = wide;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+  }
+  return texture(THREE, c);
+}
+
 /** A ring of squeezed air: sharp at its front, fading away behind it. */
 export function shockRing(THREE) {
   const c = canvas(256, 256);

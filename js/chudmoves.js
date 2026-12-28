@@ -5,6 +5,7 @@
 //
 // Channels are the Animator's. Arm angles here are on screen (0 forward, π/2 down, −π/2 up, π back).
 import { mirrorPose } from './anim3d.js';
+import { timingOf } from './figure.js';
 
 const PI = Math.PI;
 const F = 0;
@@ -203,12 +204,15 @@ Object.assign(TRACKS, {
     ['w', 1, { armN: F, bendN: 0.15, growN: 1.2, outN: 0.9, armF: B, bendF: 0.15, growF: 1.2, outF: 0.9, footNx: 0.55, footNy: 0.3, footFx: -0.55, footFy: 0.2 }],
     ['a', 1, {}],
   ]),
-  // The hip thrust: curls up, then hips and belt fire forward with everything else left behind.
+  // The hip thrust: curls up, then hips and belt fire forward with everything else left behind: back bent like a C,
+  // open hands flung back, legs trailing. Turned a little to the camera, for the star of his buckle and the wink
+  // (chudprops.js). His head goes back with `lean`, and `nod` brings the chin DOWN.
   fair: air([
-    ['w', 0.65, { hipX: -0.18, lean: 0.45, armN: F + 0.3, bendN: 0.8, armF: F + 0.5, bendF: 0.9, footNx: 0.3, footNy: 0.5, footFx: 0.1, footFy: 0.45, nod: -0.1 }],
-    ['w', 1, { hipX: 0.3, lean: -0.62, twist: 0, armN: B - 0.35, bendN: 0.2, growN: 1.2, armF: B + 0.1, bendF: 0.3, growF: 1.2, footNx: -0.25, footNy: 0.22, footNp: -1.1, footFx: -0.5, footFy: 0.42, footFp: -1.2, nod: 0.35 }],
-    ['a', 1, { lean: -0.7 }],
-    ['r', 0.4, { hipX: 0.1, lean: -0.3, armN: D + 0.6, armF: D + 1.0, growN: 1, growF: 1, nod: 0.1 }],
+    ['w', 0.65, { hipX: -0.24, lean: 0.5, armN: F + 0.3, bendN: 0.8, armF: F + 0.5, bendF: 0.9, footNx: 0.3, footNy: 0.5, footFx: 0.1, footFy: 0.45, nod: -0.1 }],
+    ['w', 1, { hipX: 0.47, lean: -0.95, twist: 0, armN: B - 0.35, bendN: 0.2, outN: 0.65, growN: 1.2, armF: B - 0.15, bendF: 0.3, outF: 0.55, growF: 1.2, fist: -0.4, footNx: -0.35, footNy: 0.22, footNp: -1.1, footFx: -0.65, footFy: 0.42, footFp: -1.2, yaw: D - 0.65, nod: 0.05 }],
+    ['a', 1, { hipX: 0.5, lean: -1.05 }],
+    ['r', 0.4, { hipX: 0.1, lean: -0.3, armN: D + 0.6, armF: D + 1.0, growN: 1, growF: 1, footNx: -0.2, footNy: 0.15, footNp: -0.8, footFx: -0.42, footFy: 0.33, footFp: -1, nod: 0.1 }],
+    ['r', 0.7, { hipX: 0.03, lean: -0.05, armN: D, bendN: 1, armF: D + 0.2, bendF: 1, fist: 0.6, footNx: 0.05, footNy: 0.12, footNp: -0.4, footFx: -0.33, footFy: 0.17, footFp: -0.7 }],
   ]),
   bair: air([
     ['w', 0.7, { lean: 0.15, twist: -0.5, footFx: 0.05, footFy: 0.55, footNy: 0.4, armN: D + 0.3, armF: F + 0.4 }],
@@ -234,6 +238,25 @@ TRACKS.dspecialLand = [
   ['r', 0.7, { hipY: 0.8, lean: 0.2, armN: GUARD.armN, bendN: GUARD.bendN, armF: GUARD.armF, bendF: GUARD.bendF, footNx: 0.3, footFx: -0.34, nod: 0 }],
   ['r', 1, { ...GUARD }],
 ];
+
+/** How far along the hip thrust `f` is, in steps from the one it lands on, and that move's timing; null if they are doing anything else. */
+function thrusting(f) {
+  if (f.moveId !== 'fair' || !f.move || f.move.pose !== 'thrust') return null;
+  const { startup, active, recovery } = timingOf(f.move);
+  return { at: f.stateFrame - startup, active, recovery };
+}
+
+/** Whether he is winking (1) or not (0): it is shut by the time the belt lands, and for a moment after (chudprops.js). */
+export function winking(f) {
+  const t = thrusting(f);
+  return t && t.at >= -3 && t.at < t.active + t.recovery * 0.4 ? 1 : 0;
+}
+
+/** Whether the star of his buckle is out (1) or not (0). */
+export function starring(f) {
+  const t = thrusting(f);
+  return t && t.at >= -4 && t.at < t.active + t.recovery * 0.3 ? 1 : 0;
+}
 
 /** For anim3d.js's movePose. `guard` is where a channel starts if a track doesn't set it first. */
 export const CHUD_MOVES = { tracks: TRACKS, guard: GUARD, hold: HOLD };

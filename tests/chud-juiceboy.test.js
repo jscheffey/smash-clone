@@ -59,6 +59,7 @@ test("Chud's hip thrust hits hardest at the belt", () => {
   const [belt, body] = fair.hitboxes;
   assert.ok(belt.y > -40 && belt.y < -20, 'the sweet spot sits at the belt');
   assert.ok((belt.damage ?? fair.damage) > body.damage);
+  assert.ok(belt.sweet && !body.sweet, 'and only that is a clean hit, with the golden burst');
 });
 
 test("Juice Boy's jug fills with damage dealt and taken", () => {

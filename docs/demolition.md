@@ -380,9 +380,13 @@ crosses the screen in a step still leaves its true curve at any refresh rate; th
 through a hit's freeze. `section()` makes the path a blade where the limb cuts across and a wake where
 it thrusts or points at the camera. Colours come from the fighter (`LOOKS`; the other outfit and the
 Slugger on the Juice have their own), size and life from the move's damage, and big swings throw off
-bits. A trail hangs behind the fighters, never over them. A big hit glints on the tip `GLINT` steps
+bits. A trail hangs behind the fighters, never over them, but for one: Chud's hip thrust leaves a comet's tail over his near
+hip, in the gold of the star on his belt (`OWN`, `OVER`), since behind him nobody would see it. A big hit glints on the tip `GLINT` steps
 before it lands. All of them share one mesh. The burst where a blow lands (`Particles.impact`) points
-the way it goes, in the colours of whoever threw it, and only the one struck blinks white.
+the way it goes, in the colours of whoever threw it, and only the one struck blinks white. A clean hit with that belt (`sweet`
+on its hitbox, js/config.js) has a burst of its own instead, off the star and not off whoever it hits: `Particles.buckle`, a
+jagged flash with one long spear, a hoop of light driven through it, and little gold stars (`buckleBurst`, `hoop`, `goldStar`,
+textures.js). It also spans the air between the two when he hits at full stretch: the box reaches 45 wu ahead of him, the star 28.
 
 **The finish:** as a blow lands on somebody's last life, `findFinisher` (view.js) flies a copy of
 them (`koForecast`, render.js). If they will not come back, the page steps the fight at a third of
