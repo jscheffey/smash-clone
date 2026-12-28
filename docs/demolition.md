@@ -552,7 +552,12 @@ knockout, from its damage and its launch; everything below goes by that). In ord
   light smoke and streaks for as long as it goes faster than `WAKE.from` (11 wu a step), thicker the faster (`wakeOf`).
 - Their score card's knock goes by the damage too (`--hit`, demolition.css).
 
-With `prefers-reduced-motion` the camera neither shakes, knocks nor zooms (`view.steadied`).
+The whole picture flashes for a knockout, a blast or a super, always through `view.glare`: within a second of another a flash
+is 0.6 of what it would be, then 0.36 and so on (`Glares`; lightning counts as two). A super can send three people off at once, and
+their knockouts were three or four full flashes in half a second: past the three a second that are held to be safe for people with
+photosensitive epilepsy.
+
+With `prefers-reduced-motion` the camera neither shakes, knocks nor zooms, and the picture doesn't flash (`view.steadied`).
 
 **Feet** (`scuffs.js`, pure): `scuffOf(was, f)` spots somebody stopping short, turning round at a run or setting off; dust comes off their
 feet (`Particles.skid`), and soles scrape, softly, for those played here (`SiteAudio.scuff`).

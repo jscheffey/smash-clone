@@ -457,7 +457,7 @@ export class SuperShow {
   jolt(view, x, y, { flash = 0.08, blur = 0.017, wave = 0.032, zoom = 0.13, life = 44, shake = 0.7 } = {}) {
     if (this.lands === this.clock) return false;
     this.lands = this.clock;
-    if (!view.steadied) view.flashAmount = Math.max(view.flashAmount, flash);
+    view.glare(flash);
     view.aberration = Math.max(view.aberration, blur);
     view.wave(x, y, wave);
     view.zoom(x, y, zoom, life);

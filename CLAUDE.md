@@ -153,7 +153,7 @@ js/demolition/supershow.js, apparition.js  what the supers do to the picture; th
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
 js/demolition/alive.js  what fighters notice: looking, ducking, teetering, slumping, windmilling; their weight in starts, stops and turns (cosmetic)
-js/demolition/blows.js  what a landed blow does to the picture: the camera's knock and zoom, smoke behind a body in flight (pure, cosmetic)
+js/demolition/blows.js  what a landed blow does to the picture: the camera's knock and zoom, how often it may flash, smoke behind a body in flight (pure, cosmetic)
 js/demolition/scuffs.js when feet dig in: stops, turns, starts (pure, cosmetic)
 js/demolition/marks.js  soot, dust, blue and scuffs on the fighters (cosmetic)
 js/demolition/steady.js how good a picture this machine can keep up with (pure, cosmetic)

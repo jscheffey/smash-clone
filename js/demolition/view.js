@@ -12,7 +12,7 @@ import { EVENING, lampsAt } from './daylight.js';
 import { Debris } from './debris.js';
 import { siteAlarms } from './alive.js';
 import { heft } from '../impact.js';
-import { GIVE, Give, Zoom, burstOf, wakeOf } from './blows.js';
+import { GIVE, GLARES, Give, Glares, Zoom, burstOf, wakeOf } from './blows.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
 import { footage } from './footage.js';
 import { Framing, glide } from './framing.js';
@@ -72,7 +72,7 @@ export class DemolitionView {
     this.camera = new THREE.PerspectiveCamera(CAMERA3D.fov, 16 / 9, 20, 14000);
     this.mats = createMaterials(THREE);
     this.framing = new Framing();
-    this.steadied = matchMedia('(prefers-reduced-motion: reduce)').matches; // no shakes, knocks or zooms
+    this.steadied = matchMedia('(prefers-reduced-motion: reduce)').matches; // no shakes, knocks, zooms or flashes
     this.opening = OPENING;
     this.glory = 0; // steps since whoever won got the picture to themselves
     this.lampFor = { key: new THREE.Color(0xffe2b8), own: new THREE.Color() };
@@ -221,6 +221,7 @@ export class DemolitionView {
     this.closeUp = new Zoom(); // in on a blow for a moment
     this.waves = [];
     this.flashAmount = 0;
+    this.glares = new Glares();
     this.aberration = 0;
     this.darken = 0;
     this.clock = 0;
@@ -320,6 +321,13 @@ export class DemolitionView {
   shake(amount, most = 1) {
     if (this.steadied) return;
     this.trauma = Math.max(this.trauma, Math.min(most, this.trauma + amount));
+  }
+
+  /** Light up the whole picture for a moment, less each time it happens within a second (`Glares`). */
+  glare(amount) {
+    if (this.steadied) return;
+    const lightning = this.storm?.age < GLARES.within ? 2 : 0; // (it has two peaks of its own)
+    this.flashAmount = Math.max(this.flashAmount, this.glares.of(amount, this.clock, lightning));
   }
 
   /** Knock the camera along (dx, dy) (up is +y): `share` of the width of the picture. */
@@ -490,7 +498,7 @@ export class DemolitionView {
         this.shake(0.85);
         this.wave(x, y, 0.032);
         this.zoom(x, y, 0.1, 50);
-        this.flashAmount = 0.06;
+        this.glare(0.06);
         this.aberration = 0.016;
         break;
       case 'loadland':
@@ -608,7 +616,7 @@ export class DemolitionView {
         this.shake(1);
         this.wave(x, y, 0.034);
         this.zoom(x, y, 0.1, 60);
-        this.flashAmount = 0.05;
+        this.glare(0.05);
         this.aberration = 0.014;
         for (let r = 500; r <= JIB.length; r += 150) {
           const at = jibPoint(e.angle, r);
@@ -716,7 +724,7 @@ export class DemolitionView {
     this.koAt = { x, y: -y, age: 0 };
     this.particles.plume(x, y, color, dir, size, z);
     this.shake(0.9);
-    this.flashAmount = 0.1;
+    this.glare(0.1);
   }
 
   /** While the crane strains, dust shakes off the length of it and bolts spark at the mast head. */

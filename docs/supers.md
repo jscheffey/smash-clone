@@ -22,7 +22,7 @@ taken, and nobody needs a word on the screen to follow it.
 
 | | Super | What happens | What can go wrong |
 |---|---|---|---|
-| Chud | **Sunday Punch** | his arm goes round for a whole second (hit on frame 58), then one punch: 30%, the hardest straight launch there is | he can turn until frame 44 and shrugs off light hits, but a strong one, a throw or a grab stops him. A miss and he goes with it |
+| Chud | **Sunday Punch** | his arm goes round for a whole second (hit on frame 58), then one punch: 30%, and a knockout from the middle of the stage from about 20% up | he can turn until frame 44 and shrugs off light hits, but a strong one, a throw or a grab stops him. A miss and he goes with it |
 | Juice Boy | **Splashdown** | up on a jet of juice out of the picture; his shadow is steered for up to 72 frames; attack, special or down drops him. 32% to whoever is under him, 16% round him, a wave each way along the floor | everybody sees the shadow; he lies there for 80 frames; and there may be no floor where he comes down |
 | Slugger | **Called Shot** | points at the sky, then waits up to 110 frames, creeping about; one press, one swing. The end of the bat is the biggest hit in the game (34%); it sends any shot back, the siege gun's too | anybody inside the bat only gets jammed (10%, no super). Never pressed, he swings by himself; a miss screws him into the floor |
 | Napoleon | **Grand Battery** | a siege gun falls out of the sky in front of him and goes off after 100 to 210 frames, nobody knows when (it shakes for the last 28). 30%, through everyone, and whatever stands in the way | anybody can knock it round: it fires the way it points then, for whoever turned it. Its own back end blows people off as well, and his ball doesn't spare him |

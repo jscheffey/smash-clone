@@ -1,5 +1,5 @@
 // How a landed blow shows, by how heavy it was (heft, ../impact.js): the camera is knocked along with it and springs back,
-// whoever took it shudders the way they are about to go, and flies off trailing smoke.
+// whoever took it shudders the way they are about to go, and flies off trailing smoke; and how often the picture may flash.
 // Pure, and cosmetic: reads the fighters and their events, and nothing reads it back.
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -92,6 +92,29 @@ export class Zoom {
   /** `alpha` of the way through the last step. */
   at(alpha) {
     return this.now.map((v, i) => this.was[i] + (v - this.was[i]) * alpha);
+  }
+}
+
+export const GLARES = {
+  within: 60, // steps in which one flash of the whole picture takes from the next...
+  fade: 0.6, // ...leaving this much of it, and of the one after that as much again
+  apart: 3, // closer together than this they are one flash
+};
+
+/**
+ * How much the whole picture may flash. A super can knock three people out within half a second, and one
+ * flash after another is a strobe: no more than three a second are held to be safe for everybody's eyes.
+ */
+export class Glares {
+  constructor() {
+    this.seen = []; // the steps they came on
+  }
+
+  /** What to show of a flash of `amount` on step `clock`, with `more` others in the last second that aren't counted here. */
+  of(amount, clock, more = 0) {
+    this.seen = this.seen.filter((at) => clock - at < GLARES.within);
+    if (!this.seen.length || clock - this.seen.at(-1) >= GLARES.apart) this.seen.push(clock);
+    return amount * Math.pow(GLARES.fade, this.seen.length - 1 + more);
   }
 }
 
