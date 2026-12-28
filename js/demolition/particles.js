@@ -542,7 +542,8 @@ export class Particles {
     const c = this.colours;
     const [cos, sin] = [Math.cos(dir), Math.sin(dir)];
     const at = (ahead, z = 40) => ({ x: x + cos * ahead, y: y + sin * ahead, z, rot: dir, spin: 0 });
-    this.emit(this.spear, { ...at(1), from: 80, to: 130 + 54 * k, life: 12, color: c.blaze, rise: 0.5, hold: 0.35 });
+    // (A little ahead of the star: right on it, the white heart of the flash would wash it out.)
+    this.emit(this.spear, { ...at(5), from: 80, to: 130 + 54 * k, life: 12, color: c.blaze, rise: 0.5, hold: 0.35 });
     this.emit(this.hoops, { ...at(10, 44), vx: cos * 4.2, vy: sin * 4.2, drag: 0.86, from: 26, to: 98 + 24 * k, long: 0.3, life: 17, color: c.hoop, rise: 0.5, hold: 0.35 });
     this.sparks(x + cos * 10, y + sin * 10, Math.round(10 + 14 * k), 8 + 9 * k, { dir, spread: 0.8, size: 4.2, color: c.gold });
     this.play('jet', x - cos * 6, y - sin * 6, { size: 70 + 95 * k, dir, heat: 0, color: c.dust, alpha: 0.1 + 0.11 * k, pace: 3, since: 4, z: -34, life: 17, hold: 0.2 });
