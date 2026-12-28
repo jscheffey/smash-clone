@@ -22,7 +22,7 @@ taken, and nobody needs a word on the screen to follow it.
 
 | | Super | What happens | What can go wrong |
 |---|---|---|---|
-| Chud | **Sunday Punch** | his arm goes round for a whole second (hit on frame 58), then one punch: 30%, and a knockout from the middle of the stage from about 20% up | he can turn until frame 44 and shrugs off light hits, but a strong one, a throw or a grab stops him. A miss and he goes with it |
+| Chud | **Sunday Punch** | his arm goes round for a whole second (hit on frame 58), then one punch: 30%, and off the stage from the middle of it. From about 20% up nobody comes back from that, and at 0% no CPU did in 16 tries | he can turn until frame 44 and shrugs off light hits, but a strong one, a throw or a grab stops him. A miss and he goes with it |
 | Juice Boy | **Splashdown** | up on a jet of juice out of the picture; his shadow is steered for up to 72 frames; attack, special or down drops him. 32% to whoever is under him, 16% round him, a wave each way along the floor | everybody sees the shadow; he lies there for 80 frames; and there may be no floor where he comes down |
 | Slugger | **Called Shot** | points at the sky, then waits up to 110 frames, creeping about; one press, one swing. The end of the bat is the biggest hit in the game (34%); it sends any shot back, the siege gun's too | anybody inside the bat only gets jammed (10%, no super). Never pressed, he swings by himself; a miss screws him into the floor |
 | Napoleon | **Grand Battery** | a siege gun falls out of the sky in front of him and goes off after 100 to 210 frames, nobody knows when (it shakes for the last 28). 30%, through everyone, and whatever stands in the way | anybody can knock it round: it fires the way it points then, for whoever turned it. Its own back end blows people off as well, and his ball doesn't spare him |
@@ -60,7 +60,7 @@ and at first that was the middle of the stage gone within 15 s in half the match
 - **Their own:** on think steps, if the moment suits it (`moment`: somebody down or dizzy near Chud, a crowd for Juice Boy
   and the Professor, somebody coming at the Slugger, room for the gun), with `superChance` × how good it is, and otherwise
   with `superWhim`. Both × `ripe`: how hurt the ones it is meant for are, from nothing at 25% to all of it at 70%. (Without that
-  the first of a match went off after about 6 s, on people it could not knock out; now after about 15.) Near its own end it
+  the first of a match went off after about 6 s and a sixth of knockouts were by a super; now after about 15 s, and a quarter.) Near its own end it
   stops being choosy; an easy one never was. Never while somebody else is at it: one at a time.
 - **Doing it:** Chud turns with them, Juice Boy steers for the spot worth most with floor under it, the Slugger
   presses as they come onto the end of the bat, the Professor lets go once enough are inside or his nerve goes. All of it is off by
