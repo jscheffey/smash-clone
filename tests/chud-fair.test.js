@@ -24,8 +24,8 @@ const glb = () => {
 const file = glb();
 
 /** Two Chuds on the open deck, the first in the air and about to thrust; `step` plays one step and poses him. */
-function flying({ facing = 1 } = {}) {
-  const game = siteGame({ pace: 'slower', seed: 5, times: QUIET, countdownFrames: 0, squeezeStart: null, lineup: ['brawler', 'brawler'].map((character) => ({ kind: 'player', character: CHARACTERS[character] })) });
+function flying({ facing = 1, pace = 'slower' } = {}) {
+  const game = siteGame({ pace, seed: 5, times: QUIET, countdownFrames: 0, squeezeStart: null, lineup: ['brawler', 'brawler'].map((character) => ({ kind: 'player', character: CHARACTERS[character] })) });
   const [f, other] = game.fighters;
   f.placeOnGround(0, game.stage.byId.deck0);
   other.placeOnGround(facing * 330, game.stage.byId.deck0);
@@ -141,6 +141,32 @@ test('the wink shuts the eye the camera sees, lifts the other brow, and gives hi
   const line = [0.852, 0.8563, 0.859].map((y) => winked('lash', -0.0572, y)[1]);
   assert.ok(line[0] < line[1] && line[1] < line[2] && line[2] - line[0] < 0.01);
 });
+
+for (const pace of ['slower', 'original']) {
+  test(`the clean hit ends where the star does, so that what it hits, the star touches (${pace})`, () => {
+    for (const facing of [1, -1]) {
+      const { f, m, step } = flying({ facing, pace });
+      const corners = m.extra.badge.geometry.attributes.position;
+      const p = new THREE.Vector3();
+      f.startMove('fair');
+      const seen = [];
+      while (f.moveId === 'fair' && seen.length < 60) {
+        step();
+        const out = f.activeHitboxes();
+        const [belt, thighs] = [out.find((h) => h.data.sweet), out.find((h) => !h.data.sweet)];
+        const reach = (h) => (facing > 0 ? h.rect.right - f.x : f.x - h.rect.left);
+        if (belt) {
+          let star = -Infinity;
+          for (let i = 0; i < corners.count; i++) star = Math.max(star, (m.extra.badge.localToWorld(p.fromBufferAttribute(corners, i)).x - f.x) * facing);
+          assert.ok(Math.abs(reach(belt) - star) < 1.5, `at ${f.stateFrame}: the box ends ${reach(belt)} ahead, the star ${star.toFixed(1)}`);
+          assert.ok(reach(thighs) < reach(belt), 'and what is behind it never lands first');
+        }
+        seen.push(!!belt);
+      }
+      assert.ok(seen.includes(true) && !seen.at(-1));
+    }
+  });
+}
 
 test('the star swells out past its size, holds, and shrinks away, also when he is struck', () => {
   const { f, m, step } = flying();

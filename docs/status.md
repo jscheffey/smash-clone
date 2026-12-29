@@ -504,5 +504,10 @@ build's fingerprint, like everything in config.js).
 - His numbers are in `TRACKS.fair`, but for two. `nod` 0.55 would have put his chin on his chest (it turns the other way round from how it
   sounds): it is 0.05, and the chin comes up with the wink. The far foot can't get as far back as −0.65: that leg is out straight.
 - The painted buckle is too small to see in a match, so a star swells out of it for the move, and is gone after it.
-- When it only just reaches there is still air between the star and whoever it hits: 13 wu to Juice Boy, 30 to the Slugger (it was 23 and 40;
-  he is 78 tall). The burst fills that. To close it for good the belt's hitbox would have to get shorter, which changes the match.
+- At full stretch there was still air between the star and whoever it hit. John, asked whether the hit should get shorter for it: "Yeah please
+  shorten it". So the belt's box now ends where the star does, 28 wu ahead of him (it was 45), and is 18 wide, which leaves as many of his hits
+  clean ones as before (69%). Drifting forward he hits Juice Boy from 115 wu away, counted from the press (it was 132). In 100 hits each out of
+  CPU duels, as drawn: more than 3 wu of air in 24 of 55 clean ones before, in 6 of 55 now, and those are on people knocked over or crouching,
+  whose boxes stay upright for everybody's moves. The Slugger has 17 wu at full stretch: his box is that much wider than his waist.
+- What that does to matches: Chud wins 44% of 1,200 duels between normal CPUs (43% before), but a CPU swings it about half as often (0.8 times
+  a duel, was 1.5), because it only swings what reaches.

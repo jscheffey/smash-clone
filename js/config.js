@@ -625,8 +625,9 @@ export const CHARACTERS = {
         pose: 'spin',
       },
       // Forward aerial: a flying hip thrust. The belt buckle is the sweet spot; the thighs and
-      // belly behind it only bump. Shorter than a kick, so it hits a little harder, and the hips
-      // lunge forward a touch.
+      // belly behind it only bump. Much shorter than a kick, so it hits a little harder, and the
+      // hips lunge forward a touch. The sweet spot ends where the star on his belt does (28 wu
+      // ahead; tests/chud-fair.test.js measures it): what it hits, the star touches.
       fair: {
         damage: 12,
         baseKnockback: 5.5,
@@ -634,7 +635,7 @@ export const CHARACTERS = {
         angle: 40,
         launchDir: 'facing',
         hitboxes: [
-          { x: 30, y: -30, w: 30, h: 24, frames: [7, 10], sweet: true },
+          { x: 19, y: -30, w: 18, h: 24, frames: [7, 10], sweet: true },
           { x: 10, y: -30, w: 34, h: 40, frames: [7, 12], damage: 6, baseKnockback: 4, knockbackGrowth: 0.05, angle: 50 },
         ],
         frames: 28,
