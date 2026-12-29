@@ -12,20 +12,21 @@ import { layoutOf, timingOf } from '../js/figure.js';
 import { NO_INPUT } from '../js/input.js';
 import { FighterModel, readGlb } from '../js/model3d.js';
 import { MODELS_3D } from '../js/models3d.js';
+import { Fighters } from '../js/demolition/fighters.js';
 import { QUIET, siteGame } from '../js/demolition/match.js';
 import { Particles } from '../js/demolition/particles.js';
 import { Swings } from '../js/demolition/swings.js';
 import * as THREE from '../js/vendor/three.module.js';
 
-const glb = () => {
-  const b = readFileSync(new URL('../assets/chud.glb', import.meta.url));
+const glb = (key) => {
+  const b = readFileSync(new URL(`../assets/${MODELS_3D[key].url.pathname.split('/').pop()}`, import.meta.url));
   return readGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
 };
-const file = glb();
+const file = glb('brawler');
 
 /** Two Chuds on the open deck, the first in the air and about to thrust; `step` plays one step and poses him. */
-function flying({ facing = 1 } = {}) {
-  const game = siteGame({ pace: 'slower', seed: 5, times: QUIET, countdownFrames: 0, squeezeStart: null, lineup: ['brawler', 'brawler'].map((character) => ({ kind: 'player', character: CHARACTERS[character] })) });
+function flying({ facing = 1, pace = 'slower' } = {}) {
+  const game = siteGame({ pace, seed: 5, times: QUIET, countdownFrames: 0, squeezeStart: null, lineup: ['brawler', 'brawler'].map((character) => ({ kind: 'player', character: CHARACTERS[character] })) });
   const [f, other] = game.fighters;
   f.placeOnGround(0, game.stage.byId.deck0);
   other.placeOnGround(facing * 330, game.stage.byId.deck0);
@@ -141,6 +142,128 @@ test('the wink shuts the eye the camera sees, lifts the other brow, and gives hi
   const line = [0.852, 0.8563, 0.859].map((y) => winked('lash', -0.0572, y)[1]);
   assert.ok(line[0] < line[1] && line[1] < line[2] && line[2] - line[0] < 0.01);
 });
+
+for (const pace of ['slower', 'original']) {
+  test(`the clean hit ends where the star does, so that what it hits, the star touches (${pace})`, () => {
+    for (const facing of [1, -1]) {
+      const { f, m, step } = flying({ facing, pace });
+      f.startMove('fair');
+      const seen = [];
+      while (f.moveId === 'fair' && seen.length < 60) {
+        step();
+        const out = f.activeHitboxes();
+        const [belt, thighs] = [out.find((h) => h.data.sweet), out.find((h) => !h.data.sweet)];
+        const reach = (h) => (facing > 0 ? h.rect.right - f.x : f.x - h.rect.left);
+        if (belt) {
+          const star = (frontOf(m, facing).x - f.x) * facing;
+          assert.ok(Math.abs(reach(belt) - star) < 1.5, `at ${f.stateFrame}: the box ends ${reach(belt)} ahead, the star ${star.toFixed(1)}`);
+          assert.ok(reach(thighs) < reach(belt), 'and what is behind it never lands first');
+        }
+        seen.push(!!belt);
+      }
+      assert.ok(seen.includes(true) && !seen.at(-1));
+    }
+  });
+}
+
+/** The front of the star, as it is drawn: the foremost of its corners the way he faces (scene). */
+function frontOf(m, facing) {
+  const corners = m.extra.badge.geometry.attributes.position;
+  const p = new THREE.Vector3();
+  let best = null;
+  for (let i = 0; i < corners.count; i++) {
+    m.extra.badge.localToWorld(p.fromBufferAttribute(corners, i));
+    if (!best || (p.x - best.x) * facing > 0) best = p.clone();
+  }
+  return best;
+}
+
+/** How far the nearest of a model's skin, arms left out, is from `at`, the way `facing` goes, about as high up as that. */
+function airTo(model, at, facing) {
+  const { mesh } = model;
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+  const arm = mesh.skeleton.bones.map((bone) => {
+    for (let b = bone; b; b = b.parent) if (/arm|hand|finger|shoulder/i.test(b.name)) return true;
+    return false;
+  });
+  const p = new THREE.Vector3();
+  let air = Infinity;
+  for (let i = 0; i < position.count; i++) {
+    let most = 0;
+    for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
+    if (arm[skinIndex.getComponent(i, most)]) continue;
+    mesh.localToWorld(mesh.getVertexPosition(i, p));
+    if (Math.abs(p.y - at.y) < 4) air = Math.min(air, (p.x - at.x) * facing);
+  }
+  return air;
+}
+
+for (const [key, facing] of [['kettle', 1], ['slugger', -1], ['napoleon', 1], ['professor', -1], ['brawler', 1]]) {
+  test(`only just within reach of it, ${MODELS_3D[key].name} has the star on them for as long as the hit freezes`, () => {
+    const hit = (gap) => {
+      const game = siteGame({ pace: 'slower', seed: 5, times: QUIET, countdownFrames: 0, squeezeStart: null, lineup: ['brawler', key].map((character) => ({ kind: 'player', character: CHARACTERS[character] })) });
+      const [f, other] = game.fighters;
+      f.placeOnGround(0, game.stage.byId.deck0);
+      other.placeOnGround(facing * gap, game.stage.byId.deck0);
+      Object.assign(f, { facing, y: f.y - 4, prevY: f.y - 4, groundId: null, state: 'air', vx: facing * 5, vy: -4 });
+      other.facing = -facing;
+      f.startMove('fair');
+      const step = () => {
+        game.step([{ ...NO_INPUT }, { ...NO_INPUT }]);
+        return game.events.find((e) => e.type === 'hit' && e.by === f.id);
+      };
+      return { game, f, other, step };
+    };
+    const lands = (gap) => {
+      const { f, step } = hit(gap);
+      let e = null;
+      while (!e && f.moveId === 'fair') e = step();
+      return !!e?.sweet;
+    };
+    let far = 40;
+    while (lands(far + 1)) far++;
+
+    const { game, f, other, step } = hit(far);
+    const models = { brawler: { spec: MODELS_3D.brawler, glb: file } };
+    models[key] ??= { spec: MODELS_3D[key], glb: glb(key) };
+    const scene = new THREE.Scene();
+    const [fighters, swings] = withCanvas(() => [new Fighters(THREE, models, scene), new Swings(THREE, scene)]);
+    const still = { under: () => ({ x: 0, y: 0 }) };
+    const draw = () => {
+      for (const o of game.fighters) fighters.of(o, game).draw(o, game, 1, 0.5, still); // (at 0.5 nobody is shaken)
+      scene.updateMatrixWorld(true);
+    };
+    const him = fighters.of(f, game);
+    let e = null;
+    while (!e) {
+      e = step();
+      fighters.step(game, game.events);
+      if (!e) draw();
+    }
+    const was = JSON.stringify(game.snapshot());
+    fighters.land(f, e.id, swings.where(f, him, 'belt'));
+    assert.equal(JSON.stringify(game.snapshot()), was, 'only in the picture');
+    let frozen = 0;
+    do {
+      draw();
+      if (frozen === 0 || frozen === 5) {
+        const air = airTo(fighters.of(other, game).model, frontOf(him.model, facing), facing);
+        assert.ok(Math.abs(air) < 6, `${frozen} steps in: ${air.toFixed(1)} between them`);
+        if (frozen) assert.ok(air + Math.abs(him.ahead) > 14, `${(air + Math.abs(him.ahead)).toFixed(1)} without it`);
+      }
+      step();
+      fighters.step(game, game.events);
+      frozen++;
+    } while (f.hitpause > 0);
+    assert.ok(frozen > 5);
+    for (let i = 0; i < 20; i++) {
+      step();
+      fighters.step(game, game.events);
+    }
+    draw();
+    assert.ok(him.ahead === 0 && him.root.position.x === f.x, 'and then he is drawn where he is');
+  });
+}
 
 test('the star swells out past its size, holds, and shrinks away, also when he is struck', () => {
   const { f, m, step } = flying();

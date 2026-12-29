@@ -96,7 +96,7 @@ tests/roll.test.js     how fast a limb rolls about its own length
 tests/demolition-sway.test.js  how its hung planks and beams give under weight and blows (drawing only)
 tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash, armored moves), Kettle/Pip recovery, determinism
 tests/chud-juiceboy.test.js  Chud's Tackle and hip thrust, Juice Boy's jug (fill, Gusher, overflow, CPU pours before overflowing)
-tests/chud-fair.test.js  how his hip thrust looks, on the real model: the arch, the wink, the star of his buckle, its trail and burst
+tests/chud-fair.test.js  how his hip thrust looks, on the real models: the arch, the wink, the star of his buckle, its trail and burst, and that the star is on whoever it hits
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
 tests/model3d.test.js  the skinned 3D models (Chud, Juice Boy, the Slugger, Napoleon, the Professor): file size, skin weights, credit, posing, animator, key poses, the juice gauge, the bat through its hitboxes, his fists closed on the bat, his batting stance, his closed mesh, his clips and rage
@@ -130,7 +130,7 @@ tests/tutorial.test.js the lesson played through step by step
 tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright and ragdoll) without touching the game
 tests/response.test.js press-to-response through InputState for every character, coyote time, jump + attack short-hop aerial, run-start burst, remembered directions, late grabs
 tests/feel.test.js     how moving and hitting feel, in numbers, for every fighter: how soon a run stops and turns, steering in the air, taps and holds of jump, fast-falls, freezes, the snap a hard launch starts with
-tests/impact.test.js   how a blow shows, sounds and shakes the pad: its weight, the camera's knock and zoom, smoke behind a body in flight, dust off feet, the sound's samples, rumble
+tests/impact.test.js   how a blow shows, sounds and shakes the pad: its weight, the camera's knock and zoom, being up against whom it struck, smoke behind a body in flight, dust off feet, the sound's samples, rumble
 tests/heft.test.js     on the breakable stages: loose things slide, topple and never sink; weight in body hits; the engine's roof; no life lost after the end
 tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim prediction, no aerials that land before they hit
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs

@@ -18,7 +18,8 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
   leak into them (a slot they lack falls back as under Moveset, or is empty).
   - **Chud** (key `brawler`, weight 100, `art: 'brawler'`): the all-rounder, documented
     throughout, now a stuntman grappler: the forward air is a flying hip thrust (pose `thrust`,
-    sweet spot at the belt, `sweet: true`) and the grounded side special is the **Tackle** (a dash with a
+    sweet spot at the belt, `sweet: true`, ending where the star drawn on it does: the shortest forward
+    air there is) and the grounded side special is the **Tackle** (a dash with a
     `grabbox` instead of hitboxes: a catch goes straight into a hold, through shields). In the air
     the side special is still the shoulder dash (`sspecialAir` → `shoulderDash`).
     Renamed from "Brawler" after John's move review (2026-12-20); keys stay for URLs and online.

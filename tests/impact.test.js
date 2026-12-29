@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BURST, GIVE, GLARES, Give, Glares, WAKE, Zoom, burstOf, wakeOf } from '../js/demolition/blows.js';
+import { BURST, GIVE, GLARES, Give, Glares, PRESS, WAKE, Zoom, burstOf, pressed, wakeOf } from '../js/demolition/blows.js';
 import { footing, scuffOf } from '../js/demolition/scuffs.js';
 import { Gamepads } from '../js/gamepad.js';
 import { blow, heft } from '../js/impact.js';
@@ -88,6 +88,22 @@ test('the camera closes in on a blow quickly, without a jolt, from one blow to t
 });
 
 const body = (o) => ({ state: 'hitstun', hitpause: 0, frozen: false, prevX: 0, prevY: -50, x: 0, y: -50, p: { ecbHeight: 80, ecbWidth: 40, runSpeed: 8, weight: 100 }, ...o });
+
+test('who hits with their own body stays up against whoever it struck, and is back where they are soon after', () => {
+  assert.equal(pressed(0, 18), 18, 'there at once');
+  assert.equal(pressed(18, 24), 24, 'and along as they give');
+  assert.equal(pressed(24, 21), 24, 'but not back and forth with them');
+  assert.equal(pressed(0, -9), 0, 'touching already');
+  assert.equal(pressed(0, 300), PRESS.most);
+  assert.equal(pressed(0, null), 0);
+  let [at, steps] = [PRESS.most, 0];
+  while (at > 0) {
+    const next = pressed(at, null);
+    assert.ok(next < at && at - next < 7, 'without a jump');
+    [at, steps] = [next, steps + 1];
+  }
+  assert.ok(steps <= 20, `${steps} steps`);
+});
 
 test('only somebody sent flying, and fast, trails smoke: thicker the faster, all along the way they went', () => {
   assert.equal(wakeOf(body({ x: WAKE.from - 1 })), null, 'too slow');
