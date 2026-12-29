@@ -366,7 +366,7 @@ export class Swings {
     rig.facing.scale.x = f.facing >= 0 ? 1 : -1;
     for (let i = 1; i <= SUB; i++) {
       const a = i / SUB;
-      const x = px + (f.x - px) * a;
+      const x = px + (f.x - px) * a + (rig.wasAhead ?? 0) + ((rig.ahead ?? 0) - (rig.wasAhead ?? 0)) * a;
       const y = -(py + (f.y - py) * a);
       const out = f.aloft ? overhead(-y - L.height) : 0;
       rig.root.position.set(x, y, 0);
@@ -401,7 +401,7 @@ export class Swings {
   where(f, rig, name) {
     if (!rig.model) return null;
     rig.facing.scale.x = f.facing >= 0 ? 1 : -1;
-    rig.root.position.set(f.x, -f.y, 0);
+    rig.root.position.set(f.x + (rig.ahead ?? 0), -f.y, 0);
     rig.model.pose(f, layoutOf(f), 1);
     return this.tip(rig, name);
   }

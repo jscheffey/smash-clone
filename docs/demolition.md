@@ -386,9 +386,10 @@ before it lands. All of them share one mesh. The burst where a blow lands (`Part
 the way it goes, in the colours of whoever threw it, and only the one struck blinks white. A clean hit with that belt (`sweet`
 on its hitbox, js/config.js) has a burst of its own instead, off the star and not off whoever it hits: `Particles.buckle`, a
 jagged flash with one long spear, a hoop of light driven through it, and little gold stars (`buckleBurst`, `hoop`, `goldStar`,
-textures.js). The box ends where the star does, 28 wu ahead of him, so what it hits, the star touches (the Slugger at full stretch
-not quite: his box is wider than his waist); what opens up between them while the hit freezes (8 to 15 wu: a struck body gives,
-reeling.js) the burst fills.
+textures.js). The box ends where the star does, 28 wu ahead of him, but it only has to touch theirs, and that is wider than anybody's
+waist. So for as long as the hit freezes he is drawn right up against them (`Fighters.land`, `pressed` in blows.js; `Reeling.near` says
+how near they come), going along as they give, up to 20 wu ahead of where he is against somebody standing and never more than `PRESS.most`,
+and is back where he is within 20 steps of its end. Only the picture moves.
 
 **The finish:** as a blow lands on somebody's last life, `findFinisher` (view.js) flies a copy of
 them (`koForecast`, render.js). If they will not come back, the page steps the fight at a third of

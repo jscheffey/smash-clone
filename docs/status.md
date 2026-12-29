@@ -507,7 +507,8 @@ build's fingerprint, like everything in config.js).
 - At full stretch there was still air between the star and whoever it hit. John, asked whether the hit should get shorter for it: "Yeah please
   shorten it". So the belt's box now ends where the star does, 28 wu ahead of him (it was 45), and is 18 wide, which leaves as many of his hits
   clean ones as before (69%). Drifting forward he hits Juice Boy from 115 wu away, counted from the press (it was 132). In 100 hits each out of
-  CPU duels, as drawn: more than 3 wu of air in 24 of 55 clean ones before, in 6 of 55 now, most of them on somebody limp, crouched or well
-  below him, whose box stays upright whatever he is drawn doing. The Slugger has 17 wu at full stretch: his box is wider than his waist.
+  CPU duels, as drawn: more than 3 wu of air in 24 of 55 clean ones before, in 6 of 55 with that. The rest is people drawn narrower than their
+  boxes (17 wu at the Slugger's waist), so the picture does the last of it: his hips are drawn driven all the way in while the hit freezes
+  (docs/demolition.md). From the star to their trunk, arms left out, that leaves more than 3 wu in 1 of 54, and in 25 of 55 at the start.
 - What that does to matches: Chud wins 44% of 1,200 duels between normal CPUs (43% before), but a CPU swings it about half as often (0.8 times
   a duel, was 1.5), because it only swings what reaches.

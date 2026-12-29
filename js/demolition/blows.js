@@ -1,5 +1,6 @@
 // How a landed blow shows, by how heavy it was (heft, ../impact.js): the camera is knocked along with it and springs back,
-// whoever took it shudders the way they are about to go, and flies off trailing smoke; and how often the picture may flash.
+// whoever took it shudders the way they are about to go, and flies off trailing smoke, whoever landed it with their hips is
+// right up against them till then; and how often the picture may flash.
 // Pure, and cosmetic: reads the fighters and their events, and nothing reads it back.
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -116,6 +117,22 @@ export class Glares {
     if (!this.seen.length || clock - this.seen.at(-1) >= GLARES.apart) this.seen.push(clock);
     return amount * Math.pow(GLARES.fade, this.seen.length - 1 + more);
   }
+}
+
+export const PRESS = {
+  most: 32, // wu that he is drawn ahead of where he is, at the very most
+  back: 0.8, // the share of it that is left after each step once the freeze is over
+};
+
+/**
+ * Who hits with their own body (Chud's belt) is drawn right up against whoever it struck for as long as the blow
+ * freezes, and goes with them as they give: it only has to touch their box, and that is wider than they are.
+ * How far ahead of where he is that has him now, from how far a step ago (`was`) and the `gap` there would be
+ * without it: null once the freeze is over, or with nobody there to be up against.
+ */
+export function pressed(was, gap) {
+  if (gap === null) return was < 0.5 ? 0 : was * PRESS.back;
+  return clamp(gap, was, PRESS.most);
 }
 
 export const WAKE = {

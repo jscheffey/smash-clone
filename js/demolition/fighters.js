@@ -7,6 +7,7 @@ import { shudder, throwing } from '../grapple3d.js';
 import { FighterModel, MODEL_HEIGHT } from '../model3d.js';
 import { ledgeCorner } from '../render.js';
 import { Alive } from './alive.js';
+import { pressed } from './blows.js';
 import { keepAlpha } from './gear.js';
 import { Flow } from '../flow.js';
 import { teachHeaving } from './heaves.js';
@@ -19,6 +20,7 @@ import { Stride } from '../stride.js';
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
 // On the front page: how far whoever is picked steps forward, how long they show off, and how often.
 const SHOW = { forward: 62, hops: Math.round((Math.PI * 8) / CHEER_RATE), again: 460 };
+const STAR = { ahead: 4, below: 5 }; // wu from Chud's buckle to the foremost point of the star that swells out of it
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -126,12 +128,16 @@ class FighterView {
     this.frame = undefined;
     this.aside = 0; // toward the camera, going round somebody (passing.js)
     this.wasAside = 0;
+    this.ahead = 0; // how far from where they are they are drawn, up against somebody they have struck (blows.js): wu, right is +
+    this.wasAhead = 0;
+    this.on = null; // ...who that is, and where what struck them would be without it: { id, x, y, way }
     this.marks = new Marks(); // what the fight has left on them
     this.lift = { x: 0, y: 0 }; // how far off level what they stand on is (sway.js)
   }
 
   /** One simulation step: the animation, and the floppy body if it has the fighter. */
   step(f, game, events, of, alarms, aside = 0, shown = null, wind = 0) {
+    this.wasAhead = this.ahead;
     this.wasAside = this.aside;
     this.aside += ((shown === null ? aside : SHOW.forward) - this.aside) * (f.out ? 1 : PASSING.ease);
     this.root.position.z = 0; // the floppy body and the hands work on the plane; draw() moves the lot
@@ -172,6 +178,16 @@ class FighterView {
     this.flow.step(f, this.grapple.reels || (this.grapple.body.active && this.grapple.body.weight > 0.5));
   }
 
+  /** Up against whoever they have struck with their own body, while the blow freezes; then back to where they are. `of`: the views, by id. */
+  press(f, of) {
+    const { on } = this;
+    if (!on) return;
+    const held = f.hitpause > 0 && f.state === 'attack' && !f.out;
+    const near = held ? of(on.id)?.grapple?.near(on.y, -on.way) ?? null : null;
+    this.ahead = on.way * pressed(Math.abs(this.ahead), near === null ? null : (near - on.x) * on.way);
+    if (!this.ahead) this.on = null;
+  }
+
   /** Caught in the toilet's burst: `k` blue all over, for some seconds. */
   soak(k) {
     this.marks.wet = Math.max(this.marks.wet, k);
@@ -182,7 +198,7 @@ class FighterView {
     this.root.visible = !f.out;
     this.ring.visible = !f.out;
     if (f.out) return;
-    const x = lerp(f.prevX ?? f.x, f.x, alpha);
+    const x = lerp(f.prevX ?? f.x, f.x, alpha) + lerp(this.wasAhead, this.ahead, alpha);
     const y = lerp(f.prevY ?? f.y, f.y, alpha);
     const hop = this.cheer === null ? 0 : Math.max(0, Math.sin((this.cheer + alpha - 1) * CHEER_RATE)) * 24;
     // Ride whatever they stand on, easing off it once they leave so nothing snaps.
@@ -283,6 +299,14 @@ export class Fighters {
   step(game, events, alarms = [], picked = null) {
     const aside = asides(game.fighters);
     for (const f of game.fighters) this.of(f, game).step(f, game, events, (id) => this.views.get(id)?.grapple, alarms, aside[f.id], picked?.id === f.id ? picked.age : null, this.windOn?.(f, game) ?? 0);
+    for (const f of game.fighters) this.views.get(f.id).press(f, (id) => this.views.get(id));
+  }
+
+  /** `f` has struck `id` with the star on his belt. `at`: where its buckle is, as he is drawn just now (Swings.where). */
+  land(f, id, at) {
+    const v = this.views.get(f.id);
+    v.on = { id, x: at.x + STAR.ahead * f.facing - v.ahead, y: at.y - STAR.below, way: f.facing };
+    v.press(f, (other) => this.views.get(other));
   }
 
   /** Once they are all drawn: the hands of anyone holding somebody, or something (`lumps`). */

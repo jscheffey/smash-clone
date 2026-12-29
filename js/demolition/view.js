@@ -378,9 +378,13 @@ export class DemolitionView {
         const ours = this.ours(e.id, e.by);
         const rig = by && this.fighters.of(by, game);
         // A clean one off Chud's belt buckle has a burst of its own, from the buckle on.
-        const belt = e.sweet && by && tipsFor(by).includes('belt') && this.swings.where(by, rig, 'belt');
-        if (belt) p.buckle(belt.x, belt.y, by.facing > 0 ? 0 : Math.PI, w);
-        else p.impact(x, y, e.sweet ? e.strength + 7 : e.strength, dir, by && this.swings.lookOf(by, rig));
+        const belt = () => this.swings.where(by, rig, 'belt');
+        const star = e.sweet && by && tipsFor(by).includes('belt') && belt();
+        if (star) {
+          this.fighters.land(by, e.id, star);
+          const at = belt(); // (where that has it)
+          p.buckle(at.x, at.y, by.facing > 0 ? 0 : Math.PI, w);
+        } else p.impact(x, y, e.sweet ? e.strength + 7 : e.strength, dir, by && this.swings.lookOf(by, rig));
         if (p.wet > 0.3) p.spray(x, y, Math.round((7 + 20 * w) * p.wet), 6 + 10 * w, { dir, spread: 0.9, z: 14 }); // (the rain out of their clothes)
         this.knock(Math.cos(dir), Math.sin(dir), (GIVE.tap + (GIVE.heaviest - GIVE.tap) * w) * ours);
         this.shake((0.05 + 0.4 * w) * ours, BLOWS_SHAKE);
