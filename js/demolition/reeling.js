@@ -20,6 +20,8 @@ const LYING = 12; // wu the hips are off the floor, flat out on it
 
 const TRUNK = [['hips', 'chest'], ['chest', 'neck'], ['neck', 'crown'], ['hjR', 'knR'], ['hjL', 'knL'], ['knR', 'ftR'], ['knL', 'ftL']]; // (its shins last)
 const STOUT = { slugger: 1.45, napoleon: 1.4, kettle: 0.92 }; // how thick they are drawn, to how thick the floppy body is
+// ...and their heads: that again, and how much of the way to the floppy body's crown they go (or a blow to the head lands in the air above it).
+const HEAD = { brawler: [1, 0.5], kettle: [0.7, 0.1], slugger: [1, 0.77] };
 const LIMBS = new Set(['elR', 'elL', 'haR', 'haL', 'knR', 'knL', 'ftR', 'ftL', 'crown']);
 
 /** The top of whatever is under a fighter's feet, or far below. */
@@ -180,8 +182,15 @@ export class Reeling extends Grapple {
   /** The floppy body, its arms left out, as thick lines (scene): [{ ax, ay, ar, bx, by, br, shin }], none if it isn't out. */
   trunk() {
     const { active, p, radius } = this.body;
+    if (!active) return [];
     const stout = STOUT[this.key] ?? 1;
-    return (active ? TRUNK : []).map(([a, b]) => ({ ax: p[a].x, ay: p[a].y, ar: radius[a] * stout, bx: p[b].x, by: p[b].y, br: radius[b] * stout, shin: a.startsWith('kn') }));
+    const [thick, far] = HEAD[this.key] ?? [stout, 1];
+    const wide = (name) => radius[name] * (name === 'neck' ? thick : stout);
+    return TRUNK.map(([a, b]) => {
+      const head = b === 'crown' && far < 1;
+      const to = (axis) => p[a][axis] + (p[b][axis] - p[a][axis]) * (head ? far : 1);
+      return { ax: p[a].x, ay: p[a].y, ar: wide(a), bx: to('x'), by: to('y'), br: wide(head ? a : b), shin: a.startsWith('kn') };
+    });
   }
 
   /** Hit: the part of the body near the blow gives with it. */

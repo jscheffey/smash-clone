@@ -391,7 +391,7 @@ touch a hurtbox, and both are bigger than what is drawn, so one clean blow in fi
 between the two. Whoever lands one with their own hands, or what is in them, is therefore drawn right up against whoever they struck
 for as long as it freezes, goes along as they give, and is back where they are within 20 steps of its end. Only the picture moves.
 - What touches what: `Swings.strokes` (the tips in `HITS_WITH`, and `TOUCHES` for what else of a move counts, as thick as `THICK` and
-  `STOUTER` say) against `Reeling.trunk` (their floppy body as thick lines, arms left out). A new move needs its line in `HITS_WITH` for this too.
+  `STOUTER` say) against `Reeling.trunk` (their floppy body as thick lines, arms left out, with heads as tall as they are drawn: `HEAD`). A new move needs its line in `HITS_WITH` for this too.
 - In the air all of them goes, up to 32 wu any way (more for the big, less for the small). On the ground it is a **lunge**, up to 38 wu (`FighterView.lunge`): hips and leading foot go,
   the foot behind stays, the hips drop as low as that leg needs, and where even that isn't enough the foot is dragged along the floor.
 - Moves that go round and round (`ROUND`: the Slugger's and Juice Boy's neutral airs, Chud's sweep) also hit whoever is behind them, so

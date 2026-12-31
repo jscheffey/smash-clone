@@ -429,6 +429,24 @@ for (const [key, id, foe, less = 2] of AT_REACH) {
   });
 }
 
+test('and a head is as tall for a blow as it is drawn: nothing that hits one passes over it', () => {
+  const [p, top] = [new THREE.Vector3(), {}];
+  for (const key of Object.keys(MODELS_3D)) {
+    const it = fight(key === 'brawler' ? 'slugger' : 'brawler', key, { gap: 40 });
+    assert.ok(it.lands('jab'));
+    const { mesh } = it.them().model;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    let drawn = -Infinity;
+    for (let i = 0; i < position.count; i++) {
+      const most = [0, 1, 2, 3].reduce((a, k) => (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, a) ? k : a), 0);
+      if (mesh.skeleton.bones[skinIndex.getComponent(i, most)].name === 'head') drawn = Math.max(drawn, mesh.localToWorld(mesh.getVertexPosition(i, p)).y);
+    }
+    const line = Math.max(...it.them().grapple.trunk().flatMap((c) => [c.ay + c.ar, c.by + c.br]));
+    top[key] = +(line - drawn).toFixed(1);
+  }
+  assert.deepEqual(Object.entries(top).filter(([, over]) => over > 2.5 || over < -8), [], JSON.stringify(top));
+});
+
 /** The Slugger's side swing on Juice Boy, `gap` away: how far he goes for it, and where his feet are before and after. */
 function lunging(gap) {
   const it = fight('slugger', 'kettle', { gap });
