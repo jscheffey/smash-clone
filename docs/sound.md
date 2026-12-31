@@ -33,6 +33,9 @@ Until then everything was synthesised, and every fighter made the same blips.
   sound a little higher and lower (`TWINS`).
 - **On time:** a move's swing is loudest on the step it hits, begun up to `LEAD` (10) steps ahead; the stages that play moves slower
   move it along (retime.js). Whoever is knocked out of a move falls silent with it (`silence`).
+- **Acted out in 3D** (`acted` in the book): Juice Boy's cap going off, the Slugger's gum, Napoleon's horse and the Professor's hair are to be seen on the 3D
+  models only ([presentation.md](presentation.md), the signature moves), so what they sound like goes over the move's own page only there: `FighterSound.acted`,
+  always on for the breakable stages, and in main.js as long as the 3D renderer is the one drawing.
 - **Where:** left and right follow the picture (`look`, `side`), never so far that one ear hears nothing. `room` is how much of a sound the place throws back.
 - A knockout's instant replay is heard as well, all but the bell; who cries out in it, and how, is left to chance again.
 
@@ -46,7 +49,7 @@ round every few seconds is a joke that dies. All of them are recordings of real 
 |---|---|---|
 | Chud | a man in his prime, mostly pain, some swagger | leather jacket, trainers, a clapperboard when he comes back, somebody else's scenery when he goes |
 | Juice Boy | a very big man, through a jug (`jugIR` in the scripts), slowed to 80% | sloshing, glugs, the cap, splashes |
-| the Slugger | a hoarse one with a roar | bat, cleats, dugout, crowd, syringe |
+| the Slugger | a hoarse one with a roar | bat, cleats, dugout, crowd, syringe, bubble gum |
 | Napoleon | small, quick, some of it French, sped up to 126% | sabre, glove, boots and medals, horse, cannon, ruff and fanfare |
 | the Professor | an old hand's "heh" and "aha" | papers, chalk, violin, pendulum, sparks, a real cat in the box |
 | Pip | sped up to 142% | leaves, acorns, slaps, a tiny whip |

@@ -18,7 +18,7 @@ const smooth = (a, b, v) => {
 const TAU = Math.PI * 2;
 const LYING = 12; // wu the hips are off the floor, flat out on it
 
-const TRUNK = [['hips', 'chest'], ['chest', 'neck'], ['neck', 'crown'], ['hjR', 'knR'], ['hjL', 'knL']];
+const TRUNK = [['hips', 'chest'], ['chest', 'neck'], ['neck', 'crown'], ['hjR', 'knR'], ['hjL', 'knL'], ['knR', 'ftR'], ['knL', 'ftL']]; // (its shins last)
 const STOUT = { slugger: 1.45, napoleon: 1.4, kettle: 0.92 }; // how thick they are drawn, to how thick the floppy body is
 const LIMBS = new Set(['elR', 'elL', 'haR', 'haL', 'knR', 'knL', 'ftR', 'ftL', 'crown']);
 
@@ -177,20 +177,11 @@ export class Reeling extends Grapple {
     }
   }
 
-  /** The near side of the floppy body, arms and shins left out, for somebody on its `side` (-1 left, 1 right) at height `y` (scene): x, or null if none of it is there. */
-  near(y, side) {
+  /** The floppy body, its arms left out, as thick lines (scene): [{ ax, ay, ar, bx, by, br, shin }], none if it isn't out. */
+  trunk() {
     const { active, p, radius } = this.body;
-    let out = null;
-    for (const [a, b] of active ? TRUNK : []) {
-      const k = clamp((y - p[a].y) / (p[b].y - p[a].y || 1), 0, 1);
-      const at = (v) => v(a) + (v(b) - v(a)) * k;
-      const r = at((n) => radius[n]) * (STOUT[this.key] ?? 1);
-      const off = y - at((n) => p[n].y);
-      if (Math.abs(off) >= r) continue;
-      const x = at((n) => p[n].x) + side * Math.sqrt(r * r - off * off);
-      if (out === null || (x - out) * side > 0) out = x;
-    }
-    return out;
+    const stout = STOUT[this.key] ?? 1;
+    return (active ? TRUNK : []).map(([a, b]) => ({ ax: p[a].x, ay: p[a].y, ar: radius[a] * stout, bx: p[b].x, by: p[b].y, br: radius[b] * stout, shin: a.startsWith('kn') }));
   }
 
   /** Hit: the part of the body near the blow gives with it. */

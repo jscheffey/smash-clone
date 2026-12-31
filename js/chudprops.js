@@ -2,6 +2,7 @@
 // the camera, and the star of his belt buckle, which swells up for it. How much of either there is on
 // which frame is in chudmoves.js. In model units. Cosmetic: it only reads the fighter.
 import { starring, winking } from './chudmoves.js';
+import { frontOf } from './faces.js';
 import { dressPlain } from './materials3d.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -44,26 +45,6 @@ function pieceOf(region, x, y) {
   if (region === 'lip') return 'lip';
   if (region === 'brow') return y < LASH ? (x < 0 ? 'lash' : null) : x < 0 ? 'near' : 'far';
   return x < 0 && (region === 'eye' || region === 'iris' || region === 'pupil') ? 'eye' : null;
-}
-
-/** How far forward his skin is at (x, y) of his face, as modelled. */
-function skinAt(position, index, skin) {
-  const faces = [];
-  for (let i = 0; i < index.length; i += 3) {
-    const c = [index[i], index[i + 1], index[i + 2]];
-    if (!c.every((v) => skin(v) && position[v * 3 + 1] > 0.7 && position[v * 3 + 2] > 0.02)) continue;
-    faces.push(c.map((v) => [position[v * 3], position[v * 3 + 1], position[v * 3 + 2]]));
-  }
-  return (x, y) => {
-    let front = -Infinity;
-    for (const [a, b, c] of faces) {
-      const all = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-      const u = ((b[0] - x) * (c[1] - y) - (c[0] - x) * (b[1] - y)) / all;
-      const v = ((c[0] - x) * (a[1] - y) - (a[0] - x) * (c[1] - y)) / all;
-      if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) front = Math.max(front, u * a[2] + v * b[2] + (1 - u - v) * c[2]);
-    }
-    return front;
-  };
 }
 
 // ---- His buckle ---------------------------------------------------------------------------------
@@ -135,7 +116,7 @@ export class ChudProps {
     this.position = position;
     const region = accessor(json.meshes[0].primitives[0].attributes._REGION).array;
     const names = json.extras.regions;
-    const front = skinAt(position.array, geo.index.array, (v) => names[region[v * 4]] === 'skin');
+    const front = frontOf(position.array, geo.index.array, (v) => names[region[v * 4]] === 'skin' && position.getY(v) > 0.7 && position.getZ(v) > 0.02);
     this.corners = [];
     for (let v = 0; v < position.count; v++) {
       const [x, y, z] = [position.getX(v), position.getY(v), position.getZ(v)];

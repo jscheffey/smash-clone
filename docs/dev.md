@@ -97,6 +97,7 @@ tests/demolition-sway.test.js  how its hung planks and beams give under weight a
 tests/cpu.test.js      CPU movement, attacks, grabs, specials (projectiles, dash, armored moves), Kettle/Pip recovery, determinism
 tests/chud-juiceboy.test.js  Chud's Tackle and hip thrust, Juice Boy's jug (fill, Gusher, overflow, CPU pours before overflowing)
 tests/chud-fair.test.js  how his hip thrust looks, on the real models: the arch, the wink, the star of his buckle, its trail and burst, and that the star is on whoever it hits
+tests/signature.test.js  the other four's signature moves on the real models: the cap, the gum, the horse and hat, the hair; faces that never tear and go back to normal; the bursts; and whoever lands a blow being up against whom they hit: ten hits at full reach, lunging feet, spins to either side, the trail going along
 tests/combat.test.js   hits, knockback, hitstun, hit-pause, trades, the dummy, bounces, KO events
 tests/ragdoll.test.js  ragdoll start, spin, limb lengths, lying flat, standing up, determinism
 tests/model3d.test.js  the skinned 3D models (Chud, Juice Boy, the Slugger, Napoleon, the Professor): file size, skin weights, credit, posing, animator, key poses, the juice gauge, the bat through its hitboxes, his fists closed on the bat, his batting stance, his closed mesh, his clips and rage
@@ -130,7 +131,7 @@ tests/tutorial.test.js the lesson played through step by step
 tests/bobble.test.js   bobblehead art draws every frame of a CPU brawl (upright and ragdoll) without touching the game
 tests/response.test.js press-to-response through InputState for every character, coyote time, jump + attack short-hop aerial, run-start burst, remembered directions, late grabs
 tests/feel.test.js     how moving and hitting feel, in numbers, for every fighter: how soon a run stops and turns, steering in the air, taps and holds of jump, fast-falls, freezes, the snap a hard launch starts with
-tests/impact.test.js   how a blow shows, sounds and shakes the pad: its weight, the camera's knock and zoom, being up against whom it struck, smoke behind a body in flight, dust off feet, the sound's samples, rumble
+tests/impact.test.js   how a blow shows, sounds and shakes the pad: its weight, the camera's knock and zoom, how far it is to being up against whom it struck and where the two meet, smoke behind a body in flight, dust off feet, the sound's samples, rumble
 tests/heft.test.js     on the breakable stages: loose things slide, topple and never sink; weight in body hits; the engine's roof; no life lost after the end
 tests/cpupress.test.js CPU follow-ups, edge-guards, combo reaction, aim prediction, no aerials that land before they hit
 tests/grab.test.js     grabs, grab vs shield/attack, hold time and mashing, pummels, the four throws, thrown-body hits, releases, CPU grabs
@@ -145,7 +146,7 @@ tests/snapshot.test.js Game.snapshot/restore round trips: every character pair, 
 tests/determinism.test.js lint of the pure modules: no Math.hypot, **, unrounded trig/exp/log/pow, Math.random, time or DOM
 tests/netplay.test.js  input encoding, prediction, event dedupe, perfect link, seeded matches over a bad fake network, rollback depth at 100 ms, desync → resync, KOs shown once
 tests/session.test.js  online sessions of 2-4 over fake links: picks, host rules, CPUs, lossy matches identical on every page, late joiner, leaver and frozen tab, old server, version mismatch, silence, bad data
-tests/sounds.test.js   the recordings and their index, every name anything asks for, the sound book on both paces, who may cry out, whole matches on paper, listening never changes a match
+tests/sounds.test.js   the recordings and their index, every name anything asks for, the sound book on both paces, who may cry out, what is only heard where the 3D models act it out, whole matches on paper, listening never changes a match
 tests/music.test.js    music tracks: pattern shapes, notes per step, track per screen, overtime tempo
 tests/clip.test.js     KO clips: container pick (WebM, MP4 fallback) and clip size
 tests/server.test.js   the room server: codes, seats, key, expiry, what is relayed, routes, Origin check, rate limits, TURN credentials (fake bindings)

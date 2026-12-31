@@ -789,6 +789,7 @@ function stepGame(sampled, frames) {
 /** What one step of `game` (or of its replay) sounds like. */
 function hear(game, events, frame) {
   sound.look(renderer.cam ?? renderer.shot);
+  fighterSound.acted = !!renderer.is3d;
   fighterSound.step(game);
   sound.playEvents([...renderer.takeCues(), ...events], frame); // a KO hit's boom first
 }

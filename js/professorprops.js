@@ -6,6 +6,7 @@ import { writtenFrame } from './retime.js';
 import { HandReach, STRETCH } from './handreach.js';
 import { dressPlain } from './materials3d.js';
 import { steamTexture } from './napoleonprops.js';
+import { Static } from './professorstatic.js';
 import { BOX, SealedBox } from './superprops3d.js';
 import { boxGrowth, boxTicks } from './supers.js';
 
@@ -58,7 +59,7 @@ class Spark {
 }
 
 export class ProfessorProps extends HandReach {
-  constructor(THREE, model, { json }) {
+  constructor(THREE, model, { json, accessor }) {
     super(THREE, model, json.extras.hands);
     this.mats = [];
     this.time = 0;
@@ -199,6 +200,9 @@ export class ProfessorProps extends HandReach {
     // Sparks: round his hair, and along the floor.
     this.crackle = Array.from({ length: 6 }, () => new Spark(THREE, this.blue, model.bones.head, 7));
     this.floor = Array.from({ length: 8 }, () => new Spark(THREE, this.blue, this.air, 10));
+    this.shock = new Static(THREE, model, { json, accessor, map, spark: (joints) => new Spark(THREE, this.blue, this.air, joints) });
+    this.air.add(...this.shock.puffs);
+    this.headAt = new THREE.Vector3();
     this.loose = [this.bobOn, this.lamp, this.shine, ...this.shards, ...this.balls, this.track, ...this.sheets, this.pile, this.sealed.root, ...this.dust, ...this.floor.map((s) => s.mesh)];
     for (const o of this.loose) o.visible = false;
   }
@@ -220,8 +224,9 @@ export class ProfessorProps extends HandReach {
   }
 
   /** After the Animator has posed him (models3d.js `finish`): his fists to what the poses say. */
-  finish(world, c) {
+  finish(world, c, alpha = 1) {
     const { THREE, model } = this;
+    this.shock.finish(world, alpha);
     const own = 1 - clamp((c.free ?? 0) * 2, 0, 1); // (demolition/alive.js has his arms: his fists let go early in it, or a wrist flips over)
     const chest = this.chestAt(world);
     for (const [S, k, at, az, el, z] of [['R', c.ik, [c.gx, c.gy, c.gz], c.az, c.el, 1], ['L', c.hk, [c.hx, c.hy, c.hz], c.haz, c.hel, -1]]) {
@@ -241,10 +246,12 @@ export class ProfessorProps extends HandReach {
     }
     for (const S of ['R', 'L']) model.bones[`hand${S}`].scale.setScalar(1 / model.bones[`upperArm${S}`].scale.x);
     if (model.bones.hair) world.hair = world.head.clone();
+    this.headAt.copy(chest).add(this.offset('head', world.chest));
   }
 
   step(f, t, { extra } = {}) {
     this.time = t;
+    this.shock.step(f, t);
     this.growing += (HAIR[Math.min(f.hair?.length ?? 0, 3)] - this.big) * 0.22 - this.growing * 0.3;
     this.big += this.growing;
     if (extra?.grip) this.load = (extra.grip[0] * f.facing) / this.model.unit;
@@ -257,7 +264,8 @@ export class ProfessorProps extends HandReach {
     const move = f.state === 'attack' ? f.move : null;
     const frame = f.stateFrame + (f.frozen ? 0 : alpha);
     for (const o of this.loose) o.visible = false;
-    this.hair(f, t);
+    this.hair(f, t, alpha);
+    this.shock.draw(this.headAt, alpha);
 
     for (const [name, list] of Object.entries(this.held)) {
       for (const { g, S } of list) {
@@ -272,11 +280,11 @@ export class ProfessorProps extends HandReach {
     if (move?.prop) this[move.prop]?.(f, move, frame, t);
   }
 
-  hair(f, t) {
+  hair(f, t, alpha) {
     const count = f.hair?.length ?? 0;
     const full = !!f.hairFull;
     const shiver = full ? Math.sin(t * 1.9) * 0.012 : 0;
-    this.model.bones.hair?.scale.set(this.big + shiver, this.big * (1 + (this.big - 1) * 0.35) - shiver, this.big + shiver);
+    this.model.bones.hair?.scale.set(this.big + shiver, this.big * (1 + (this.big - 1) * 0.35) - shiver, this.big + shiver).multiplyScalar(this.shock.size(this.big, alpha));
     const beat = Math.floor(t / 3);
     for (const [i, s] of this.crackle.entries()) {
       s.mesh.visible = false;

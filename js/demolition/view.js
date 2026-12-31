@@ -13,6 +13,7 @@ import { Debris } from './debris.js';
 import { siteAlarms } from './alive.js';
 import { heft } from '../impact.js';
 import { GIVE, GLARES, Give, Glares, Zoom, burstOf, wakeOf } from './blows.js';
+import { signatureOf } from './bursts.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
 import { footage } from './footage.js';
 import { Framing, glide } from './framing.js';
@@ -31,7 +32,7 @@ import { SITE } from './site.js';
 import { Storm } from './rain.js';
 import { STEPS, pixelRatio } from './steady.js';
 import { SuperShow } from './supershow.js';
-import { Swings, tipsFor } from './swings.js';
+import { Swings } from './swings.js';
 import { RAIN, RAIN_TIME, createMaterials, outdoors } from './textures.js';
 import { warm } from './warm.js';
 import { buildWorld } from './world.js';
@@ -377,14 +378,16 @@ export class DemolitionView {
         const w = heft(e);
         const ours = this.ours(e.id, e.by);
         const rig = by && this.fighters.of(by, game);
-        // A clean one off Chud's belt buckle has a burst of its own, from the buckle on.
-        const belt = () => this.swings.where(by, rig, 'belt');
-        const star = e.sweet && by && tipsFor(by).includes('belt') && belt();
-        if (star) {
-          this.fighters.land(by, e.id, star);
-          const at = belt(); // (where that has it)
-          p.buckle(at.x, at.y, by.facing > 0 ? 0 : Math.PI, w);
-        } else p.impact(x, y, e.sweet ? e.strength + 7 : e.strength, dir, by && this.swings.lookOf(by, rig));
+        // With their own hands, or whatever is in them, it is up against whoever it struck, and goes off where the two meet.
+        const own = by && signatureOf(by, e);
+        const direct = by?.state === 'attack' && !e.projectile && !e.body && !e.item;
+        const met = direct ? this.fighters.land(by, e.id, () => this.swings.strokes(by, rig)) : null;
+        if (direct) this.swings.whip(by, rig); // (moved, even where they didn't get all the way there)
+        const at = (own && !own.met && this.swings.where(by, rig, own.tip)) || met || { x, y };
+        const look = by && this.swings.lookOf(by, rig);
+        // (The signature moves have a burst of their own, most of them off the end of what struck.)
+        if (own) p.burstOff(own.burst, at.x, at.y, own.dir, w, look);
+        else p.impact(at.x, at.y, e.sweet ? e.strength + 7 : e.strength, dir, look);
         if (p.wet > 0.3) p.spray(x, y, Math.round((7 + 20 * w) * p.wet), 6 + 10 * w, { dir, spread: 0.9, z: 14 }); // (the rain out of their clothes)
         this.knock(Math.cos(dir), Math.sin(dir), (GIVE.tap + (GIVE.heaviest - GIVE.tap) * w) * ours);
         this.shake((0.05 + 0.4 * w) * ours, BLOWS_SHAKE);

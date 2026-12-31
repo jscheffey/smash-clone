@@ -1,11 +1,12 @@
 // The parts of Juice Boy's 3D model that a skinned mesh can't do (model3d.js runs them; ?render=3d
 // only): the clear strip on his side that shows how full the jug is, his screw cap rattling when it's
-// full and popping off when he overflows, and the juice that sprays from his juice moves. Cosmetic:
-// only reads the fighter.
+// full and popping off when he overflows, and the juice that sprays from his juice moves (the geyser of
+// his up air, and the cap on it, are juicecork.js's). Cosmetic: only reads the fighter.
 //
 // The strip is built from the surface points stored in the model file (extras.window), in "model"
 // space, and hangs from the chest bone, so it stays on the jug however he moves. The juice in the air
 // is drawn as liquid (juiceliquid.js).
+import { CORK_STREAMS, Cork } from './juicecork.js';
 import { LiquidStream, streamRings } from './juiceliquid.js';
 import { writtenFrame } from './retime.js';
 
@@ -29,8 +30,8 @@ export const ALT_GAUGE = {
 export const levelOf = (jug, max) => 0.06 + 0.94 * clamp(jug / max, 0, 1);
 
 const DROPS = 90;
-/** A jet and its two ribbons, or the five arcs of a popped cap. */
-const STREAMS = 5;
+/** A jet and its two ribbons, the five arcs of a popped cap, or everything his up air sends up. */
+const STREAMS = Math.max(5, CORK_STREAMS);
 /** The arcs of that fountain: speed out and up, wu a step. */
 const FOUNTAIN = [[-2.7, 6.4], [-1.3, 8.6], [0.25, 9.6], [1.5, 8], [2.8, 6]];
 const POP_FRAMES = 40;
@@ -57,7 +58,7 @@ export function jetOf(moveId, fr) {
 }
 
 export class JuiceGauge {
-  constructor(THREE, model, { alt = false, json } = {}) {
+  constructor(THREE, model, { alt = false, json, accessor } = {}) {
     this.THREE = THREE;
     this.model = model;
     this.colors = alt ? ALT_GAUGE : COLORS;
@@ -74,6 +75,7 @@ export class JuiceGauge {
     this.full = false;
     this.lid = model.bones.head;
     this.lidRest = this.lid.position.clone();
+    this.cork = new Cork(THREE, model, json, accessor); // his up air: the cap on a geyser, and his face
     this.build();
   }
 
@@ -223,6 +225,7 @@ export class JuiceGauge {
     // He overflowed: full a step ago, empty now, and thrown into a tumble.
     if (was.jug >= max && jug === 0 && f.state === 'hitstun') this.pop = 0;
     else if (this.pop >= 0 && ++this.pop > POP_FRAMES) this.pop = -1;
+    this.cork.step(f);
   }
 
   /** Draw it `alpha` of the way through the step. */
@@ -246,6 +249,9 @@ export class JuiceGauge {
       const k = f.stateFrame + alpha - f.move.startup;
       if (k >= 0 && k < 12) hop += Math.sin((k / 12) * Math.PI) * 0.09;
     }
+    const cork = this.cork.draw(t, alpha);
+    hop += cork.hop;
+    tilt += cork.tilt;
     if (this.pop >= 0) {
       const k = clamp((this.pop + alpha) / POP_FRAMES, 0, 1);
       hop = Math.sin(k * Math.PI) * 0.62;
@@ -360,6 +366,8 @@ export class JuiceGauge {
         drop(neck.x + vx * k * size, neck.y + (vy * k - 0.32 * k * k) * size, neck.z + scatter(i, 4) * 2 * k * size,
           4.2 * (1 - k / POP_FRAMES) * size, vx, vy - 0.64 * k);
       }
+    } else if (this.cork.running) {
+      this.cork.spray({ anchor: (p) => this.anchor(p), size, t, alpha, stream, drop, scatter });
     } else if (this.full) {
       // Slopping over the lip.
       const neck = this.anchor(NECK);

@@ -512,3 +512,18 @@ build's fingerprint, like everything in config.js).
   (docs/demolition.md). From the star to their trunk, arms left out, that leaves more than 3 wu in 1 of 54, and in 25 of 55 at the start.
 - What that does to matches: Chud wins 44% of 1,200 duels between normal CPUs (43% before), but a CPU swings it about half as often (0.8 times
   a duel, was 1.5), because it only swings what reaches.
+
+**A signature move each (2026-12-31):** John: "Let's keep cooking", and nothing more, so what to do was picked for him, with his notes on Chud's
+forward air as the measure: one ordinary move each for Juice Boy, the Slugger, Napoleon and the Professor with as much to look at as that one.
+What each does is in [presentation.md](presentation.md). Picture and sound only: no number in config.js has changed, nor anything else of the simulation,
+and it needs no new online version.
+- Which moves: 28 of the 36 ordinary attacks of these four are like Chud's in at least five of six things (how many boxes, angle, damage, which sides it
+  reaches, how soon it hits, whether it shoots), much as a reviewer once claimed of the whole roster, and the back airs most of all. So three back airs, and Juice Boy's up air, since that is where his
+  cap is. The Slugger blows bubble gum and bats without looking, Napoleon is thrown by his own painting, the Professor rubs up his hair.
+- Hits that landed with air to be seen between the two (what John had shortened Chud's reach for): in 44 duels of CPUs 19% of 1,049 blows had more than
+  8 wu of it, on every fighter. Making every move shorter would have changed who wins, so the picture closes the gap: whoever lands a blow lunges or drifts right up
+  against whoever they hit while it freezes ([demolition.md](demolition.md)). 4% are left, most of them shocks through the floor, papers and sparks.
+- Found on the way: Chud's jab left its light on the wrong fist and Juice Boy's and the Slugger's ledge attacks on a foot, when they hit with a head and a bat;
+  the back foot of a lunge hovered; a trail stopped short of the fist that had just been moved.
+- Of their sounds only the gum is a new recording (the cork, the neigh and the crackle were in the bank); the voices are heard as often as before.
+- Unchecked: by hand and by ear. What to ask John: which of the four isn't funny after the tenth time, and whether the lunges read as weight or as sliding.

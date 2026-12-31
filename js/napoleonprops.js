@@ -5,6 +5,7 @@
 import { HAT, barrel, bicorne, ironBall, stickHorse } from './empire3d.js';
 import { HandReach, STRETCH } from './handreach.js';
 import { dressPlain } from './materials3d.js';
+import { Buck } from './napoleonbuck.js';
 
 const GOLD = 0xd8a63a;
 const NAVY = 0x1f3160;
@@ -108,6 +109,7 @@ export class NapoleonProps extends HandReach {
     this.frame = this.pictureFrame();
     this.steam();
     this.colours(accessor, json);
+    this.buck = new Buck(THREE, model, json, accessor);
   }
 
   // ---- what he holds: each along +x from the middle of his fist, its edge down -----------------
@@ -269,9 +271,10 @@ export class NapoleonProps extends HandReach {
   }
 
   /** After the Animator has posed him (models3d.js `finish`): his hands to what the poses say. */
-  finish(world, c) {
+  finish(world, c, alpha = 1) {
     const { THREE, model } = this;
     const { bones } = model;
+    this.buck.finish(world, alpha);
     const v = (x, y, z) => new THREE.Vector3(x, y, z);
     const own = 1 - clamp(c.free ?? 0, 0, 1); // `free`: demolition/alive.js has his arms
     const ik = clamp(c.ik, 0, 1) * own;
@@ -306,6 +309,7 @@ export class NapoleonProps extends HandReach {
 
   step(f, t, { extra } = {}) {
     this.time = t;
+    this.buck.step(f);
     if (extra?.grip) this.load = extra.grip[0] * f.facing; // how far off he has them
     this.loading = f.moveId === 'uthrow' && !!f.move && (extra?.grip || f.stateFrame >= f.move.release);
   }
@@ -321,8 +325,9 @@ export class NapoleonProps extends HandReach {
     this.hat.visible = !bare;
     // Pulled down over his eyes behind his shield.
     this.pull += ((f.shielding ? 1 : 0) - this.pull) * 0.35;
-    this.hat.position.y = HAT_AT[1] - 0.1 * this.pull;
-    this.hat.rotation.x = HAT_TIP * (1 - this.pull);
+    const tossed = this.buck.draw(alpha);
+    this.hat.position.y = HAT_AT[1] - 0.1 * this.pull + tossed.hop;
+    this.hat.rotation.set(HAT_TIP * (1 - this.pull), 0, tossed.tilt);
     const geo = model.mesh.geometry;
     geo.setDrawRange(...(bare ? this.faces.angry : this.faces.calm));
     const paint = bare ? this.cross : this.calm;
@@ -364,9 +369,11 @@ export class NapoleonProps extends HandReach {
     }
 
     // Under him.
-    this.mounts.horse.visible = move?.prop === 'horse';
-    this.mounts.horse.position.x = 1;
+    const bucks = f.moveId === 'bair' && !!move;
+    this.mounts.horse.visible = bucks || move?.prop === 'horse';
+    this.mounts.horse.position.x = 1 + (bucks ? c.hipX * model.unit : 0);
     this.mounts.horse.position.y = 17 + (c.hipY - 0.86) * model.unit;
+    this.mounts.horse.rotation.z = c.nag;
     this.mounts.ball.visible = move?.prop === 'ball' && f.stateFrame >= 8;
     if (this.mounts.ball.visible) this.mounts.ball.rotation.z = -t * 0.2;
     // The big gun: round his legs, or out in front to load somebody down.
@@ -385,17 +392,19 @@ export class NapoleonProps extends HandReach {
     }
 
     // Coat tails: thrown back by running and falling, off the legs when those go back, and swinging after.
-    const want = clamp(0.1 + 0.75 * c.scarf + Math.max(0, c.lean) * 0.5, -0.1, 1.5);
+    const want = clamp(0.1 + 0.75 * c.scarf + Math.max(0, c.lean) * 0.5, -0.1, 1.5) + 1.3 * this.buck.wild; // (over his head, when he is bucked)
     const swing = this.tailSwing;
     if (this.tailWas !== this.time) {
       this.tailWas = this.time;
+      if (this.buck.flick) swing[1] += 0.7;
+      this.buck.flick = false;
       swing[1] += (want - swing[0]) * 0.16 - swing[1] * 0.22;
       swing[0] += swing[1];
     }
     for (const { top, low, s } of this.tails) {
       const side = s < 0 ? 'N' : 'F';
       const leg = clamp((c.hipX - c[`foot${side}x`]) * 0.85, 0, 1.3); // the thigh behind it
-      top.rotation.x = clamp(Math.max(swing[0], leg), 0.04, 1.7);
+      top.rotation.x = clamp(Math.max(swing[0], leg), 0.04, 2.5);
       low.rotation.x = clamp(swing[1] * -2.2 - 0.12 * top.rotation.x, -0.7, 0.7);
       top.rotation.z = s * 0.05;
     }

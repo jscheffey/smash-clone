@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { BURST, GIVE, GLARES, Give, Glares, PRESS, WAKE, Zoom, burstOf, pressed, wakeOf } from '../js/demolition/blows.js';
+import { BURST, GIVE, GLARES, Give, Glares, PRESS, WAKE, Zoom, burstOf, closing, meeting, pressed, wakeOf } from '../js/demolition/blows.js';
 import { footing, scuffOf } from '../js/demolition/scuffs.js';
 import { Gamepads } from '../js/gamepad.js';
 import { blow, heft } from '../js/impact.js';
@@ -89,20 +89,64 @@ test('the camera closes in on a blow quickly, without a jolt, from one blow to t
 
 const body = (o) => ({ state: 'hitstun', hitpause: 0, frozen: false, prevX: 0, prevY: -50, x: 0, y: -50, p: { ecbHeight: 80, ecbWidth: 40, runSpeed: 8, weight: 100 }, ...o });
 
-test('who hits with their own body stays up against whoever it struck, and is back where they are soon after', () => {
-  assert.equal(pressed(0, 18), 18, 'there at once');
-  assert.equal(pressed(18, 24), 24, 'and along as they give');
-  assert.equal(pressed(24, 21), 24, 'but not back and forth with them');
-  assert.equal(pressed(0, -9), 0, 'touching already');
-  assert.equal(pressed(0, 300), PRESS.most);
-  assert.equal(pressed(0, null), 0);
-  let [at, steps] = [PRESS.most, 0];
-  while (at > 0) {
+/** An upright body 24 across, its middle at `x`, from the floor to 100 up. */
+const post = (x) => [{ ax: x, ay: 0, ar: 12, bx: x, by: 100, br: 12, shin: false }];
+/** A fist 5 across at the end of an arm that comes from the left. */
+const fist = (x, y, more) => [{ x, y, bx: -40, by: 0, r: 5, whole: false, torso: false, ...more }];
+
+test('whoever lands a blow closes the air there is left to whoever it struck, and no more than that', () => {
+  const to = closing(fist(50, 60), post(90), PRESS.air);
+  assert.ok(Math.abs(to.x - (90 - 50 - 12 - 5 + PRESS.sink)) < 1e-9 && to.y === 0, `straight at them: ${JSON.stringify(to)}`);
+  const met = meeting(fist(50 + to.x, 60), post(90));
+  assert.ok(Math.abs(met.x - (50 + to.x + 5)) < 1e-9 && met.y === 60, 'and that is where it goes off: on the outside of the fist');
+  assert.deepEqual(closing(fist(80, 60), post(90), PRESS.air), { x: 0, y: 0 }, 'touching already');
+  assert.deepEqual(closing(fist(-50, 60, { bx: 40 }), post(-90), PRESS.air), { x: -to.x, y: 0 }, 'the other way round');
+});
+
+test('it goes no further than it may, and not at all if that is of no use', () => {
+  const far = closing(fist(50, 60), post(50 + 17 + PRESS.air.across + 10), PRESS.air);
+  assert.equal(far.x, PRESS.air.across, 'most of the way is better than none');
+  assert.equal(closing(fist(50, 60), post(50 + 17 + PRESS.air.across + PRESS.left + 9), PRESS.air), null);
+  assert.equal(meeting(fist(50, 60), post(50 + 17 + PRESS.near + 1)), null, 'and then it did not touch them');
+  assert.equal(closing([], post(90), PRESS.air), null);
+  assert.equal(closing(fist(50, 60), [], PRESS.air), null, 'nobody there');
+  assert.equal(meeting(fist(50, 60), []), null);
+});
+
+test('with their feet on the ground they go along rather than up, and never down into it', () => {
+  // Over the head of the body: 112 is as high as it goes.
+  const over = closing(fist(88, 135), post(90), PRESS.ground);
+  assert.ok(over === null || over.y >= 0);
+  const under = closing(fist(60, -30), post(90), PRESS.ground);
+  assert.ok(under.y >= 0 && under.y <= PRESS.ground.up, JSON.stringify(under));
+  for (const y of [-20, 40, 118]) {
+    const to = closing(fist(60, y), post(100), PRESS.ground);
+    if (to) assert.ok(Math.abs(to.x) <= PRESS.ground.across && to.y >= -PRESS.ground.down && to.y <= PRESS.ground.up, `${y}: ${JSON.stringify(to)}`);
+  }
+  assert.ok(closing(fist(60, 60), post(137), PRESS.air) === null && closing(fist(60, 60), post(137), PRESS.air, 2).x > PRESS.air.across, 'a bigger one goes further');
+});
+
+test('a bat counts all the way down to the knob; a belt meets nobody by the shin', () => {
+  const bat = { x: 120, y: 60, bx: -100, by: 0 };
+  assert.equal(closing(fist(0, 0, { ...bat }), post(8), PRESS.air).x < 0, true, 'an arm: only the end of it');
+  assert.deepEqual(closing(fist(0, 0, { ...bat, whole: true }), post(8), PRESS.air), { x: 0, y: 0 }, 'the bat: anywhere along it');
+  const shin = [{ ...post(90)[0], shin: true }];
+  assert.ok(closing(fist(50, 60), shin, PRESS.air));
+  assert.equal(closing(fist(50, 60, { torso: true }), shin, PRESS.air), null);
+});
+
+test('who has struck somebody stays up against them, and is back where they are soon after', () => {
+  assert.deepEqual(pressed({ x: 0, y: 0 }, { x: 18, y: 0 }), { x: 18, y: 0 }, 'there at once');
+  assert.deepEqual(pressed({ x: 18, y: 0 }, { x: 24, y: 3 }), { x: 24, y: 3 }, 'and along as they give');
+  assert.deepEqual(pressed({ x: 24, y: 3 }, { x: 20, y: 0 }), { x: 24, y: 3 }, 'but not back and forth with them');
+  assert.deepEqual(pressed({ x: 0, y: 0 }, null), { x: 0, y: 0 });
+  let [at, steps] = [{ x: PRESS.ground.across, y: PRESS.air.up }, 0];
+  while (at.x || at.y) {
     const next = pressed(at, null);
-    assert.ok(next < at && at - next < 7, 'without a jump');
+    assert.ok(next.x < at.x && at.x - next.x < 8, 'without a jump');
     [at, steps] = [next, steps + 1];
   }
-  assert.ok(steps <= 20, `${steps} steps`);
+  assert.ok(steps <= 24, `${steps} steps`);
 });
 
 test('only somebody sent flying, and fast, trails smoke: thicker the faster, all along the way they went', () => {

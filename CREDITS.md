@@ -54,10 +54,11 @@
   - `slugger.mp3` (the Slugger). Voice: SuddenDice 621858, 621865, 621872, 621873, 621875, 621886, 621890, 621892,
     621897, 621898; WelvynZPorterSamples 621335, 621341, 621342, 621385, 623441. The rest: martinimeniscus 162866,
     162877, 162878, 162882, 164531; Nightflame 422506, 422507, 422508, 422510, 422513; Joao_Janz 493291, 493360,
-    493463; a deleted account 148958, 324890; bolkmar 475135; Brokenphono 343756; C_Rogers 203375; cabled_mess 563968;
-    crcavol 154636; Delta12Studio 608784; ecfike 128919; jayfrosting 333405; jmdh 181177; JustInvoke 138477;
-    KerryPeter 626742; Lorenz01 632698; Nic3_one 434872; Raclure 405550; RowanT.Films 496000; RoyalRose 560258;
-    rsellick 545525; Sheyvan 540248; toddcircle 442344; Tokyoshowdown 264893; worthahep88 319205.
+    493463; a deleted account 148958, 324890; Sheyvan 540248, 569482; bolkmar 475135; Brokenphono 343756; C_Rogers
+    203375; cabled_mess 563968; crcavol 154636; Delta12Studio 608784; ecfike 128919; jayfrosting 333405; jmdh 181177;
+    JustInvoke 138477; KerryPeter 626742; LampEight 400639; Lorenz01 632698; Nic3_one 434872; qubodup 188797; Raclure
+    405550; RowanT.Films 496000; RoyalRose 560258; rsellick 545525; toddcircle 442344; Tokyoshowdown 264893; Vehicle
+    319592; worthahep88 319205.
   - `napoleon.mp3` (Napoleon). Voice: SuddenDice 558583, 558590, 558594, 558595, 558598, 558604, 558612, 558617,
     558618; Artmasterrich 345455; Darkspriteangels 444478; laurent3.0 466086. The rest: Eponn 547036, 547040, 547042;
     Samulis 374063, 374089, 374160; Joao_Janz 493291, 493430; ReadeOnly 186930, 186951; SpliceSound 218314, 218333;

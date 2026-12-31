@@ -93,9 +93,8 @@ test('every fighter has a voice of its own, with every cry a fight can ask of it
 test('whatever anything asks for by name has been recorded', () => {
   for (const [voice, page] of Object.entries(SOUNDBOOK)) {
     const names = [page.back, 'step', 'land', 'jump', ...(page.gone ?? []).map(([, name]) => name)];
-    for (const id of new Set([...Object.keys(page.moves), ...Object.keys(CHARACTERS[voice].moves)])) {
-      const move = pageOf(voice, id);
-      names.push(...[move.swing, move.lands, move.floor, move.while].flat(), ...(move.cues ?? []).map(([, name]) => name));
+    for (const id of new Set([...Object.keys(page.moves), ...Object.keys(page.acted ?? {}), ...Object.keys(CHARACTERS[voice].moves)])) {
+      for (const move of [pageOf(voice, id), pageOf(voice, id, true)]) names.push(...[move.swing, move.lands, move.floor, move.while].flat(), ...(move.cues ?? []).map(([, name]) => name));
     }
     for (const name of names) if (name) assert.ok(finds(voice, name), `${voice} asks for ${name}`);
   }
@@ -134,21 +133,46 @@ test('every move of every fighter sounds like something, on its own timing at ei
         const what = `${f.p.voice} ${id}`;
         if (move.was) retimed++;
         if (/^(lift|setdown|hurl)/.test(id)) continue; // (what is carried there is heard by its events: foley.js)
-        const cues = cuesOf(f.p.voice, id, move);
-        assert.ok(cues.length > 0 || pageOf(f.p.voice, id)?.lands, `${what} is silent`);
-        const beats = beatsOf(move);
-        for (const c of cues) {
-          assert.ok(c.at >= 0 && c.at <= move.frames, `${what}: ${c.sound ?? c.cry} at ${c.at}, and the move is over by ${move.frames}`);
-          assert.ok(c.moment === null || c.moment >= c.at, `${what}: ${c.sound ?? c.cry} is loudest before it begins`);
-          if (c.sound) assert.ok(c.gain > 0 && c.gain < 3 && c.pitch > 0.3 && c.pitch < 3, `${what}: ${c.sound}`);
+        for (const acted of [false, true]) {
+          const cues = cuesOf(f.p.voice, id, move, acted);
+          assert.ok(cues.length > 0 || pageOf(f.p.voice, id, acted)?.lands, `${what} is silent`);
+          const beats = beatsOf(move);
+          for (const c of cues) {
+            assert.ok(c.at >= 0 && c.at <= move.frames, `${what}: ${c.sound ?? c.cry} at ${c.at}, and the move is over by ${move.frames}`);
+            assert.ok(c.moment === null || c.moment >= c.at, `${what}: ${c.sound ?? c.cry} is loudest before it begins`);
+            if (c.sound) assert.ok(c.gain > 0 && c.gain < 3 && c.pitch > 0.3 && c.pitch < 3, `${what}: ${c.sound}`);
+          }
+          const swings = cues.filter((c) => c.sound && c.moment !== null);
+          assert.ok(swings.every((c) => beats.includes(c.moment)), `${what}: a swing is loudest as it hits`);
+          assert.deepEqual(cues, [...cues].sort((a, b) => a.at - b.at), `${what}: in order`);
         }
-        const swings = cues.filter((c) => c.sound && c.moment !== null);
-        assert.ok(swings.every((c) => beats.includes(c.moment)), `${what}: a swing is loudest as it hits`);
-        assert.deepEqual(cues, [...cues].sort((a, b) => a.at - b.at), `${what}: in order`);
       }
     }
   }
   assert.ok(retimed > 50, 'the slower pace was looked at too');
+});
+
+test('what only their 3D models act out is heard only where those are what is seen', () => {
+  const heard = (character, id, acted, juiced = false) => {
+    const ear = new Ear();
+    const fighters = new FighterSound(ear, () => 0);
+    fighters.acted = acted;
+    const game = siteGame({ pace: 'slower', seed: 1, countdownFrames: 0, lineup: [character, 'brawler'].map((c) => ({ kind: 'player', character: CHARACTERS[c] })) });
+    const [f] = game.fighters;
+    Object.assign(f, { y: f.y - 260, prevY: f.y - 260, groundId: null, state: 'air', vy: -8, juiceFrames: juiced ? 400 : 0 });
+    f.startMove(id);
+    for (let i = 0; f.moveId === id && i < 90; i++) {
+      game.step([]);
+      ear.ctx.currentTime += 1 / 60;
+      fighters.step(game);
+    }
+    return new Set(ear.heard.map((h) => h.kind));
+  };
+  for (const [character, id, own] of [['kettle', 'uair', 'burst'], ['slugger', 'bair', 'gum'], ['napoleon', 'bair', 'neigh'], ['professor', 'bair', 'zap']]) {
+    assert.ok(heard(character, id, true).has(own), `${character}: ${own}`);
+    assert.ok(!heard(character, id, false).has(own), `${character}: no ${own} in the Classic game`);
+  }
+  assert.ok(!heard('slugger', 'bair', true, true).has('gum'), 'nor any gum through gritted teeth');
 });
 
 // ---- Who cries out ----

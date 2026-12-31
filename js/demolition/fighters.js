@@ -7,7 +7,7 @@ import { shudder, throwing } from '../grapple3d.js';
 import { FighterModel, MODEL_HEIGHT } from '../model3d.js';
 import { ledgeCorner } from '../render.js';
 import { Alive } from './alive.js';
-import { pressed } from './blows.js';
+import { PRESS, closing, meeting, pressed } from './blows.js';
 import { keepAlpha } from './gear.js';
 import { Flow } from '../flow.js';
 import { teachHeaving } from './heaves.js';
@@ -20,7 +20,14 @@ import { Stride } from '../stride.js';
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
 // On the front page: how far whoever is picked steps forward, how long they show off, and how often.
 const SHOW = { forward: 62, hops: Math.round((Math.PI * 8) / CHEER_RATE), again: 460 };
-const STAR = { ahead: 4, below: 5 }; // wu from Chud's buckle to the foremost point of the star that swells out of it
+/**
+ * Moves that go round and round, and which way (1: from ahead of them to the back of the picture and on). Whoever one of them
+ * catches is caught by the end of it, on whichever side of them they are: it goes on round to there, or back if it is only just past.
+ */
+const ROUND = { slugger: { nair: 1 }, kettle: { nair: 1 }, brawler: { down: -1 } };
+const PAST = 0.9; // radians
+const STEP = 0.3; // how high the foot that lunged is picked up on its way back, a share of how far it has to go
+const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -95,12 +102,23 @@ class FighterView {
       teachHeaving(this.model.anim);
       this.alive = new Alive(THREE, this.model, this.key);
       this.stride = new Stride(this.model, this.key, this.alive);
+      this.about = new THREE.Quaternion();
+      this.upright = new THREE.Vector3(0, 1, 0);
       const { mood } = this.model;
       this.model.mood = (world, hips, c, of, alpha) => {
         this.stride.pose(world, hips, alpha);
         mood(world, hips, c, of, alpha);
+        this.lunge(world, hips, alpha);
       };
       this.flow = new Flow(THREE, this.model, { held: this.key === 'slugger' });
+      // (What he holds in both hands is put there afterwards: it goes round with the rest of him.)
+      const { easeBat } = this.model;
+      this.model.easeBat = (chest, grip, dir) => {
+        easeBat(chest, grip, dir);
+        if (!this.round && !this.wasRound) return;
+        grip.sub(chest).applyQuaternion(this.about).add(chest);
+        dir.applyQuaternion(this.about);
+      };
       addEdge(this.model.object, edge, own);
       if (this.key === 'napoleon' || this.key === 'professor') keepAlpha(THREE, this.model.object); // (steam, sparks, a shining bulb)
       this.painted = addMarks(THREE, this.model.material, MODEL_HEIGHT, this.key === 'kettle' ? 0.36 : 0.78); // (Juice Boy's face is on his body)
@@ -128,16 +146,21 @@ class FighterView {
     this.frame = undefined;
     this.aside = 0; // toward the camera, going round somebody (passing.js)
     this.wasAside = 0;
-    this.ahead = 0; // how far from where they are they are drawn, up against somebody they have struck (blows.js): wu, right is +
-    this.wasAhead = 0;
-    this.on = null; // ...who that is, and where what struck them would be without it: { id, x, y, way }
+    this.off = { x: 0, y: 0 }; // how far from where they are they are drawn, up against somebody they have struck (blows.js): wu, right and up are +
+    this.wasOff = this.off;
+    this.leans = false; // ...with a foot where it is, in a lunge
+    this.back = false; // ...and on their way back from there
+    this.on = null; // ...who that is, and where what struck them would be without it: { id, strokes }
+    this.round = 0; // how much further round they are drawn in a move that goes round, for the end of it to be on that side (radians)
+    this.wasRound = 0;
     this.marks = new Marks(); // what the fight has left on them
     this.lift = { x: 0, y: 0 }; // how far off level what they stand on is (sway.js)
   }
 
   /** One simulation step: the animation, and the floppy body if it has the fighter. */
   step(f, game, events, of, alarms, aside = 0, shown = null, wind = 0) {
-    this.wasAhead = this.ahead;
+    this.wasOff = this.off;
+    this.wasRound = this.round;
     this.wasAside = this.aside;
     this.aside += ((shown === null ? aside : SHOW.forward) - this.aside) * (f.out ? 1 : PASSING.ease);
     this.root.position.z = 0; // the floppy body and the hands work on the plane; draw() moves the lot
@@ -178,14 +201,78 @@ class FighterView {
     this.flow.step(f, this.grapple.reels || (this.grapple.body.active && this.grapple.body.weight > 0.5));
   }
 
-  /** Up against whoever they have struck with their own body, while the blow freezes; then back to where they are. `of`: the views, by id. */
+  /** Up against whoever they have struck, while the blow freezes; then back to where they are. `of`: the views, by id. */
   press(f, of) {
     const { on } = this;
+    const held = !!on && f.hitpause > 0 && f.state === 'attack' && !f.out;
+    if (!held && this.round) this.unwind();
     if (!on) return;
-    const held = f.hitpause > 0 && f.state === 'attack' && !f.out;
-    const near = held ? of(on.id)?.grapple?.near(on.y, -on.way) ?? null : null;
-    this.ahead = on.way * pressed(Math.abs(this.ahead), near === null ? null : (near - on.x) * on.way);
-    if (!this.ahead) this.on = null;
+    this.off = pressed(this.off, held ? closing(on.strokes, of(on.id)?.grapple?.trunk() ?? [], this.leans ? PRESS.ground : PRESS.air, clamp(this.model.unit / 39, 0.9, 1.3)) : null);
+    this.back = !held;
+    if (!held && !this.off.x && !this.off.y) this.on = null;
+  }
+
+  /** How far that is, `alpha` of the way through the last step: [x, y]. */
+  shift(alpha) {
+    return [lerp(this.wasOff.x, this.off.x, alpha), lerp(this.wasOff.y, this.off.y, alpha)];
+  }
+
+  /** ...and how far all of them is moved for it: on the ground, the foot behind stays where it is. */
+  adrift(alpha) {
+    return this.leans ? [0, 0] : this.shift(alpha);
+  }
+
+  /** Going round (`way`, one of ROUND), and they have caught somebody on `side` (-1 left, 1 right): on, until the first of the ends they strike with is on that side too. */
+  swing(strokes, side, at, way) {
+    const facing = this.facing.scale.x;
+    const turns = strokes.filter((s) => s.end).map((s) => {
+      const turn = (((side * facing > 0 ? 0 : Math.PI) - Math.atan2(-s.z, (s.x - at) * facing)) * way + 2 * TAU) % TAU;
+      return way * (turn > TAU - PAST ? turn - TAU : turn);
+    });
+    this.round += turns.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
+  }
+
+  /** The blow has let go: back to how they are, whichever way that is nearer. */
+  unwind() {
+    const whole = Math.round(this.round / TAU) * TAU;
+    this.wasRound -= whole;
+    this.round = (this.round - whole) * PRESS.back;
+    if (Math.abs(this.round) < 0.05) this.round = 0;
+  }
+
+  /** What of all that is in the pose. On the ground it is their hips that go there, as low as their legs need, and the foot on that side: a lunge. */
+  lunge(world, hips, alpha) {
+    const { model, alive } = this;
+    const round = lerp(this.wasRound, this.round, alpha);
+    if (round) {
+      const turn = this.about.setFromAxisAngle(this.upright, round);
+      for (const name in world) world[name].premultiply(turn);
+    }
+    if (!this.leans || (!this.off.x && !this.off.y && !this.wasOff.x && !this.wasOff.y)) return;
+    const [x, y] = this.shift(alpha);
+    const across = (x * this.facing.scale.x) / model.unit;
+    const feet = alive.ankles(world, hips);
+    const ahead = (feet.R.x - feet.L.x) * across >= 0 ? 'R' : 'L';
+    feet[ahead].x += across;
+    if (this.back) feet[ahead].y += Math.abs(across) * STEP;
+    hips.x += across;
+    hips.y += y / model.unit;
+    // As low as the leg behind needs; and where that is too much to ask of it, its foot is dragged along the floor.
+    const low = hips.y * 0.72;
+    const reach = (S) => {
+      const { hip, knee, ankle } = alive.leg(S, world, hips);
+      const [dx, dy, dz] = [feet[S].x - hip.x, feet[S].y - hip.y, feet[S].z - hip.z];
+      const left = ((knee.length() + ankle.length()) * 0.985) ** 2 - dz * dz;
+      return { hip, across: Math.sqrt(Math.max(0, left - dy * dy)), under: Math.sqrt(Math.max(0.01, left - dx * dx)) };
+    };
+    for (const S of ['R', 'L']) {
+      const { hip, under } = reach(S);
+      hips.y = Math.max(low, Math.min(hips.y, feet[S].y + under - (hip.y - hips.y)));
+    }
+    const behind = ahead === 'R' ? 'L' : 'R';
+    const { hip, across: most } = reach(behind);
+    feet[behind].x = clamp(feet[behind].x, hip.x - most, hip.x + most);
+    for (const S of ['R', 'L']) alive.plant(S, world, hips, feet[S]);
   }
 
   /** Caught in the toilet's burst: `k` blue all over, for some seconds. */
@@ -198,8 +285,9 @@ class FighterView {
     this.root.visible = !f.out;
     this.ring.visible = !f.out;
     if (f.out) return;
-    const x = lerp(f.prevX ?? f.x, f.x, alpha) + lerp(this.wasAhead, this.ahead, alpha);
-    const y = lerp(f.prevY ?? f.y, f.y, alpha);
+    const [across, up] = this.adrift(alpha);
+    const x = lerp(f.prevX ?? f.x, f.x, alpha) + across;
+    const y = lerp(f.prevY ?? f.y, f.y, alpha) - up;
     const hop = this.cheer === null ? 0 : Math.max(0, Math.sin((this.cheer + alpha - 1) * CHEER_RATE)) * 24;
     // Ride whatever they stand on, easing off it once they leave so nothing snaps.
     const give = f.grounded ? hang.under(f.groundId, x, alpha) : null;
@@ -302,11 +390,24 @@ export class Fighters {
     for (const f of game.fighters) this.views.get(f.id).press(f, (id) => this.views.get(id));
   }
 
-  /** `f` has struck `id` with the star on his belt. `at`: where its buckle is, as he is drawn just now (Swings.where). */
-  land(f, id, at) {
+  /** `f` has struck `id`: up against them. `strokes()`: what with, as they are drawn just now (Swings.strokes). Where it met them, in the scene: { x, y }, or null. */
+  land(f, id, strokes) {
     const v = this.views.get(f.id);
-    v.on = { id, x: at.x + STAR.ahead * f.facing - v.ahead, y: at.y - STAR.below, way: f.facing };
+    const them = this.views.get(id);
+    const trunk = them?.grapple?.trunk() ?? [];
+    if (!v.model || !trunk.length) return null;
+    let ends = strokes();
+    const way = ROUND[v.key]?.[f.moveId];
+    if (way && ends.length) {
+      v.swing(ends, Math.sign(trunk[0].ax - f.x) || f.facing, f.x + v.adrift(1)[0], way);
+      ends = strokes();
+    }
+    const [x, y] = v.shift(1);
+    const at = (dx, dy) => ends.map((s) => ({ ...s, x: s.x - x + dx, y: s.y - y + dy }));
+    v.leans = f.grounded;
+    v.on = { id, strokes: at(0, 0) };
     v.press(f, (other) => this.views.get(other));
+    return meeting(at(...v.shift(1)), trunk);
   }
 
   /** Once they are all drawn: the hands of anyone holding somebody, or something (`lumps`). */

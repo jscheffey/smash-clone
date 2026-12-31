@@ -121,14 +121,17 @@ js/grapple3d.js Grapple: a held, thrown or limp fighter's floppy body and the ha
 js/grapplemoves.js GRAPPLES: how each hold, pummel and throw carries the body and where the hands hold it (pure)
 js/roll.js     rolled: no limb or fist flips over about its own length in one step (handreach.js, ragdoll3.js; cosmetic)
 js/ragdoll3.js  Ragdoll3: the verlet floppy body that drives a skinned model; grapple3d.js only
+js/faces.js    Face: looks on faces that have no rig, by moving the corners of their features (every 3D page; cosmetic)
 js/chudprops.js  ChudProps: his wink and the star that swells out of his belt buckle, both for the hip thrust (cosmetic); models3d.js only
 js/juiceanim.js  JuiceAnimator: the Animator made heavy (stance, waddle, springs, ledge reach) (pure, cosmetic)
 js/juicemoves.js Juice Boy's hand-set key poses per move (pure)
 js/juicegauge.js JuiceGauge: the juice strip, the cap and the juice sprays on his model; render3d.js only
+js/juicecork.js Cork: his up air: his cap off on a geyser, and his face for it; juicegauge.js only
 js/juiceliquid.js the sprays as liquid: streamRings (the shape, pure) and LiquidStream (the skin); juicegauge.js only
 js/sluggeranim.js SluggerAnimator: how the Slugger stands, runs, rages and where the bat is outside moves (pure, cosmetic)
 js/sluggerclips.js SluggerClips: his stance, run, swing, roar and winner's leap (assets/slugger-clips.json, Mixamo) over the procedural pose (pure, cosmetic)
 js/sluggerrage.js SluggerRage: what the Juice does to his model (swell, halo, face, vein, steam); sluggerprops.js only
+js/sluggergum.js Gum: his back air: the bubble, what is left of it on his face, and that face; sluggerprops.js only
 js/sluggermoves.js the Slugger's hand-set key poses per move, with where the bat points (pure)
 js/sluggerprops.js SluggerProps: his bat, syringe, fungo ball and dreads, the two-handed grip and juiced colours; models3d.js only
 js/vendor/three.module.js  Three.js r170 (MIT), vendored as one file: no CDN, no build step; loaded only by render3d.js
@@ -157,7 +160,8 @@ js/demolition/supershow.js, apparition.js  what the supers do to the picture; th
 js/demolition/heaves.js, lumps.js  how that looks: the key poses, and the things themselves
 js/demolition/reeling.js how a struck fighter's body gives, flies and gets back up (cosmetic)
 js/demolition/alive.js  what fighters notice: looking, ducking, teetering, slumping, windmilling; their weight in starts, stops and turns (cosmetic)
-js/demolition/blows.js  what a landed blow does to the picture: the camera's knock and zoom, how often it may flash, Chud's hips up against whoever they struck, smoke behind a body in flight (pure, cosmetic)
+js/demolition/blows.js  what a landed blow does to the picture: the camera's knock and zoom, how often it may flash, how far whoever landed it is drawn to be up against whom they struck, smoke behind a body in flight (pure, cosmetic)
+js/demolition/bursts.js what bursts out of a hit with a signature move: juice, a baseball's hoop, a horseshoe, lightning (cosmetic)
 js/demolition/scuffs.js when feet dig in: stops, turns, starts (pure, cosmetic)
 js/demolition/marks.js  soot, dust, blue and scuffs on the fighters (cosmetic)
 js/demolition/steady.js how good a picture this machine can keep up with (pure, cosmetic)
@@ -188,10 +192,12 @@ js/handreach.js HandReach: closes a model's fist round a handle wherever the pos
 js/napoleonanim.js NapoleonAnimator: his stance, hand in his waistcoat, and the tantrum (pure, cosmetic)
 js/napoleonmoves.js Napoleon's hand-set key poses per move, with where his right fist is and what it holds points (pure)
 js/napoleonprops.js NapoleonProps: hat, sabre, glove, standard, coat tails, mounts, the Portrait's frame, his angry face; models3d.js only
+js/napoleonbuck.js Buck: his back air: his hat in the air, his startled face; napoleonprops.js only
 js/empire.js   Napoleon's stand-in 2D art: coat, face, hat, props, the loose hat and cannon; js/empire3d.js the hat, cannon, horse, barrel and ball in 3D, and a body for when his model fails to load
 js/professoranim.js ProfessorAnimator: his stance, talking hand, and charged-up tiptoe (pure, cosmetic)
 js/professormoves.js the Professor's hand-set key poses per move, with where both fists are (pure)
 js/professorprops.js ProfessorProps: his hair as it charges, erasers, pendulum, bulb, moons, bow, violin, papers, books, sparks; models3d.js only
+js/professorstatic.js Static: his back air: his hair on end, the sparks, the smoke, his face; professorprops.js only
 js/professor3d.js the well, Critical Mass, note, holes and bubble in 3D, and a body for when his model fails to load
 js/sage.js     the Professor's stand-in 2D art, props, shots, holes and bubble
 js/ragdoll.js  Ragdoll: cosmetic tumbling torso + floppy limbs and scarf for launched fighters, sized by ragdollRig(body)
