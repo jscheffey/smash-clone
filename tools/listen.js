@@ -74,6 +74,7 @@ const GAMES = {
 export function listen(place, characters, seed, longest = 60 * 300) {
   const ear = new Ear(random(seed));
   const fighters = new FighterSound(ear, ear.dice);
+  fighters.acted = place !== 'classic';
   const game = GAMES[place]({ seed, lineup: characters.map((character) => ({ kind: 'cpu', character: typeof character === 'string' ? CHARACTERS[character] : character, level: 'normal' })) });
   let after = 0;
   while (after < 240 && game.frame < longest) {

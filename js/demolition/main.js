@@ -60,6 +60,7 @@ if (params.has('mute')) sound.setMuted(params.get('mute') !== '0');
 const music = new Music(sound);
 const superSound = new SuperSound(sound);
 const fighterSound = new FighterSound(sound);
+fighterSound.acted = true;
 menuSounds(sound, $('touch'));
 let siteAudio = new venue.Audio(sound);
 const hud = new Hud($('hud'));

@@ -59,8 +59,8 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     Swing (chargeable, tip sweet spot x 84 (`sweet`), sour handle; KOs the brawler mid-stage at
     ~63%, ~32% charged); `up` Moonshot (under to over, anti-air, chargeable); `down` Earthshaker
     (a hop and a slam in front, a shockwave both ways, `quake: 12`, chargeable); `nair` Batting
-    Circle (two turns, two hits); `fair` Chop Swing (tip spikes −60°); `bair` Backhand; `uair` Can
-    of Corn; `dair` Stake Driver (plunges the bat, spikes, `pogo`: he bounces up off a hit or a
+    Circle (two turns, two hits); `fair` Chop Swing (tip spikes −60°); `bair` No-look
+    Backhand; `uair` Can of Corn; `dair` Stake Driver (plunges the bat, spikes, `pogo`: he bounces up off a hit or a
     shield). Specials: `nspecial` Fungo (projectile `baseball`, a little drop, three bounces, so he
     can hit it again; hold special to charge: a charged spawn's speed and the ball's `mul` are ×
     the charge multiplier, up to 1.6); `sspecial` **Dizzy Bat** (an armored spin across the stage:
@@ -96,11 +96,11 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     all round (2%, a shove) and on frame 12 (`glowup`) the glow-up; 480-frame `cooldown`. Throws:
     Unfollow, Block (bthrow, his KO throw), Post, Ratio (floor bounce).
   - **Napoleon** (key `napoleon`): the emperor as a caricature, tiny, quick to anger, with an
-    enormous hat. Weight 86, run 8.4, one air jump, hurtbox 32×62. No `art` and no 3D model yet: a
-    stand-in body (`hat: 'bicorne'`) drawn by js/empire.js, and js/empire3d.js in 3D. Moves: jab
+    enormous hat. Weight 86, run 8.4, one air jump, hurtbox 32×62. A sculpted model in 3D; no `art`, so in 2D a
+    stand-in body (`hat: 'bicorne'`) drawn by js/empire.js. Moves: jab
     Glove Slap (`repeat`: again for each tap, five at most); `side` Sabre Lunge (~80%; a charge also
     carries him further, `chargeVx`); `up` Raise the Standard; `down` Foot Stamp; `nair` Fit of Rage
-    (4 hits); `fair` Sabre Cut; `bair` Boot Heel (~80%); `uair` Hat Butt; `dair` Waterloo (sits on a
+    (4 hits); `fair` Sabre Cut; `bair` Crossing the Alps (~80%); `uair` Hat Butt; `dair` Waterloo (sits on a
     cannonball; spikes as the fall starts). Throws: Exile (fthrow, his KO throw, ~117%), Retreat,
     Loading Drill, Coronation (floor bounce).
     - **The hat** (character `bicorne: { minSpeed, runMul, launchMul, takenMul, returnFrames }`): a hit
@@ -127,7 +127,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     a sculpted model in 3D. Moves: jab Eraser Clap (a cloud with reach); `side` Pendulum (~82%, 53% full;
     comes round behind him too); `up` Bright Idea (a bulb bursts overhead); `down` Static Shuffle (both sides,
     wider the longer it is held: a hitbox's `chargeW`); `nair` Orbit (two hits); `fair` Violin Bow; `bair`
-    Elbow Patch (~92%); `uair` Loose Papers; `dair` Falling Elevator (hangs, then drops). Throws: Shortcut
+    Hair-raiser (~92%); `uair` Loose Papers; `dair` Falling Elevator (hangs, then drops). Throws: Shortcut
     (`through`: out of a hole up and ahead), Equal and Opposite (his KO throw, ~123%; flings him the other way),
     Zero Gravity (`float`: they drift, `fighter.floating`), Heavy Reading (floor bounce).
     - **The hair** (character `hair: { need }`): each different attack that lands in a row adds one

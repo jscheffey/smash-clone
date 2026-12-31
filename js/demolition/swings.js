@@ -32,17 +32,25 @@ export const TIPS = {
   bob: ['handR', 'bob'],
   moon: ['hips', 'moon'],
   otherMoon: ['hips', 'otherMoon'],
+  hair: ['chest', 'hair'],
 };
 /** Ends that are no joint of the model but part of something it holds (`model.extra`). */
 const HELD = {
   belt: (x) => x.buckle, bat: (x) => x.tip, sabre: (x) => x.tip, bow: (x) => x.tip, flag: (x) => x.top, bob: (x) => x.bob,
-  moon: (x) => x.balls?.[0], otherMoon: (x) => x.balls?.[1],
+  moon: (x) => x.balls?.[0], otherMoon: (x) => x.balls?.[1], hair: (x) => x.shock?.ends,
 };
+/** How thick each of them is (model units): who strikes with it is drawn up against whom (fighters.js `land`). */
+const THICK = {
+  handR: 0.12, handL: 0.12, footR: 0.15, footL: 0.15, kneeR: 0.14, kneeL: 0.14, head: 0.34, body: 0.33, belt: 0.1, bat: 0.065, sabre: 0.04, flag: 0.06, bow: 0.03,
+  bob: 0.17, moon: 0.15, otherMoon: 0.15, hair: 0.16,
+};
+/** ...and those of one fighter that are not like the others'; a move of its own: `fighter.move`. */
+const STOUTER = { kettle: { body: 0.46, head: 0.24 }, 'kettle.uair': { head: 0.62 } }; // (the last: his cap has a crown of juice round it by then)
 
 /** What each attack hits with. A `body` or a `belt` leaves its streak through the world, not off a limb. */
 export const HITS_WITH = {
   brawler: {
-    jab: ['handR'],
+    jab: ['handL'],
     side: ['handR'],
     up: ['handR'],
     down: ['footR'],
@@ -66,12 +74,12 @@ export const HITS_WITH = {
     nair: ['handR', 'handL'],
     fair: ['footR'],
     bair: ['footR'],
-    uair: ['handL', 'handR'],
+    uair: ['head'],
     dair: ['footR', 'footL'],
     sspecial: ['body'],
     dspecial: ['body'],
     super: ['body'],
-    ledgeAttack: ['footR'],
+    ledgeAttack: ['head'],
   },
   slugger: {
     jab: ['bat'],
@@ -87,7 +95,7 @@ export const HITS_WITH = {
     sspecial: ['bat'],
     uspecial: ['bat'],
     super: ['bat'],
-    ledgeAttack: ['footR'],
+    ledgeAttack: ['bat'],
     fthrow: ['bat'],
     bthrow: ['bat'],
     uthrow: ['bat'],
@@ -101,7 +109,7 @@ export const HITS_WITH = {
     stamps: ['footR', 'footL'],
     nair: ['handR', 'handL', 'footR', 'footL'],
     fair: ['sabre'],
-    bair: ['footR'],
+    bair: ['footR', 'footL'],
     uair: ['head'],
     headbutt: ['head'],
     dair: ['body'],
@@ -115,11 +123,15 @@ export const HITS_WITH = {
     side: ['bob'],
     nair: ['moon', 'otherMoon'],
     fair: ['bow'],
-    bair: ['handL'],
+    bair: ['hair'],
     dair: ['body'],
     ledgeAttack: ['footR'],
   },
 };
+/** Moves that leave no trail: there is enough to see as it is. */
+const BARE = { kettle: ['uair'] };
+/** ...and what else of theirs counts as having struck, for whom they are drawn up against. */
+const TOUCHES = { slugger: { nair: ['footR', 'footL'] }, kettle: { nair: ['body', 'footR', 'footL'], up: ['body'] } };
 
 /** Trail colours: the hot edge, the body, and the thin end; `wet` ones hold together like liquid. */
 const LOOKS = {
@@ -137,13 +149,16 @@ const LOOKS = {
   hot: { edge: 0xfff2c0, body: 0xff7a14, tail: 0xb81e08, wet: 0 }, // Chud's super, once the arm is going round
   gold: { edge: 0xffffff, body: 0xffa416, tail: 0xd8400a, wet: 0 }, // and the Slugger's
   star: { edge: 0xfffbe0, body: 0xffc93a, tail: 0xe8860e, wet: 0 }, // off Chud's belt buckle
+  shock: { edge: 0xffffff, body: 0x8fd0ff, tail: 0x3a5ae8, wet: 0 }, // and out of the Professor's hair
 };
 /** Supers whose trail isn't in the fighter's own colours. */
 const BLAZING = { brawler: 'hot', slugger: 'gold' };
 /** Tips with a colour of their own, whoever's they are. */
-const OWN = { belt: 'star' };
+const OWN = { belt: 'star', hair: 'shock' };
 
 const SUB = 4; // times the limb is posed within one step
+const WHIP = { round: 0.3, along: 12 }; // ...and how far it goes from one to the next when all of them does at once (radians, wu)
+const STILL = { x: 0, y: 0 };
 const BEFORE = 5; // steps of the wind-up's end that count as the swing...
 const EARLY = { brawler: { super: 50, fair: 2 } }; // (an arm going round leaves one all along; hips drawn back leave none)
 const AFTER = 5; // ...and of the follow-through
@@ -353,7 +368,7 @@ export class Swings {
     if (same) s.move.frame = fr;
     else if (on || s.move) {
       for (const t of s.trails) t.live = false;
-      s.move = on ? { id: f.moveId, frame: fr, trails: tipsFor(f).map((name) => this.open(f, rig, name, swing.heavy)) } : null;
+      s.move = on ? { id: f.moveId, frame: fr, trails: BARE[looksLike(f.p)]?.includes(f.moveId) ? [] : tipsFor(f).map((name) => this.open(f, rig, name, swing.heavy)) } : null;
       if (on) s.trails.push(...s.move.trails);
     }
     // The end of a big wind-up: where it is coming from, just before it comes.
@@ -366,29 +381,60 @@ export class Swings {
     rig.facing.scale.x = f.facing >= 0 ? 1 : -1;
     for (let i = 1; i <= SUB; i++) {
       const a = i / SUB;
-      const x = px + (f.x - px) * a + (rig.wasAhead ?? 0) + ((rig.ahead ?? 0) - (rig.wasAhead ?? 0)) * a;
-      const y = -(py + (f.y - py) * a);
-      const out = f.aloft ? overhead(-y - L.height) : 0;
+      const [across, up] = rig.adrift?.(a) ?? [0, 0];
+      const x = px + (f.x - px) * a + across;
+      const y = up - (py + (f.y - py) * a);
       rig.root.position.set(x, y, 0);
       rig.model.pose(f, L, a);
-      for (const t of s.move.trails) {
-        const p = this.tip(rig, t.name);
-        if (!p) continue;
-        const own = t.world ? 0 : 1; // a limb's speed is its own, not the runner's
-        t.reach = Math.max(t.reach, Math.hypot(p.bx, p.by));
-        const last = t.samples[t.samples.length - 1];
-        const now = { t: s.clock - 1 + a, ...p, out, rx: p.x - own * x, ry: p.y - own * y, speed: 0, along: 0 };
-        if (last) {
-          now.speed = Math.hypot(now.rx - last.rx, now.ry - last.ry) * SUB;
-          now.along = last.along + now.speed / SUB;
-        }
-        t.samples.push(now);
-      }
+      this.sample(rig, s, s.clock - 1 + a, SUB, f.aloft ? overhead(-y - L.height) : 0);
     }
+    s.held = { round: rig.round ?? 0, off: rig.off ?? STILL };
     for (const t of s.move.trails) {
       if (t.blaze) this.heat(t, clamp((fr - swing.from + 34) / 26, 0, 1));
       this.shed(t, sparks);
     }
+  }
+
+  /** Where all that `f` strikes with is at time `t`, as they are posed: one of the `n` there are of these in a step. `out`: how far toward the camera they are. */
+  sample(rig, s, t, n, out) {
+    const { x, y } = rig.root.position;
+    for (const trail of s.move.trails) {
+      const p = this.tip(rig, trail.name);
+      if (!p) continue;
+      const own = trail.world ? 0 : 1; // a limb's speed is its own, not the runner's
+      trail.reach = Math.max(trail.reach, Math.hypot(p.bx, p.by));
+      const last = trail.samples[trail.samples.length - 1];
+      const now = { t, ...p, out, rx: p.x - own * x, ry: p.y - own * y, speed: 0, along: 0 };
+      if (last) {
+        now.speed = Math.hypot(now.rx - last.rx, now.ry - last.ry) * n;
+        now.along = last.along + now.speed / n;
+      }
+      trail.samples.push(now);
+    }
+  }
+
+  /** `f` is up against whoever they have struck, all at once (fighters.js `land`): gone on round to them, or along. The trail goes too. */
+  whip(f, rig) {
+    const s = this.fighters.get(f.id);
+    if (!s?.move?.trails.length) return;
+    const { held: from } = s;
+    const to = { round: rig.round, off: rig.off };
+    const [x, y] = [to.off.x - from.off.x, to.off.y - from.off.y];
+    // (Off the ground, a limb's trail goes along with all of them as it is.)
+    const goes = rig.leans || s.move.trails.some((t) => t.world);
+    const n = Math.ceil(Math.max(Math.abs(to.round - from.round) / WHIP.round, goes ? Math.hypot(x, y) / WHIP.along : 0) - 0.5);
+    if (n < 1) return;
+    const was = [rig.wasRound, rig.wasOff];
+    s.clock++;
+    for (let i = 1; i <= n; i++) {
+      const k = i / n;
+      rig.wasRound = rig.round = from.round + (to.round - from.round) * k;
+      rig.wasOff = rig.off = { x: from.off.x + x * k, y: from.off.y + y * k };
+      this.stand(f, rig);
+      this.sample(rig, s, s.clock - 1 + k, n, 0);
+    }
+    [rig.wasRound, rig.wasOff] = was;
+    s.held = to;
   }
 
   /** A super's trail turns from his own colours to a blaze: `k` of the way. */
@@ -400,10 +446,34 @@ export class Swings {
   /** Where `name` (one of TIPS) of a fighter is now, in the scene, whatever they are doing; null without a model. */
   where(f, rig, name) {
     if (!rig.model) return null;
-    rig.facing.scale.x = f.facing >= 0 ? 1 : -1;
-    rig.root.position.set(f.x + (rig.ahead ?? 0), -f.y, 0);
-    rig.model.pose(f, layoutOf(f), 1);
+    this.stand(f, rig);
     return this.tip(rig, name);
+  }
+
+  /** Put it where its fighter is now, as they are now. */
+  stand(f, rig) {
+    const [across, up] = rig.adrift?.(1) ?? [0, 0];
+    rig.facing.scale.x = f.facing >= 0 ? 1 : -1;
+    rig.root.position.set(f.x + across, up - f.y, 0);
+    rig.model.pose(f, layoutOf(f), 1);
+  }
+
+  /**
+   * What `f` strikes with in the move it is doing, just now: [{ x, y, z, bx, by, r, whole, torso, end }], the end, the way from
+   * there back to what it swings from, how thick it is (wu), whether all of it strikes, and only the body (blows.js), and
+   * whether that is what the move is about (not one of TOUCHES).
+   */
+  strokes(f, rig) {
+    if (!rig.model) return [];
+    this.stand(f, rig);
+    const key = looksLike(f.p);
+    const ends = tipsFor(f);
+    return [...ends, ...(TOUCHES[key]?.[f.moveId] ?? [])].flatMap((name, i) => {
+      const p = this.tip(rig, name);
+      if (!p) return [];
+      const thick = STOUTER[`${key}.${f.moveId}`]?.[name] ?? STOUTER[key]?.[name] ?? THICK[name];
+      return [{ x: p.x, y: p.y, z: p.z, bx: p.bx, by: p.by, r: thick * rig.model.unit, whole: name === 'bat', torso: name === 'belt', end: i < ends.length }];
+    });
   }
 
   /** Make the end of what they hold glint, if it isn't glinting. */
@@ -416,7 +486,7 @@ export class Swings {
     const scale = rig.scale;
     const own = this.lookOf(f, rig, name);
     const blaze = f.move.super && this.looks[BLAZING[looksLike(f.p)]];
-    const base = name === 'bat' ? 34 : name === 'sabre' || name === 'bob' ? 28 : name === 'bow' ? 16 : name === 'body' ? 46 : name === 'head' ? 54 : name === 'belt' ? 15 : 21;
+    const base = name === 'bat' ? 34 : name === 'sabre' || name === 'bob' ? 28 : name === 'bow' ? 16 : name === 'body' ? 46 : name === 'head' ? 54 : name === 'belt' ? 15 : name === 'hair' ? 38 : 21;
     return {
       name,
       heavy,

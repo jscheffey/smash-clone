@@ -10,6 +10,7 @@
 // and his left: `hip`, that fist on his hip and the elbow out (1), or armF and bendF (0). Its shoulder
 // is the one away from the camera, so an arm left hanging there is hidden: he looks one-armed. Keep it on
 // his hip, out in front of him or thrown up behind; a key that moves armF lets go of the hip by itself.
+// And `nag`: how far up his stick horse has its nose (radians), when it is under him.
 const PI = Math.PI;
 const TAU = PI * 2;
 const D = PI / 2;
@@ -20,7 +21,7 @@ export const GUARD = {
   armN: D - 0.35, bendN: 1.3, armF: D + 0.62, bendF: 0.3, growN: 1, growF: 1, outN: 0.4, outF: 0.8, fist: 1.1,
   yaw: D - 0.9, lean: -0.05, twist: 0, hipTwist: 0, sway: 0, nod: -0.06, hipX: 0, hipY: 0.775,
   footNx: -0.17, footNy: 0, footNp: 0, footFx: 0.2, footFy: 0, footFp: 0,
-  gx: 0.2, gy: 0.02, gz: 0.3, az: 0, el: D, ik: 1, tuck: 1, hip: 1, sx: 1, sy: 1,
+  gx: 0.2, gy: 0.02, gz: 0.3, az: 0, el: D, ik: 1, tuck: 1, hip: 1, sx: 1, sy: 1, nag: 0.2,
 };
 /** Loose in the air. */
 const AIR = {
@@ -110,12 +111,15 @@ export const TRACKS = {
     ['a', 1, { ...hold(0.4, -0.14, 0.2, 0, -0.9) }],
     ['r', 0.5, { ...hold(0.3, -0.08, 0.28, 0.2, -0.9), lean: 0.25 }],
   ]),
-  // Boot Heel: out behind him like a mule.
+  // Crossing the Alps: rears on his stick horse as if somebody were painting it, and both his boots go out
+  // behind him when it has had enough (napoleonbuck.js: his hat, and his face).
   bair: air([
-    ['w', 0.6, { lean: 0.2, footNx: 0.1, footNy: 0.42, footNp: -0.5, armN: D - 0.6, bendN: 1.4, armF: D - 0.6, bendF: 1.4 }],
-    ['w', 1, { lean: 0.75, hipX: 0.08, footNx: -0.76, footNy: 0.56, footNp: -1.5, footFx: 0.12, footFy: 0.2, armN: 0.35, bendN: 0.3, armF: 0.1, bendF: 0.3, nod: -0.3 }],
-    ['a', 1, {}],
-    ['r', 0.5, { lean: 0.35, footNx: -0.4, footNy: 0.3, footNp: -0.8 }],
+    ['w', 0.45, { nag: 0.66, lean: -0.16, hipY: 0.84, hipX: -0.1, nod: -0.16, footNx: 0.16, footNy: 0.2, footNp: 0.35, footFx: 0.3, footFy: 0.3, footFp: 0.35, armN: 0.75, bendN: 0.95, outN: 0.35, armF: -0.8, bendF: 0.05, growF: 1.2, outF: 0.2 }],
+    ['w', 0.72, { nag: 0.72, armF: -1 }],
+    ['w', 1, { nag: -0.5, lean: 0.98, hipX: -0.4, hipY: 0.98, nod: -0.72, footNx: -1.34, footNy: 0.7, footNp: -1.5, footFx: -1.26, footFy: 0.9, footFp: -1.4, armN: 0.42, bendN: 0.35, growN: 1.15, outN: 0.5, armF: -1.5, bendF: 0.3, growF: 1.15, outF: 0.3 }],
+    ['a', 1, { nag: -0.62, footNy: 0.76, footFy: 0.98 }],
+    ['r', 0.3, { nag: 0.35, lean: 0.4, hipX: -0.08, hipY: 0.9, nod: -0.2, footNx: -0.5, footNy: 0.36, footNp: -0.8, footFx: -0.3, footFy: 0.5, footFp: -0.6, armN: 0.5, bendN: 0.8, armF: -0.9 }],
+    ['r', 0.6, { nag: 0.1, lean: 0.1, footNx: -0.2, footNy: 0.2, footNp: -0.4, footFx: 0.1, footFy: 0.26, footFp: 0, armN: D - 0.5, bendN: 1.1, armF: D - 1.2 }],
   ]),
   // Hat Butt: tucks, then stretches up into it, arms at his sides like a soldier.
   uair: air([

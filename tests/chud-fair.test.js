@@ -241,7 +241,7 @@ for (const [key, facing] of [['kettle', 1], ['slugger', -1], ['napoleon', 1], ['
       if (!e) draw();
     }
     const was = JSON.stringify(game.snapshot());
-    fighters.land(f, e.id, swings.where(f, him, 'belt'));
+    fighters.land(f, e.id, () => swings.strokes(f, him));
     assert.equal(JSON.stringify(game.snapshot()), was, 'only in the picture');
     let frozen = 0;
     do {
@@ -249,7 +249,7 @@ for (const [key, facing] of [['kettle', 1], ['slugger', -1], ['napoleon', 1], ['
       if (frozen === 0 || frozen === 5) {
         const air = airTo(fighters.of(other, game).model, frontOf(him.model, facing), facing);
         assert.ok(Math.abs(air) < 6, `${frozen} steps in: ${air.toFixed(1)} between them`);
-        if (frozen) assert.ok(air + Math.abs(him.ahead) > 14, `${(air + Math.abs(him.ahead)).toFixed(1)} without it`);
+        if (frozen) assert.ok(air + Math.abs(him.off.x) > 14, `${(air + Math.abs(him.off.x)).toFixed(1)} without it`);
       }
       step();
       fighters.step(game, game.events);
@@ -261,7 +261,7 @@ for (const [key, facing] of [['kettle', 1], ['slugger', -1], ['napoleon', 1], ['
       fighters.step(game, game.events);
     }
     draw();
-    assert.ok(him.ahead === 0 && him.root.position.x === f.x, 'and then he is drawn where he is');
+    assert.ok(him.off.x === 0 && him.off.y === 0 && him.root.position.x === f.x, 'and then he is drawn where he is');
   });
 }
 

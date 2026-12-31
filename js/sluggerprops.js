@@ -6,6 +6,8 @@ import { fuse } from './fuse.js';
 import { HandReach, STRETCH } from './handreach.js';
 import { dressPlain } from './materials3d.js';
 import { carry } from './sluggeranim.js';
+import { Gum } from './sluggergum.js';
+import { flipAt, flipping, stretched } from './sluggermoves.js';
 import { SluggerRage } from './sluggerrage.js';
 
 const HAIR = 0x2a1a12;
@@ -40,6 +42,7 @@ const CANE = 0.86;
 const CONTACT = [1.27, 1.27, 0.12];
 const TOSS = 14; // the move's charge point: the ball leaves his hand once the charge is let go
 const HIT = 20;
+const BALANCE = 0.62; // how far up the bat it turns about when he throws it in the air
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -92,6 +95,16 @@ export class SluggerProps extends HandReach {
     this.slung.visible = false;
     bones.chest.add(this.slung);
     this.palm = this.hands.R.grip;
+    // His fists are modelled round the handle: with nothing in one, something to fill it.
+    const glove = dressPlain(THREE, std(0xe9e6df), 'cloth');
+    this.plugs = {};
+    for (const S of ['R', 'L']) {
+      const plug = mesh(new THREE.SphereGeometry(1, 14, 10), glove, bones[`hand${S}`]);
+      plug.scale.set(0.056, 0.07, 0.056);
+      plug.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), this.hands[S].barrel);
+      plug.position.copy(this.hands[S].grip);
+      this.plugs[S] = plug;
+    }
 
     // ---- the syringe ------------------------------------------------------------------------------
     this.syringe = new THREE.Group();
@@ -137,7 +150,9 @@ export class SluggerProps extends HandReach {
     this.buildColours(accessor, json);
     this.batQ = new THREE.Quaternion();
     this.rage = new SluggerRage(THREE, model);
+    this.gum = new Gum(THREE, model, json, accessor);
     this.headAt = new THREE.Vector3();
+    this.loose = { k: null, grip: new THREE.Vector3(), dir: new THREE.Vector3() }; // the bat in the air (sluggermoves.js flipping), and where he would have it
   }
 
   /** "JUICE" round the barrel, as on the 2D one. */
@@ -288,6 +303,7 @@ export class SluggerProps extends HandReach {
     this.size = f.juiceFrames > 0 ? PUMP : 1;
     for (const S of ['R', 'L']) bones[`upperArm${S}`].scale.multiplyScalar(this.size);
     if (c.flex > 0.01) this.flexArms(world, Math.min(1, c.flex));
+    this.gum.finish(world, alpha);
 
     const chest = this.chestAt(world);
     this.headAt.copy(chest).add(this.offset('head', world.chest));
@@ -335,6 +351,9 @@ export class SluggerProps extends HandReach {
     if (carry(f) !== 'hand') ik = 0;
 
     model.easeBat?.(chest, grip, dir);
+    this.loose.k = flipping(f, f.hitpause > 0 || f.frozen ? 0 : alpha);
+    this.loose.grip.copy(grip);
+    this.loose.dir.copy(dir);
     if (ik > 0.01) {
       this.clear(world, chest, grip, dir);
       // Bring the grip within reach of the hand (or hands) that must hold it, and off his shoulders.
@@ -402,6 +421,7 @@ export class SluggerProps extends HandReach {
 
   step(f) {
     this.rage.step(f);
+    this.gum.step(f);
   }
 
   /** The parts, once the bones are set. */
@@ -416,7 +436,15 @@ export class SluggerProps extends HandReach {
     const inverse = W.handR.clone().invert();
     this.bat.quaternion.copy(inverse).multiply(this.batQ);
     // `grip` is the middle of his two hands: his right one is up the bat from there.
-    this.bat.position.set(-TOP, 0, 0).applyQuaternion(this.bat.quaternion).add(this.palm);
+    const long = stretched(f, f.hitpause > 0 || f.frozen ? 0 : alpha);
+    this.bat.scale.x = long;
+    this.bat.position.set(-TOP * long, 0, 0).applyQuaternion(this.bat.quaternion).add(this.palm);
+    const flying = this.loose.k !== null && inHand;
+    const parent = flying ? model.mesh : model.bones.handR;
+    if (this.bat.parent !== parent) parent.add(this.bat);
+    if (flying) this.fly();
+    this.plugs.R.visible = !juicing && (flying || !this.bat.visible);
+    this.plugs.L.visible = flying || !this.bat.visible || clamp(c.ik, 0, 1) * clamp(c.two, 0, 1) < 0.5;
     if (juicing) {
       // Tipped away from the camera, into his backside; he holds it up near the needle.
       const dir = new THREE.Vector3(Math.cos(c.needle), -Math.sin(c.needle), -0.22).normalize();
@@ -445,10 +473,23 @@ export class SluggerProps extends HandReach {
     }
 
     this.rage.draw(this.headAt, alpha);
+    this.gum.draw(this.headAt, alpha);
 
     const colours = f.juiceFrames > 0 ? this.colours.juiced : f.crashFrames > 0 ? this.colours.crashed : this.colours.plain;
     const geo = model.mesh.geometry;
     if (geo.getAttribute('color') !== colours) geo.setAttribute('color', colours);
+  }
+
+  /** The bat up in the air by itself, going round about its middle. */
+  fly() {
+    const { THREE, model, bat } = this;
+    const { k, grip, dir } = this.loose;
+    const { up, turn } = flipAt(k);
+    const about = grip.clone().addScaledVector(dir, BALANCE);
+    const held = model.basis(dir, Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0));
+    bat.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), turn).multiply(held);
+    bat.position.set(-BALANCE, 0, 0).applyQuaternion(bat.quaternion).add(about);
+    bat.position.y += up;
   }
 
   /** Limb tips the smear trail should follow besides hands and feet (fx3d.js): the bat's. */
@@ -457,6 +498,7 @@ export class SluggerProps extends HandReach {
   }
 
   flash(on) {
+    this.gum.flash(on);
     for (const m of this.mats) {
       const own = (m.userData.glow ??= m.emissive.getHex()); // the juice glows a little
       m.emissive.setHex(on ? 0xffffff : own);

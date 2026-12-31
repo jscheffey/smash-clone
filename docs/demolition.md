@@ -382,14 +382,31 @@ it thrusts or points at the camera. Colours come from the fighter (`LOOKS`; the 
 Slugger on the Juice have their own), size and life from the move's damage, and big swings throw off
 bits. A trail hangs behind the fighters, never over them, but for one: Chud's hip thrust leaves a comet's tail over his near
 hip, in the gold of the star on his belt (`OWN`, `OVER`), since behind him nobody would see it. A big hit glints on the tip `GLINT` steps
-before it lands. All of them share one mesh. The burst where a blow lands (`Particles.impact`) points
-the way it goes, in the colours of whoever threw it, and only the one struck blinks white. A clean hit with that belt (`sweet`
-on its hitbox, js/config.js) has a burst of its own instead, off the star and not off whoever it hits: `Particles.buckle`, a
-jagged flash with one long spear, a hoop of light driven through it, and little gold stars (`buckleBurst`, `hoop`, `goldStar`,
-textures.js). The box ends where the star does, 28 wu ahead of him, but it only has to touch theirs, and that is wider than anybody's
-waist. So for as long as the hit freezes he is drawn right up against them (`Fighters.land`, `pressed` in blows.js; `Reeling.near` says
-how near they come), going along as they give, up to 20 wu ahead of where he is against somebody standing and never more than `PRESS.most`,
-and is back where he is within 20 steps of its end. Only the picture moves.
+before it lands. All of them share one mesh. A move in `BARE` leaves none
+(Juice Boy's geyser is enough to look at). The burst where a blow lands (`Particles.impact`) points
+the way it goes, in the colours of whoever threw it, and only the one struck blinks white.
+
+**Up against whoever they hit** (`Fighters.land` and `press`, fighters.js; `PRESS`, `closing`, `meeting`, `pressed`, blows.js). A hitbox only has to
+touch a hurtbox, and both are bigger than what is drawn, so one clean blow in five landed with more than 8 wu of air to be seen
+between the two. Whoever lands one with their own hands, or what is in them, is therefore drawn right up against whoever they struck
+for as long as it freezes, goes along as they give, and is back where they are within 20 steps of its end. Only the picture moves.
+- What touches what: `Swings.strokes` (the tips in `HITS_WITH`, and `TOUCHES` for what else of a move counts, as thick as `THICK` and
+  `STOUTER` say) against `Reeling.trunk` (their floppy body as thick lines, arms left out, with heads as tall as they are drawn: `HEAD`). A new move needs its line in `HITS_WITH` for this too.
+- In the air all of them goes, up to 32 wu any way (more for the big, less for the small). On the ground it is a **lunge**, up to 38 wu (`FighterView.lunge`): hips and leading foot go,
+  the foot behind stays, the hips drop as low as that leg needs, and where even that isn't enough the foot is dragged along the floor.
+- Moves that go round and round (`ROUND`: the Slugger's and Juice Boy's neutral airs, Chud's sweep) also hit whoever is behind them, so
+  they are drawn turned on (`swing`) until what they strike with is on that side, and come round again after the freeze (`unwind`).
+- The trail is taken along, however far that is all at once (`Swings.whip`), and the burst goes off where the two meet.
+- With more than `PRESS.left` (20) wu of air left even so, nobody is moved. With more than `PRESS.near` (6) the burst stays where the boxes met:
+  that was no fist but a shock through the floor, or something thrown.
+- In the same 44 duels of CPUs, over 1,049 hits: more than 8 wu of air in 19% before and 4% now, and most of those are shocks, papers and sparks.
+
+**Bursts of their own** (bursts.js: `SIGNATURES` says which move, off which end of them, which way). A hit with one of the signature moves
+([presentation.md](presentation.md)) goes off differently, and off what struck, not off whoever it hits. Chud's belt (a clean one only: `sweet` on its hitbox,
+js/config.js): `Particles.buckle`, a jagged flash with one long spear, a hoop of light driven through it, and little gold stars (`buckleBurst`, `hoop`, `goldStar`,
+textures.js). Juice Boy's cap: a crown of juice and drops everywhere. The Slugger's bat: a hoop stitched like a baseball, splinters, chalk and flashbulbs.
+Napoleon's boots: a golden horseshoe, and more of them flying. The Professor's hair: forks of lightning, a few lots one after another. The four are
+painted on canvases in bursts.js, kept off the faces, and drawn by Particles' own sheets.
 
 **The finish:** as a blow lands on somebody's last life, `findFinisher` (view.js) flies a copy of
 them (`koForecast`, render.js). If they will not come back, the page steps the fight at a third of

@@ -78,6 +78,7 @@ const sound = new Sound();
 sound.muted = false; // (whatever the game was left at)
 sound.bank = new Bank('../assets/sound/');
 const fighters = new FighterSound(sound, () => 0); // (everybody has the breath for it, every time)
+fighters.acted = true; // (as in the 3D game)
 const supers = new SuperSound(sound);
 const site = new SiteAudio(sound);
 const gate = new GateAudio(sound);

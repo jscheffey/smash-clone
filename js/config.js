@@ -1080,7 +1080,7 @@ CHARACTERS.kettle = withBodyBoxes({
       landingLag: 15,
       pose: 'kick',
     },
-    // Both fists clubbed up overhead.
+    // Blow His Top: both fists clubbed up overhead (in 3D his cap goes off, on a geyser of juice).
     uair: {
       damage: 11,
       baseKnockback: 6.5,
@@ -1853,7 +1853,7 @@ CHARACTERS.slugger = withBodyBoxes({
       bat: true,
       pose: 'punch',
     },
-    // Backhand: the bat swung behind him. Strong.
+    // No-look Backhand: the bat swung behind him. Strong.
     bair: {
       damage: 14,
       baseKnockback: 6.5,
@@ -2591,7 +2591,7 @@ CHARACTERS.napoleon = withBodyBoxes({
       prop: 'sabre',
       pose: 'punch',
     },
-    // Boot Heel: a riding boot straight back. His strongest hit in the air.
+    // Crossing the Alps: a boot straight back (both of them in 3D, off a bucking horse). His strongest hit in the air.
     bair: {
       damage: 13,
       baseKnockback: 6,
@@ -2962,7 +2962,7 @@ CHARACTERS.professor = withBodyBoxes({
       prop: 'bow',
       pose: 'punch',
     },
-    // Elbow Patch: short, straight back, and it hurts.
+    // Hair-raiser: short, straight back, and it hurts (an elbow in 2D, his hair on end in 3D).
     bair: {
       damage: 12,
       baseKnockback: 6,

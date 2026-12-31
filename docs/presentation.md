@@ -236,6 +236,26 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
   - **Adding a fighter:** an entry in `MODELS_3D` (file, leg measurements, animator, moves, `stuff` for regions
     whose name doesn't say what they are made of, second-slot colours, and `attach` for anything a skinned mesh
     can't do) and the model file, baked with tools/shade.js. tests/model3d.test.js runs every entry.
+  - **Faces** (js/faces.js, `Face`): none of the models has a rig in its face, but every corner of the file says which feature it belongs to. A
+    look is a rule for where each corner goes (`LOOKS`, in the module of whoever has it), worked out once as the model loads; `show({ name: 0 to 1 })`
+    puts any amount of it on. Where a feature is modelled into the skin (all of Juice Boy's face, the Professor's moustache) the skin round
+    it goes along, less and less further out (`squeezed` for eyes, `fading`), or a hole opens: tests/signature.test.js looks for one in every look.
+- **A signature move each.** One ordinary move of every fighter with a model is acted out: a pose pushed to where it is funny, something that
+  comes off the right part of them, a face. Picture and sound only: reach, timing and damage are what they were. The body is in the `TRACKS` of
+  their moves file, the rest in a module of its own that watches the fighter step by step (it goes on through hit-pause where that looks better:
+  juice, sparks), is gone in any other move, and lets go of everything if he is knocked out of it. All of it on every 3D page; the bursts
+  and light trails are the breakable stages' ([demolition.md](demolition.md)), the sounds are soundbook.js's `acted` ([sound.md](sound.md)).
+
+  | | Move | What is seen | Where |
+  |---|---|---|---|
+  | Chud | forward air | the flying hip thrust: a wink, a gold star out of his belt buckle | js/chudprops.js |
+  | Juice Boy | up air, Blow His Top | he folds up and squeezes himself, eyes screwed shut, cap rattling, till it goes off on a geyser of juice that opens out over his head; it drops back on crooked and he pats it down | js/juicecork.js (`Cork`) |
+  | the Slugger | back air, No-look Backhand | he blows a bubble of gum as he coils, his chest and a smug face to the camera as the bat goes out behind him; it bursts all over that face, the bat goes up and once round, he flexes, and catches it | js/sluggergum.js (`Gum`); the bat: `flipping`, `flipAt` in js/sluggermoves.js |
+  | Napoleon | back air, Crossing the Alps | his stick horse rears as for the painting, then bucks: both boots out behind, eyes popping, his hat up in the air and down on him crooked | js/napoleonbuck.js (`Buck`); the horse's nose: the `nag` channel |
+  | the Professor | back air, Hair-raiser | he rubs his hair up with both hands and throws his head back; it stands on end, three times his size, and whoever is behind him gets all of it; then it smokes | js/professorstatic.js (`Static`) |
+
+  Dials: each module's constants at the top (how high the cap goes, `POPS` steps from the pop to the blow, how crooked the hat lands, how big the hair).
+  On the Juice the Slugger blows no bubble: his teeth are gritted.
 - **Chud** (`assets/chud.glb`, ~1.0 MB, 31k triangles): a lean lead in a teal varsity jacket.
   `extras.headScale` in the file sizes his head. Uair and the ledge attack use the generic
   poses. Standing, running, jogging, the jab, the sweep and the ground pound use animation clips

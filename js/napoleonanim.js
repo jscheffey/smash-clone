@@ -15,7 +15,7 @@ export const NAPOLEON_BODY = {
   chest: 0.21, shoulder: 0.185, breadth: 0.285, arm: [0.277, 0.285],
 };
 /** The channels the Animator doesn't have (napoleonmoves.js). */
-const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'ik', 'tuck', 'hip'];
+const EXTRA = ['gx', 'gy', 'gz', 'az', 'el', 'ik', 'tuck', 'hip', 'nag'];
 /** The furthest his hips and shoulders turn his face away from the camera when no move says so. */
 const FACE_TWIST = 0.35;
 

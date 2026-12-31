@@ -83,7 +83,7 @@ export const MODELS_3D = {
     url: new URL('../assets/napoleon.glb', import.meta.url),
     animator: () => new NapoleonAnimator(),
     attach: (THREE, model, opts) => new NapoleonProps(THREE, model, opts), // hat, sabre, coat tails, temper
-    finish: (model, world, c) => model.extra.finish(world, c), // his hand in his waistcoat, or on a hilt
+    finish: (model, world, c, f, alpha) => model.extra.finish(world, c, alpha), // his hand in his waistcoat, or on a hilt
     stance: 1.25,
     tuck: 0.3,
     stuff: { coat: 'wool', cuff: 'wool', collar: 'wool', lapel: 'cotton', vest: 'cotton', sash: 'satin', breeches: 'cotton', boot: 'polished' },
@@ -95,7 +95,7 @@ export const MODELS_3D = {
     url: new URL('../assets/professor.glb', import.meta.url),
     animator: () => new ProfessorAnimator(),
     attach: (THREE, model, opts) => new ProfessorProps(THREE, model, opts), // his hair, and what he fights with
-    finish: (model, world, c) => model.extra.finish(world, c), // both fists to what they hold
+    finish: (model, world, c, f, alpha) => model.extra.finish(world, c, alpha), // both fists to what they hold
     stance: 1.25,
     tuck: 0.3,
     stuff: {

@@ -1,6 +1,7 @@
 // Dust, smoke, sparks, fire, impact flashes and the light they throw, for the breakable stages. Quads
 // that face the camera, drawn in one call per kind and stepped with the simulation; the fire and smoke on
 // them is film (films.js). Cosmetic only; no words, ever.
+import { Bursts } from './bursts.js';
 import { FILMS, lasts, showing } from './films.js';
 import { fireMaterial } from './fire.js';
 import { REACH, glowMaterial, smokeMaterial, smokeUniforms } from './smoke.js';
@@ -251,6 +252,8 @@ export class Particles {
     this.spear.mesh.geometry.translate(0.25, 0, 0); // (it grows out of the point it bursts from)
     this.hoops = new Sheet(THREE, scene, sparkMaterial(THREE, hoop(THREE)), 8, 6.1);
     this.stars = new Sheet(THREE, scene, solidMaterial(THREE, goldStar(THREE)), 60, 6.2);
+    // And off the others' signature moves.
+    this.bursts = new Bursts(THREE, this, (map, size, order, solid) => new Sheet(THREE, scene, (solid ? solidMaterial : sparkMaterial)(THREE, map), size, order));
     const colour = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
     this.colours = {
       dust: colour(0xd8c4ae),
@@ -296,7 +299,7 @@ export class Particles {
   }
 
   sheets() {
-    return [this.smoke, this.shows, this.light, this.burst, this.spark, this.spear, this.hoops, this.stars];
+    return [this.smoke, this.shows, this.light, this.burst, this.spark, this.spear, this.hoops, this.stars, ...this.bursts.all];
   }
 
   emit(sheet, o) {
@@ -558,6 +561,12 @@ export class Particles {
       });
     }
     this.lampAt(x + cos * 16, y + sin * 16, 70 + 300 * k, { color: c.hoop, z: 60, keep: 0.84 });
+  }
+
+  /** The burst called `name` of a signature move (bursts.js), from (x, y) on along `dir`; `look`: the colours of whoever threw it. */
+  burstOff(name, x, y, dir, k, look) {
+    if (this[name]) this[name](x, y, dir, k);
+    else this.bursts[name](x, y, dir, k, look);
   }
 
   /** The blow lets go of whoever it hit: a cloud where they were, thrown back the way they came. */

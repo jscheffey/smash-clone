@@ -120,19 +120,80 @@ export class Glares {
 }
 
 export const PRESS = {
-  most: 32, // wu that he is drawn ahead of where he is, at the very most
+  // How far from where they are they are drawn at the very most (wu): in the air, and with their feet on the ground, where
+  // they lunge into it (fighters.js). A bigger fighter goes further.
+  air: { across: 32, up: 32, down: 32 },
+  ground: { across: 38, up: 8, down: 0 },
+  sink: 2, // how far into them it goes
+  left: 20, // with more air than this left between them even so, it is not worth it
+  near: 6, // ...and with more than this it didn't touch them: something of its own did (a shock through the floor)
   back: 0.8, // the share of it that is left after each step once the freeze is over
 };
+/** How far back along a limb from its end it still counts as what struck, a share of its length: of the bat, all of it, down to the knob (`whole`). */
+const ALONG = [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2];
+const LIMB = 4;
 
 /**
- * Who hits with their own body (Chud's belt) is drawn right up against whoever it struck for as long as the blow
- * freezes, and goes with them as they give: it only has to touch their box, and that is wider than they are.
- * How far ahead of where he is that has him now, from how far a step ago (`was`) and the `gap` there would be
- * without it: null once the freeze is over, or with nobody there to be up against.
+ * What somebody struck with against who it struck, every part against every part: `look(s, x, y, dx, dy, d, r)`, for each stroke `s`,
+ * a point (x, y) along it, how far it is from there to the middle of theirs (d, along dx, dy) and how thick that is.
+ * `strokes`: [{ x, y, bx, by, r, whole, torso }], its end, the way back up the limb from there, and how thick it is; `trunk`: thick lines,
+ * [{ ax, ay, ar, bx, by, br, shin }] (`torso`: somebody's shin won't do). Up is +.
  */
-export function pressed(was, gap) {
-  if (gap === null) return was < 0.5 ? 0 : was * PRESS.back;
-  return clamp(gap, was, PRESS.most);
+function against(strokes, trunk, look) {
+  for (const s of strokes) {
+    for (const along of ALONG.slice(0, !s.bx && !s.by ? 1 : s.whole ? ALONG.length : LIMB)) {
+      const [x, y] = [s.x + s.bx * along, s.y + s.by * along];
+      for (const c of trunk) {
+        if (c.shin && s.torso) continue;
+        const [vx, vy] = [c.bx - c.ax, c.by - c.ay];
+        const k = clamp(((x - c.ax) * vx + (y - c.ay) * vy) / (vx * vx + vy * vy || 1), 0, 1);
+        const [dx, dy] = [c.ax + vx * k - x, c.ay + vy * k - y];
+        look(s, x, y, dx, dy, Math.hypot(dx, dy), c.ar + (c.br - c.ar) * k);
+      }
+    }
+  }
+}
+
+/**
+ * Whoever lands a blow is drawn right up against whoever it struck for as long as it freezes, and goes with them as they
+ * give: it only has to touch their box, and that is wider than they are. How far, for what they struck with to
+ * touch: { x, y }, none if it does already, null if it can't. `room`: how far they may go, one of PRESS's; `size`: times that.
+ */
+export function closing(strokes, trunk, room, size = 1) {
+  let best = null;
+  const [across, most, least] = [room.across * size, room.up * size, -room.down * size];
+  against(strokes, trunk, (s, x, y, dx, dy, d, r) => {
+    const touch = Math.max(1, s.r + r - PRESS.sink);
+    const air = d - touch;
+    if (air <= 0) best = { x: 0, y: 0, left: -Infinity };
+    if (best?.left === -Infinity) return;
+    // Straight at it; or, where there is little room up and down, along until it is no further off than that.
+    const up = clamp((dy * air) / d, least, most);
+    const over = dy - up;
+    const level = Math.abs(over) < touch ? Math.abs(dx) - Math.sqrt(touch * touch - over * over) : Math.abs(dx);
+    const to = { x: Math.sign(dx) * clamp(level, 0, across), y: up };
+    const left = Math.hypot(dx - to.x, dy - to.y) - touch;
+    if (!best || left < best.left - 0.5 || (left < best.left + 0.5 && Math.hypot(to.x, to.y) < Math.hypot(best.x, best.y))) best = { ...to, left };
+  });
+  return best && best.left <= PRESS.left ? { x: best.x, y: best.y } : null;
+}
+
+/** Where it met them, the same way round: { x, y }, on the outside of what they struck with. Null if it didn't. */
+export function meeting(strokes, trunk) {
+  let best = null;
+  against(strokes, trunk, (s, x, y, dx, dy, d, r) => {
+    const left = d - s.r - r;
+    const out = Math.min(1, s.r / (d || 1));
+    if (!best || left < best.left - 0.5) best = { left, x: x + dx * out, y: y + dy * out };
+  });
+  return best && best.left <= PRESS.near ? { x: best.x, y: best.y } : null;
+}
+
+/** ...and so how far that is this step, from how far it `was` a step ago ({ x, y }) and what `closing` says now: never back while the blow freezes; `null` lets go of them. */
+export function pressed(was, now) {
+  const far = Math.hypot(was.x, was.y);
+  if (now === null) return far < 0.5 ? { x: 0, y: 0 } : { x: was.x * PRESS.back, y: was.y * PRESS.back };
+  return Math.hypot(now.x, now.y) > far ? { x: now.x, y: now.y } : { x: was.x, y: was.y };
 }
 
 export const WAKE = {

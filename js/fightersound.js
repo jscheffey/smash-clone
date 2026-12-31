@@ -32,6 +32,7 @@ export class FighterSound {
     this.game = null; // the match as it stands, or as an instant replay shows it
     this.match = null; // the match itself
     this.level = 1; // how loud all of it is: less while a match is only a backdrop
+    this.acted = false; // whether they are seen as their 3D models, which act some moves out (soundbook.js `acted`)
     this.voices = new VoiceDirector();
     this.reset();
   }
@@ -190,9 +191,10 @@ export class FighterSound {
     const before = was?.key === key ? was.at : -1;
     if (at <= before) return;
     this.told.set(f.id, { key, at, move: f.moveId });
-    for (const c of cuesOf(f.p.voice, f.moveId, move)) {
+    for (const c of cuesOf(f.p.voice, f.moveId, move, this.acted)) {
       if (c.at > at) break;
       if (c.at <= before && before >= 0) continue;
+      if (c.sound === 'gum' && f.juiced) continue; // (he grits his teeth then)
       const moment = c.moment === null ? null : Math.max(0, c.moment - at) / 60;
       if (c.cry) this.cry(f, c.cry, { moment, chance: c.chance });
       else {
@@ -205,7 +207,7 @@ export class FighterSound {
 
   /** What goes on for as long as a ride does, over and over. */
   ride(f, move, at) {
-    const loop = move.ride && pageOf(f.p.voice, f.moveId)?.while;
+    const loop = move.ride && pageOf(f.p.voice, f.moveId, this.acted)?.while;
     if (!loop) return;
     const [from, to] = move.ride.frames;
     const riding = at >= from && at < to && f.grounded;
@@ -263,7 +265,7 @@ export class FighterSound {
     if (e.body) return ['floor', 'punch'];
     const move = by?.moveId ?? null;
     if (e.item || !by) return ['wallop'];
-    const lands = [pageOf(by.p.voice, move)?.lands ?? 'punch'].flat();
+    const lands = [pageOf(by.p.voice, move, this.acted)?.lands ?? 'punch'].flat();
     return e.sweet && lands.includes('crack') ? lands.map((l) => (l === 'crack' ? 'sweet' : l)) : lands;
   }
 
@@ -307,7 +309,7 @@ const EVENTS = {
     a.landed.set(f.id, a.frame);
     if (again) return 'instead';
     const last = a.told.get(f.id);
-    const floor = last?.over === a.frame && pageOf(f.p.voice, last.from)?.floor;
+    const floor = last?.over === a.frame && pageOf(f.p.voice, last.from, a.acted)?.floor;
     if (floor) a.play(f, floor);
     return own(a, f, 'land', { gain: 0.35 + 0.6 * clamp((e.speed - 5) / 14, 0, 1), room: 0.1 });
   },

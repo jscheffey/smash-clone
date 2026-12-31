@@ -105,12 +105,16 @@ export const TRACKS = {
     ['a', 1, {}],
     ['r', 0.45, { lean: 0.3, footNx: -0.4, footNy: 0.35, footNp: -0.6, twist: 0.1 }],
   ]),
-  // Both fists clubbed up and over.
+  // Blow His Top: folds up and squeezes himself with both hands until his cap goes off like a cork (juicecork.js), which
+  // stretches him out from end to end; then it lands on him again, crooked, and he pats it down.
   uair: air([
-    ['w', 0.7, { armN: D - 0.2, armF: D - 0.4, bendN: 0.4, bendF: 0.4, lean: 0.35, hipY: 0.86, footNy: 0.36, footFy: 0.3, outN: 0.2, outF: 0.2, sx: 1.08, sy: 0.93 }],
-    ['w', 1, { armN: U + 0.15, armF: U - 0.1, bendN: 0.05, bendF: 0.05, growN: 1.5, growF: 1.5, outN: 0.4, outF: 0.4, lean: -0.2, nod: -0.35, footNx: -0.15, footNy: -0.02, footFx: 0.15, footFy: -0.04, footNp: -0.6, footFp: -0.8, sx: 0.93, sy: 1.11 }],
-    ['a', 1, { armN: U - 0.35, armF: U - 0.6, lean: -0.3 }],
-    ['r', 0.5, { armN: U + 0.9, armF: U + 0.7, bendN: 0.9, bendF: 0.9, growN: 1, growF: 1, sx: 1, sy: 1, lean: -0.05 }],
+    ['w', 0.5, { hipY: 0.8, lean: 0.3, nod: 0.2, armN: D - 0.1, bendN: 1.9, outN: 0.95, armF: D - 0.75, bendF: 1.9, outF: 0.7, fist: 0.5, footNx: -0.16, footNy: 0.44, footNp: -0.1, footFx: 0.24, footFy: 0.4, footFp: 0.1, sx: 1.16, sy: 0.83 }],
+    ['w', 0.85, { hipY: 0.77, lean: 0.36, sx: 1.27, sy: 0.72 }],
+    ['w', 1, { hipY: 0.95, hipX: 0.02, lean: -0.1, nod: -0.1, armN: B - 0.42, bendN: 0.08, outN: 1.15, growN: 1.25, armF: F + 0.42, bendF: 0.08, outF: 1.15, growF: 1.25, fist: 0, footNx: -0.16, footNy: -0.02, footNp: -0.9, footFx: 0.18, footFy: -0.05, footFp: -1, sx: 0.86, sy: 1.18 }],
+    ['a', 1, { sx: 0.92, sy: 1.09, lean: -0.16 }],
+    ['r', 0.3, { hipY: 0.86, sx: 1.08, sy: 0.94, lean: 0.02, armN: B - 0.2, bendN: 0.5, armF: F + 0.2, bendF: 0.6, growN: 1, growF: 1, outN: 0.8, outF: 0.8, footNy: 0.26, footFy: 0.2, footNp: -0.4, footFp: -0.5 }],
+    ['r', 0.5, { armF: U + 0.25, bendF: 0.75, sx: 1.1, sy: 0.9, hipY: 0.84, armN: D - 0.15, bendN: 0.8 }],
+    ['r', 0.68, { armF: U + 0.05, bendF: 1.05, sx: 0.98, sy: 1.02 }],
   ]),
   // The anvil stomp: pulls his knees up to the jug, then drives both sneakers down.
   dair: air([

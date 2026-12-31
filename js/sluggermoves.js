@@ -12,6 +12,7 @@
 //   ik         his arms follow the bat (1) or the armN…/bendN channels (0: the syringe)
 // The rest are anim3d.js's (arm angles are on screen: 0 forward, π/2 down, −π/2 up).
 import { mirrorPose } from './anim3d.js';
+import { timingOf } from './figure.js';
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -50,6 +51,30 @@ const whirl = (from, to, turns, startup, active, extra = () => ({})) => Array.fr
 });
 /** The stance, `turns` whole turns on (so a track can end a spin without unwinding it). */
 const after = (pose, turns) => ({ ...pose, yaw: pose.yaw + turns * TAU, az: pose.az - turns * TAU });
+
+/** After his back air the bat goes up in the air and once round: from and to which share of the recovery, and how high. */
+const FLIP = { from: 0.13, to: 0.82, up: 0.62 };
+
+/** How far through that it is on this frame, 0 to 1; null while he has hold of it. */
+export function flipping(f, alpha = 0) {
+  if (!f.move || f.moveId !== 'bair') return null;
+  const { startup, active, recovery } = timingOf(f.move);
+  const k = ((f.stateFrame + alpha - startup - active) / recovery - FLIP.from) / (FLIP.to - FLIP.from);
+  return k > 0 && k < 1 ? k : null;
+}
+/** ...and so where it is: { up, turn } from where he would be holding it. */
+export const flipAt = (k) => ({ up: FLIP.up * 4 * k * (1 - k), turn: TAU * k });
+
+/** How long the bat is drawn at the blow, for a cartoon's smear: these swing at things further off than it reaches. */
+const LONG = { side: 1.24, bair: 1.2, uair: 1.12, up: 1.1, fair: 1.08 };
+/** ...and on this frame (1: as it is): out in a step, and back over a few. */
+export function stretched(f, alpha = 0) {
+  const most = f.move && LONG[f.moveId];
+  if (!most) return 1;
+  const { startup, active } = timingOf(f.move);
+  const t = f.stateFrame + alpha - startup;
+  return 1 + (most - 1) * Math.max(0, Math.min(1, t < 0 ? t + 2 : (active + 5 - t) / 5));
+}
 
 /** Somebody by the collar at arm's length, the bat cocked in his other fist. */
 const HOLD = {
@@ -129,13 +154,18 @@ export const TRACKS = {
     ['a', 1, { ...bat(0.42, -0.14, 0.22, 0, -0.75) }],
     ['r', 0.45, { ...bat(0.34, -0.12, 0.26, 0.2, -0.9), lean: 0.3 }],
   ]),
-  // Backhand: swung out behind him.
+  // No-look Backhand: coils up over his front knee, blowing a bubble (sluggergum.js), and swings the lot of it out behind him
+  // with his chest to the camera. Then the bat goes up in the air, and there is time to show what he hit it with.
   bair: air([
-    ['w', 0.7, { ...bat(0.3, 0.2, 0.3, 0.35, 0.35), twist: 0.5, hipTwist: 0, lean: 0.1 }],
-    ['w', 0.86, { ...bat(0, 0.14, 0.46, 1.7, 0.1) }],
-    ['w', 1, { ...bat(-0.42, 0.06, 0.22, PI, 0), twist: -0.8, lean: 0.15, hipX: -0.1, footFx: 0.3, footFy: 0.3, footNx: -0.35, footNy: 0.25 }],
-    ['a', 1, { ...bat(-0.4, 0.08, 0.06, PI + 0.4, -0.1) }],
-    ['r', 0.45, { ...bat(-0.3, 0.14, 0.04, PI + 0.6, 0.2), twist: -0.6 }],
+    ['w', 0.5, { ...bat(0.3, 0.26, 0.32, 0.5, 0.75), twist: 0.35, hipTwist: 0.1, lean: 0.2, hipX: 0.06, hipY: 0.8, nod: -0.05, footFx: 0.3, footFy: 0.4, footNx: -0.1, footNy: 0.22 }],
+    ['w', 0.8, { ...bat(0.24, 0.3, 0.36, 0.3, 0.95), twist: 0.5, lean: 0.26, hipX: 0.1 }],
+    ['w', 0.9, { ...bat(0.02, 0.12, 0.5, 1.6, 0.05) }],
+    ['w', 1, { ...bat(-0.6, 0.12, 0.4, PI, 0.03), twist: -1.3, hipTwist: -0.7, lean: 0.52, hipX: -0.12, hipY: 0.86, nod: 0.05, footFx: 0.56, footFy: 0.6, footFp: 0.35, footNx: -0.4, footNy: 0.02, footNp: -0.9 }],
+    ['a', 1, { ...bat(-0.56, 0.18, 0.3, PI + 0.3, 0.1), lean: 0.58 }],
+    ['r', 0.12, { ...bat(-0.42, 0.34, 0.32, PI + 0.25, 0.7), twist: -1.2, lean: 0.2 }],
+    ['r', 0.24, { ...bat(-0.34, 0.42, 0.2, PI, 1.3), ik: 0, two: 0, flex: 1, twist: -0.95, hipTwist: -0.6, lean: -0.02, hipX: 0, nod: -0.04, footFx: 0.34, footFy: 0.3, footFp: 0, footNx: -0.3, footNy: 0.16, footNp: -0.5 }],
+    ['r', 0.62, {}],
+    ['r', 0.84, { ...bat(AIR.gx, AIR.gy, AIR.gz, AIR.az, AIR.el), ik: 1, two: 1, flex: 0 }],
   ]),
   // Can of Corn: straight up over his cap.
   uair: air([

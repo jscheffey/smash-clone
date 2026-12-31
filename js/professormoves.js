@@ -87,12 +87,19 @@ export const TRACKS = {
     ['a', 1, {}],
     ['r', 0.5, { ...right(0.36, 0.08, 0.24, 0, -0.2), lean: 0.14 }],
   ]),
-  // Elbow Patch: straight back with the one that has the most wear.
+  // Hair-raiser: rubs his hair up with both hands, head down, and throws it back into whoever is behind him
+  // (professorstatic.js: the hair, and his face).
   bair: air([
-    ['w', 0.55, { armN: D - 1.2, bendN: 1.6, twist: 0.3, lean: 0.05, armF: D - 1.2, bendF: 1.4 }],
-    ['w', 1, { armN: PI + 0.85, bendN: 2.1, growN: 1.12, outN: 0.15, twist: -0.6, lean: -0.3, hipX: -0.1, nod: 0.25, footNx: 0.12, footNy: 0.3, footFx: 0.3, footFy: 0.26, armF: 0.1, bendF: 1.7 }],
-    ['a', 1, {}],
-    ['r', 0.5, { twist: -0.2, lean: 0 }],
+    ['w', 0.28, { ...right(-0.06, 0.46, 0.36, 0.2, 0.1), ...left(0.24, 0.56, -0.16, 0.2, 0.1), lean: 0.26, nod: 0.3, hipX: -0.04, footNx: 0.06, footNy: 0.24, footFx: 0.24, footFy: 0.3, footNp: 0, footFp: 0 }],
+    ['w', 0.42, { gx: -0.22, gy: 0.36, hx: 0.12, hy: 0.62 }],
+    ['w', 0.56, { gx: -0.02, gy: 0.5, hx: 0.3, hy: 0.5 }],
+    ['w', 0.7, { gx: -0.2, gy: 0.38, hx: 0.14, hy: 0.62, lean: 0.34, nod: 0.36 }],
+    ['w', 1, { ik: 0, hk: 0, armN: 0.5, bendN: 0.25, growN: 1.12, outN: 0.7, armF: 1.3, bendF: 0.2, growF: 1.12, outF: 0.5, lean: -1.5, nod: -0.12, hipX: 0.24, hipY: 0.66, twist: -0.25, footNx: 0.66, footNy: 0.5, footNp: 0.8, footFx: 0.74, footFy: 0.78, footFp: 0.95 }],
+    ['a', 1, { lean: -1.56 }],
+    ['r', 0.35, { ...right(-0.3, 0.44, 0.3, 0.2, 0.1), lean: -0.2, nod: 0.02, hipX: 0.06, hipY: 0.682, twist: 0, armF: -0.2, bendF: 0.6, footNx: 0.2, footNy: 0.3, footNp: 0.2, footFx: 0.34, footFy: 0.38, footFp: 0.2 }],
+    ['r', 0.48, { gx: -0.27, gy: 0.34 }], // patting it down
+    ['r', 0.6, { gx: -0.22, gy: 0.47, lean: 0.05, nod: -0.05 }],
+    ['r', 0.72, { gy: 0.36 }],
   ]),
   // Loose Papers: up they go.
   uair: air([
