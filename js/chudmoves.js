@@ -1,4 +1,4 @@
-// Hand-set key poses for Chud's 3D moves (anim3d.js plays them; ?render=3d only). Each move is a short
+// Hand-set key poses for Chud's 3D moves (anim3d.js plays them). Each move is a short
 // timeline: wind up against the strike, drive the whole body through it, hold the extension, follow
 // through and settle back to guard. Times are placed on the move's own startup / active / recovery,
 // so the strike always lands on the frame the hitbox does. Pure data.

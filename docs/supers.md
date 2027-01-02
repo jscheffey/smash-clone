@@ -1,7 +1,7 @@
 # Supers
 
 One huge move a life: easy to see coming, easy to waste, and the biggest thing in the match when it lands. Read
-before changing supers.js, supercpu.js, supersound.js, supers2d.js, superprops3d.js, demolition/supershow.js or
+before changing supers.js, supercpu.js, supersound.js, superprops3d.js, demolition/supershow.js or
 apparition.js, or any `super` entry in config.js.
 
 John (2026-12-27): "some of the fighters should have more 'super' moves … high risk, high reward, but super hype
@@ -14,7 +14,7 @@ taken, and nobody needs a word on the screen to follow it.
   `MECHANICS.superWindow` (5) frames after the first: whatever that one had started is undone, cooldown, jug and
   hair included (`secondButton`).
 - **One a life** (`supersPerStock`; `fighter.superLeft`), back on respawn. It is used up on the frame it goes off
-  (`spend`), not before: knocked out of the wind-up, he still has it. Endless training never runs out.
+  (`spend`), not before: knocked out of the wind-up, he still has it. In practice it never runs out.
 - **No shield holds** against one (`applyShieldHit`): it breaks, and the hit counts as `super` in its events.
 - A big swing at nobody **throws him over** (`flop`): limp on the breakable stages, for about a second.
 - The match's own luck, `game.luck` (`chance(game)`), is a seeded number thrown on, so it rolls back and is the same
@@ -27,8 +27,6 @@ taken, and nobody needs a word on the screen to follow it.
 | Slugger | **Called Shot** | points at the sky, then waits up to 110 frames, creeping about; one press, one swing. The end of the bat is the biggest hit in the game (34%); it sends any shot back, the siege gun's too | anybody inside the bat only gets jammed (10%, no super). Never pressed, he swings by himself; a miss screws him into the floor |
 | Napoleon | **Grand Battery** | a siege gun falls out of the sky in front of him and goes off after 100 to 210 frames, nobody knows when (it shakes for the last 28). 30%, through everyone, and whatever stands in the way | anybody can knock it round: it fires the way it points then, for whoever turned it. Its own back end blows people off as well, and his ball doesn't spare him |
 | The Professor | **Thought Experiment** | a ticking box, for as long as the buttons are held: the longer, the further it reaches (75 to 235 wu) and the harder it hits (to 32%). Let go, and what was in it jumps out | past 50 frames every tick may be the last, and it goes off in his own face; so it does if he is hit or grabbed. It reaches full size (130 frames) in 58 tries of 100, unhurt |
-
-Pip and the Looksmaxxer (2D only) have none. The Gauntlet's boss keeps Juice Boy's.
 
 The fields (`spend`, `turnsUntil`, `flop`, `wait`, `aloft`, `keepsHits`, `box`) are explained in the comment over
 `CHARACTERS` in config.js; the gun is `GADGETS.siege`, the shots `PROJECTILES.wave`, `siegeball`, `backblast`,
@@ -78,13 +76,12 @@ and at first that was the middle of the stage gone early on in half the matches,
 - **The fighters:** key poses `super` (and `superLand`) in chudmoves.js, juicemoves.js, sluggermoves.js, napoleonmoves.js and
   professormoves.js. The Slugger's feet patter after them while he waits (`creep`, sluggeranim.js). The box is on the
   Professor's props (professorprops.js).
-- **superprops3d.js:** the siege gun and its red-hot ball, the wave, the box; on every 3D page.
+- **superprops3d.js:** the siege gun and its red-hot ball, the wave, the box.
 - **demolition/supershow.js:** the show itself: the arm's trail and the fire behind the punch, the jet, the splash and its
   crown, the marks on the floor (a shadow, a ring that closes, a shaft of light), the gun's fuse and both ends of it going
   off, how far the box reaches just now, and the big hits. Everything is built with the page and drawn once ahead.
 - **demolition/apparition.js:** what jumps out of the box if it is opened in time: a cat, of light, very large.
-- **The camera** (render.js `ALOFT`, framing.js) stays on the floor while Juice Boy is up there.
-- **supers2d.js:** the same information in plain shapes for the Classic game and `?render=3d`: marks, the box, the wave, bursts.
+- **The camera** (`ALOFT`, framing.js) stays on the floor while Juice Boy is up there.
 
 ## How it sounds, and what a pad does
 
@@ -97,17 +94,15 @@ with no clipping. The pad (rumble.js) has the heartbeat, the ticking, and whatev
 
 ## What it does to a match
 
-`node tools/supers.js [site|airport|classic] [n] [seed]` plays CPU matches and prints wins, how often each super is tried, goes
+`node tools/supers.js [site|airport] [n] [seed]` plays CPU matches and prints wins, how often each super is tried, goes
 off, lands and knocks somebody out. 200 matches each, four normal CPUs, seeds from 201 (a win share of 25% is even):
 
 | | Length (without supers) | Knockouts by a super | Wins: Chud / Juice Boy / Slugger / Napoleon / Professor |
 |---|---|---|---|
 | Demolition Site | 76 s (81) | 23% | 20 / 32 / 26 / 26 / 22% |
 | Airport (600 matches) | 73 s (78) | 22% | 19 / 26 / 31 / 25 / 24% (without: 20 / 27 / 36 / 17 / 26%) |
-| Classic | 56 s (57) | 12% | 24 / 20 / 25 / 32 / 18% (Pip 39, Looksmaxxer 17) |
 
-On the Demolition Site six go off a match and three or four land, the first after about 10 s. The Gauntlet is as hard as it was
-(32% of runs cleared, 35% without).
+On the Demolition Site six go off a match and three or four land, the first after about 10 s.
 
 `node tools/superuse.js [n] [seed] [level] [person]` is about the matches people play: somebody as good as a CPU, but with no super of
 their own, in the first place. John, the day after they went live: "The CPUs don't use the supers". Right: they had only ever been
@@ -119,11 +114,8 @@ measured four at a time among themselves, and one on one they hardly did. 100 ma
 | Demolition Site, four | 3.7 → 4.7 | 0 → 0% | 62 → 79% | 17 → 11 s |
 | Airport, one on one | 0.5 → 1.5 | 59 → 3% | 24 → 80% | 29 → 16 s |
 | Airport, four | 2.6 → 4.3 | 3 → 0% | 44 → 72% | 20 → 12 s |
-| Classic, one on one | 0.2 → 1.3 | 80 → 8% | 11 → 68% | 20 → 17 s |
-| Classic, four | 1.1 → 2.0 | 29 → 9% | 26 → 47% | 18 → 16 s |
-| The Gauntlet | 0.4 → 1.7 | 64 → 5% | 20 → 77% | 26 → 12 s |
 
-(Only matches with somebody who has one count; Pip and the Looksmaxxer don't.) About two in five land on a lone opponent. The person wins
+About two in five land on a lone opponent. The person wins
 about as often as before: 54% one on one on the Demolition Site, from 65%, and within 8 points everywhere else, either way. Easy CPUs
 use them nearly as often, hard ones as often.
 

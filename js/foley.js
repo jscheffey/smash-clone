@@ -9,18 +9,6 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
  * Pages: an event's type, or `type:kind`, → [[sound, gain, how], …], all of them together. how: delay, pitch,
  * room, cut, long, swell, glide as Sound.sample takes them.
  */
-// Everywhere: the Classic stages' hazards and the items.
-export const FOLEY = {
-  boom: [['common/bomb', 1.2, { room: 0.2 }]],
-  clang: [['common/anvil', 1]],
-  spring: [['common/boing', 0.9]],
-  itemwhack: [['common/clank', 0.5]],
-  seesaw: [['common/floor', 0.7]],
-  ballwarn: [['stage/airhorn', 0.45, { room: 0.3 }]],
-  ballswing: [['common/gust', 0.8, { pitch: 0.6 }], ['stage/chain', 0.35, { pitch: 0.8 }]],
-  ballrest: [['stage/chain', 0.4]],
-};
-
 const FALLS = [['stage/concrete', 0.9], ['stage/rubble', 0.7, { delay: 0.08 }]];
 
 // Both breakable stages: walls and floors, and what is thrown about there.
@@ -69,6 +57,8 @@ export const SITE = {
   'crack:loo': [['stage/plastic', 0.5]],
   ballhit: [['stage/steel', 1, { pitch: 0.8 }], ['stage/concrete', 0.7], ['stage/chain', 0.5, { delay: 0.05 }]],
   ballland: [['stage/concrete', 1, { pitch: 0.75 }], ['stage/steel', 0.6, { pitch: 0.7 }]],
+  ballwarn: [['stage/airhorn', 0.45, { room: 0.3 }]],
+  ballrest: [['stage/chain', 0.4]],
   ballwhoosh: [['common/gust', 0.9, { pitch: 0.55 }], ['stage/chain', 0.3, { pitch: 0.8, delay: 0.1 }]],
   ballcall: [['site/motor', 0.9], ['common/clank', 0.4]],
   bonk: [['common/clank', 0.7, { pitch: 0.8 }]],

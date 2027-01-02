@@ -1,4 +1,4 @@
-// What the Slugger's skinned mesh can't do (?render=3d only): the bat in his hand or slung on his
+// What the Slugger's skinned mesh can't do: the bat in his hand or slung on his
 // back, the syringe for the Juice, the fungo ball, the dreads tied back under his cap, both hands
 // on the bat, and his colour while juiced or crashed. Everything is
 // built here from primitives, in model units. Cosmetic: it only reads the fighter.
@@ -84,7 +84,7 @@ export class SluggerProps extends HandReach {
       return g;
     };
     this.bat = bat();
-    this.tip = new THREE.Object3D(); // for the smear trail (fx3d.js)
+    this.tip = new THREE.Object3D(); // for the trail behind it (demolition/swings.js)
     this.tip.position.set(1.18, 0, 0);
     this.bat.add(this.tip);
     bones.handR.add(this.bat);
@@ -155,7 +155,7 @@ export class SluggerProps extends HandReach {
     this.loose = { k: null, grip: new THREE.Vector3(), dir: new THREE.Vector3() }; // the bat in the air (sluggermoves.js flipping), and where he would have it
   }
 
-  /** "JUICE" round the barrel, as on the 2D one. */
+  /** "JUICE" round the barrel. */
   makeLabel(parent) {
     const { THREE } = this;
     const canvas = document.createElement('canvas');
@@ -492,7 +492,7 @@ export class SluggerProps extends HandReach {
     bat.position.y += up;
   }
 
-  /** Limb tips the smear trail should follow besides hands and feet (fx3d.js): the bat's. */
+  /** What a trail should follow besides hands and feet (demolition/swings.js): the bat's tip. */
   smears() {
     return this.bat.visible ? [[this.model.bones.upperArmR, this.tip]] : [];
   }

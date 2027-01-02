@@ -23,7 +23,7 @@ const DOM7 = [0, 4, 7, 10];
 // Pattern letters. bass: x root, o root an octave up, 5 the fifth, . rest. arp: 0-3 a chord tone an
 // octave above the bass (4-7 two octaves up), . rest. Drums: x hit, . rest (hat: o is an open hat).
 export const TRACKS = {
-  // The title, select and results screens: an easy-going bounce.
+  // The front page, the menus and the room screen: an easy-going bounce.
   menu: {
     bpm: 108,
     chords: [[C3, MAJ], [A2, MIN], [F3, MAJ], [G3, MAJ]],
@@ -33,8 +33,8 @@ export const TRACKS = {
     snare: ['....x.......x...'],
     hat: ['..x...x...x...x.'],
   },
-  // Hover Deck: bright and driving.
-  arena: {
+  // The Airport: bright and driving.
+  airport: {
     bpm: 132,
     chords: [[A2, MIN], [F3, MAJ], [C3, MAJ], [G3, MAJ]],
     bass: ['x.x.o.x.x.x.o.5.', 'x.x.o.x.x.5.o.x.'],
@@ -43,8 +43,8 @@ export const TRACKS = {
     snare: ['....x.......x...', '....x.......x.xx'],
     hat: ['x.o.x.o.x.o.x.o.'],
   },
-  // The Construction Site: a lopsided, clanky groove.
-  construction: {
+  // The Demolition Site: a lopsided, clanky groove.
+  site: {
     bpm: 120,
     chords: [[D3, MIN7], [G3, DOM7], [D3, MIN7], [C3, MAJ], [E3, MIN7], [A2, DOM7], [D3, MIN7], [B2, MIN7]],
     bass: ['x..o..x.5..x.o..', 'x..o..5...x.o.5.'],
@@ -58,31 +58,12 @@ export const TRACKS = {
 export const MUSIC = {
   gain: 0.32, // the music's share of the master volume (sound effects are 1)
   duck: 0.7, // how much of that the heaviest blow takes away for a moment
-  overtime: 1.12, // tempo × this when overtime starts...
-  overtimeMax: 1.3, // ...rising to this when the blast zone has fully closed in
+  overtime: 1.12, // tempo × this in overtime
   lookahead: 0.12, // seconds of notes scheduled ahead of the audio clock
   tick: 25, // ms between scheduler runs
 };
 
 const STORAGE_KEY = 'platform-fighter-music';
-
-/** Which track plays: the stage's during a match, none over the KO replay, else the menu's. */
-export function trackFor(screen, game, replaying = false) {
-  if (screen === 'match') {
-    if (!game || replaying || game.phase === 'over') return null;
-    const key = game.stage?.key;
-    return TRACKS[key] ? key : 'arena';
-  }
-  if (screen === 'gauntlet' || screen === 'results' || screen === 'menu' || screen === 'select' || screen === 'online') return 'menu';
-  return null;
-}
-
-/** The tempo multiplier now: 1, then overtime → overtimeMax as the blast zone closes in. */
-export function musicPace(game) {
-  if (!game?.squeezing) return 1;
-  const t = game.squeezeT ?? 0;
-  return MUSIC.overtime + (MUSIC.overtimeMax - MUSIC.overtime) * t;
-}
 
 /** Bar `bar` of a pattern list (patterns cycle independently of the chords). */
 const at = (patterns, bar, i) => patterns[bar % patterns.length][i];
@@ -144,7 +125,7 @@ export class Music {
     if (!on) this.stopVoice();
   }
 
-  /** Called every step by main.js: which track (or null) and how fast. Cheap when nothing changes. */
+  /** Called every step by demolition/main.js, and by home.js: which track (or null) and how fast. Cheap when nothing changes. */
   update(track, pace = 1) {
     this.pace = pace;
     if (!this.enabled) track = null;

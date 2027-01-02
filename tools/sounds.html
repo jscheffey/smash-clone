@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Every sound of the game on buttons, by fighter and by stage, played by the game's own code (docs/sound.md). Not linked from the game. -->
+<!-- Every sound of the game on buttons, by fighter and by stage, acted out on the Demolition Site and played by the game's own code (docs/sound.md). Not linked from the game. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -38,10 +38,10 @@
   footer b { flex: 1; font-weight: 700; }
   footer button { padding: 0 16px; }
   footer textarea { flex-basis: 100%; height: 72px; background: var(--bg); color: inherit; font: inherit; border: 1px solid var(--line); }
-  .desk.plain { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .plain canvas { display: none; }
-  .plain .view { z-index: 1; padding: 6px 0; background: var(--bg); top: 0; }
-  .plain #now { margin: 0; }
+  .desk.blind, .desk.plain { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .blind canvas, .plain canvas { display: none; }
+  .blind .view, .plain .view { z-index: 1; padding: 6px 0; background: var(--bg); top: 0; }
+  .blind #now, .plain #now { margin: 0; }
   @media (max-width: 1000px) { .rows { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
   @media (max-width: 620px) { .desk { grid-template-columns: minmax(0, 1fr); gap: 12px; } .view { z-index: 1; top: 0; padding: 8px 0 6px; background: var(--bg); } }
 </style>
@@ -51,7 +51,7 @@
   <h1>Every sound, by fighter</h1>
   <p>Press one to hear it the way the game plays it, and again for another take. Mark the ones you don't like with ✕, then copy the list.</p>
   <nav id="who" aria-label="Whose sounds"></nav>
-  <div class="desk">
+  <div class="desk blind">
     <div class="view"><canvas id="view"></canvas><p id="now" role="status">Getting the recordings…</p></div>
     <div id="sounds"></div>
   </div>
@@ -63,14 +63,18 @@ import { GateAudio } from '../js/airport/audio.js';
 import { Bank } from '../js/bank.js';
 import { CHARACTERS, ROSTER } from '../js/config.js';
 import { SiteAudio } from '../js/demolition/audio.js';
+import { loadFootage } from '../js/demolition/footage.js';
+import { QUIET, siteGame } from '../js/demolition/match.js';
+import { DemolitionView } from '../js/demolition/view.js';
 import { FighterSound } from '../js/fightersound.js';
-import { FOLEY, GATE, RUIN, SITE } from '../js/foley.js';
-import { Game } from '../js/game.js';
+import { GATE, RUIN, SITE } from '../js/foley.js';
 import { NO_INPUT } from '../js/input.js';
 import { startLoop } from '../js/loop.js';
-import { Renderer } from '../js/render.js';
+import { loadModels } from '../js/models3d.js';
 import { Sound } from '../js/sound.js';
 import { SuperSound } from '../js/supersound.js';
+import * as RAPIER from '../js/vendor/rapier.mjs';
+import * as THREE from '../js/vendor/three.module.js';
 import { CRY, GRABS, eventName, moveName } from './soundnames.js';
 
 const $ = (id) => document.getElementById(id);
@@ -78,28 +82,39 @@ const sound = new Sound();
 sound.muted = false; // (whatever the game was left at)
 sound.bank = new Bank('../assets/sound/');
 const fighters = new FighterSound(sound, () => 0); // (everybody has the breath for it, every time)
-fighters.acted = true; // (as in the 3D game)
 const supers = new SuperSound(sound);
 const site = new SiteAudio(sound);
 const gate = new GateAudio(sound);
-sound.fighters = fighters;
-const renderer = new Renderer($('view'));
-renderer.hud = false;
+let view = null; // the picture: there once the models are, or never where there is no WebGL
 
 // ---- What there is to hear ----
 
 const press = (fields) => ({ ...NO_INPUT, ...fields });
 
+/** The floor of the site and nothing else: whatever stands about there would join in. */
+function empty(game) {
+  const st = game.site;
+  for (const part of [st.wallL, st.wallR, st.planks]) part.fill(0);
+  Object.assign(st.load, { state: 'gone', hp: 0 });
+  for (const b of st.barrels) b.state = 'gone';
+  st.loose = [];
+  game.stage.sync(st);
+}
+
 /** A stage of its own for `key` and somebody to hit: { game, f, o }. */
 function meet(key, apart = 70, { height = 0, foe = 'brawler', talks = false } = {}) {
-  const game = new Game(talks ? { players: 2, characters: [key, foe] } : { characters: [key, foe] });
+  const game = siteGame({
+    lineup: [{ kind: 'player', character: key }, { kind: talks ? 'player' : 'dummy', character: foe }],
+    seed: 1, pace: 'slower', times: { ...QUIET, drums: [1e9, 1e9, 1e9] }, stocks: null, countdownFrames: 0, squeezeStart: null,
+  });
+  empty(game);
   const [f, o] = game.fighters;
   if (height) {
     f.respawn(-30, -height);
     o.respawn(-30 + apart, -height + 10);
   } else {
-    f.placeOnGround(-30, game.stage.byId.main);
-    o.placeOnGround(-30 + apart, game.stage.byId.main);
+    f.placeOnGround(-30, game.stage.byId.deck0);
+    o.placeOnGround(-30 + apart, game.stage.byId.deck0);
   }
   f.facing = 1;
   o.facing = -1;
@@ -117,7 +132,7 @@ function doing(key, id) {
   if (air) s.o.y = s.f.y + (id === 'uair' ? -70 : id === 'dair' ? 60 : 0);
   if (GRABS[id]) {
     const way = { fthrow: { dirX: 1 }, bthrow: { dirX: -1 }, uthrow: { dirY: -1, up: true, upPressed: true }, dthrow: { dirY: 1, down: true, downPressed: true } }[id];
-    s.o.placeOnGround(s.f.x + 44, s.game.stage.byId.main);
+    s.o.placeOnGround(s.f.x + 44, s.game.stage.byId.deck0);
     s.keys = (n) => {
       const held = s.f.state === 'grabbing';
       s.held = held ? (s.held ?? 0) + 1 : 0;
@@ -160,7 +175,7 @@ function done(key, how) {
 function about(key, how) {
   const s = meet(key, 230);
   if (how === 'run') {
-    s.f.placeOnGround(-330, s.game.stage.byId.main);
+    s.f.placeOnGround(-330, s.game.stage.byId.deck0);
     s.keys = (n) => [n < 75 ? press({ dirX: 1, right: true }) : n < 80 ? press({ dirX: -1, left: true }) : NO_INPUT];
   } else if (how === 'jump') s.keys = (n) => [press({ jump: n < 30, jumpPressed: n === 5 || n === 32 })];
   else if (how === 'fall') s.begin = () => s.f.respawn(-30, -330);
@@ -171,12 +186,11 @@ function about(key, how) {
 
 const PLACES = [
   {
-    title: 'Items, and the Classic stages', place: 'arena', page: FOLEY, play: (e, n) => sound.playEvents([e], n),
+    title: 'Both stages', place: 'site', page: RUIN, play: (e, n) => site.play([e], n),
     more: [['The bell: go', () => fighters.play(null, 'bell', { gain: 1.1, room: 0.12 })], ['The bell: over', () => fighters.play(null, 'bells', { gain: 0.9, room: 0.12 })]],
   },
-  { title: 'Both breakable stages', place: 'construction', page: RUIN, play: (e, n) => site.play([e], n) },
   {
-    title: 'The Demolition Site', place: 'construction', page: Object.fromEntries(Object.entries(SITE).filter(([key]) => !RUIN[key])), play: (e, n) => site.play([e], n),
+    title: 'The Demolition Site', place: 'site', page: Object.fromEntries(Object.entries(SITE).filter(([key]) => !RUIN[key])), play: (e, n) => site.play([e], n),
     more: [['Thunder', () => sound.sample('site', 'thunder', { room: 0.1 })], ['Rain', () => sound.sample('site', 'rain', { long: 5, swell: 1, gain: 0.6 })]],
   },
   { title: 'The Airport', place: 'terminal', page: GATE, play: (e, n) => gate.play([e], n) },
@@ -215,8 +229,8 @@ let who = ROSTER[0];
 
 function play(scene) {
   now = scene;
-  renderer.reset();
-  sound.setPlace('arena');
+  view?.reset(now.game);
+  sound.setPlace('site');
   fighters.voices.mouths.clear();
 }
 
@@ -227,6 +241,7 @@ function say(key, kind) {
 }
 
 startLoop({
+  // What the page of a stage does with every step (present, js/demolition/main.js).
   step() {
     if (!now || now.at > now.steps) return;
     const { game, at } = now;
@@ -234,16 +249,33 @@ startLoop({
     game.step(now.keys(at));
     now.after?.[at]?.();
     now.at++;
-    renderer.addEvents(game.events, game.frame, game);
-    sound.look(renderer.cam ?? renderer.shot);
+    view?.step(game, game.events);
+    sound.look(view?.shot);
     fighters.step(game);
-    sound.playEvents([...renderer.takeCues(), ...game.events], game.frame);
+    site.play(game.events, game.frame);
     supers.step(game);
+    if (!view) return;
+    site.thud(view.thud, game.frame);
+    site.scuff(view.scuffed, game.frame);
   },
   render(alpha) {
-    if (now) renderer.draw(now.game, alpha);
+    if (now) view?.draw(now.game, now.at > now.steps ? 1 : alpha);
   },
 });
+
+/** The picture takes longer to fetch than the sounds do, and can be done without. */
+async function picture() {
+  try {
+    const [models] = await Promise.all([loadModels(), RAPIER.init(), loadFootage()]);
+    view = new DemolitionView(THREE, RAPIER, $('view'), models);
+  } catch (error) {
+    console.warn('No picture, only the sounds:', error);
+    return;
+  }
+  document.querySelector('.desk').classList.remove('blind');
+  if (now) view.reset(now.game);
+  size();
+}
 
 // ---- The page ----
 
@@ -254,7 +286,7 @@ try {
 } catch {
   // Storage blocked: the marks last as long as the page.
 }
-const title = (key) => (key === 'stages' ? 'Stages and items' : CHARACTERS[key].name);
+const title = (key) => (key === 'stages' ? 'The stages' : CHARACTERS[key].name);
 
 function showMarked() {
   try {
@@ -267,7 +299,7 @@ function showMarked() {
   $('list').hidden = true;
 }
 
-/** "Pip: Hit hard, Jab. Chud: …" */
+/** "Chud: Hit hard, Jab. Slugger: …" */
 function listed() {
   const by = new Map();
   for (const m of marked) {
@@ -279,7 +311,7 @@ function listed() {
 
 function size() {
   const { clientWidth: w, clientHeight: h } = $('view');
-  if (w) renderer.resize(w, h, Math.min(2, window.devicePixelRatio || 1));
+  if (w) view?.resize(w, h, window.devicePixelRatio || 1);
 }
 
 function show(key) {
@@ -312,7 +344,7 @@ function show(key) {
     return section;
   }));
   now = who === 'stages' ? null : { ...meet(who, 230), at: 1, steps: 0 };
-  renderer.reset();
+  if (now) view?.reset(now.game);
   document.querySelector('.desk').classList.toggle('plain', !now);
   size();
 }
@@ -345,7 +377,8 @@ sound.bank.load(['common', CHARACTERS[who].voice]).then(() => {
   show(who);
   sound.bank.load(all, () => ($('now').textContent = ++here < all.length ? `Getting the recordings… ${here} of ${all.length}` : 'Press one.'));
 });
-window.__sounds = { sound, fighters, show, pageOf, get now() { return now; } };
+picture();
+window.__sounds = { sound, fighters, show, pageOf, get now() { return now; }, get view() { return view; } };
 </script>
 </body>
 </html>

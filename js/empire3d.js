@@ -1,6 +1,5 @@
-// Napoleon's things in the 3D view (render3d.js, ?render=3d) as plain solids: his hat, on his head
-// (napoleonprops.js) or loose on the stage, the field cannon, the stick horse, the barrel and the
-// cannonball. And a body of the same, for when his sculpted model fails to load. Cosmetic.
+// Napoleon's things as plain solids: his hat, on his head (napoleonprops.js) or loose on the stage
+// (demolition/gear.js), the field cannon, the stick horse, the barrel and the cannonball. Cosmetic.
 import { GADGETS } from './config.js';
 import { dressPlain } from './materials3d.js';
 import { buildSpacetime, poseSpacetime } from './professor3d.js';
@@ -41,7 +40,7 @@ function flap(u, v, front) {
   return [31 * u, low + (high - low) * v, front * (depth + 0.6)];
 }
 
-/** The hat, its brim's middle at the origin: 62 body units from tip to tip, as in empire.js. */
+/** The hat, its brim's middle at the origin: 62 body units from tip to tip, */
 export function bicorne(THREE, s) {
   const g = new THREE.Group();
   const { mat, add } = kit(THREE);
@@ -93,87 +92,6 @@ export function bicorne(THREE, s) {
   }
   g.scale.setScalar(s);
   return g;
-}
-
-/**
- * His torso, head and hat in the rig's groups, and his props hanging where they are used.
- * Returns the limb materials buildFighterRig wants; `extras.emperor` is what poseEmperor drives.
- */
-export function buildEmperor(THREE, s, alt, torsoGroup, headGroup, bodyPivot, flashMats, extras) {
-  const { mat, add } = kit(THREE);
-  const coat = mat(alt ? 0x8d2f3c : C.blue);
-  const skin = new THREE.MeshStandardMaterial({ color: C.skin, roughness: 0.45 });
-  const hands = mat(C.skin, 0.45); // apart from his face, which reddens
-  const cream = mat(C.cream);
-  const gold = mat(C.gold, 0.35, 0.35);
-  const dark = mat(0x231f36);
-  flashMats.push(coat, cream);
-
-  add(torsoGroup, new THREE.CapsuleGeometry(15 * s, 10 * s, 10, 20), coat, 0, 32 * s, 0);
-  const vest = add(torsoGroup, new THREE.SphereGeometry(13 * s, 20, 20), cream, 5.5 * s, 31 * s, 0);
-  vest.scale.set(0.85, 1.15, 0.8);
-  for (let i = 0; i < 3; i++) add(torsoGroup, new THREE.SphereGeometry(1.5 * s, 8, 8), gold, 16.4 * s, (38 - i * 6) * s, 3 * s);
-  for (const z of [-1, 1]) {
-    const e = add(torsoGroup, new THREE.SphereGeometry(6 * s, 14, 14), gold, 0, 44 * s, z * 13 * s);
-    e.scale.set(1.1, 0.5, 1);
-  }
-
-  torsoGroup.rotation.y = -0.4; // turned toward the camera: from the side he is all hat
-  headGroup.rotation.y = -0.6;
-  headGroup.position.set(2 * s, 61 * s, 0);
-  add(headGroup, new THREE.SphereGeometry(17 * s, 24, 24), skin);
-  const hair = add(headGroup, new THREE.SphereGeometry(17.6 * s, 24, 24, 0, PI * 2, 0, PI * 0.45), mat(C.hair, 0.8), -1.5 * s, 0.5 * s, 0);
-  hair.rotation.z = 0.35;
-  add(headGroup, new THREE.SphereGeometry(4 * s, 12, 12), skin, 17 * s, -3 * s, 0);
-  for (const z of [-1, 1]) {
-    add(headGroup, new THREE.SphereGeometry(3.6 * s, 14, 14), mat(0xffffff), 13.6 * s, 2.5 * s, z * 6.4 * s);
-    add(headGroup, new THREE.SphereGeometry(1.9 * s, 10, 10), dark, 16.4 * s, 2.5 * s, z * 6.8 * s);
-    const brow = add(headGroup, new THREE.BoxGeometry(2 * s, 1.8 * s, 7 * s), mat(C.hair, 0.8), 15 * s, 7.4 * s, z * 6.4 * s);
-    brow.rotation.x = z * -0.4;
-  }
-  const mouth = add(headGroup, new THREE.BoxGeometry(1.5 * s, 1.5 * s, 7 * s), dark, 14.6 * s, -9 * s, 0);
-  mouth.rotation.z = -0.4;
-  const hat = bicorne(THREE, s);
-  hat.position.set(0, 11 * s, 0);
-  hat.rotation.y = 0.75; // his head turns, the hat's front stays square to the camera
-  headGroup.add(hat);
-
-  const mounts = { horse: stickHorse(THREE, s), ball: ironBall(THREE, 17 * s), barrel: barrel(THREE, s) };
-  mounts.ball.position.y = 2 * s;
-  for (const m of Object.values(mounts)) bodyPivot.add(m);
-  extras.emperor = { hat, skin, mounts, held: {}, calm: new THREE.Color(C.skin), cross: new THREE.Color(0xd8483e) };
-  return { armMat: coat, forearmMat: coat, handMat: hands, pantMat: cream, bootMat: dark };
-}
-
-/** What the front hand holds: hung from the arm's pivot, `reach` down it, pointing on along it. */
-export function armEmperor(THREE, s, extras, pivot, reach) {
-  const { mat, add } = kit(THREE);
-  const held = extras.emperor.held;
-  for (const name of ['sabre', 'glove', 'standard']) {
-    held[name] = new THREE.Group();
-    held[name].position.y = -reach;
-    pivot.add(held[name]);
-  }
-  const blade = add(held.sabre, new THREE.BoxGeometry(5 * s, 52 * s, 1.6 * s), mat(C.steel, 0.25, 0.6), 0, -30 * s, 0);
-  blade.rotation.z = 0.05;
-  const guard = add(held.sabre, new THREE.TorusGeometry(6 * s, 1.5 * s, 8, 16), mat(C.gold, 0.35, 0.35), 0, 0, 0);
-  guard.rotation.y = PI / 2;
-  const glove = add(held.glove, new THREE.SphereGeometry(6 * s, 12, 12), mat(C.cream), 0, -8 * s, 0);
-  glove.scale.set(0.7, 1.6, 1);
-  add(held.standard, new THREE.CylinderGeometry(1.7 * s, 1.7 * s, 78 * s, 10), mat(C.wood), 0, -26 * s, 0);
-  add(held.standard, new THREE.SphereGeometry(4 * s, 12, 12), mat(C.gold, 0.35, 0.35), 0, -66 * s, 0);
-  add(held.standard, new THREE.BoxGeometry(30 * s, 24 * s, 1.2 * s), mat(C.blue), 16 * s, -50 * s, 0);
-}
-
-/** Each frame: the hat on or off, the temper in his face, and what he is using. */
-export function poseEmperor(e, f) {
-  const move = f.move;
-  e.hat.visible = !(f.hatOff > 0);
-  e.skin.color.copy(f.hatOff > 0 ? e.cross : e.calm);
-  for (const [name, g] of Object.entries(e.held)) g.visible = move?.prop === name;
-  e.mounts.horse.visible = move?.prop === 'horse';
-  e.mounts.ball.visible = move?.prop === 'ball' && f.stateFrame >= 8;
-  e.mounts.barrel.visible = !!move?.aim && f.stateFrame < move.aim.frame;
 }
 
 /** The stick horse, along +x, in body units times `s`. */

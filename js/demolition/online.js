@@ -1,8 +1,7 @@
-// Online play for demolition.html: the room screen (make or join, then who's here and their picks),
-// and the session and connections that carry a match. The netcode and the room server are the main
-// game's (js/session.js, js/netplay.js, js/online.js); venue.js says how this page builds a match
-// and keeps it from pairing with a main-game page. main.js draws and steps the match itself.
-import { CHARACTERS } from '../config.js';
+// Online play: the room screen (make or join, then who's here and their picks), and the session and
+// connections that carry a match (js/session.js, js/netplay.js, js/online.js). venues.js says how a
+// match is built on each stage. main.js draws and steps the match itself.
+import { CHARACTERS, ROSTER } from '../config.js';
 import { RoomLink, cleanCode, createRoom, serverUrl } from '../online.js';
 import { OnlineSession } from '../session.js';
 import { paceOf } from './pace.js';
@@ -20,7 +19,7 @@ const ERRORS = {
   removed: 'The host took you out of the room.',
   left: 'The connection to your friend ended.',
   hostLeft: 'The host left, so the room has closed.',
-  version: 'That room runs a different version (or the regular game). Both reload this page, then make a new room.',
+  version: 'That room runs a different version of the game. Both reload this page, then make a new room.',
 };
 const PLACES = 4;
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -31,10 +30,9 @@ export class Lobby {
    * show() the room screen; start(session) a match; back() out of a match to the room; left() the
    * room; gone(slot) a CPU has someone's fighter; results(session) who wants a rematch changed.
    * fighter() picked on the menu; name() last typed here and named(name) a new one; place() the stage
-   * on this page now (a key of venues.js) and travel(place) a promise of another. `roster`: who can be picked.
+   * on this page now (a key of venues.js) and travel(place) a promise of another.
    */
-  constructor(root, readout, params, hooks, roster) {
-    this.roster = roster;
+  constructor(root, readout, params, hooks) {
     this.root = root;
     this.readout = readout;
     this.params = params;
@@ -44,14 +42,14 @@ export class Lobby {
     this.link = null;
     this.code = null;
     this.url = '';
-    this.fighter = roster[0];
+    this.fighter = ROSTER[0];
     this.loading = false; // getting another stage ready
     this.fill = true; // CPUs in the empty places
     this.message = null; // { text, until }: a line about someone leaving and the like
     this.view = 'home';
     this.attempt = 0; // a room still being made when this page has moved on is dropped
 
-    for (const key of roster) {
+    for (const key of ROSTER) {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.fighter = key;
@@ -206,7 +204,6 @@ export class Lobby {
       name: this.hooks.name(),
       rules: { cpus: this.fill ? PLACES - 1 : 0, level: this.hooks.level(), pace: this.hooks.pace(), place: this.hooks.place() },
       build: ROOM_BUILD,
-      roster: this.roster,
       makeGame: onlineGame,
     });
     this.session = session;

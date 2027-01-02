@@ -1,12 +1,12 @@
 // Everything heard. The fighters, and most of what they hit and break, are recordings (bank.js), which
 // fightersound.js plays by the book; under them, and in place of any that hasn't arrived, are sounds
-// synthesised with Web Audio from oscillators and noise (SOUNDS below, impact.js for the blows). Reads
-// the simulation's events after each step, like the renderer's effects, and never changes the game.
+// synthesised with Web Audio from oscillators and noise (SOUNDS below, impact.js for the blows; the stages'
+// own in demolition/audio.js and airport/audio.js). Reads the simulation's events after each step, like the
+// picture's effects, and never changes the game.
 //
 // Browsers only start audio after a user gesture, so `attach()` resumes the AudioContext on the
 // first key, click or touch. On iPhone the ring/silent switch also silences Web Audio.
 import { Bank } from './bank.js';
-import { FOLEY, foley } from './foley.js';
 import { blow, heft } from './impact.js';
 import { ROOMS, impulse } from './room.js';
 import { SUPER_SOUNDS } from './supersound.js';
@@ -25,8 +25,6 @@ export class Sound {
   constructor() {
     this.ctx = null;
     this.out = null;
-    this.end = null; // the last thing before the speakers
-    this.tap = null; // MediaStreamAudioDestinationNode for clips (stream())
     this.noiseBuffer = null;
     this.blows = new Map(); // weight's place in BLOWS.weights and take → AudioBuffer
     this.take = 0; // the last take played: never the same one twice running
@@ -45,7 +43,7 @@ export class Sound {
     this.playing = []; // when each recording that is being heard will be over
     this.shot = null; // what the picture shows ({ x, w }: its middle and its width in wu), for left and right
     this.aside = null; // the side the sounds of the event at hand come from (from)
-    this.place = 'arena'; // a key of ROOMS
+    this.place = 'site'; // a key of ROOMS
     // What there is to play of a synthesised sound under a recording of the same thing: only its deepest part,
     // which these recordings are too small for.
     this.deep = {
@@ -83,7 +81,6 @@ export class Sound {
     this.out = this.ctx.createGain();
     this.out.gain.value = this.muted ? 0 : MASTER;
     this.out.connect(comp).connect(half).connect(ceiling).connect(this.ctx.destination);
-    this.end = ceiling;
     this.room = this.ctx.createConvolver();
     this.room.normalize = false;
     this.wet = this.ctx.createGain();
@@ -251,16 +248,6 @@ export class Sound {
     return buffer;
   }
 
-  /** A MediaStream of everything played (effects and music), for KO clips; null without audio. */
-  stream() {
-    if (!this.ctx?.createMediaStreamDestination) return null;
-    if (!this.tap) {
-      this.tap = this.ctx.createMediaStreamDestination();
-      this.end.connect(this.tap);
-    }
-    return this.tap.stream;
-  }
-
   setMuted(muted) {
     this.muted = muted;
     try {
@@ -290,7 +277,7 @@ export class Sound {
       if (recorded === 'instead' || this.playedThisFrame >= 4) continue; // a pile-up in one step: the first few are enough
       const fn = SOUNDS[e.type];
       if (!fn) continue;
-      fn(!recorded && this.fighters && foley(this, FOLEY, e) ? this.deep : this, e, recorded === 'too');
+      fn(this, e, recorded === 'too');
       this.playedThisFrame++;
     }
     this.from(null);
@@ -451,22 +438,8 @@ const SOUNDS = {
     if (e.rally >= 2) s.tone({ type: 'triangle', f0: 600 * 1.12 ** Math.min(e.rally, 8), dur: 0.12, gain: 0.05, delay: 0.02 });
     if (e.momentum >= 2) s.noise({ filter: 'bandpass', f0: 3000, f1: 600, q: 1.2, dur: 0.25, gain: 0.12 });
   },
-  // A KO hit (render.js cue, not a simulation event): a heavy, short boom under the hit's bonk;
-  // the match-winning one rumbles longer.
-  smash: (s, e) => {
-    s.tone({ type: 'sine', f0: 95, f1: 32, dur: e.final ? 0.75 : 0.45, gain: 0.6 });
-    s.noise({ filter: 'lowpass', f0: 2400, f1: 70, dur: e.final ? 0.9 : 0.5, gain: 0.5 });
-    s.noise({ filter: 'highpass', f0: 3500, f1: 1800, dur: 0.07, gain: 0.3 });
-    if (e.final) s.tone({ type: 'triangle', f0: 180, f1: 60, dur: 1.1, gain: 0.12, delay: 0.05 });
-  },
   // A special pressed while it is still cooling down (anti-spam): a dull dud click.
   cooldown: (s) => s.tone({ type: 'square', f0: 140, f1: 110, dur: 0.05, gain: 0.04 }),
-  bounce: (s, e) => {
-    // A spring: a wobbling sweep upward.
-    const k = clamp(e.strength / 16, 0.3, 1);
-    s.tone({ type: 'sine', f0: 110, f1: 380 + 140 * k, dur: 0.28, gain: 0.18 * k + 0.06, vibrato: 40, vibratoRate: 22 });
-    s.noise({ filter: 'lowpass', f0: 400, f1: 100, dur: 0.06, gain: 0.1 });
-  },
   ko: (s) => {
     s.noise({ filter: 'lowpass', f0: 1200, f1: 60, dur: 0.7, gain: 0.45 });
     s.tone({ type: 'square', f0: 880, f1: 90, dur: 0.6, gain: 0.07 });
@@ -526,32 +499,6 @@ const SOUNDS = {
     s.tone({ type: 'sawtooth', f0: 160, f1: 900, dur: 0.22, gain: 0.07, vibrato: 60, vibratoRate: 30 });
     s.noise({ filter: 'bandpass', f0: 2500, f1: 500, q: 1.5, dur: 0.2, gain: 0.14, delay: 0.05 });
   },
-  // Items.
-  itemdrop: (s) => s.tone({ type: 'sine', f0: 1400, f1: 700, dur: 0.25, gain: 0.04 }),
-  itemwarn: (s) => [0, 0.16, 0.32].forEach((d) => s.tone({ type: 'square', f0: 990, dur: 0.07, gain: 0.04, delay: d })),
-  itemwhack: (s) => s.tone({ type: 'square', f0: 300, f1: 900, dur: 0.08, gain: 0.07 }),
-  boom: (s) => {
-    s.noise({ filter: 'lowpass', f0: 1800, f1: 40, dur: 0.8, gain: 0.55 });
-    s.tone({ type: 'sine', f0: 120, f1: 30, dur: 0.5, gain: 0.35 });
-  },
-  slip: (s) => s.tone({ type: 'sine', f0: 300, f1: 1500, dur: 0.35, gain: 0.08, vibrato: 25, vibratoRate: 14 }),
-  spring: (s) => s.tone({ type: 'sine', f0: 140, f1: 900, dur: 0.4, gain: 0.16, vibrato: 50, vibratoRate: 26 }),
-  anvildrop: (s) => s.tone({ type: 'sine', f0: 1800, f1: 300, dur: 0.45, gain: 0.06 }),
-  clang: (s) => {
-    s.tone({ type: 'triangle', f0: 1240, dur: 0.6, gain: 0.12 });
-    s.tone({ type: 'triangle', f0: 1810, dur: 0.4, gain: 0.07 });
-    s.noise({ filter: 'lowpass', f0: 600, f1: 80, dur: 0.2, gain: 0.25 });
-  },
-  // Stage hazards: the crane's horn, the wrecking ball's whoosh, the seesaw's thunk and fling.
-  ballwarn: (s) => [0, 0.3].forEach((d) => s.tone({ type: 'sawtooth', f0: 220, f1: 205, dur: 0.24, gain: 0.07, delay: d })),
-  ballswing: (s) => s.noise({ filter: 'bandpass', f0: 300, f1: 1400, q: 1.2, dur: 0.9, gain: 0.18 }),
-  ballrest: (s) => s.tone({ type: 'triangle', f0: 180, f1: 120, dur: 0.25, gain: 0.08 }),
-  seesaw: (s) => {
-    s.noise({ filter: 'lowpass', f0: 900, f1: 90, dur: 0.25, gain: 0.3 });
-    s.tone({ type: 'sine', f0: 150, f1: 60, dur: 0.2, gain: 0.2 });
-  },
-  catapult: (s) => s.tone({ type: 'sine', f0: 200, f1: 1300, dur: 0.45, gain: 0.14, vibrato: 40, vibratoRate: 20 }),
-  powerup: (s) => [523, 784, 1047, 1568].forEach((f, i) => s.tone({ type: 'square', f0: f, dur: 0.08, gain: 0.05, delay: i * 0.05 })),
   // The Juice: a squeaky jab ("OOF!"), then a rising swell; the crash is a slow deflating whistle.
   juice: (s, e, recorded) => {
     if (!recorded) {
@@ -572,9 +519,6 @@ const SOUNDS = {
   },
   batted: (s) => batCrack(s, 1),
   crash: (s) => s.tone({ type: 'sine', f0: 700, f1: 160, dur: 0.9, gain: 0.08, vibrato: 30, vibratoRate: 6 }),
-  // Mog: a sparkly rising chime; a face hit ends it with a sad slide down.
-  glowup: (s) => [1047, 1319, 1568, 2093].forEach((f, i) => s.tone({ type: 'triangle', f0: f, dur: 0.12, gain: 0.05, delay: i * 0.04 })),
-  glowend: (s) => s.tone({ type: 'triangle', f0: 900, f1: 300, dur: 0.3, gain: 0.06 }),
   // Napoleon: his hat knocked off (a slide-whistle down) and back on (a smug little fanfare), the
   // cannon set down and going off, the slap that answers a blow, the horse stopping without him.
   hatoff: (s) => s.tone({ type: 'sine', f0: 1300, f1: 420, dur: 0.35, gain: 0.09, vibrato: 30, vibratoRate: 12 }),

@@ -1,7 +1,7 @@
-// Shots in the air and what fighters leave standing on the stage, on the 3D test pages: Chud's ball, the
-// Slugger's baseball, and Napoleon's and the Professor's things in the solids ?render=3d draws them
-// with (empire3d.js, professor3d.js), plus the smoke, sparks and flashes that go with those. Everything is
-// built once, with the page, and used again, so that nobody's first shot makes the picture hitch.
+// Shots in the air and what fighters leave standing on the stage: Chud's ball, the Slugger's baseball, and
+// Napoleon's and the Professor's things (empire3d.js, professor3d.js), plus the smoke, sparks and flashes
+// that go with those. Everything is built once, with the page, and used again, so that nobody's first shot
+// makes the picture hitch.
 // Cosmetic only: reads the game.
 import { PROJECTILES } from '../config.js';
 import { buildGadget, ironBall, poseGadget } from '../empire3d.js';

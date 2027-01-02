@@ -1,19 +1,20 @@
-// demolition.html: the destructible 3D stage, on its own page. Two or four
-// fighters on a construction site that comes apart. The fight is the game's own simulation on the
-// breakable stage (site.js); everything else here is the page around it. The other pages of the game
-// don't load any of this.
+// The page of a breakable stage: demolition.html, and airport.html with a venue of its own. Two or four
+// fighters somewhere that comes apart. The fight is the simulation on that stage (site.js, gate.js);
+// everything else here is the page around it.
 import * as THREE from '../vendor/three.module.js';
 import * as RAPIER from '../vendor/rapier.mjs';
-import { CHARACTERS, CPU_LEVEL_NAMES, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, STEP_MS, UI_KEYS } from '../config.js';
+import { CHARACTERS, CPU_LEVEL_NAMES, KEY_BINDINGS, KEY_BINDINGS_2P, MATCH, ROSTER, STEP_MS, UI_KEYS } from '../config.js';
+import { ARROWS, moveFocus, padWay } from '../focus.js';
 import { Gamepads } from '../gamepad.js';
 import { InputState, NO_INPUT, attachKeyboard } from '../input.js';
 import { startLoop } from '../loop.js';
 import { MODELS_3D, loadModels } from '../models3d.js';
-import { Music } from '../music.js';
+import { MUSIC, Music } from '../music.js';
 import { Sound, menuSounds } from '../sound.js';
 import { FighterSound } from '../fightersound.js';
 import { SuperSound, beats } from '../supersound.js';
 import { attachTouchControls } from '../touch.js';
+import { TROUBLE, causeOf, hasGraphics } from '../trouble.js';
 import { loadFootage } from './footage.js';
 import { COLOURS, Hud } from './hud.js';
 import { loading } from './loading.js';
@@ -60,14 +61,13 @@ if (params.has('mute')) sound.setMuted(params.get('mute') !== '0');
 const music = new Music(sound);
 const superSound = new SuperSound(sound);
 const fighterSound = new FighterSound(sound);
-fighterSound.acted = true;
 menuSounds(sound, $('touch'));
 let siteAudio = new venue.Audio(sound);
 const hud = new Hud($('hud'));
 
 // The fighters on the front page, one button over each: a click plays them.
 const SOLO = { brawler: 'chud', kettle: 'kettle', slugger: 'slugger', napoleon: 'napoleon', professor: 'professor' };
-const castButtons = venue.roster.map((key) => {
+const castButtons = ROSTER.map((key) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.dataset.cast = key;
@@ -82,6 +82,8 @@ const castButtons = venue.roster.map((key) => {
 let view = null;
 let models3d = null;
 let travelling = false; // to another stage: nothing is drawn or stepped until it is there
+let loop = null;
+let lost = false; // the graphics, and there is no going on without them
 const stages = new Map(); // place → { venue, view, audio }, once it has been here
 let game = null;
 let mode = null; // key of MODES while a match is on
@@ -92,7 +94,7 @@ let matches = Number(params.get('seed')) || 1;
 let overFor = 0;
 let slowParity = 0;
 let slowThird = 0;
-let learner = venue.roster.includes(params.get('who')) ? params.get('who') : 'brawler';
+let learner = ROSTER.includes(params.get('who')) ? params.get('who') : 'brawler';
 let placings = null;
 let practice = null; // { tidy, tried } while practising
 let halfParity = 0;
@@ -102,7 +104,7 @@ function newGame(key, extra = {}) {
   const spec = MODES[key];
   matches++;
   if (key === 'practice') return practiceGame({ character: learner, pace, seed: matches });
-  const others = venue.roster.filter((k) => k !== spec.first);
+  const others = ROSTER.filter((k) => k !== spec.first);
   return venue.makeGame({
     pace,
     ...extra,
@@ -182,7 +184,7 @@ function lineUp() {
 /** One of them has the pointer or the focus: they step forward (view.cast), and practice is with them. */
 function pick(key) {
   learner = key;
-  const f = game.fighters[venue.roster.indexOf(key)];
+  const f = game.fighters[ROSTER.indexOf(key)];
   if (view.cast && view.cast.id !== f.id) Object.assign(view.cast, { id: f.id, age: 0 });
   for (const b of castButtons) b.classList.toggle('on', b.dataset.cast === key);
 }
@@ -217,7 +219,7 @@ function attract() {
   if (venue.place !== home) use(stages.get(home));
   lineUp();
   show('menu');
-  castButtons[venue.roster.indexOf(learner)].focus({ preventScroll: true });
+  castButtons[ROSTER.indexOf(learner)].focus({ preventScroll: true });
 }
 
 /** A picture of a fighter in this match, for the cards and the results. */
@@ -282,7 +284,7 @@ function remind(kind) {
   if (kind !== 'watch' && kind !== 'practice') remember('smash3d.helped', Math.min(seen + 1, 99));
 }
 
-const panel = new PracticePanel($('practice'), venue.roster.map((key) => [key, CHARACTERS[key].name]), touch, {
+const panel = new PracticePanel($('practice'), ROSTER.map((key) => [key, CHARACTERS[key].name]), touch, {
   who(key) {
     learner = key;
     startMatch('practice');
@@ -386,7 +388,7 @@ const lobby = new Lobby($('rooms'), $('net'), params, {
   results(session) {
     if (screen === 'results') rematchStatus(session);
   },
-}, venue.roster);
+});
 
 const reports = new Reports({ venue: () => venue, remembered, remember, view: () => view, size: () => `${$('game').width}×${$('game').height}` });
 
@@ -431,7 +433,7 @@ function present(events) {
   if (touch) $('touch').classList.toggle('spent', !(game.fighters.find((f) => f.id === view.mine[0])?.superLeft > 0));
   // The key reminder gets out of the way once the fight is going.
   if (screen === 'match' && mode !== 'practice' && game.frame >= hintFor) $('hint').classList.add('gone');
-  music.update(screen === 'menu' || screen === 'online' ? 'menu' : game.phase === 'over' ? null : venue.music, game.squeeze && game.clock >= game.squeeze.start ? 1.12 : 1);
+  music.update(screen === 'menu' || screen === 'online' ? 'menu' : game.phase === 'over' ? null : venue.music, game.squeezing ? MUSIC.overtime : 1);
 }
 
 /** An online match: the session steps the game (and rolls it back), everyone at the same pace. */
@@ -481,27 +483,12 @@ function step() {
 const SCREEN_IDS = { results: 'results', online: 'rooms' };
 const visibleButtons = () => [...document.querySelectorAll(`#${SCREEN_IDS[screen] ?? 'menu'} button`)].filter((b) => b.offsetParent && !b.disabled);
 
-/** To the nearest button that way on the screen; there being none, stay. */
-function moveFocus(dx, dy) {
-  const list = visibleButtons();
-  const from = document.activeElement;
-  if (!list.includes(from)) return list[0]?.focus();
-  const middle = (b) => {
-    const r = b.getBoundingClientRect();
-    return [r.left + r.width / 2, b.dataset.cast ? r.bottom : r.top + r.height / 2];
-  };
-  const [x, y] = middle(from);
-  let best = null;
-  for (const b of list) {
-    const [bx, by] = middle(b);
-    const ahead = (bx - x) * dx + (by - y) * dy;
-    const off = Math.abs((bx - x) * dy) + Math.abs((by - y) * dx);
-    if (b === from || ahead < 6 || (dx && off > 40)) continue;
-    const far = ahead + off * (dx ? 3 : 0.6);
-    if (!best || far < best.far) best = { b, far };
-  }
-  best?.b.focus({ preventScroll: true });
-}
+/** Where a button counts as being: one over a fighter covers all of them, and is at their feet. */
+const middle = (b) => {
+  const r = b.getBoundingClientRect();
+  return [r.left + r.width / 2, b.dataset.cast ? r.bottom : r.top + r.height / 2];
+};
+const go = (way) => moveFocus(visibleButtons(), ...way, middle);
 
 function menuPads(edges) {
   if (reports.open) {
@@ -511,10 +498,8 @@ function menuPads(edges) {
   if (settling()) return;
   for (const e of edges) {
     if (screen === 'menu' || screen === 'online' || screen === 'results') {
-      if (e.left) moveFocus(-1, 0);
-      if (e.right) moveFocus(1, 0);
-      if (e.up) moveFocus(0, -1);
-      if (e.down) moveFocus(0, 1);
+      const way = padWay(e);
+      if (way) go(way);
       if (e.attack || e.start) document.activeElement?.click?.();
     } else if (screen === 'match' && (e.back || e.start)) attract();
   }
@@ -567,9 +552,8 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyR' && screen !== 'menu') {
     if (mode !== null && mode !== 'online') startMatch(mode); // no restarting an online match
   } else if (screen === 'menu' || screen === 'online' || screen === 'results') {
-    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
     if (settling() || (screen === 'results' && e.repeat && /Enter$/.test(e.code))) return e.preventDefault(); // (or still held since the fight)
-    if (way && e.target.tagName !== 'INPUT') moveFocus(...way);
+    if (ARROWS[e.code] && e.target.tagName !== 'INPUT') go(ARROWS[e.code]);
     else if (e.code === 'KeyJ') document.activeElement?.click?.();
     else return;
     e.preventDefault();
@@ -592,11 +576,16 @@ function turnTo(level) {
   remember(PICTURE_KEY, level);
 }
 
-/** Keep the frame rate steady by how good the picture is (unless ?quality says what to use). */
+/** Keep the frame rate steady by how good the picture is (unless ?quality says what to use), and own up once if nothing helps. */
 function watchSpeed(now) {
   const dt = lastAt === null ? 0 : now - lastAt;
   lastAt = now;
-  if (asked === null && dt > 0 && !reports.test) turnTo(steady.frame(dt));
+  if (asked !== null || dt <= 0 || reports.test) return;
+  turnTo(steady.frame(dt));
+  if (!steady.hopeless || $('slow').textContent) return;
+  $('slow').textContent = TROUBLE.slow(steady.hopeless);
+  $('slow').hidden = false;
+  setTimeout(() => ($('slow').hidden = true), 20000);
 }
 
 // The frame-rate readout (the ` key, the menu button or ?fps=1), to report how it runs.
@@ -689,11 +678,21 @@ async function travel(place) {
     if (!known) await view.warm(game);
   } finally {
     travelling = false;
-    loading.done();
+    if (!lost) loading.done();
   }
 }
 
+/** The browser has taken the graphics back (a driver that restarted, a phone short of memory): everything that was drawn with is gone. */
+function lose() {
+  const { session, code } = lobby;
+  lost = true;
+  loop?.stop();
+  lobby.leave();
+  loading.failed(TROUBLE.lost, session && !session.host ? `?room=${code}` : undefined); // (a guest can go back in)
+}
+
 async function boot() {
+  if (!hasGraphics()) throw new Error('No WebGL 2');
   // How far along: fetching is the first half, putting the stage up and drawing it all once the rest.
   let got = 0;
   const parts = Object.keys(MODELS_3D).length + 2;
@@ -702,9 +701,10 @@ async function boot() {
   loading.at(0.72, 1800);
   await new Promise((done) => setTimeout(done, 30)); // (the bar gets going before the page is too busy to start it)
   view = new venue.View(THREE, RAPIER, $('game'), models3d);
+  $('game').addEventListener('webglcontextlost', lose);
   stages.set(home, { venue, view, audio: siteAudio });
   sound.setPlace(venue.room);
-  fighterSound.load(venue.roster.map((key) => CHARACTERS[key].voice), venue.sounds); // (nothing waits for it)
+  fighterSound.load(ROSTER.map((key) => CHARACTERS[key].voice), venue.sounds); // (nothing waits for it)
   resize();
   view.setQuality(steady.level);
   attachTouchControls($('touch'), inputs[0], {
@@ -735,9 +735,10 @@ async function boot() {
   // One more moment on the loading screen, so that nothing holds the fight up later.
   loading.at(0.96, 3500);
   await view.warm(game);
+  if (lost) return;
   loading.done();
   steady.pause();
-  const loop = startLoop({
+  loop = startLoop({
     step() {
       const began = performance.now();
       step();
@@ -775,10 +776,8 @@ async function boot() {
   };
 }
 
+loading.begun();
 boot().catch((err) => {
   console.error(err);
-  const back = document.createElement('a');
-  back.href = './';
-  back.textContent = 'Main menu';
-  loading.failed(`This stage couldn't start: ${err.message.replace(/\.+$/, '')}. It needs WebGL 2.`, back);
+  loading.failed(causeOf(err));
 });

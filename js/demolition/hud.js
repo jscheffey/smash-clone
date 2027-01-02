@@ -1,4 +1,4 @@
-// The showpiece's heads-up display, in the page's DOM over the canvas: clock, one card per fighter
+// The heads-up display of both stages, in the page's DOM over the canvas: clock, one card per fighter
 // with their face on it, the 3-2-1, a small marker over each head and, for whoever is off the screen
 // or behind the cards, a badge with their face at its edge. Nothing pops up on a hit.
 import { hasSuper } from '../supers.js';

@@ -3,7 +3,6 @@
 // (reactionFrames), not every time (superHeed) and not quite right (superSlip).
 // Pure: it changes the buttons the CPU wants, and keeps its notes on the brain (plain data, so they
 // roll back) with a random stream of its own, so none of the older decisions shift.
-import { allies } from './combat.js';
 import { GADGETS } from './config.js';
 import { boxReach } from './supers.js';
 
@@ -11,7 +10,7 @@ const random = (brain) => brain.random('superRngState');
 const STANDING = new Set(['idle', 'run']);
 
 function foesOf(brain, self) {
-  return (brain.world?.fighters ?? []).filter((f) => f !== self && !f.out && !allies(self, f));
+  return (brain.world?.fighters ?? []).filter((f) => f !== self && !f.out);
 }
 
 /** For how long `f` can't do anything about what is coming, as far as anybody can see. */

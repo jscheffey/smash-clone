@@ -2,10 +2,11 @@
 // it is to stand by, on and under, what breaks it, and the bowl it leaves.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ROSTER } from '../js/config.js';
 import { NO_INPUT } from '../js/input.js';
 import { checksum } from '../js/snapshot.js';
 import { LOO, dodgeLoo, looRect, passLoo } from '../js/demolition/loo.js';
-import { SITE_ROSTER, siteGame } from '../js/demolition/match.js';
+import { siteGame } from '../js/demolition/match.js';
 import { PACES } from '../js/demolition/pace.js';
 import { QUIET } from '../js/demolition/practice.js';
 
@@ -142,7 +143,7 @@ test('it comes partway through a match, clear of the ball, the drums and the fin
   const { site } = PACES.slower;
   let came = 0;
   for (let seed = 1; seed <= 6; seed++) {
-    const game = siteGame({ pace: 'slower', seed, lineup: [0, 1, 2, 0].map((k) => ({ kind: 'cpu', character: SITE_ROSTER[k], level: 'normal' })) });
+    const game = siteGame({ pace: 'slower', seed, lineup: [0, 1, 2, 0].map((k) => ({ kind: 'cpu', character: ROSTER[k], level: 'normal' })) });
     while (game.phase !== 'over' && game.frame < 7200) {
       game.step([]);
       if (!game.events.some((e) => e.type === 'looarrive')) continue;

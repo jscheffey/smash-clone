@@ -3,7 +3,7 @@
 // the way, through the glass and over the bridge, which can't take the weight, into the jet's tail.
 //
 // parked → warn → go → fall → wreck. State: game.site.buggy ((x, y): the middle of its underside).
-import { itemHit } from '../items.js';
+import { itemHit } from '../combat.js';
 import { overlaps } from '../demolition/bodies.js';
 import { sweepProps } from '../demolition/props.js';
 import { GATE, bridgeRect, paneRect, settled } from './gate.js';

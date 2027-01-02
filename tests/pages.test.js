@@ -33,7 +33,7 @@ for (const page of ['index.html', 'demolition.html', 'airport.html']) {
 }
 
 test('the style sheets and the loading screens ask only for what is there', () => {
-  for (const sheet of ['style.css', 'demolition.css']) {
+  for (const sheet of ['style.css', 'title.css', 'demolition.css']) {
     for (const [, address] of read(sheet).matchAll(/url\(['"]?([^'")]+)['"]?\)/g)) if (!address.startsWith('data:')) there(address, sheet);
   }
   for (const place of Object.values(PLACES)) there(place.picture, place.name);
@@ -53,8 +53,19 @@ test('every script parses, and every one it asks has what it asks for', () => {
   execFileSync(process.execPath, ['--no-warnings', '--experimental-vm-modules', '--input-type=module', '-e', link, JSON.stringify(urls)], { stdio: ['ignore', 'ignore', 'pipe'] });
 });
 
-// (The title's `.name` once put every fighter's name on the score cards across their damage.)
-test("the shared style sheet leaves the 3D stages' own parts alone", () => {
+test('nothing comes from anywhere but here: no script of somebody else\'s site, and the one big library is a copy with its licence', () => {
+  const pages = readdirSync(ROOT).filter((name) => name.endsWith('.html'));
+  const scripts = readdirSync(new URL('js/', ROOT), { recursive: true }).map(String).filter((path) => /\.m?js$/.test(path) && !path.startsWith('vendor')).map((path) => `js/${path}`);
+  for (const path of [...pages, ...scripts]) {
+    const code = read(path);
+    assert.doesNotMatch(code, /\b(?:import|from)\s*\(?\s*['"`](?:https?:)?\/\//, path);
+    assert.doesNotMatch(code, /<(?:script|link rel="(?:stylesheet|modulepreload|preload)")[^>]*(?:src|href)="(?:https?:)?\/\//, path);
+  }
+  assert.match(read('js/vendor/three.module.js').slice(0, 200), /SPDX-License-Identifier: MIT/);
+});
+
+// (A `.name` of the title's, in the sheet they share, once put every fighter's name on the score cards across their damage.)
+test("the shared style sheet leaves the stages' own parts alone", () => {
   const rules = read('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const ruled = new Set([...rules.matchAll(/([^{}]+)\{/g)].flatMap(([, list]) => list.split(',')).map((one) => /^\s*\.([\w-]+)/.exec(one)?.[1]));
   const used = new Set();
@@ -67,7 +78,7 @@ test("the shared style sheet leaves the 3D stages' own parts alone", () => {
     }
   }
   for (const page of ['demolition.html', 'airport.html']) for (const [, list] of read(page).matchAll(/class="([^"]+)"/g)) add(list);
-  assert.ok(used.has('name') && used.has('percent') && ruled.has('stage-name'), 'this looks in the wrong places');
+  assert.ok(used.has('name') && used.has('percent') && ruled.has('cluster'), 'this looks in the wrong places');
   const shared = ['btn', 'cluster', 'card']; // the touch controls; and score cards are cards, with rules of their own on top
   assert.deepEqual([...used].filter((name) => ruled.has(name) && !shared.includes(name)), []);
 });

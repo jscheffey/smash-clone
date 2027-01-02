@@ -1,7 +1,6 @@
 # Simulation model
 
-The fixed-step loop, units, players, one step's order, fighter states, movement, ledges, collision and match rules (stocks, clock, overtime). Read before touching fighter.js, game.js, stage.js or loop.js.
-
+The fixed-step loop, units, players, stages, one step's order, fighter states, movement, ledges, collision and match rules (stocks, clock, overtime). Read before touching fighter.js, game.js, stage.js or loop.js.
 
 - **Fixed 60 Hz.** `FixedStepper` converts rAF time into whole 1/60 s steps (gaps over 100 ms are
   clamped, and a 1 ms slop absorbs vsync jitter). The renderer interpolates each fighter from
@@ -15,21 +14,28 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
     `whileHidden()` is true): they have to keep the same time as other people's.
 - **Units:** distance in world units (wu), time in frames, speed in wu/frame. +y is down. The
   origin is the centre of the main platform's top. A fighter's `(x, y)` is its feet.
-- **Players.** `new Game({ players })`: 1 (default) is player + an `opponent` (`'dummy'` by default,
-  `'cpu'` in the page, see [cpu.md](cpu.md)), 2 is ids `p1`/`p2`
-  at `stage.duelSpawns` (x ∓160, facing each other), both `kind: 'player'`. 0 is CPU vs CPU
-  (`cpu1`/`cpu2` at the duel spawns, seeds `cpuSeed` and `cpuSeed + 7919`; used by
-  tools/matchlength.js). A CPU targets the first other fighter still in. `fighter.slot` is its
-  index in `game.fighters`. The body colours are the character's; the slot shows as a rim around
-  the silhouette, the name tag and the HUD card (`SLOT_COLORS` in render.js: P1 red, P2 blue, CPU
-  violet).
-- **One step:** each player's `InputState.sample()` → `game.step(frames)` → every `fighter.step(input, stage)` →
-  blast-zone check (`ko` event, then respawn) → `resolveHits` (combat.js) → `game.events` →
-  `renderer.addEvents(events, frame, game)` for effects, screen shake and one ragdoll step.
-  Within `game.step`: fighters step → existing projectiles step → new projectiles from
-  `fighter.spawns` → gadgets (js/gadgets.js: Napoleon's hat and cannon, only if someone has them; then js/spacetime.js: the Professor's holes, slow time, pulls and collapse) → items → `resolveGrabs` (escapes, pummels, held fighters placed, throws released) →
-  `stepHazards` (stage hazards, [stages.md](stages.md)) → blast zone → `resolveHits(fighters, events, combat, projectiles)` (then grab catches and
-  `syncGrabs`) → dead projectiles removed.
+- **Players.** `new Game({ lineup: [{ kind: 'player' | 'cpu' | 'dummy', character?, level? }, …] })`: one to four
+  places (`seats` for more: everybody standing behind the menu). The game's own matches are all made that way
+  (js/demolition/match.js, js/airport/match.js). Ids are `p1…p4`, `cpu1…cpu4` or `dummy` by place, and `game.players`
+  is how many of them are people. `fighter.slot` is the place, and the colour of the ring underfoot, the tag and the card
+  (`SLOT_COLORS` in demolition/fighters.js, `COLOURS` in hud.js: red, blue, yellow, green); what they wear is the
+  character's. A CPU fights the closest other fighter still in ([cpu.md](cpu.md)), and CPU number i has the seed
+  `cpuSeed + i × 7919`. Tests and tools have a shorter way for one or two: `players` 1 (the default: a player and an
+  `opponent`, `'dummy'` or `'cpu'`), 2 (`p1`, `p2`) or 0 (two CPUs).
+- **Stages.** A stage is an object: `solids`, `platforms`, `byId`, `ledges`, where people start (`spawn`, `dummySpawn`,
+  `duelSpawns`, `crowdSpawns` for three and four; `spawnsFor(stage, n)`) and come back (`respawn`), the `blastZone`, and the box
+  the `camera` stays in. One on which things happen also has `inputs(game, frames)` (takes the presses meant for what can be
+  picked up), `step(game, events)` and `adjustCpu(brain, self, target, want)`, and keeps its state in plain data on
+  `game.site`. The two people play on are demolition/site.js ([demolition.md](demolition.md)) and airport/gate.js
+  ([airport.md](airport.md)). `createStage()` in stage.js is a bare one, a floor of ±360 and two platforms 140 up: the
+  default of `new Game()`, for tests and for the tools that work out numbers.
+- **One step:** each player's `InputState.sample()` → `game.step(frames)` → the view reads `game.events` for what is seen and
+  heard. Within `game.step`: every CPU makes up its mind, all from the same state → `stage.inputs` → fighters step (and whoever
+  wriggled free shoves) → existing projectiles step → new projectiles from `fighter.spawns` → gadgets (js/gadgets.js: Napoleon's
+  hat and cannon, only if someone has them; then js/spacetime.js: the Professor's holes, slow time, pulls and collapse) →
+  supers (js/supers.js) → `resolveGrabs` (escapes, pummels, held fighters placed, throws released) → blast zone (`ko` event, then
+  respawn, or out) → is it over → `resolveHits(fighters, events, combat, projectiles)` (then grab catches and `syncGrabs`) →
+  dead projectiles removed → `stage.step`, which reads this step's events and breaks what they say.
 - **Fighter states:** `idle`, `run`, `duck`, `jumpsquat`, `air`, `attack`, `landing`, `helpless`,
   `hitstun`, `shield`, `roll`, `airdodge`, `ledge`, `ledgeclimb`, `grabbing`, `grabbed` (see [grabs.md](grabs.md)). `stateFrame` counts frames in the current state. A timed
   state (`attack`, `landing`, `hitstun`, `roll`, `airdodge`) that ends hands over *before* that
@@ -149,11 +155,9 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
   against axis-aligned solids (blocked from every side) and one-way platforms (landed on only when
   the feet cross the top while moving down). X is resolved before Y. A grounded fighter stays
   supported while its ECB overlaps the ground surface horizontally. Fighters pass through each
-  other; attacks use the hurtbox, not the ECB. A tilted platform (the seesaw) uses
-  `surfaceTop(s, x)` for landing and keeps grounded feet on it; `land` events carry `surfaceId` and
-  `speed`. Stages and hazards: [stages.md](stages.md).
-- **Match rules** (game.js options, all off in a bare `new Game()`, which is endless training; the
-  page passes `MATCH` from config.js for VS CPU and 2 players, not for training):
+  other; attacks use the hurtbox, not the ECB. `land` events carry `surfaceId` and `speed` (vy at touchdown).
+- **Match rules** (game.js options, all off in a bare `new Game()`, which is endless; the stages pass theirs, `RULES` in
+  js/demolition/match.js and js/airport/match.js, which are `MATCH` from config.js but for how far the squeeze goes; practice turns them off):
   - `stocks`: lives each (`MATCH.stocks` 2). Leaving the blast zone on any side costs one (`ko` event carries
     `stocks`). At 0 the fighter is `out`: no longer stepped, drawn or hittable. When one fighter or
     none is left, `game.phase` becomes `'over'`, `game.winner` is its id (null = draw, both out on
@@ -165,19 +169,18 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
   - `countdownFrames`: `phase` is `'countdown'` first and every fighter (CPUs too) gets `NO_INPUT`;
     a `go` event marks the start.
   - `game.clock`: frames of play since GO (not the countdown; stops when over). The HUD shows it
-    as m:ss under the cards, red with "OVERTIME" once the squeeze starts.
+    as m:ss, on red and with OVERTIME beside it once the squeeze starts.
   - **Overtime squeeze** (`squeezeStart`, `squeezeFrames`, `squeezeMin`, `squeezeLaunch`; stock
     matches only, `game.squeeze` is null otherwise): from clock `squeezeStart` (2880 = 48 s) the
     current blast zone `game.blastZone` moves linearly from `stage.blastZone` (unchanged) to
-    `squeezeMin` (±470, top −380, bottom 280) over `squeezeFrames` (540 = 9 s)
+    `squeezeMin` (±500, top −420, bottom 340 on the Demolition Site) over `squeezeFrames` (540 = 9 s; at the slower
+    pace it starts at 66 s and takes 10, js/demolition/pace.js)
     (`Game.squeezedZone(orig, min, t)`, `game.squeezeT`, `game.squeezing`), and knockback growth
     rises to × `squeezeLaunch` (1.75; it was 5 and did nearly all the killing, see the CRO report)
-    via `game.hitCombat()` (`game.launchBoost` is the multiplier now; the clock shows it as
-    "LAUNCH ×1.4"). Event `squeeze` when it starts. The
-    renderer tints outside the zone red and runs crawling hazard stripes along its edges (a faint
-    band at the screen edge while an edge is still off screen), with an "OVERTIME!" banner.
-  - main.js plays the last `MATCH.slowMoFrames` after the final KO at half speed (it skips every
-    other step; the simulation itself is unchanged), then shows the winner screen after
-    `resultsDelayFrames`. Rematch builds a new Game with the next CPU seed.
+    via `game.hitCombat()` (`game.launchBoost` is the multiplier now). Event `squeeze` when it starts. The
+    picture goes darker and pulses slowly (js/demolition/view.js) and the music speeds up; the edges themselves aren't drawn.
+  - js/demolition/main.js plays the first `MATCH.slowMoFrames` after the final KO at half speed (it skips every
+    other step; the simulation itself is unchanged), then shows the results after
+    `resultsDelayFrames`. A rematch is a new Game with the next CPU seed.
 - `runPhase`, `landTimer`, `doubleJumpTimer` and `respawnTimer` on `Fighter` are cosmetic. Only
   the renderer reads them; gameplay logic must not.

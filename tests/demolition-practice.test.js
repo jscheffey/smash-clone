@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ROSTER } from '../js/config.js';
 import { NO_INPUT } from '../js/input.js';
 import { MEND, Practice, Tried, moveList, practiceGame } from '../js/demolition/practice.js';
 import { SITE } from '../js/demolition/site.js';
-import { SITE_ROSTER } from '../js/demolition/match.js';
 
 const AIR = ['nair', 'fair', 'bair', 'uair', 'dair', 'shoulderDash', 'airdodge'];
 const THROWS = ['pummel', 'fthrow', 'bthrow', 'uthrow', 'dthrow'];
@@ -21,7 +21,7 @@ function pressed(row, facing) {
   return f;
 }
 
-for (const character of SITE_ROSTER) {
+for (const character of ROSTER) {
   test(`practice: every move on ${character}'s list comes out by pressing what it says`, () => {
     const rows = moveList(character).flatMap((g) => g.rows);
     assert.ok(rows.length >= 24);

@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { CHARACTERS } from '../js/config.js';
+import { CHARACTERS, ROSTER } from '../js/config.js';
+import { looksLike } from '../js/figure.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
 
@@ -24,13 +25,12 @@ function duel(a, b) {
 test('names: Chud and Juice Boy keep their keys', () => {
   assert.equal(CHARACTERS.brawler.name, 'Chud');
   assert.equal(CHARACTERS.kettle.name, 'Juice Boy');
-  assert.equal(CHARACTERS.bigKettle.name, 'Big Juice Boy');
-  // the art key isn't inherited by characters built from the brawler's stats
-  assert.equal(CHARACTERS.pip.art, undefined);
+  // And nobody is drawn as Chud for having been built from his numbers.
+  for (const key of ROSTER) assert.equal(looksLike(CHARACTERS[key]), key);
 });
 
 test("Chud's Tackle grabs on the ground, through a shield, and leads to a throw", () => {
-  const { game, att, vic } = duel('brawler', 'pip');
+  const { game, att, vic } = duel('brawler', 'napoleon');
   vic.placeOnGround(150, game.stage.byId.main);
   vic.setState('shield');
   att.startAttack('sspecial', 'special');
@@ -47,7 +47,7 @@ test("Chud's Tackle grabs on the ground, through a shield, and leads to a throw"
 });
 
 test("in the air Chud's side special is still the shoulder dash", () => {
-  const { att } = duel('brawler', 'pip');
+  const { att } = duel('brawler', 'napoleon');
   att.respawn(0, -300);
   att.startAttack('sspecialAir', 'special');
   assert.equal(att.moveId, 'shoulderDash');
@@ -77,7 +77,7 @@ test("Juice Boy's jug fills with damage dealt and taken", () => {
 });
 
 test('a full jug turns the neutral special into the Gusher and empties the jug', () => {
-  const { game, att } = duel('kettle', 'pip');
+  const { game, att } = duel('kettle', 'napoleon');
   att.fillJug(1000, true);
   assert.ok(att.jugFullNow);
   att.startAttack('nspecial', 'special');
@@ -95,7 +95,7 @@ test('the Gusher reaches far further than the splash', () => {
 });
 
 test('left full too long, the jug overflows: popped up, emptied', () => {
-  const { game, att } = duel('kettle', 'pip');
+  const { game, att } = duel('kettle', 'napoleon');
   att.fillJug(1000, true);
   const frames = CHARACTERS.kettle.jug.overflowFrames;
   let spilled = false;
@@ -110,7 +110,7 @@ test('left full too long, the jug overflows: popped up, emptied', () => {
 });
 
 test('the jug empties on a new stock and survives a snapshot', () => {
-  const { game, att } = duel('kettle', 'pip');
+  const { game, att } = duel('kettle', 'napoleon');
   att.fillJug(40, true);
   const snap = game.snapshot();
   att.fillJug(40, true);
@@ -124,7 +124,7 @@ test('the CPU pours the Gusher before its full jug overflows', () => {
   let gushes = 0;
   let overflows = 0;
   for (let seed = 1; seed <= 6; seed++) {
-    const game = new Game({ players: 0, cpuSeed: seed, characters: ['kettle', 'pip'] });
+    const game = new Game({ players: 0, cpuSeed: seed, characters: ['kettle', 'napoleon'] });
     const jb = game.fighters[0];
     for (let i = 0; i < 1200; i++) {
       if (jb.jug === 0 && jb.state !== 'hitstun') jb.fillJug(1000, true);

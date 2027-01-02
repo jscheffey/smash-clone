@@ -1,4 +1,4 @@
-// Hand-set key poses for the Professor's 3D moves (anim3d.js plays them; ?render=3d only), placed on each
+// Hand-set key poses for the Professor's 3D moves (anim3d.js plays them), placed on each
 // move's own startup / active / recovery like chudmoves.js, so the blow arrives with the hitbox. Pure
 // data. Besides anim3d.js's channels (arm angles are on screen: 0 forward, π/2 down, −π/2 up), each
 // fist has these (professorprops.js brings it to them; model units, +x forward, +y up, +z toward the

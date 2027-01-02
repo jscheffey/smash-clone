@@ -1,6 +1,5 @@
 // The roster: every character's every move against every other character, body-derived boxes,
-// standing on the stage at every size, the new projectiles (seed shot, leaf-a-rang), and long
-// deterministic fights between every pair.
+// standing on the stage at every size, and long deterministic fights between every pair.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -10,7 +9,6 @@ import { CHARACTERS, PROJECTILES, ROSTER, makeCharacter } from '../js/config.js'
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
 import { Projectile } from '../js/projectile.js';
-import { ragdollRig } from '../js/ragdoll.js';
 import { createStage } from '../js/stage.js';
 import { throwKoPercent, throwResult } from '../tools/measure.js';
 
@@ -127,13 +125,12 @@ test('every character has all 13 moveset slots, a pose on every move, and a body
     const c = CHARACTERS[key];
     for (const slot of SLOTS) assert.ok(c.moves[c.moveset[slot]], `${key} ${slot}`);
     for (const [id, m] of Object.entries(c.moves)) assert.ok(m.pose, `${key} ${id} has a pose`);
-    assert.ok(c.body?.palette?.body, `${key} has a palette`);
-    assert.ok(c.stats && c.name, `${key} has select-screen data`);
+    assert.ok(c.body && c.name, `${key} has a body and a name`);
   }
 });
 
 test('missing slots fall back gracefully: a character without specials or strongs still plays', () => {
-  const bare = { ...CHARACTERS.pip, moveset: { jab: 'jab', nair: 'nair' } };
+  const bare = { ...CHARACTERS.slugger, moveset: { jab: 'jab', nair: 'nair' } };
   const game = new Game({ characters: [bare] });
   const f = game.fighter;
   assert.equal(f.moveIdFor('side'), 'jab');
@@ -169,15 +166,14 @@ test('deriveBoxes: boxes scale with the body, explicit values win', () => {
   assert.equal(custom.ecbWidth, deriveBoxes({ ...BASE_BODY, scale: 2 }).ecbWidth);
 });
 
-test('hurtbox and ECB follow body size: kettle > brawler > pip', () => {
-  const [k, b, p] = ['kettle', 'brawler', 'pip'].map((key) => CHARACTERS[key]);
+test('hurtbox and ECB follow body size: kettle > brawler > napoleon', () => {
+  const [k, b, n] = ['kettle', 'brawler', 'napoleon'].map((key) => CHARACTERS[key]);
   assert.ok(k.hurtbox.h / b.hurtbox.h >= 1.3 && k.hurtbox.h / b.hurtbox.h <= 1.5);
-  assert.ok(p.hurtbox.h / b.hurtbox.h >= 0.7 && p.hurtbox.h / b.hurtbox.h <= 0.8);
-  assert.ok(k.hurtbox.w > b.hurtbox.w && b.hurtbox.w > p.hurtbox.w);
-  assert.ok(k.ecbHeight > b.ecbHeight && b.ecbHeight > p.ecbHeight);
+  assert.ok(n.hurtbox.h / b.hurtbox.h >= 0.7 && n.hurtbox.h / b.hurtbox.h <= 0.8);
+  assert.ok(k.hurtbox.w > b.hurtbox.w && b.hurtbox.w > n.hurtbox.w);
+  assert.ok(k.ecbHeight > b.ecbHeight && b.ecbHeight > n.ecbHeight);
   assert.ok(k.weight >= 140 && k.weight <= 150);
-  assert.ok(p.weight >= 75 && p.weight <= 80);
-  assert.equal(p.airJumps, 2);
+  assert.ok(n.weight >= 80 && n.weight <= 90);
   for (const key of ROSTER) {
     const c = CHARACTERS[key];
     const L = bodyLayout(c.body);
@@ -190,15 +186,6 @@ test('makeCharacter with a new body re-derives nothing it was not asked to (boxe
   assert.deepEqual(big.hurtbox, CHARACTERS.brawler.hurtbox, 'makeCharacter copies; withBodyBoxes derives');
   const derived = withBodyBoxes({ ...big, hurtbox: undefined, lyingHurtbox: undefined, ecbWidth: undefined, ecbHeight: undefined });
   assert.equal(derived.hurtbox.h, 156);
-});
-
-test('ragdoll rigs scale with the body', () => {
-  const b = ragdollRig(CHARACTERS.brawler.body);
-  const k = ragdollRig(CHARACTERS.kettle.body);
-  const p = ragdollRig(CHARACTERS.pip.body);
-  const leg = (r) => r.limbs.find((l) => l.name === 'frontLeg').length;
-  assert.ok(leg(k) > leg(b) && leg(b) > leg(p));
-  assert.ok(k.centreY < b.centreY && b.centreY < p.centreY);
 });
 
 for (const key of ROSTER) {
@@ -231,105 +218,25 @@ for (const key of ROSTER) {
   });
 }
 
-test('the seed shot flies straight (no gravity) and fizzles after its range', () => {
-  const def = PROJECTILES.seed;
+test('a shot with no gravity flies straight, through the stage if it is not solid, and fizzles after its range', () => {
+  const def = PROJECTILES.note;
   const stage = createStage();
   const events = [];
-  const pr = new Projectile({ id: 's', kind: 'seed', owner: 'x', x: 0, y: -60, vx: 11, vy: 0 });
+  const pr = new Projectile({ id: 's', kind: 'note', owner: 'x', x: stage.byId.main.left - 60, y: 10, vx: 8, vy: 0 });
   let steps = 0;
   while (!pr.dead && steps < 100) {
     pr.step(stage, events);
     steps++;
-    assert.equal(pr.y, -60, 'straight');
+    assert.equal(pr.y, 10, 'straight');
   }
   assert.ok(pr.dead);
   assert.equal(steps, def.lifetime);
-  assert.equal(events.at(-1).type, 'fizzle');
-  assert.ok(pr.x > 240 && pr.x < 280, `range about 260 (got ${pr.x})`);
-});
-
-test("Pip's neutral special fires a seed that hits and is gone", () => {
-  const { game, att, vic, main } = duel('pip', 'brawler');
-  att.placeOnGround(0, main);
-  att.facing = 1;
-  vic.placeOnGround(120, main);
-  game.step([input({ special: true, specialPressed: true }), NO_INPUT]);
-  let hit = null;
-  for (let i = 0; i < 60 && !hit; i++) {
-    game.step([NO_INPUT, NO_INPUT]);
-    hit = game.events.find((e) => e.type === 'hit' && e.id === vic.id);
-  }
-  assert.ok(hit?.projectile, 'hit by the seed');
-  assert.equal(game.projectiles.length, 0);
-});
-
-test('the leaf-a-rang flies out, turns around, and its owner catches it', () => {
-  const { game, att, vic, main } = duel('pip', 'brawler');
-  vic.out = true;
-  att.placeOnGround(0, main);
-  att.facing = 1;
-  game.step([input({ special: true, specialPressed: true, dirX: 1 }), NO_INPUT]);
-  let maxX = -Infinity;
-  let caught = null;
-  let turned = false;
-  for (let i = 0; i < 200 && !caught; i++) {
-    game.step([NO_INPUT, NO_INPUT]);
-    const pr = game.projectiles[0];
-    if (pr) {
-      maxX = Math.max(maxX, pr.x);
-      if (pr.vx < 0) turned = true;
-    }
-    caught = game.events.find((e) => e.type === 'catch');
-  }
-  assert.ok(maxX > 200, `flies out (max x ${maxX})`);
-  assert.ok(turned, 'comes back');
-  assert.ok(caught, 'caught');
-  assert.equal(caught.owner, att.id);
-  assert.equal(game.projectiles.length, 0);
-});
-
-test('the leaf-a-rang follows its owner, passes through the stage, and only one is out at a time', () => {
-  const { game, att, vic, main } = duel('pip', 'brawler');
-  vic.out = true;
-  att.placeOnGround(0, main);
-  att.facing = 1;
-  const throwIt = (wait) => {
-    game.step([input({ special: true, specialPressed: true, dirX: 1 }), NO_INPUT]);
-    for (let i = 0; i < wait; i++) game.step([NO_INPUT, NO_INPUT]);
-  };
-  throwIt(30);
-  assert.equal(game.projectiles.length, 1);
-  throwIt(14);
-  assert.equal(game.projectiles.filter((p) => p.kind === 'leafrang').length, 1, 'limit 1');
-  assert.equal(game.projectileCount, 1, 'the second throw made nothing');
-  // The owner walks away; it still homes in.
-  let caught = false;
-  for (let i = 0; i < 300 && !caught; i++) {
-    game.step([input({ dirX: -1 }), NO_INPUT]);
-    caught = game.events.some((e) => e.type === 'catch');
-  }
-  assert.ok(caught);
-  // Thrown down at the stage it flies through rather than bouncing.
-  const stage = createStage();
-  const pr = new Projectile({ id: 'l', kind: 'leafrang', owner: 'nobody', x: 0, y: -10, vx: 0, vy: 6 });
-  const events = [];
-  for (let i = 0; i < 5; i++) pr.step(stage, events);
-  assert.ok(pr.y > 10, 'went into the slab');
-  assert.ok(!events.some((e) => e.type === 'projbounce'));
-});
-
-test('a leaf-a-rang whose owner is gone fizzles when it would turn back', () => {
-  const stage = createStage();
-  const events = [];
-  const pr = new Projectile({ id: 'l', kind: 'leafrang', owner: 'ghost', x: 0, y: -60, vx: 10, vy: 0 });
-  for (let i = 0; i < 100 && !pr.dead; i++) pr.step(stage, events, []);
-  assert.ok(pr.dead);
-  assert.equal(pr.age, PROJECTILES.leafrang.returnAfter);
-  assert.equal(events.at(-1).type, 'fizzle');
+  assert.deepEqual(events.map((e) => e.type), ['fizzle'], 'the slab did not stop it');
+  assert.equal(pr.x, stage.byId.main.left - 60 + 8 * (def.lifetime - 1));
 });
 
 test('Kettle armors through a light hit during its side strong', () => {
-  const { game, att, vic, main } = duel('kettle', 'pip');
+  const { game, att, vic, main } = duel('kettle', 'brawler');
   att.placeOnGround(0, main);
   att.facing = 1;
   vic.placeOnGround(50, main);
@@ -460,26 +367,24 @@ test('every character grabs every character, pummels it and throws it four ways'
   }
 });
 
-test('grab reach and speed: Kettle reaches furthest but slowest, Pip is quickest but shortest', () => {
+test('grab reach and speed: Kettle reaches furthest but is slowest, Napoleon is over soonest but reaches less', () => {
   const reach = (k) => {
     const gb = CHARACTERS[k].moves.grab.grabbox;
     return gb.x + gb.w / 2;
   };
-  const first = (k) => CHARACTERS[k].moves.grab.grabbox.frames[0];
-  assert.ok(reach('kettle') > reach('brawler') && reach('brawler') > reach('pip'));
-  assert.ok(first('kettle') > first('brawler') && first('brawler') > first('pip'));
-  assert.ok(CHARACTERS.kettle.moves.grab.frames > CHARACTERS.pip.moves.grab.frames);
+  const grab = (k) => CHARACTERS[k].moves.grab;
+  assert.ok(reach('kettle') > reach('slugger') && reach('slugger') > reach('brawler') && reach('brawler') > reach('napoleon'));
+  assert.ok(grab('kettle').grabbox.frames[0] > grab('brawler').grabbox.frames[0]);
+  assert.ok(grab('kettle').frames > grab('brawler').frames && grab('brawler').frames > grab('napoleon').frames);
 });
 
-test('throw strength: Kettle throws hardest, Pip throws are weak combo starters', () => {
-  const kettle = throwKoPercent('bthrow', { character: 'kettle' });
-  const brawler = throwKoPercent('bthrow');
-  const pip = throwKoPercent('bthrow', { character: 'pip' });
-  assert.ok(kettle !== null && kettle < brawler, `kettle bthrow ${kettle}% vs brawler ${brawler}%`);
-  assert.ok(pip === null || pip > brawler + 40, `pip bthrow ${pip}%`);
-  for (const t of ['uthrow', 'dthrow']) {
-    const adv = throwResult(t, 0, { character: 'pip' }).advantage;
-    assert.ok(adv >= 10, `pip ${t} is a combo starter (+${adv})`);
+test('throw strength: Kettle throws hardest, Napoleon weakest backwards; everyone has a throw to follow up', () => {
+  const back = (character) => throwKoPercent('bthrow', { character });
+  assert.ok(back('kettle') !== null && back('kettle') < back('brawler'), `kettle bthrow ${back('kettle')}% vs brawler ${back('brawler')}%`);
+  assert.ok(back('napoleon') === null || back('napoleon') > back('brawler') + 40, `napoleon bthrow ${back('napoleon')}%`);
+  for (const character of ROSTER) {
+    const adv = Math.max(...['uthrow', 'dthrow'].map((t) => throwResult(t, 0, { character }).advantage));
+    assert.ok(adv >= 8, `${character} has a throw that starts a combo (+${adv})`);
   }
 });
 

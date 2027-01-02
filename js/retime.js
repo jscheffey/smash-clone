@@ -33,7 +33,7 @@ export function retimeMove(raw, { windup = 1, recover = 1 } = {}) {
   for (const k of ['noGravity', 'intangible']) if (m[k]) out[k] = span(m[k]);
   // Armor lasts as long as it did, up to the same point: a slower move isn't a tougher one.
   if (m.armor) out.armor = [at(m.armor[1]) - (m.armor[1] - m.armor[0]), at(m.armor[1])];
-  for (const k of ['juice', 'roar', 'quake', 'glowup', 'smashFrom']) if (m[k] !== undefined) out[k] = at(m[k]);
+  for (const k of ['juice', 'roar', 'quake', 'smashFrom']) if (m[k] !== undefined) out[k] = at(m[k]);
   // Sliding into it takes it no further than before the hit.
   if (m.slideFriction) out.slideFriction = m.slideFriction * windup;
   if (m.landingLag) out.landingLag = scaled(m.landingLag, recover);

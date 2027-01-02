@@ -1,7 +1,7 @@
 // Picking up, carrying and throwing a knocked-out fighter on the breakable stages (js/demolition/lug.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { itemHit } from '../js/items.js';
+import { itemHit } from '../js/combat.js';
 import { NO_INPUT } from '../js/input.js';
 import { NetPeer } from '../js/netplay.js';
 import { linkPair } from '../js/fakenet.js';

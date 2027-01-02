@@ -23,7 +23,7 @@ export const LOOP = {
 
 /**
  * Online play (js/netplay.js): rollback netcode. Frames, at 60 per second.
- * Judge by eye with ?netsim=<round trip ms>; measure with `node tools/netsim.js`.
+ * Measure with `node tools/netsim.js`.
  */
 export const NETPLAY = {
   // Each person's own presses happen this many frames late, on both screens. Hides about this
@@ -57,7 +57,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 17,
+  protocol: 18,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -78,10 +78,6 @@ export const ONLINE = {
   goneAfter: 1500,
 };
 export const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-
-export const RENDER = {
-  maxDpr: 2, // cap the canvas backing store (iPhones report 3)
-};
 
 /**
  * Keyboard bindings by KeyboardEvent.code: physical keys, so they work on any layout. A key may be
@@ -126,15 +122,11 @@ export const KEY_BINDINGS_2P = [
   },
 ];
 
-/** View toggles and the mode switch. Not gameplay actions, so they don't go through InputState. */
+/** The pages' own toggles. Not gameplay actions, so they don't go through InputState. */
 export const UI_KEYS = {
-  debug: ['Backquote'], // debug overlay
-  boxes: ['KeyH'], // hitboxes (red) and hurtboxes (blue)
-  players: ['Digit2'], // on the title screen: start 2 players. In a match: switch 1 ↔ 2 players and restart
-  menu: ['Escape'], // back to the title screen
+  debug: ['Backquote'], // the frame-rate readout
   mute: ['KeyM'], // sound on/off
   music: ['KeyN'], // music on/off (sound effects stay)
-  clip: ['KeyP'], // on the results screen: save the KO clip
 };
 
 /**
@@ -246,7 +238,6 @@ export const MECHANICS = {
   // away never weakens a hit). Not for projectiles. A move can scale it with `momentumMul` (0 = off).
   momentumGain: 0.5,
   momentumMax: 5, // wu/frame
-  momentumBig: 2, // renderer: speed lines and a bigger word from this bonus
   // Rally: each distinct attack (a move use or a projectile) that hits a fighter before it regains
   // control raises `rally` by one; launch × min(rallyMax, 1 + rallyStep × (rally − 1)). It resets
   // once the fighter has spent rallyGraceFrames unfrozen steps out of hitstun, and on respawn.
@@ -344,10 +335,11 @@ export const MECHANICS = {
  *   spawn      [{ frame, projectile, x, y, vx, vy }]: on that frame, fire a projectile of kind
  *              `projectile` (a key of PROJECTILES) at (x, y) from the feet with speed (vx, vy);
  *              x and vx mirrored by facing.
- *   pose       how render.js draws it: 'punch', 'kick', 'uppercut', 'sweep', 'stomp', 'spin',
- *              'shoot', 'dash', 'rise', 'slam', 'ride', 'launch', 'butt', 'portrait', 'grab', 'pummel' or
- *              'throw' (and the Slugger's and Looksmaxxer's own: 'juice', 'flex').
- *   prop       cosmetic: what Napoleon's stand-in art holds or sits on (js/empire.js).
+ *   pose       what the body does in it (figure.js poseAttack), where its own key poses don't say: 'punch',
+ *              'thrust', 'kick', 'uppercut', 'sweep', 'stomp', 'spin', 'shoot', 'dash', 'rise', 'slam', 'ride',
+ *              'launch', 'butt', 'portrait', 'grab', 'pummel', 'throw', and the Slugger's own 'juice'.
+ *   prop       cosmetic: what Napoleon and the Professor have in their hands or under them in it
+ *              (napoleonprops.js, professorprops.js).
  *   slideFriction  ground friction during the move (default the character's groundFriction): low
  *              keeps a run's speed, so the move slides in (and its momentum hit is stronger).
  *   momentumMul  × the momentum-hit bonus (MECHANICS; default 1, 0 = none).
@@ -412,20 +404,11 @@ export const CHARACTERS = {
     voice: 'brawler', // whose recordings (js/soundbook.js)
     grabHold: { lift: 0 }, // stands them up against him
     art: 'brawler',
-    // How it is drawn (js/body.js): proportions in body units × scale. hurtbox, lyingHurtbox and
-    // the ECB below match it (deriveBoxes gives the same numbers); a character that leaves them
+    // How big each part of him is (js/body.js): proportions in body units × scale. hurtbox, lyingHurtbox
+    // and the ECB below match it (deriveBoxes gives the same numbers); a character that leaves them
     // out gets them derived from its body.
-    body: {
-      scale: 1,
-      eye: 'visor',
-      scarf: true,
-      belt: true,
-      palette: { body: '#ffb347', shade: '#e58a2e', accent: '#ff5e7a', outline: '#1d1a33', eye: '#7fe7ff' },
-      altPalette: { body: '#8fd3ff', shade: '#4f9be0', accent: '#ffe45e', outline: '#1d1a33', eye: '#ffe45e' },
-    },
-    // Character select: 1–5 bars (render.js / main.js draw them) and a one-line blurb. The breakable
-    // stages' select has a line about the super too.
-    stats: { weight: 3, speed: 3, power: 3 },
+    body: { scale: 1 },
+    // What the front page says about them, and about the super.
     blurb: 'Stuntman. Hip thrust, tackle, ground pound.',
     superBlurb: 'Sunday Punch. A whole second of wind-up, one huge punch.',
     // Environment collision box, anchored at the feet. Narrower than the drawn body (about 40 wu)
@@ -899,7 +882,6 @@ const {
   lyingHurtbox: _lyingHurtbox,
   ecbWidth: _ecbWidth,
   ecbHeight: _ecbHeight,
-  stats: _stats,
   blurb: _blurb,
   superBlurb: _superBlurb,
   name: _name,
@@ -918,17 +900,17 @@ const FULL_MOVESET = Object.fromEntries(
 );
 
 /**
- * Kettle: the heavy. A big copper barrel with a lid for a hat, about 1.35× the brawler's height
- * and much wider. Slow on the ground, low jumps, falls faster (still floaty), hard to launch
- * (weight 145). Slow, huge hits, several with armor: the strongs, the steam burst and the belly
- * barge plough through light hits. The big hurtbox is the price.
+ * Juice Boy: the heavy. A big jug of juice, about 1.35× the brawler's height and much wider. Slow on
+ * the ground, low jumps, falls faster (still floaty), hard to launch (weight 145). Slow, huge hits,
+ * several with armor: the strongs, the steam burst and the belly barge plough through light hits. The
+ * big hurtbox is the price.
  */
 CHARACTERS.kettle = withBodyBoxes({
   ...BASE_STATS,
   name: 'Juice Boy',
   voice: 'kettle',
   grabHold: { lift: 22 }, // a bear hug, their feet off the floor
-  art: 'kettle', // key `kettle` (URLs, online picks); bobble.js draws a jug of juice
+  art: 'kettle', // (his key too, in URLs and online picks: he was a kettle once)
   // The jug (fighter.jug, 0..max): fills with the damage he deals (× gainDealt) and takes
   // (× gainTaken). Full, his neutral special is the Gusher (nspecialFull), which empties it. Left
   // full for overflowFrames he overflows: the lid pops, he's popped up (spillVy) in a short tumble
@@ -945,15 +927,8 @@ CHARACTERS.kettle = withBodyBoxes({
     armW: 13,
     fistR: 8.5,
     shoulderX: 0.34,
-    eye: 'dots',
     hat: 'lid',
-    scarf: false,
-    belt: false,
-    belly: true,
-    palette: { body: '#ff9a1f', shade: '#d06a10', accent: '#3fbf5a', outline: '#1d1a33', eye: '#fff6d8', fist: '#e8f4ff' },
-    altPalette: { body: '#9a4fe0', shade: '#6b2fae', accent: '#ffd84a', outline: '#1d1a33', eye: '#fff6d8', fist: '#e8f4ff' },
   },
-  stats: { weight: 5, speed: 1, power: 5 },
   blurb: 'A big jug of juice. Fill up, then Gusher. Don\'t overflow.',
   superBlurb: 'Splashdown. Up out of sight, then down on somebody.',
   weight: 145,
@@ -1116,7 +1091,6 @@ CHARACTERS.kettle = withBodyBoxes({
     // Juice Splash: both palms shove a short splash of juice. Armored wind-up, no projectile.
     // With a full jug it's the Gusher instead (nspecialFull).
     nspecial: {
-      fxColor: '255, 154, 31',
       damage: 14,
       baseKnockback: 8,
       knockbackGrowth: 0.12,
@@ -1135,7 +1109,6 @@ CHARACTERS.kettle = withBodyBoxes({
     // The Gusher: the neutral special with a full jug (it empties it). Quicker, much longer and
     // stronger: a jet of juice across a third of the stage. Armored from the start.
     nspecialFull: {
-      fxColor: '255, 154, 31',
       damage: 18,
       baseKnockback: 8.5,
       knockbackGrowth: 0.14,
@@ -1171,7 +1144,6 @@ CHARACTERS.kettle = withBodyBoxes({
     },
     // Juice Jet: a jet of juice lifts him (about 150 wu); helpless afterwards.
     uspecial: {
-      fxColor: '255, 154, 31',
       groundCooldown: 150, // anti-spam: from the ground, not again for 2.5 s (~1.2 s after landing); the air is never blocked
       damage: 3,
       baseKnockback: 10,
@@ -1348,334 +1320,11 @@ CHARACTERS.kettle = withBodyBoxes({
 });
 
 /**
- * Pip: the small fast one. A big-headed sprout about 0.75× the brawler's height, light (weight
- * 78) so it flies early, but quick on the ground and in the air with two air jumps. Weak, fast,
- * combo-friendly hits, and two projectile specials: a straight seed shot and a leaf boomerang
- * that curves back to its hand.
- */
-CHARACTERS.pip = withBodyBoxes({
-  ...BASE_STATS,
-  name: 'Pip',
-  voice: 'pip',
-  body: {
-    scale: 0.78,
-    torsoW: 32,
-    torsoH: 30,
-    torsoR: 13,
-    headR: 17,
-    legLen: 19,
-    legW: 10,
-    armLen: 13,
-    armW: 8,
-    fistR: 5.5,
-    eye: 'big',
-    hat: 'sprout',
-    scarf: false,
-    belt: false,
-    cheeks: true,
-    feet: true,
-    palette: { body: '#9be36f', shade: '#64b545', accent: '#3f8f3a', outline: '#1d1a33', eye: '#1d1a33', legs: '#4f9a3a', fist: '#9be36f' },
-    altPalette: { body: '#ff9fcf', shade: '#d66fa5', accent: '#3f8f3a', outline: '#1d1a33', eye: '#1d1a33', legs: '#b85a8c', fist: '#ff9fcf' },
-  },
-  stats: { weight: 1, speed: 5, power: 2 },
-  blurb: 'Tiny and quick. Two air jumps, seed shot, leaf-a-rang.',
-  weight: 78,
-  runSpeed: 10,
-  runAccel: 1.6,
-  turnAccel: 4.8,
-  stopFriction: 2.7,
-  gravity: 0.38,
-  maxFallSpeed: 7,
-  fastFallSpeed: 12,
-  airSpeed: 7,
-  airAccel: 1,
-  airStop: 0.6,
-  jumpsquatFrames: 3,
-  fullHopVelocity: 12.2,
-  shortHopVelocity: 7.8,
-  doubleJumpVelocity: 10.5,
-  doubleJumpDriftSpeed: 6,
-  jumpMaxTakeoffSpeed: 8,
-  airJumps: 2,
-  landFrames: 1,
-  helplessLandFrames: 10,
-  shieldMax: 44,
-  rollFrames: 20,
-  rollIntangible: [2, 14],
-  rollSpeed: 10,
-  airDodgeFrames: 22,
-  airDodgeIntangible: [2, 16],
-  airDodgeSpeed: 8,
-  landSquashFrames: 5,
-  moveset: { ...FULL_MOVESET },
-  moves: {
-    // A quick poke.
-    jab: {
-      damage: 3,
-      baseKnockback: 3,
-      knockbackGrowth: 0.03,
-      angle: 35,
-      launchDir: 'facing',
-      hitboxes: [{ x: 24, y: -32, w: 28, h: 20, frames: [2, 4] }],
-      frames: 12,
-      pose: 'punch',
-    },
-    // Pip's finisher: a wound-up side kick whose toe is a sweet spot (KOs the brawler from
-    // mid-stage at ~110%; the shin is the old weak kick). Slower than the rest of Pip's kit and
-    // punishable on a whiff. Chargeable.
-    side: {
-      damage: 8,
-      baseKnockback: 5,
-      knockbackGrowth: 0.1,
-      angle: 40,
-      launchDir: 'facing',
-      hitboxes: [
-        { x: 44, y: -24, w: 22, h: 24, frames: [11, 14], damage: 13, baseKnockback: 6, knockbackGrowth: 0.102, angle: 38 },
-        { x: 22, y: -24, w: 26, h: 24, frames: [11, 14] },
-      ],
-      frames: 36,
-      charge: { at: 5, max: 60, mul: 1.25 },
-      pose: 'kick',
-    },
-    // A hopping head-pop straight up. Chargeable.
-    up: {
-      damage: 9,
-      baseKnockback: 6,
-      knockbackGrowth: 0.09,
-      angle: 88,
-      launchDir: 'facing',
-      hitboxes: [{ x: 6, y: -66, w: 42, h: 36, frames: [6, 10] }],
-      frames: 26,
-      charge: { at: 4, max: 60, mul: 1.25 },
-      pose: 'uppercut',
-    },
-    // A spinning low sweep, front then back. Chargeable.
-    down: {
-      damage: 8,
-      baseKnockback: 5,
-      knockbackGrowth: 0.08,
-      angle: 30,
-      launchDir: 'away',
-      hitboxes: [
-        { x: 26, y: -8, w: 38, h: 16, frames: [6, 9] },
-        { x: -26, y: -8, w: 38, h: 16, frames: [9, 12], group: 1 },
-      ],
-      frames: 24,
-      charge: { at: 4, max: 60, mul: 1.25 },
-      pose: 'sweep',
-    },
-    nair: {
-      damage: 7,
-      baseKnockback: 4,
-      knockbackGrowth: 0.06,
-      angle: 55,
-      launchDir: 'away',
-      hitboxes: [{ x: 0, y: -30, w: 66, h: 58, frames: [3, 10] }],
-      frames: 18,
-      landingLag: 5,
-      pose: 'spin',
-    },
-    fair: {
-      damage: 9,
-      baseKnockback: 4.5,
-      knockbackGrowth: 0.08,
-      angle: 42,
-      launchDir: 'facing',
-      hitboxes: [{ x: 32, y: -24, w: 28, h: 24, frames: [5, 9] }],
-      frames: 20,
-      landingLag: 6,
-      pose: 'kick',
-    },
-    bair: {
-      damage: 11,
-      baseKnockback: 5.5,
-      knockbackGrowth: 0.11,
-      angle: 38,
-      launchDir: 'back',
-      hitboxes: [{ x: -30, y: -26, w: 30, h: 26, frames: [6, 9] }],
-      frames: 22,
-      landingLag: 8,
-      pose: 'kick',
-    },
-    uair: {
-      damage: 6,
-      baseKnockback: 5,
-      knockbackGrowth: 0.04,
-      angle: 86,
-      launchDir: 'facing',
-      hitstunMul: 1.3,
-      hitboxes: [{ x: 0, y: -66, w: 52, h: 30, frames: [4, 8] }],
-      frames: 16,
-      landingLag: 4,
-      pose: 'spin',
-    },
-    // A two-footed stomp: a spike right at the feet, a pop at the legs.
-    dair: {
-      damage: 9,
-      baseKnockback: 4.5,
-      knockbackGrowth: 0.08,
-      angle: -60,
-      launchDir: 'facing',
-      hitboxes: [
-        { x: 0, y: 0, w: 26, h: 20, frames: [6, 9] },
-        { x: 0, y: -14, w: 36, h: 26, frames: [6, 11], damage: 4, baseKnockback: 3.5, knockbackGrowth: 0.04, angle: 70 },
-      ],
-      frames: 24,
-      landingLag: 8,
-      pose: 'stomp',
-    },
-    // Seed shot: a straight, fast pellet that fizzles after about 260 wu.
-    nspecial: {
-      frames: 24,
-      cooldown: 40, // anti-spam: one seed every 40 frames at most (and PROJECTILES.seed.limit)
-      spawn: [{ frame: 7, projectile: 'seed', x: 24, y: -34, vx: 11, vy: 0 }],
-      landingLag: 6,
-      pose: 'shoot',
-    },
-    // Leaf-a-rang: thrown forward, curves back to Pip's hand. One out at a time.
-    sspecial: {
-      frames: 28,
-      spawn: [{ frame: 9, projectile: 'leafrang', x: 26, y: -34, vx: 10, vy: -0.6 }],
-      landingLag: 8,
-      pose: 'punch',
-    },
-    // Sprout copter: the sprout spins it up (about 160 wu), a few small hits; helpless afterwards.
-    uspecial: {
-      groundCooldown: 150, // anti-spam: from the ground, not again for 2.5 s (~1.2 s after landing); the air is never blocked
-      damage: 2,
-      baseKnockback: 8,
-      knockbackGrowth: 0,
-      angle: 90,
-      launchDir: 'away',
-      hitstunMul: 0.5,
-      hitboxes: [
-        { x: 0, y: -52, w: 52, h: 48, frames: [6, 10], group: 0 },
-        { x: 0, y: -52, w: 52, h: 48, frames: [12, 16], group: 1 },
-        { x: 0, y: -58, w: 56, h: 48, frames: [18, 22], group: 2, damage: 4, baseKnockback: 6, knockbackGrowth: 0.07, angle: 75, hitstunMul: 1 },
-      ],
-      frames: 38,
-      motion: [{ frame: 4, vx: 0, vy: -11 }],
-      helpless: true,
-      landingLag: 10,
-      pose: 'rise',
-    },
-    // Acorn drop: a little hop, then a dive straight down; landing pops both sides.
-    dspecial: {
-      damage: 6,
-      baseKnockback: 4.5,
-      knockbackGrowth: 0.07,
-      angle: -60,
-      launchDir: 'facing',
-      hitboxes: [{ x: 0, y: -6, w: 30, h: 24, frames: [8, 60] }],
-      frames: 60,
-      motion: [
-        { frame: 1, vx: 0, vy: -4.5 },
-        { frame: 8, vx: 0, vy: 15 },
-      ],
-      noGravity: [8, 60],
-      noDrift: true,
-      onLand: 'dspecialLand',
-      landingLag: 12,
-      pose: 'slam',
-    },
-    dspecialLand: {
-      damage: 6,
-      baseKnockback: 5,
-      knockbackGrowth: 0.07,
-      angle: 60,
-      launchDir: 'away',
-      hitboxes: [
-        { x: 28, y: -10, w: 44, h: 22, frames: [1, 4] },
-        { x: -28, y: -10, w: 44, h: 22, frames: [1, 4] },
-      ],
-      frames: 16,
-      pose: 'stomp',
-    },
-    // Ledge getup attack: springs up over the edge with a quick heel kick.
-    ledgeAttack: {
-      damage: 5,
-      baseKnockback: 5,
-      knockbackGrowth: 0.045,
-      angle: 35,
-      launchDir: 'facing',
-      hitboxes: [{ x: 24, y: -14, w: 40, h: 26, frames: [8, 11] }],
-      frames: 24,
-      intangible: [0, 10],
-      pose: 'kick',
-    },
-    // Grab: a quick snatch with tiny hands. Fast, short reach, little whiff lag.
-    grab: {
-      grabbox: { x: 26, y: -30, w: 30, h: 32, frames: [4, 6] },
-      frames: 22,
-      pose: 'grab',
-    },
-    // Pummel: a rapid little nibble.
-    pummel: {
-      damage: 1,
-      pummelAt: 3,
-      frames: 9,
-      pose: 'pummel',
-    },
-    // Throws: weak, but the victim stays in reach (long hitstun for the launch): combo starters.
-    fthrow: {
-      damage: 5,
-      baseKnockback: 6,
-      knockbackGrowth: 0.033,
-      angle: 35,
-      launchDir: 'facing',
-      hitstunMul: 1.25,
-      release: 11,
-      frames: 23,
-      swing: [[0, 1, 0], [6, 0.5, -8], [11, 1.3, -14]],
-      pose: 'throw',
-    },
-    bthrow: {
-      damage: 6,
-      baseKnockback: 6,
-      knockbackGrowth: 0.046,
-      angle: 40,
-      launchDir: 'facing',
-      turn: 7,
-      hitstunMul: 1.15,
-      release: 14,
-      frames: 28,
-      swing: [[0, 1, 0], [7, 0.1, -40], [14, -1.2, -16]],
-      pose: 'throw',
-    },
-    uthrow: {
-      damage: 4,
-      baseKnockback: 6.5,
-      knockbackGrowth: 0.019,
-      angle: 90,
-      launchDir: 'facing',
-      hitstunMul: 1.35,
-      release: 10,
-      frames: 20,
-      swing: [[0, 1, 0], [5, 0.9, 2], [10, 0.4, -36]],
-      pose: 'throw',
-    },
-    dthrow: {
-      damage: 4,
-      baseKnockback: 6,
-      knockbackGrowth: 0.019,
-      angle: 75,
-      floorBounce: true,
-      launchDir: 'facing',
-      hitstunMul: 1.4,
-      release: 12,
-      frames: 21,
-      swing: [[0, 1, 0], [6, 0.8, -26], [12, 1.1, 6]],
-      pose: 'throw',
-    },
-  },
-});
-
-/**
  * The Slugger: a washed-up home-run king with a bat far too big for him. Heavy-ish (weight 120),
  * slow on the ground, floaty in the air, and the longest reach in the game: every bat swing has a
  * sweet spot at the tip. His down special, The Juice, makes him a swollen monster for 8 seconds
  * (harder launches, armored strongs, faster run), then he crashes for 3 (launched harder, slow).
- * Once per stock. Drawn by bobble.js (`art: 'slugger'`); `prop` is the bat the poses aim past.
+ * Once per stock. `prop` is the bat the poses aim past.
  */
 CHARACTERS.slugger = withBodyBoxes({
   ...BASE_STATS,
@@ -1694,12 +1343,6 @@ CHARACTERS.slugger = withBodyBoxes({
     armW: 12,
     fistR: 8,
     shoulderX: 0.3,
-    eye: 'dots',
-    hat: null,
-    scarf: false,
-    belt: true,
-    palette: { body: '#e2473b', shade: '#ae2a2a', accent: '#273a8f', outline: '#1d1a33', eye: '#fff6e6', legs: '#ece6dc', fist: '#fff6e6' },
-    altPalette: { body: '#2f8fe0', shade: '#1d63a8', accent: '#ffc42e', outline: '#1d1a33', eye: '#fff6e6', legs: '#3a3550', fist: '#ffd84a' },
   },
   // The bat: the figure's hand stops this far short of a swing's hitbox and the bat covers the rest.
   prop: { len: 50 },
@@ -1707,7 +1350,6 @@ CHARACTERS.slugger = withBodyBoxes({
   hurtbox: { x: 0, y: -44, w: 46, h: 88 },
   ecbWidth: 36,
   ecbHeight: 90,
-  stats: { weight: 4, speed: 2, power: 5 },
   blurb: 'Washed-up slugger. Longest bat, one bottle of Juice.',
   superBlurb: 'Called Shot. Wait for the moment, then swing once.',
   weight: 125,
@@ -1958,7 +1600,7 @@ CHARACTERS.slugger = withBodyBoxes({
       frames: 46,
       motion: [{ frame: 7, vx: 4, vy: -13 }],
       helpless: true,
-      smashFrom: 28, // 2D art: the spin stops and the bat comes down
+      smashFrom: 28, // the spin stops and the bat comes down
       landingLag: 16,
       bat: true,
       pose: 'rise',
@@ -2083,355 +1725,11 @@ CHARACTERS.slugger = withBodyBoxes({
 });
 
 /**
- * The Looksmaxxer: a light, fast influencer obsessed with his jawline. A type, not any real
- * person: generic hoodie, generic hair. Weight 82, quick on the ground, one air jump, no
- * projectile. He stuns with a ring-light flash (Ring Light into Jaw Check is his KO setup), pokes
- * with a selfie stick, and flexes his jaw (Mog) for a short glow-up. His face is a weak spot
- * (`face`): a hit there launches him harder and ends the glow-up. Drawn by bobble.js (`art: 'looks'`).
- */
-CHARACTERS.looks = withBodyBoxes({
-  ...BASE_STATS,
-  name: 'Looksmaxxer',
-  voice: 'looks',
-  art: 'looks',
-  body: {
-    scale: 1,
-    torsoW: 30,
-    torsoH: 40,
-    torsoR: 12,
-    headR: 12,
-    legLen: 20,
-    legW: 9,
-    armLen: 14,
-    armW: 8,
-    fistR: 5.5,
-    eye: 'dots',
-    hat: null,
-    scarf: false,
-    belt: false,
-    palette: { body: '#c9a8ff', shade: '#9a78d6', accent: '#ffffff', outline: '#1d1a33', eye: '#1d1a33', legs: '#4a4060', fist: '#f2c7a0' },
-    altPalette: { body: '#8fe8c4', shade: '#56b892', accent: '#1d1a33', outline: '#1d1a33', eye: '#1d1a33', legs: '#24222e', fist: '#f2c7a0' },
-  },
-  hurtbox: { x: 0, y: -38, w: 34, h: 76 },
-  ecbWidth: 28,
-  ecbHeight: 78,
-  // Glass face: a hit whose box overlaps this (relative to the feet, x mirrored by facing; not
-  // while lying flat) launches × launchMul and adds hitstunAdd frames of hitstun. See combat.js.
-  face: { x: 3, y: -66, w: 30, h: 22, launchMul: 1.2, hitstunAdd: 4 },
-  // Mog's glow-up (dspecial's `glowup`): his own hits launch × launchMul for `frames`; a hit on
-  // the face ends it early.
-  glow: { frames: 240, launchMul: 1.1 },
-  stats: { weight: 2, speed: 4, power: 2 },
-  blurb: 'Jawline influencer. Ring light, selfie stick, glass face.',
-  weight: 88,
-  runSpeed: 9.4,
-  runAccel: 1.45,
-  turnAccel: 4.4,
-  stopFriction: 2.4,
-  gravity: 0.43,
-  maxFallSpeed: 8,
-  fastFallSpeed: 13,
-  airSpeed: 6.6,
-  airAccel: 0.87,
-  airStop: 0.52,
-  jumpsquatFrames: 3,
-  fullHopVelocity: 12.6,
-  shortHopVelocity: 8,
-  doubleJumpVelocity: 11,
-  doubleJumpDriftSpeed: 5.5,
-  jumpMaxTakeoffSpeed: 7.5,
-  landFrames: 2,
-  helplessLandFrames: 12,
-  shieldMax: 46,
-  rollFrames: 22,
-  rollIntangible: [2, 15],
-  rollSpeed: 9.5,
-  airDodgeFrames: 24,
-  airDodgeIntangible: [2, 17],
-  airDodgeSpeed: 7.5,
-  landSquashFrames: 5,
-  moveset: { ...FULL_MOVESET },
-  moves: {
-    // Phone Tap: three quick smacks with the phone (2 + 2 + 3).
-    jab: {
-      damage: 2,
-      baseKnockback: 2.5,
-      knockbackGrowth: 0,
-      angle: 20,
-      launchDir: 'facing',
-      hitstunMul: 1.6,
-      hitboxes: [
-        { x: 30, y: -46, w: 32, h: 24, frames: [3, 5], group: 0 },
-        { x: 30, y: -46, w: 32, h: 24, frames: [8, 10], group: 1 },
-        { x: 32, y: -46, w: 36, h: 26, frames: [13, 15], group: 2, damage: 3, baseKnockback: 4, knockbackGrowth: 0.04, angle: 35, hitstunMul: 1 },
-      ],
-      frames: 26,
-      pose: 'punch',
-    },
-    // Jaw Check: leans in and swings the jaw like a hammer. Chargeable; his finisher. Tall
-    // enough to catch someone lying flat after Ring Light.
-    side: {
-      damage: 13,
-      baseKnockback: 6.5,
-      knockbackGrowth: 0.135,
-      angle: 38,
-      launchDir: 'facing',
-      hitboxes: [
-        { x: 38, y: -40, w: 46, h: 60, frames: [11, 14] },
-        { x: 14, y: -50, w: 26, h: 36, frames: [11, 14], damage: 8, baseKnockback: 5, knockbackGrowth: 0.08 },
-      ],
-      frames: 38,
-      charge: { at: 6, max: 60, mul: 1.3 },
-      motion: [{ frame: 10, vx: 3, add: true }],
-      slideFriction: 0.3,
-      pose: 'punch',
-    },
-    // Hair Flip: the fringe flipped up overhead.
-    up: {
-      damage: 10,
-      baseKnockback: 6,
-      knockbackGrowth: 0.105,
-      angle: 85,
-      launchDir: 'facing',
-      hitboxes: [{ x: 6, y: -88, w: 56, h: 40, frames: [6, 11] }],
-      frames: 30,
-      charge: { at: 4, max: 60, mul: 1.25 },
-      pose: 'uppercut',
-    },
-    // Ankle Pic: a low phone swipe at the ankles that trips them flat.
-    down: {
-      damage: 7,
-      baseKnockback: 4,
-      knockbackGrowth: 0.03,
-      angle: 0,
-      launchDir: 'facing',
-      hitstunMul: 1.8,
-      hitboxes: [{ x: 32, y: -8, w: 44, h: 16, frames: [6, 9] }],
-      frames: 28,
-      charge: { at: 4, max: 60, mul: 1.2 },
-      pose: 'sweep',
-    },
-    // Pose Spin: a spin with fanned peace signs.
-    nair: {
-      damage: 9,
-      baseKnockback: 4.5,
-      knockbackGrowth: 0.075,
-      angle: 50,
-      launchDir: 'away',
-      hitboxes: [{ x: 0, y: -40, w: 74, h: 66, frames: [4, 11] }],
-      frames: 24,
-      landingLag: 6,
-      pose: 'spin',
-    },
-    // Duck Lips: a pouting forward headbutt.
-    fair: {
-      damage: 10,
-      baseKnockback: 5,
-      knockbackGrowth: 0.1,
-      angle: 40,
-      launchDir: 'facing',
-      hitboxes: [{ x: 30, y: -44, w: 42, h: 46, frames: [6, 10] }],
-      frames: 24,
-      landingLag: 7,
-      pose: 'punch',
-    },
-    // Turn Away: snubs them with a back elbow. Strong.
-    bair: {
-      damage: 12,
-      baseKnockback: 6,
-      knockbackGrowth: 0.125,
-      angle: 38,
-      launchDir: 'back',
-      hitboxes: [{ x: -30, y: -40, w: 40, h: 40, frames: [6, 9] }],
-      frames: 24,
-      landingLag: 9,
-      pose: 'punch',
-    },
-    // Hair Whip: a fast whip of the fringe straight up. A juggler.
-    uair: {
-      damage: 7,
-      baseKnockback: 5,
-      knockbackGrowth: 0.045,
-      angle: 86,
-      launchDir: 'facing',
-      hitstunMul: 1.3,
-      hitboxes: [{ x: 0, y: -90, w: 54, h: 32, frames: [4, 8] }],
-      frames: 20,
-      landingLag: 5,
-      pose: 'spin',
-    },
-    // Down Bad: flips and drives both heels down. The heels spike late in the move.
-    dair: {
-      damage: 9,
-      baseKnockback: 5,
-      knockbackGrowth: 0.085,
-      angle: -65,
-      launchDir: 'facing',
-      hitboxes: [
-        { x: 0, y: 0, w: 30, h: 22, frames: [12, 15] },
-        { x: 0, y: -12, w: 36, h: 26, frames: [9, 12], damage: 7, baseKnockback: 4.5, knockbackGrowth: 0.06, angle: 60 },
-      ],
-      frames: 34,
-      landingLag: 14,
-      pose: 'stomp',
-    },
-    // Ring Light: a flash in a short cone in front of him. 1%, no real launch, a long stun: they
-    // drop dazzled. 90-frame cooldown.
-    nspecial: {
-      cooldown: 90,
-      damage: 1,
-      baseKnockback: 1,
-      knockbackGrowth: 0,
-      angle: 0,
-      launchDir: 'facing',
-      hitstunMul: 15,
-      momentumMul: 0,
-      hitboxes: [{ x: 42, y: -48, w: 60, h: 56, frames: [14, 17] }],
-      frames: 36,
-      landingLag: 8,
-      ringLight: true, // drawn: the ring light and its flash (cosmetic)
-      pose: 'punch',
-    },
-    // Selfie Stick: extends a stick ~110 wu; the phone at the tip is the sweet spot.
-    sspecial: {
-      damage: 8,
-      baseKnockback: 5,
-      knockbackGrowth: 0.08,
-      angle: 35,
-      launchDir: 'facing',
-      hitboxes: [
-        { x: 104, y: -50, w: 28, h: 28, frames: [12, 16], damage: 11, baseKnockback: 6, knockbackGrowth: 0.115 },
-        { x: 60, y: -50, w: 64, h: 16, frames: [12, 16] },
-      ],
-      frames: 42,
-      stick: 96, // drawn: a selfie stick from the hand to the tip (cosmetic)
-      landingLag: 10,
-      pose: 'punch',
-    },
-    // Clout Chase: rises ~180 wu on a column of hearts; the hearts hit lightly. Helpless after.
-    uspecial: {
-      groundCooldown: 150, // anti-spam: from the ground, not again for 2.5 s (~1.2 s after landing); the air is never blocked
-      damage: 2,
-      baseKnockback: 9,
-      knockbackGrowth: 0,
-      angle: 90,
-      launchDir: 'away',
-      hitstunMul: 0.5,
-      hitboxes: [
-        { x: 0, y: -46, w: 56, h: 70, frames: [5, 9], group: 0 },
-        { x: 0, y: -50, w: 56, h: 70, frames: [11, 15], group: 1 },
-        { x: 0, y: -50, w: 56, h: 70, frames: [17, 21], group: 2 },
-        { x: 0, y: -58, w: 60, h: 64, frames: [23, 27], group: 3, damage: 4, baseKnockback: 6.5, knockbackGrowth: 0.07, angle: 72, hitstunMul: 1 },
-      ],
-      frames: 44,
-      motion: [{ frame: 4, vx: 0, vy: -12.2 }],
-      momentumMul: 0,
-      helpless: true,
-      landingLag: 11,
-      pose: 'rise',
-    },
-    // Mog: flexes his jaw. A burst all round him shoves anyone close away, and on frame 12 he
-    // glows up (character `glow`). 8 s cooldown, so the glow-up is up half the time at most.
-    dspecial: {
-      cooldown: 480,
-      damage: 2,
-      baseKnockback: 6,
-      knockbackGrowth: 0.02,
-      angle: 45,
-      launchDir: 'away',
-      hitboxes: [{ x: 0, y: -40, w: 96, h: 84, frames: [10, 14] }],
-      frames: 40,
-      glowup: 12,
-      pose: 'flex',
-    },
-    // Selfie sweep: climbs with a low phone swipe.
-    ledgeAttack: {
-      damage: 7,
-      baseKnockback: 5.5,
-      knockbackGrowth: 0.05,
-      angle: 35,
-      launchDir: 'facing',
-      hitboxes: [{ x: 30, y: -14, w: 50, h: 28, frames: [9, 12] }],
-      frames: 28,
-      intangible: [0, 11],
-      pose: 'sweep',
-    },
-    // Selfie grab: pulls them in for a selfie.
-    grab: {
-      grabbox: { x: 30, y: -40, w: 44, h: 40, frames: [5, 7] },
-      frames: 26,
-      pose: 'grab',
-    },
-    // Flash: the phone's flash in their face.
-    pummel: {
-      damage: 1,
-      pummelAt: 4,
-      frames: 12,
-      pose: 'pummel',
-    },
-    // Unfollow: shoves them away with a palm.
-    fthrow: {
-      damage: 6,
-      baseKnockback: 6.5,
-      knockbackGrowth: 0.04,
-      angle: 35,
-      launchDir: 'facing',
-      hitstunMul: 1.2,
-      release: 13,
-      frames: 26,
-      swing: [[0, 1, 0], [6, 0.6, -6], [13, 1.4, -14]],
-      pose: 'throw',
-    },
-    // Block: spins and flings them behind. His KO throw.
-    bthrow: {
-      damage: 8,
-      baseKnockback: 6,
-      knockbackGrowth: 0.075,
-      angle: 40,
-      launchDir: 'facing',
-      turn: 9,
-      release: 18,
-      frames: 34,
-      swing: [[0, 1, 0], [9, 0.1, -46], [18, -1.3, -18]],
-      pose: 'throw',
-    },
-    // Post: holds them up like a trophy and tosses them.
-    uthrow: {
-      damage: 5,
-      baseKnockback: 6.5,
-      knockbackGrowth: 0.025,
-      angle: 88,
-      launchDir: 'facing',
-      hitstunMul: 1.3,
-      release: 14,
-      frames: 26,
-      swing: [[0, 1, 0], [7, 0.8, -8], [14, 0.4, -50]],
-      pose: 'throw',
-    },
-    // Ratio: drops them and does a little dance on them; they bounce off the floor.
-    dthrow: {
-      damage: 5,
-      baseKnockback: 6,
-      knockbackGrowth: 0.022,
-      angle: 72,
-      floorBounce: true,
-      launchDir: 'facing',
-      hitstunMul: 1.35,
-      release: 15,
-      frames: 28,
-      swing: [[0, 1, 0], [7, 0.8, -32], [15, 1.1, 10]],
-      pose: 'throw',
-    },
-  },
-});
-
-/**
  * Napoleon: a tiny emperor with an enormous hat, a field cannon and no patience. Small and light,
  * fairly quick, with a long sabre for his size. A big hit knocks his hat off (`bicorne`, gadgets.js) and he is
  * in a tantrum until he reaches it: faster and stronger, but launched further. He sets down a
  * cannon anyone can turn round, rides a stick horse, fires himself back to the stage the way he
- * points, and answers a blow with his hand in his coat (`counter`). No 3D model yet: drawn from
- * the rig, with his props by js/empire.js.
+ * points, and answers a blow with his hand in his coat (`counter`).
  */
 CHARACTERS.napoleon = withBodyBoxes({
   ...BASE_STATS,
@@ -2448,20 +1746,13 @@ CHARACTERS.napoleon = withBodyBoxes({
     armLen: 15,
     armW: 9,
     fistR: 6,
-    eye: 'dots',
     hat: 'bicorne',
-    scarf: false,
-    belt: true,
-    feet: true,
-    palette: { body: '#31508f', shade: '#223a6c', accent: '#d8b04a', outline: '#1d1a33', eye: '#1d1a33', legs: '#efe9dc', fist: '#f0c39c', skin: '#f0c39c', trim: '#f6f1e6' },
-    altPalette: { body: '#8d2f3c', shade: '#66202c', accent: '#d8b04a', outline: '#1d1a33', eye: '#1d1a33', legs: '#efe9dc', fist: '#f0c39c', skin: '#f0c39c', trim: '#f6f1e6' },
   },
   // The hat comes off in a launch of at least `minSpeed` (wu/frame). Until it is back on: run ×
   // runMul, his own hits launch × launchMul, he is launched × takenMul. Lost off the stage, a new
   // one comes down returnFrames after it was knocked off.
   koThrow: 'fthrow', // Exile, not the back throw, is the one that knocks out (the CPU asks)
   bicorne: { minSpeed: 14, runMul: 1.15, launchMul: 1.2, takenMul: 1.15, returnFrames: 600 },
-  stats: { weight: 2, speed: 3, power: 3 },
   blurb: 'Tiny emperor. Cannon, stick horse. Mind the hat.',
   superBlurb: 'Grand Battery. A siege gun that picks its own moment.',
   weight: 86,
@@ -2834,17 +2125,10 @@ CHARACTERS.professor = withBodyBoxes({
     armLen: 16,
     armW: 9,
     fistR: 6,
-    eye: 'dots',
     hat: 'mane',
-    scarf: false,
-    belt: true,
-    feet: true,
-    palette: { body: '#7f8d52', shade: '#5d6a3a', accent: '#d9a441', outline: '#1d1a33', eye: '#1d1a33', legs: '#7a5a41', fist: '#f2c4a0', skin: '#f2c4a0', trim: '#f4ecd8' },
-    altPalette: { body: '#5f7f9c', shade: '#435c75', accent: '#c9563f', outline: '#1d1a33', eye: '#1d1a33', legs: '#4c4a57', fist: '#f2c4a0', skin: '#f2c4a0', trim: '#f4ecd8' },
   },
   hair: { need: 3 }, // different attacks landed in a row that charge it
   koThrow: 'bthrow',
-  stats: { weight: 2, speed: 2, power: 4 },
   blurb: 'Absent-minded genius. Mix attacks to charge his hair.',
   superBlurb: 'Thought Experiment. Hold the box as long as you dare.',
   weight: 100,
@@ -2968,7 +2252,7 @@ CHARACTERS.professor = withBodyBoxes({
       prop: 'bow',
       pose: 'punch',
     },
-    // Hair-raiser: short, straight back, and it hurts (an elbow in 2D, his hair on end in 3D).
+    // Hair-raiser: short, straight back, and it hurts (his hair stands on end).
     bair: {
       damage: 12,
       baseKnockback: 6,
@@ -3157,8 +2441,8 @@ CHARACTERS.professor = withBodyBoxes({
   },
 });
 
-/** Character select order. */
-export const ROSTER = ['brawler', 'kettle', 'pip', 'slugger', 'looks', 'napoleon', 'professor'];
+/** Everybody there is to play, in the order they stand on the front page. */
+export const ROSTER = ['brawler', 'kettle', 'slugger', 'napoleon', 'professor'];
 
 export const DEFAULT_CHARACTER = 'brawler';
 
@@ -3174,9 +2458,6 @@ export const DEFAULT_CHARACTER = 'brawler';
  *   damage, baseKnockback, knockbackGrowth, angle, hitstunMul   as for moves
  *   launchDir     'velocity': the way it is travelling (or 'facing': the way it was thrown)
  *   solid         false: flies through the stage instead of bouncing off it (default true)
- *   returnAfter   boomerang: from this age on it accelerates toward its owner's body centre by
- *                 returnAccel (wu/frame²), up to returnMaxSpeed; once returning, touching the
- *                 owner's hurtbox catches it (event 'catch', gone). No owner: it fizzles.
  *   drag          share of speed kept per frame (default 1)
  *   limit         at most this many of this kind per owner; a throw over it does nothing
  *   tough         survives a clank (the other shot is stopped) and a shield
@@ -3187,7 +2468,6 @@ export const DEFAULT_CHARACTER = 'brawler';
  *   pull          { from, radius, accel, max }: from this age on, fighters and shots within radius are
  *                 drawn toward it (js/spacetime.js), gaining accel a frame up to max
  *   collapse      { at, into }: at this age it becomes that kind, on the spot
- *   radius, color, look ('ball' | 'seed' | 'leaf') for render.js
  */
 export const PROJECTILES = {
   // A lobbed rubber ball: arcs, bounces a few times, pops.
@@ -3206,50 +2486,6 @@ export const PROJECTILES = {
     knockbackGrowth: 0.05,
     angle: 45,
     launchDir: 'velocity',
-    radius: 11,
-    color: '#ff8a3d',
-  },
-  // Pip's seed shot: straight and fast, no gravity; fizzles after its lifetime (about 260 wu).
-  seed: {
-    w: 16,
-    h: 12,
-    gravity: 0,
-    lifetime: 24,
-    bounces: 0,
-    limit: 2,
-    pierce: false,
-    damage: 3,
-    baseKnockback: 3.5,
-    knockbackGrowth: 0.03,
-    angle: 25,
-    hitstunMul: 1.2,
-    launchDir: 'velocity',
-    radius: 7,
-    color: '#ffd84a',
-    look: 'seed',
-  },
-  // Pip's leaf-a-rang: flies out, slows, and curves back to Pip, who catches it. Ignores the stage.
-  leafrang: {
-    w: 26,
-    h: 18,
-    gravity: 0,
-    lifetime: 150,
-    bounces: 0,
-    solid: false,
-    drag: 0.985,
-    returnAfter: 20,
-    returnAccel: 0.9,
-    returnMaxSpeed: 11,
-    limit: 1,
-    pierce: false,
-    damage: 5,
-    baseKnockback: 4.5,
-    knockbackGrowth: 0.06,
-    angle: 45,
-    launchDir: 'velocity',
-    radius: 17,
-    color: '#5fc84a',
-    look: 'leaf',
   },
   // The Slugger's Fungo ball: batted nearly flat with a little drop, one bounce. A charged swing
   // (spawn of a charged move) throws it faster and hits harder (Projectile `mul`).
@@ -3269,9 +2505,6 @@ export const PROJECTILES = {
     knockbackGrowth: 0.045,
     angle: 30,
     launchDir: 'velocity',
-    radius: 8,
-    color: '#fff6e6',
-    look: 'baseball',
   },
   // Napoleon's field cannon (gadgets.js fires it): flat and fast, one skip off the floor.
   cannonball: {
@@ -3289,9 +2522,6 @@ export const PROJECTILES = {
     knockbackGrowth: 0.105,
     angle: 38,
     launchDir: 'velocity',
-    radius: 12,
-    color: '#3a3f4c',
-    look: 'cannonball',
   },
   // The Professor's Gravity Well: tossed, comes to rest in the air and hangs there.
   well: {
@@ -3311,7 +2541,6 @@ export const PROJECTILES = {
     launchDir: 'away',
     hitstunMul: 1.3,
     radius: 13,
-    color: '#2b2340',
     look: 'well',
   },
   // Critical Mass: the same ball with his charged hair behind it, until it collapses into `flash`.
@@ -3326,7 +2555,6 @@ export const PROJECTILES = {
     pull: { from: 8, radius: 240, accel: 1.3, max: 6.5 },
     collapse: { at: 38, into: 'flash' },
     radius: 15,
-    color: '#2b2340',
     look: 'mass',
   },
   flash: {
@@ -3344,7 +2572,6 @@ export const PROJECTILES = {
     angle: 48,
     launchDir: 'away',
     radius: 115,
-    color: '#ffffff',
     look: 'flash',
   },
   // Sour Note: a wall of bad music. Stops shots and shoves; it never knocks anyone out.
@@ -3362,7 +2589,6 @@ export const PROJECTILES = {
     hitstunMul: 0.85,
     launchDir: 'velocity',
     radius: 30,
-    color: '#ffd27a',
     look: 'note',
   },
   // Splashdown's wave, one each way along the floor. Jump it, or shield it.
@@ -3378,9 +2604,6 @@ export const PROJECTILES = {
     knockbackGrowth: 0.08,
     angle: 64,
     launchDir: 'velocity',
-    radius: 20,
-    color: '#ff9a1f',
-    look: 'wave',
   },
   // The siege gun's: through everybody, whoever fired it too, and everything but the floor.
   siegeball: {
@@ -3399,9 +2622,6 @@ export const PROJECTILES = {
     knockbackGrowth: 0.19,
     angle: 30,
     launchDir: 'velocity',
-    radius: 39,
-    color: '#3a3f4c',
-    look: 'siegeball',
   },
   // ... and what comes out of the other end of it.
   backblast: {
@@ -3418,9 +2638,6 @@ export const PROJECTILES = {
     knockbackGrowth: 0.08,
     angle: 52,
     launchDir: 'velocity',
-    radius: 60,
-    color: '#ffb45a',
-    look: 'backblast',
   },
   // The Professor's box, opened in time, and not (js/supers.js gives each the size it had grown to).
   boxblast: {
@@ -3437,9 +2654,6 @@ export const PROJECTILES = {
     knockbackGrowth: 0.2,
     angle: 48,
     launchDir: 'away',
-    radius: 235,
-    color: '#ffffff',
-    look: 'boxblast',
   },
   backfire: {
     w: 280,
@@ -3456,9 +2670,6 @@ export const PROJECTILES = {
     knockbackGrowth: 0.17,
     angle: 62,
     launchDir: 'away',
-    radius: 165,
-    color: '#ffffff',
-    look: 'backfire',
   },
 };
 
@@ -3506,48 +2717,12 @@ export function makeCharacter(base, { moves = {}, moveset, ...changes } = {}) {
   return { ...base, ...changes, moveset: { ...base.moveset, ...moveset }, moves: merged };
 }
 
-/**
- * A character `k` times the size of `base`: the body (drawing and the derived hurtbox, lying
- * hurtbox and ECB), every hitbox and grab box, projectile spawn points and throw swings grow by
- * `k`; speeds and frame data stay as they were. `changes` then replaces stats like makeCharacter
- * (moves merged one by one). The Gauntlet's boss is Kettle at k = 2.
- */
-export function scaleCharacter(base, k, changes = {}) {
-  const box = (b) => b && { ...b, x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k };
-  const moves = {};
-  for (const [id, m] of Object.entries(base.moves)) {
-    const out = { ...m };
-    if (m.hitboxes) out.hitboxes = m.hitboxes.map(box);
-    if (m.hitbox) out.hitbox = box(m.hitbox);
-    if (m.grabbox) out.grabbox = box(m.grabbox);
-    if (m.spawn) out.spawn = m.spawn.map((sp) => ({ ...sp, x: sp.x * k, y: sp.y * k }));
-    if (m.swing) out.swing = m.swing.map(([f, xMul, dy]) => [f, xMul, dy * k]);
-    moves[id] = out;
-  }
-  const grown = { ...base, body: { ...base.body, scale: (base.body?.scale ?? 1) * k }, moves };
-  if (base.grabHold) grown.grabHold = { ...base.grabHold, lift: base.grabHold.lift * k };
-  for (const key of ['hurtbox', 'lyingHurtbox', 'ecbWidth', 'ecbHeight']) delete grown[key];
-  return withBodyBoxes(makeCharacter(grown, changes));
-}
-
-/**
- * The Gauntlet's boss (GAUNTLET below): Kettle at twice the size. Not on the select screen
- * (ROSTER). Heavier and a little harder-hitting, so the size isn't just a bigger target.
- */
-CHARACTERS.bigKettle = scaleCharacter(CHARACTERS.kettle, 2, {
-  name: 'Big Juice Boy',
-  art: null, // drawn with the rig (bobble.js art is one size)
-  weight: 200,
-  shieldMax: 90,
-  blurb: 'The Gauntlet boss.',
-});
-
 // The default character's stats and moves, under the names the code and tests have always used.
 export const FIGHTER = CHARACTERS[DEFAULT_CHARACTER];
 export const MOVES = FIGHTER.moves;
 
 /**
- * The match the page plays (game.js takes these as options; a bare `new Game()` is endless
+ * The match people play (game.js takes these as options; a bare `new Game()` is endless
  * training with none of them). Leaving the blast zone on any side costs a stock.
  */
 export const MATCH = {
@@ -3557,10 +2732,11 @@ export const MATCH = {
   respawnInvincibleFrames: 150,
   // Overtime squeeze: after squeezeStart frames of play (48 s) the blast zone closes in linearly
   // over squeezeFrames (9 s) to squeezeMin (game.blastZone; stage.blastZone stays the original),
-  // and knockback growth rises with it to × squeezeLaunch (a backstop, shown on the clock: the
-  // closing zone is the visible pressure, and the fight still decides who goes). Stock matches
-  // only. Tuned with `node tools/matchlength.js 30 1 roster` (normal CPU vs normal CPU over every
-  // pair of characters): mean ~53 s, p90 ~63 s, 57% of KOs before overtime, Pip mirror ~63 s.
+  // and knockback growth rises with it to × squeezeLaunch (a backstop: the closing zone is the
+  // visible pressure, and the fight still decides who goes). Stock matches only. The stages have a
+  // squeezeMin of their own (demolition/match.js, airport/match.js). Tuned on the plain stage with
+  // `node tools/matchlength.js 30 1 roster plain` (normal CPU vs normal CPU over every pair of
+  // characters): mean ~53 s, p90 ~63 s, 57% of KOs before overtime.
   squeezeStart: 2880,
   squeezeFrames: 540,
   squeezeMin: { left: -470, right: 470, top: -380, bottom: 280 },
@@ -3568,7 +2744,7 @@ export const MATCH = {
   // "3, 2, 1, GO!" before a match: fighters can't act for this long.
   countdownFrames: 150,
   // After the last KO: the game runs at half speed for this many real steps' worth of frames,
-  // then main.js shows the winner screen.
+  // then the page shows the results.
   slowMoFrames: 60,
   resultsDelayFrames: 120,
 };
@@ -3655,7 +2831,7 @@ export const CPU = {
   massMax: 260,
   massChance: 0.6,
   gushLate: 40, // Juice Boy pours the Gusher this many steps before his full jug would overflow, in reach or not
-  // armored moves (Kettle's strongs and steam burst) as soon as they reach, with this chance;
+  // armored moves (Juice Boy's strongs and steam burst) as soon as they reach, with this chance;
   armorChance: 0.6,
   // a dashing side special to close in from dashMin..dashMax (with room before the edge);
   dashChance: 0.15,
@@ -3666,11 +2842,6 @@ export const CPU = {
   slamRange: 70,
   // The Juice (a down special with `juice`): used once the target is at juicePercent or more (or
   // it is behind on stocks), on the ground with the target at least juiceRange away.
-  // The Looksmaxxer: Ring Light on a close target in its cone (ringChance per think), Selfie
-  // Stick from its reach (pokeChance), Mog with the target in its burst (mogChance).
-  ringChance: 0.6,
-  pokeChance: 0.4,
-  mogChance: 0.35,
   juicePercent: 60,
   juiceRange: 160,
   // Shielding (on the ground, from idle or run). When it sees the target's attack coming (a
@@ -3742,14 +2913,6 @@ export const CPU = {
   superWhim: 0.002,
   superHeed: 0.6,
   superSlip: 45,
-  // Stage hazards (cpu.js dodgeBall): it watches the wrecking ball's next ballLook steps. If it
-  // would be hit standing, it full-hops over it once it's ballJumpFrames away, shields if it's
-  // ballShieldFrames away or less, or walks out from under it when a jump wouldn't clear it.
-  // ballDodgeChance per swing.
-  ballLook: 40,
-  ballJumpFrames: 26,
-  ballShieldFrames: 6,
-  ballDodgeChance: 1,
 };
 
 /**
@@ -3778,7 +2941,6 @@ export const CPU_LEVELS = {
     escapeChance: 0,
     flailChance: 0.2,
     dashChance: 0.05,
-    ballDodgeChance: 0.5,
     superChance: 0.3,
     superFrom: 0,
     superRipe: 60,
@@ -3818,143 +2980,3 @@ export const CPU_LEVEL_NAMES = ['easy', 'normal', 'hard'];
 
 /** CPU params for a difficulty level (a key of CPU_LEVELS; anything else is 'normal'). */
 export const cpuParams = (level = 'normal') => ({ ...CPU, ...(CPU_LEVELS[level] ?? {}) });
-
-/**
- * Items (js/items.js): silly things that drop into a match when it has `items` on. Each kind is
- * data; items.js holds the rules. Sizes in wu, times in frames. They fall onto the main platform
- * and the pass-through platforms and are gone after `lifetime` (or once used).
- *   bomb    sits with its fuse burning; any attack whacks it flying (its fuse shortens), and it
- *           blows up when the fuse runs out or when, flying, it touches someone: a blast that
- *           launches everyone within `radius` away from it, whoever whacked it too.
- *   soap    a bar of soap on the floor: run over it and your feet fly out (a short tumble, no
- *           damage) while it squirts away. Attacks knock it sliding.
- *   spring  a springboard: land on it and you are flung high (`launch`); a launched fighter
- *           bounces off even higher.
- *   anvil   a shadow marks the spot for `warn` frames, then it drops from the sky and flattens
- *           anyone under it. Shields hold it off (and take a beating).
- *   glove   a giant boxing glove: touch it and your hits launch × `mul` for `frames`.
- */
-export const ITEM_KINDS = {
-  bomb: {
-    w: 34, h: 34, gravity: 0.45, maxFall: 11, lifetime: 900, fuse: 300, whackedFuse: 110, whackSpeed: 13,
-    damage: 16, baseKnockback: 9, knockbackGrowth: 0.12, angle: 55, radius: 100, weight: 3,
-  },
-  soap: { w: 40, h: 15, gravity: 0.6, maxFall: 12, lifetime: 900, friction: 0.08, slipSpeed: 1.5, slipVx: 5, slipVy: 7, slipStun: 34, squirt: 7, weight: 3 },
-  spring: { w: 52, h: 20, gravity: 0.6, maxFall: 12, lifetime: 900, launch: 18, stunLaunch: 22, weight: 2 },
-  anvil: {
-    w: 44, h: 34, warn: 70, fallSpeed: 16, restFrames: 45,
-    damage: 18, baseKnockback: 8, knockbackGrowth: 0.1, angle: 70, shieldDamage: 30, weight: 2,
-  },
-  glove: { w: 42, h: 38, gravity: 0.5, maxFall: 10, lifetime: 600, frames: 480, mul: 1.35, weight: 2 },
-};
-
-/** How often items appear: one every `every` frames of play while fewer than `max` are out. */
-export const ITEM_RATES = {
-  off: null,
-  some: { every: 420, max: 2, first: 240 },
-  lots: { every: 200, max: 4, first: 120 },
-};
-
-/**
- * Mutators: one silly rule for a whole match (`new Game({ mutator })`; js/mutators.js applies them).
- * `stats` scales character numbers, `combat` scales COMBAT numbers (both multiply), `mechanics`
- * sets MECHANICS values. 'random' in the menu picks one per match.
- */
-export const MUTATORS = {
-  moon: {
-    name: 'MOON',
-    blurb: 'Low gravity: huge jumps, slow falls, long launches',
-    stats: { gravity: 0.5, maxFallSpeed: 0.7, fastFallSpeed: 0.75 },
-  },
-  bouncy: {
-    name: 'BOUNCY CASTLE',
-    blurb: 'Everything bounces, harder and higher',
-    combat: { bounceMinSpeed: 0.5, bounceRestitution: 1.45, bounceKeep: 1.1 },
-    mechanics: { splatsPerRally: 0 },
-  },
-  bighits: {
-    name: 'BIG HITS',
-    blurb: 'Every hit launches much further',
-    combat: { growthScale: 1.4 },
-  },
-  ice: {
-    name: 'ICE RINK',
-    blurb: 'The floor is slippery: no stopping on a dime',
-    stats: { groundFriction: 0.12, stopFriction: 0.06, runAccel: 0.5, turnAccel: 0.2, turnBurst: 0 },
-  },
-};
-
-/**
- * The Gauntlet (js/gauntlet.js, docs/gauntlet.md): a solo run of six fights in a row. Each is an
- * ordinary 2-stock match (MATCH rules, overtime included). Losing one costs a continue and
- * `losePenalty` of the score so far, and the fight is played again; losing with no continues left
- * ends the run. `foes` lists the CPUs (level, and character: a key of CHARACTERS, or none for a
- * seeded pick from ROSTER); several foes are one team (2-v-1). `mutator` 'random' picks one by the
- * run's seed. Tuned with `node tools/gauntlet.js` (a hard CPU flies the run): clears in 20–50% of
- * seeded runs, a run takes 6–10 minutes.
- */
-export const GAUNTLET = {
-  continues: 3,
-  fights: [
-    { name: 'WARM-UP', foes: [{ level: 'easy' }], stage: 'arena' },
-    { name: 'CONTENDER', foes: [{ level: 'normal' }], stage: 'construction' },
-    { name: 'DOUBLE TROUBLE', foes: [{ level: 'easy' }, { level: 'easy' }], stage: 'arena' },
-    { name: 'WILD CARD', foes: [{ level: 'normal' }], stage: 'arena', mutator: 'random' },
-    { name: 'CHAMPION', foes: [{ level: 'hard' }], stage: 'construction' },
-    { name: 'BIG JUICE BOY', foes: [{ level: 'hard', character: 'bigKettle' }], stage: 'construction', boss: true },
-  ],
-  // Score for a won fight: `clear` × the fight's number (1–6; the boss doubles it), plus a time
-  // bonus (`timePar` seconds minus the match time, × `perSecond`, never below 0), plus `noDamage`
-  // minus `perDamage` for each percent taken (never below 0), plus style: splats, rally hits and
-  // KOs while juiced (the Slugger), plus `perfect` for losing no stock.
-  score: {
-    clear: 500,
-    bossMul: 2,
-    timePar: 75,
-    perSecond: 20,
-    noDamage: 1000,
-    perDamage: 4,
-    splat: 150,
-    rally: 40,
-    juiceKo: 300,
-    perfect: 750,
-    losePenalty: 0.25, // share of the score lost with a continue
-  },
-};
-
-/**
- * Stage hazards (js/hazards.js): the Construction Site's wrecking ball and seesaw. Their
- * geometry (pivots, lengths) is in stage.js; the timing and the hits are here. Frames and wu.
- */
-export const HAZARDS = {
-  // The wrecking ball rests high on one side, then on a timer sounds a warning and swings once
-  // across the stage to rest on the other side. It hits like an item (itemHit): shields block it.
-  ball: {
-    firstAt: 600, // frames of play before the first warning (10 s)
-    every: 660, // from one warning to the next (11 s)
-    warnFrames: 100, // the horn and the wobble before it goes
-    swingFrames: 64, // one side to the other: fast at the bottom (~21 wu/frame)
-    amplitude: 48, // degrees from straight down, where it rests (inside the girders)
-    radius: 46,
-    minHitSpeed: 8, // wu/frame: slower than this (near the ends of the swing) it passes harmlessly
-    // The hit: a big shove at low percent, KOs a brawler from mid-stage at about 100%.
-    damage: 14,
-    baseKnockback: 7,
-    knockbackGrowth: 0.065,
-    angle: 32,
-  },
-  // The seesaw plank (a pass-through platform that tilts). Landing on its raised half at
-  // `slamSpeed` or faster (a fall from a full hop, a fast-fall, a launched body) slams it down
-  // and catapults whoever stands on the other half. Standing on the raised half tips it slowly.
-  seesaw: {
-    maxTilt: 0.32, // radians each way
-    tipRate: 0.012, // radians per frame: the slow tip under a fighter's weight
-    slamRate: 0.16, // radians per frame: a slam (about 4 frames end to end)
-    slamSpeed: 7.8, // landing speed (wu/frame) that slams
-    catapult: 16, // launch speed up for the rider of a slam...
-    catapultPerSpeed: 0.6, // ... plus this × the slammer's landing speed over slamSpeed
-    catapultMax: 24,
-    catapultVx: 3, // and outward, away from the pivot
-    catapultStun: 26, // hitstun: they tumble (no damage)
-  },
-};

@@ -6,10 +6,10 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
 
 - **Characters.** `CHARACTERS` in config.js holds one entry per character, and the entry is all
   that makes it play and look different: physics stats, `body` (the rig, below), `hurtbox`,
-  `moveset`, `moves`, plus `stats` (1–5 select-screen bars: weight, speed, power), `voice` (whose recordings and page of
-  soundbook.js: [sound.md](sound.md)), `blurb` and, with a super, `superBlurb`.
+  `moveset`, `moves`, plus `voice` (whose recordings and page of
+  soundbook.js: [sound.md](sound.md)), and for the fighter select `blurb` and, with a super, `superBlurb`.
   `ROSTER` is the select order. `FIGHTER` and `MOVES` are aliases for `brawler`
-  (`DEFAULT_CHARACTER`). `scaleCharacter(base, k, changes)` makes a `k`-times-bigger copy (body, derived boxes, hitboxes, grab boxes, spawns, throw swings; the Gauntlet's `bigKettle` is Kettle at 2). `makeCharacter(base, changes)` copies a character and changes only the
+  (`DEFAULT_CHARACTER`). `makeCharacter(base, changes)` copies a character and changes only the
   listed stats and move fields (`{ moves: { jab: { damage: 5 } } }`). `new Game({ characters:
   ['brawler', heavy] })` picks each slot's character by name or object; `new Fighter({ character })`
   does the same for one fighter. `fighter.p` is its character (shared, read-only), `fighter.moves`
@@ -22,15 +22,14 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     air there is) and the grounded side special is the **Tackle** (a dash with a
     `grabbox` instead of hitboxes: a catch goes straight into a hold, through shields). In the air
     the side special is still the shoulder dash (`sspecialAir` → `shoulderDash`).
-    Renamed from "Brawler" after John's move review (2026-12-20); keys stay for URLs and online.
-  - **Juice Boy** (key `kettle`, heavy, `art: 'kettle'`; bobble.js draws a round glass jug of
-    juice with a face, a pouring lip and a screw cap): 1.37× the brawler's height and much wider
+    Renamed from "Brawler" after John's move review (2026-12-20); the key stayed.
+  - **Juice Boy** (key `kettle`, heavy, `art: 'kettle'`): a round glass jug of
+    juice with a face, a pouring lip and a screw cap. 1.37× the brawler's height and much wider
     (hurtbox 63×107), weight 145, run 6.2, gravity 0.5 / fast-fall 14.5, full hop 165 wu. Slow,
     huge hits; `armor` on the side/up strongs, juice splash and belly barge. Specials: `nspecial`
     juice splash (a short-range palm blast, armored wind-up, no projectile), `sspecial` belly
     barge (armored charge), `uspecial` juice jet (rise ~150 wu, helpless), `dspecial` belly
-    flop (hop, flop, big `dspecialLand` shockwave). `fxColor` ('r, g, b') tints a move's blast
-    and spiral effects; the bobblehead art draws only tinted effects.
+    flop (hop, flop, big `dspecialLand` shockwave).
   - **The jug** (character `jug: { max, gainDealt, gainTaken, overflowFrames, spillVy,
     spillStun }`, Juice Boy only): `fighter.jug` fills with damage dealt (× 1.2) and taken (× 1.5),
     hits, projectiles, thrown bodies and throws alike (`fillJug`, called from combat.js). Full
@@ -38,22 +37,13 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     reaches ~230 wu, armored from frame 1), which empties it (event `gush`). Left full for
     `overflowFrames` (360, 6 s) he overflows the next time he's free (idle, run, air, landing,
     shield, jumpsquat): the jug empties, he's popped straight up in a 34-frame tumble (event
-    `overflow`). Empty on each stock. Drawn as the juice level in his glass (30% at empty); full,
-    the cap rattles and juice slops over the lip. The CPU pours the Gusher when it reaches, or
+    `overflow`). Empty on each stock. Drawn as the strip of juice up his side (js/juicegauge.js); full,
+    the cap rattles. The CPU pours the Gusher when it reaches, or
     `CPU.gushLate` (40) steps before an overflow.
-  - **Pip** (small): a big-headed sprout, 0.74× height (hurtbox 27×58), weight 78, run 10,
-    2 air jumps, air speed 7. Weak, fast, combo-friendly hits, and one finisher: the side
-    strong is a slower wound-up kick (hitbox frames 11–13, 36 frames) whose toe is a sweet spot
-    (13%, KOs the brawler from mid-stage at ~110%; the shin is the old 8% kick). Specials: `nspecial` seed shot
-    (projectile `seed`: straight, no gravity, fizzles after ~260 wu), `sspecial` leaf-a-rang
-    (projectile `leafrang`: flies out, curves back and is caught; one out at a time),
-    `uspecial` sprout copter (rise ~160 wu, 3 hits, helpless), `dspecial` acorn drop (dive +
-    small shockwave).
   - **Slugger** (Sprint 2): a washed-up home-run king with a bat far too big for him. Weight
     125, run 6.8, gravity 0.48 / fast-fall 14, full hop ~180 wu, one air jump, hurtbox 46×88
-    (explicit; narrower than the drawn jersey). `art: 'slugger'` (bobblehead art, `name` is
-    "Slugger"); `prop: { len: 50 }` is the bat: in a swing pose the hand stops `len` short of the
-    hitbox and bobble.js draws the bat along the forearm to it. Nearly everything is a two-handed
+    (explicit; narrower than the drawn jersey). `art: 'slugger'`; `prop: { len: 50 }` is the bat: in a
+    swing pose the hand stops `len` short of the hitbox. Nearly everything is a two-handed
     swing (`bat: true`: it also knocks projectiles back, see [combat.md](combat.md)). Moves: jab
     **Triple Play** (knob jab, backhand, pop-up: one press, three hits that link); `side` Home Run
     Swing (chargeable, tip sweet spot x 84 (`sweet`), sour handle; KOs the brawler mid-stage at
@@ -70,7 +60,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     (floor bounce).
   - **The Juice** (character `juice`, a move with `juice: frame`): on that stateFrame (12 of 44;
     armored from 10, so it can be hit out of before and then isn't used up) the fighter is
-    juiced for `frames` (480, 8 s): its own hits launch × `launchMul` (1.3, after the glove's), its
+    juiced for `frames` (480, 8 s): its own hits launch × `launchMul` (1.3), its
     `armorMoves` (side/up/down strongs) take hits launching ≤ `armorMax` (10) without flinching,
     run × `runMul` (7.6), hurtbox × `hurtMul` (1.15 about the feet), drawn × `scale`. Then it is
     crashed for `crashFrames` (180, 3 s): launched × `crashLaunchMul` (1.15) and runs × `crashRunMul`
@@ -78,26 +68,10 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     none left (or while juiced/crashed) is eaten. Fighter fields `juiceFrames`, `crashFrames`,
     `juiceLeft` (plain numbers, snapshot-safe); getters `juiced`, `canJuice`, `runSpeed`.
     Events `juice`, `crash`, and `roar` on the move's `roar` frame (18), when a small shove goes out
-    all round him. A KO from a juiced fighter's own hit (`lastHitJuiced`) gets `asterisk`
-    on its `ko` event and adds to that fighter's `asteriskKOs` (KO*, "*pending review"; cosmetic).
-  - **Looksmaxxer** (Sprint 2, key `looks`): a jawline influencer (a type, no real person), light
-    and quick: weight 88, run 9.4, air speed 6.6, gravity 0.43, one air jump, hurtbox 34×76,
-    no projectile. `art: 'looks'` (bobblehead: tiny skull on an absurd square jaw, swoopy fringe,
-    zip hoodie, a phone always in his hand). Moves: jab Phone Tap (three hits, 2+2+3); `side` Jaw
-    Check (chargeable, his finisher, ~71% on the brawler mid-stage, ~40% charged; tall enough to
-    hit someone lying flat); `up` Hair Flip; `down` Ankle Pic (trips flat, never KOs); `nair` Pose
-    Spin; `fair` Duck Lips; `bair` Turn Away (strong); `uair` Hair Whip (juggler); `dair` Down Bad
-    (late heels spike). Specials: `nspecial` **Ring Light** (`ringLight`, cosmetic: the ring and
-    its flash): a short cone, 1%, `baseKnockback` 1 at angle 0, `hitstunMul` 15 → ~46 frames of
-    stun lying flat; 90-frame `cooldown`; Ring Light into Jaw Check is his KO setup, on all seven (tests/combos.test.js). `sspecial`
-    **Selfie Stick** (`stick`, cosmetic: the arm stops that far short and bobble.js draws the
-    stick to the tip): the phone at ~104 wu is the sweet spot (11%), the stick 8%. `uspecial` Clout
-    Chase (rise ~180 wu on hearts, 4 hits, helpless). `dspecial` **Mog** (pose `flex`): a burst
-    all round (2%, a shove) and on frame 12 (`glowup`) the glow-up; 480-frame `cooldown`. Throws:
-    Unfollow, Block (bthrow, his KO throw), Post, Ratio (floor bounce).
+    all round him.
   - **Napoleon** (key `napoleon`): the emperor as a caricature, tiny, quick to anger, with an
-    enormous hat. Weight 86, run 8.4, one air jump, hurtbox 32×62. A sculpted model in 3D; no `art`, so in 2D a
-    stand-in body (`hat: 'bicorne'`) drawn by js/empire.js. Moves: jab
+    enormous hat (no `art`: `looksLike`, figure.js, knows him by his `bicorne`). Weight 86, run 8.4, one air
+    jump, hurtbox 32×62. Moves: jab
     Glove Slap (`repeat`: again for each tap, five at most); `side` Sabre Lunge (~80%; a charge also
     carries him further, `chargeVx`); `up` Raise the Standard; `down` Foot Stamp; `nair` Fit of Rage
     (4 hits); `fair` Sabre Cut; `bair` Crossing the Alps (~80%); `uair` Hat Butt; `dair` Waterloo (sits on a
@@ -123,8 +97,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
       in `game.gadgets`, which exists only in a match with someone who has them. They fall, land on
       floors and platforms, pass through walls, and any attack knocks them along (`gadgethit`).
   - **The Professor** (key `professor`): an absent-minded physicist, stooped, with enormous white hair.
-    Weight 100, run 7.1, one air jump, floaty (gravity 0.35). A stand-in body in 2D (`hat: 'mane'`, js/sage.js);
-    a sculpted model in 3D. Moves: jab Eraser Clap (a cloud with reach); `side` Pendulum (~82%, 53% full;
+    Weight 100, run 7.1, one air jump, floaty (gravity 0.35). Moves: jab Eraser Clap (a cloud with reach); `side` Pendulum (~82%, 53% full;
     comes round behind him too); `up` Bright Idea (a bulb bursts overhead); `down` Static Shuffle (both sides,
     wider the longer it is held: a hitbox's `chargeW`); `nair` Orbit (two hits); `fair` Violin Bow; `bair`
     Hair-raiser (~92%); `uair` Loose Papers; `dair` Falling Elevator (hangs, then drops). Throws: Shortcut
@@ -133,7 +106,7 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     - **The hair** (character `hair: { need }`): each different attack that lands in a row adds one
       (`fighter.hair`, move ids; `chargeHair`), a repeat starts again from one, a KO empties it. At 3
       (`hairFull`) the neutral special is Critical Mass, which spends it. Throws count, shields don't.
-    - `nspecial` **Gravity Well** (`well`): a slow ball that draws in fighters, items and other people's shots
+    - `nspecial` **Gravity Well** (`well`): a slow ball that draws in fighters, loose things and other people's shots
       (`pull`), harmless until it touches. `nspecialFull` **Critical Mass** (`mass`): draws in harder, and after
       38 frames `collapse`s into `flash`: 20%, 230 wu wide, and it hits him too if he is in it.
     - `sspecial` **Sour Note** (`note`): a wall of sound that wipes out shots and shoves, never a KO.
@@ -142,27 +115,16 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     - `dspecial` **Slow Time** (`deploy` kind `bubble`): 250 wu across for 150 frames; everyone else and their
       shots run at half speed in it (`slowed`). The bubble and the ball are never out together.
     - All of that is js/spacetime.js; the holes and the bubble are gadgets with a `life`, which nothing hits.
-  - **Glass face** (character `face: { x, y, w, h, launchMul, hitstunAdd }`, relative to the
-    feet, x mirrored by facing): `fighter.faceRect()` (null while lying flat). A hit whose spark
-    point (the centre of the hitbox's overlap with the hurtbox) is inside it launches × `launchMul`
-    (1.2) and adds `hitstunAdd` (4) frames of hitstun; the `hit` event has `face: true` and the
-    victim's glow-up ends (`glowend`). Looksmaxxer only; no comic word (design direction).
-  - **Glow-up** (character `glow: { frames, launchMul }`, a move with `glowup: frame`): on that
-    stateFrame `fighter.glowFrames` = `frames` (240, 4 s); its own hits launch × `launchMul` (1.1,
-    `glowLaunchMul`, applied with the glove and the Juice in combat.js `bonusLaunch`). Cleared on
-    respawn. Events `glowup`, `glowend`; drawn as a gold pulsing ring.
 - **Body rig** (js/body.js; config `body`): `scale` (world units per body unit; brawler 1) and
   proportions in body units: `torsoW/torsoH/torsoR`, `headR` (0 = bean body; > 0 a round head on
-  top), `legLen/legW`, `armLen/armW/fistR`, `shoulderX`; features `eye` ('visor' | 'dots' | 'big'),
-  `hat` (null | 'lid' | 'sprout'), `scarf`, `belt`, `belly`, `cheeks`, `feet`; `palette` { body,
-  shade, accent, outline, eye, legs?, fist? } and `altPalette` (the second of two identical
-  characters uses it). `bodyLayout(body)` gives every anchor (hips, shoulders, neck, face, head)
+  top), `legLen/legW`, `armLen/armW/fistR`, `shoulderX`, `hat` (null | 'lid' | 'bicorne' | 'mane': what
+  stands up above the head). It sizes the boxes and the poses; what anybody looks like is their model
+  (models3d.js, [presentation.md](presentation.md)). `bodyLayout(body)` gives every anchor (hips, shoulders, neck, face, head)
   plus world `height`, `width`, `centreY`, `drawnHeight` (with the hat), cached per body.
   `deriveBoxes(body)` gives `hurtbox` (the drawn body), `lyingHurtbox`, `ecbWidth`, `ecbHeight`;
   for the brawler's body it is exactly its hand-tuned 40×78 / 80×36 / 30×80. `withBodyBoxes(c)`
-  fills whichever of those a character leaves out; explicit values win. Nothing in render.js,
-  figure.js or ragdoll.js assumes the brawler's size: shadows, shield and respawn bubbles, tags,
-  bounce puffs, trails, dizzy stars and the ragdoll (`ragdollRig(body)`) all scale with the rig.
+  fills whichever of those a character leaves out; explicit values win. Nothing that draws a fighter
+  assumes the brawler's size.
 - **Moves**, one object per move in a character's `moves`:
   - `damage`: percent added to the victim.
   - `baseKnockback`, `knockbackGrowth`: launch speed in wu/frame.
@@ -189,7 +151,8 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     event has `armored: true`).
   - `spawn: [{ frame, projectile, x, y, vx, vy }]`: fires a projectile (x, vx mirrored by facing).
     On a charged move the velocity and the projectile's `mul` (damage and launch) are × `chargeMul`.
-  - `pose`: how figure.js draws it, timed from the frame data (wind-up over the startup, full
+  - `pose`: where figure.js has their limbs in it (the models' own key poses, `*moves.js`, go over that:
+    [presentation.md](presentation.md)), timed from the frame data (wind-up over the startup, full
     reach on the active frames, easing back over the recovery) and aimed at the hitbox out now
     (between two hitboxes it swings from one toward the next; hitless moves aim at the spawn
     point): `'punch'` (fist cocks back, snaps out), `'kick'` (a leg snaps out; the back leg for a
@@ -201,14 +164,14 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     flip, then plunge), `'grab'` (a two-handed lunge, palms open, at the grab box), `'pummel'`
     and `'throw'` (both hands stay on the held fighter wherever the throw swings it; a pummel
     headbutts, a throw leans into the heave), `'juice'` (the Juice: the hand swings round behind to
-    the backside, a jolt, then a double-biceps flex), `'flex'` (Mog: a hunch, then a jolt and a double-biceps flex
-    on the `glowup` frame, held until the last 10 frames). Unknown poses draw as `'punch'`.
+    the backside, a jolt, then a double-biceps flex), `'flex'` (a hunch, then a jolt and both arms up), and
+    Napoleon's and the Professor's `'butt'`, `'ride'`, `'launch'` and `'portrait'`. Unknown poses draw as `'punch'`.
   - **`normaliseMove(raw)`** (combat.js) turns either form into one shape: complete `hitboxes`
     entries (defaults filled in) plus derived `startup`, `active`, `recovery`, `frames`. Cached per
     raw object; config objects are never mutated. `new Fighter` normalises its moves table
     (`normaliseMoves`), so `fighter.moves` / `fighter.move` are always normalised while
     `CHARACTERS[...].moves` stay raw (tests can spread and tweak them).
-- **Supers** (slot `super`, attack + special together; Chud, Juice Boy, the Slugger, Napoleon and the Professor): [supers.md](supers.md).
+- **Supers** (slot `super`, attack + special together): [supers.md](supers.md).
 - **Moveset** (`character.moveset`, slot → move key). Selection is in fighter.js
   (`attackSlot`, `specialSlot`; `fighter.moveIdFor(slot)` applies fallbacks):
   - Ground attack: ▲ → `up`, ▼ → `down`, ◀/▶ → `side` (turns to face it), else `jab`.

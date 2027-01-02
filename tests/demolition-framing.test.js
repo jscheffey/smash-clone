@@ -4,15 +4,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { view3d } from '../js/camera3d.js';
-import { CHARACTERS } from '../js/config.js';
+import { CHARACTERS, ROSTER } from '../js/config.js';
 import { Framing, FRAMING, glide } from '../js/demolition/framing.js';
-import { SITE_ROSTER, siteGame } from '../js/demolition/match.js';
+import { siteGame } from '../js/demolition/match.js';
 import { checksum } from '../js/snapshot.js';
 
 const ASPECT = 16 / 9;
 
 function match(n, seed = 3) {
-  const lineup = Array.from({ length: n }, (_, i) => ({ kind: 'cpu', character: CHARACTERS[SITE_ROSTER[i % 3]], level: 'normal' }));
+  const lineup = Array.from({ length: n }, (_, i) => ({ kind: 'cpu', character: CHARACTERS[ROSTER[i % 3]], level: 'normal' }));
   const game = siteGame({ lineup, seed, pace: 'slower' });
   while (game.phase === 'countdown') game.step([]);
   return game;

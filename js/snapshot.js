@@ -7,20 +7,15 @@
 // so a snapshot only restores into a Game built with the same options, which is what both peers of
 // an online match have.
 //
-// The copy is generic: any field a module adds to a Fighter, Projectile, Item, ItemManager or
-// CpuController later is saved and restored without changes here. Only fields that hold shared,
-// read-only data are listed below (STATIC), and restore() deletes fields the snapshot doesn't have.
-import { ITEM_KINDS } from './config.js';
-import { syncStage } from './hazards.js';
-import { Item } from './items.js';
+// The copy is generic: any field a module adds to a Fighter, Projectile or CpuController later is
+// saved and restored without changes here. Only fields that hold shared, read-only data are listed
+// below (STATIC), and restore() deletes fields the snapshot doesn't have.
 import { Projectile } from './projectile.js';
 
 // Fields that are fixed for the whole match (or are handled one by one below).
 const STATIC = {
-  game: new Set(['stage', 'combat', 'mutator', 'players', 'stocks', 'invincibleFrames', 'countdownFrames', 'squeeze', 'fighters', 'projectiles', 'items', 'cpus', 'events']),
+  game: new Set(['stage', 'combat', 'players', 'stocks', 'invincibleFrames', 'countdownFrames', 'squeeze', 'fighters', 'projectiles', 'cpus', 'events']),
   fighter: new Set(['id', 'slot', 'kind', 'p', 'moves', 'combat', 'mech']),
-  item: new Set(['def']),
-  items: new Set(['rate', 'kinds', 'list']),
   cpu: new Set(['p', 'mech', 'seed', 'world', 'stage']), // world, stage: what it last looked at, set by every think()
 };
 
@@ -59,7 +54,7 @@ function assignFields(obj, state, skip) {
 }
 
 /**
- * A copy of a fighter to try something out on (render.js, koForecast): what never changes in a match
+ * A copy of a fighter to try something out on (demolition/blows.js, koForecast): what never changes in a match
  * is shared with the real one, everything else is its own, so that stepping it leaves the match alone.
  */
 export function copyFighter(f) {
@@ -72,9 +67,6 @@ export function snapshotGame(game) {
     game: fieldsOf(game, STATIC.game),
     fighters: game.fighters.map((f) => fieldsOf(f, STATIC.fighter)),
     projectiles: game.projectiles.map((p) => fieldsOf(p, new Set())),
-    items: game.items
-      ? { manager: fieldsOf(game.items, STATIC.items), list: game.items.list.map((i) => fieldsOf(i, STATIC.item)) }
-      : null,
     cpus: [...game.cpus].map(([f, brain]) => ({ slot: f.slot, state: fieldsOf(brain, STATIC.cpu) })),
   };
 }
@@ -89,18 +81,11 @@ export function restoreGame(game, snap) {
   game.events = [];
   snap.fighters.forEach((state, i) => assignFields(game.fighters[i], state, STATIC.fighter));
   game.projectiles = snap.projectiles.map((state) => assignFields(Object.create(Projectile.prototype), state, new Set()));
-  if (game.items && snap.items) {
-    assignFields(game.items, snap.items.manager, STATIC.items);
-    game.items.list = snap.items.list.map((state) =>
-      assignFields(Object.assign(Object.create(Item.prototype), { def: ITEM_KINDS[state.kind] }), state, STATIC.item),
-    );
-  }
   for (const { slot, state } of snap.cpus) {
     const brain = game.cpus.get(game.fighters[slot]);
     if (brain) assignFields(brain, state, STATIC.cpu);
   }
-  syncStage(game.stage, game.hazards); // the seesaw plank's slope lives on the stage
-  game.stage.sync?.(game.site); // a breakable stage's surfaces, too
+  game.stage.sync?.(game.site); // a breakable stage's surfaces live on the stage
   return game;
 }
 

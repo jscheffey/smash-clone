@@ -1,6 +1,6 @@
 // A fake network link for testing online play without a server: messages arrive after a seeded
 // latency plus jitter, some are lost, and they can overtake each other. Time is whatever the
-// caller passes in (ms), so it runs the same in Node and in the page (?netsim). Pure.
+// caller passes in (ms), so it runs the same every time. For tests and tools/netsim.js. Pure.
 
 /** Deterministic number in [0, 1) (mulberry32) from a state object's `s`. */
 export function rand(st) {

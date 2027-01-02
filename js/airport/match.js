@@ -1,13 +1,13 @@
 // How an Airport match is set up, offline and online (pure). The paces, the carrying moves and the
 // characters are the Demolition Site's; the stage and its timetable are this one's.
-import { MATCH } from '../config.js';
+import { MATCH, ROSTER } from '../config.js';
 import { Game } from '../game.js';
 import { BOWL, ELBOW } from '../demolition/bodies.js';
 import { PACES, pacedCharacter, pacedCpu, paceOf } from '../demolition/pace.js';
 import { LUG } from '../demolition/lug.js';
 import { CARRY, PROPS, heaver } from '../demolition/props.js';
 import { FETCH, HAUL } from '../demolition/propscpu.js';
-import { CAST, SITE_ROSTER, standCast } from '../demolition/match.js';
+import { CAST, standCast } from '../demolition/match.js';
 import { BUILD } from '../session.js';
 import { checksum } from '../snapshot.js';
 import { BUGGY } from './buggy.js';
@@ -26,8 +26,6 @@ export const RULES = {
   squeezeMin: { left: -330, right: 830, top: -430, bottom: 350 },
   squeezeLaunch: MATCH.squeezeLaunch,
 };
-
-export const ROSTER = SITE_ROSTER;
 
 /** A new match. `lineup` as Game takes it; `pace` a key of PACES; `times` over the timetable, `extra` over the rules. */
 export function airportGame({ lineup, seed, pace: name = 'slower', times = null, ...extra }) {

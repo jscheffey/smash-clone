@@ -1,4 +1,4 @@
-// Motion-captured clips for the Slugger's 3D model (?render=3d only): a batter's stance, a run with
+// Motion-captured clips for the Slugger's 3D model: a batter's stance, a run with
 // both hands on the bat, the swing, a roar, and a spinning leap for when he wins. assets/slugger-clips.json holds them
 // (from Mixamo, see CREDITS.md), retargeted onto his skeleton: per frame every joint's orientation in
 // model space, where his hips are, and where the bat is (the grip from the middle of his shoulders in
@@ -38,7 +38,7 @@ const lerp3 = (arr, a, b, u) => [0, 1, 2].map((k) => arr[a * 3 + k] * (1 - u) + 
 
 export class SluggerClips extends ChudClips {
   /** The clip this fighter should be in, or null to leave the procedural pose alone. */
-  choose(f, { extra = null, rag = null, roll = 0, cheer = null } = {}) {
+  choose(f, { extra = null, roll = 0, cheer = null } = {}) {
     const { clips } = this.data;
     if (cheer !== null) {
       // The winner's show: a spinning leap and slam, then a roar, over and over.
@@ -47,7 +47,7 @@ export class SluggerClips extends ChudClips {
         ? { name: 'slam', time: at, bat: 1 }
         : { name: 'powerup', time: Math.floor((at - clips.slam.frames) / 2), bat: 1 };
     }
-    if (extra || rag || roll) return null;
+    if (extra || roll) return null;
     if (f.move) {
       const m = CLIP_MOVES[f.moveId];
       // One frame ahead, as the blend and the drawing interpolation trail the simulation.

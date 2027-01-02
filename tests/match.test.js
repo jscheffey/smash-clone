@@ -160,10 +160,9 @@ test('a full match is deterministic', () => {
 });
 
 test('late in overtime, coming back doesn\'t cost the next life too: a double jump stays in the picture', () => {
-  const lineup = ['slugger', 'pip', 'kettle'].map((key) => ({ kind: 'player', character: CHARACTERS[key] }));
+  const lineup = ['slugger', 'napoleon', 'kettle'].map((key) => ({ kind: 'player', character: CHARACTERS[key] }));
   const stages = {
-    arena: () => new Game({ ...MATCH, lineup, stage: 'arena' }),
-    construction: () => new Game({ ...MATCH, lineup, stage: 'construction' }),
+    'a bare stage': () => new Game({ ...MATCH, lineup }),
     'the Demolition Site': () => siteGame({ pace: 'slower', seed: 3, lineup }),
     'the Airport': () => airportGame({ pace: 'slower', seed: 3, lineup }),
   };

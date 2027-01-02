@@ -10,7 +10,7 @@
 // scrolling, zooming and the long-press magnifier. Mouse and pen use Pointer Events, so the
 // controls can be tried on a desktop with ?touch=1.
 //
-// [data-toggle] elements are tap buttons for view settings (the hitbox view), not held actions:
+// [data-toggle] elements are tap buttons for the page itself (☰, back to the menu), not held actions:
 // a contact that starts on one calls onToggle(name) once, and that contact never presses
 // anything else, even if it slides onto an action button.
 

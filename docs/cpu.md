@@ -8,18 +8,20 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     spawn.
   - For every fighter, leaving the blast zone is a KO: the fighter respawns at `stage.respawn`, above
     the centre, with 0%.
-  - `new Game({ opponent: 'dummy' })` (the Game default; `?cpu=0` in the page) picks it;
-    `new Game({ dummy: false })` or `opponent: null` leaves the opponent out.
+  - `new Game({ opponent: 'dummy' })` (the Game default) picks it; `new Game({ dummy: false })` or
+    `opponent: null` leaves the opponent out. In the game it is who stands there in practice
+    (js/demolition/practice.js, [demolition.md](demolition.md)).
   - Its percent is in the HUD like everyone's.
 
-- **CPU opponent** (js/cpu.js). The page's default opponent: `new Game({ opponent: 'cpu' })`.
-  A normal `Fighter` with `kind: 'cpu'` (its character's colours with a violet rim and tag).
+- **CPU opponent** (js/cpu.js). `new Game({ opponent: 'cpu' })`, or `{ kind: 'cpu' }` in a `lineup`: a normal
+  `Fighter` with `kind: 'cpu'`.
   - `CpuController.think(self, target, stage)` returns an ordinary InputFrame, so the fighter
     can't tell it from a person. `Game.step` asks it for any CPU fighter that wasn't given a frame,
     before anyone moves; passing a frame for that slot overrides it (handy in tests).
   - Supers, its own and other people's: supercpu.js, see [supers.md](supers.md).
-  - Stage hazards: see "Hazards" in [stages.md](stages.md) (`dodgeBall`: jump, shield or walk
-    out from under the wrecking ball; checked before the target rules).
+  - What is dangerous about a stage comes before anything else, and the stage says what it is (`game.site.adjustCpu`): the
+    wrecking ball, what is thrown, floors about to go ([demolition.md](demolition.md)), the engine and the buggy
+    ([airport.md](airport.md), js/airport/gatecpu.js).
   - Rules, in order: no input during hitstun, an attack or landing lag (but an aerial or up
     special off stage keeps drifting back); on a ledge, wait a seeded `ledgeWaitMin..Max` steps
     then climb / ledge jump / getup attack (`ledgeClimbChance`, `ledgeJumpChance`); off stage,
@@ -43,8 +45,7 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     target only sideways). A launched target (state `hitstun`) is seen only `comboReactionFrames`
     (6) late. In the air it only picks an aerial whose first hitbox comes out before it would land
     (`fallRoom`; a ▼ aerial counts the fast-fall), so it no longer wastes dairs on the floor. A full hop it
-    means keeps jump held for `tapFrames` after leaving the ground (let go sooner, it would be a short one), and one
-    over the wrecking ball until it lands: held, it comes down slower, behind the ball (`overBall`). Every `thinkEvery` steps a seeded
+    means keeps jump held for `tapFrames` after leaving the ground (let go sooner, it would be a short one). Every `thinkEvery` steps a seeded
     coin flip may make it hold back for a moment or short hop in with the aerial. The seed is
     `new Game({ cpuSeed })`; no `Math.random`, so it stays deterministic.
   - Grabs: grabs a shielding target in grab reach, and a standing one with `grabChance` per
@@ -53,18 +54,16 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     when held, mashes with `mashChance` per step. Its grab/mash coin flips use their own seeded
     stream, so they don't shift the other decisions.
   - Specials (`chooseSpecial`, after no attack reaches, on think steps, from a third seeded
-    stream): a projectile special (nspecial/sspecial that has a `spawn`: Pip's seed shot and
-    leaf-a-rang, the brawler's ball) at a roughly level target `projectileMin..projectileMax` away
+    stream): a projectile special (nspecial/sspecial that has a `spawn`: Chud's ball, the
+    Slugger's baseball) at a roughly level target `projectileMin..projectileMax` away
     (`projectileChance`), then no special for `projectileCooldown` steps; an armored burst that
-    reaches (Kettle's steam burst); a dashing side special from `dashMin..dashMax` with room before
+    reaches (Juice Boy's); a dashing side special from `dashMin..dashMax` with room before
     the edge (`dashChance`); rarely the down special at a close target well inside the stage
     (`slamChance`; never the Juice). **The Juice** (a down special with `juice`): checked first, no
     coin flip: on the ground with the target at least `juiceRange` (160) away, once the target is
     at `juicePercent` (60%) or more or it is behind on stocks (the perceived target carries
-    `stocks`). Armored ground moves (Kettle's strongs) are swung as soon as they reach on
-    `armorChance`. The Looksmaxxer: Ring Light (`ringLight`) on a non-shielding target in its
-    cone (`ringChance` 0.6), Selfie Stick (`stick`) from its reach (`pokeChance` 0.4), Mog (`glowup`)
-    with the target in its burst and no glow-up running (`mogChance` 0.35; never the plain slam).
+    `stocks`). Armored ground moves (Juice Boy's strongs) are swung as soon as they reach on
+    `armorChance`.
     Napoleon: the cannon like any shot (`projectileChance`), the horse like a dash (`rideChance`), getting
     off `dismount` from an edge; the Portrait instead of a shield (`counterChance` 0.4); taps on
     through a slap that lands (`slapChance`); walks to his hat once past `hatPercent` (40) if nobody is
@@ -72,8 +71,8 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     The Professor: the ball like any shot; Critical Mass with someone `massMin`..`massMax` away (`massChance`);
     the bubble with someone within `bubbleRange` (`bubbleChance`). Anyone runs out of a bubble and away from a Critical Mass.
     `koThrow` on a character names its KO throw when that isn't the back throw.
-    Recovery works for every character (Pip uses both air jumps; Kettle's short
-    rise is its weak spot: from deep below the stage with no jump left it doesn't make it).
+    Recovery works for every character (Juice Boy's short
+    rise is his weak spot: from deep below the stage with no jump left he doesn't make it).
   - **Pressing an advantage** (`pressAdvantage`, before grabs and the normal approach; its coin
     flips use a stream of their own, `pressRngState`):
     - *Follow-ups*: each time it sees the target launched, with `followChance` (0.8) it chases

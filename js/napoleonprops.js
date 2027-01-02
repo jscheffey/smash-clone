@@ -1,4 +1,4 @@
-// What Napoleon's skinned mesh can't do (?render=3d only): his hat, the sabre, glove and standard in his
+// What Napoleon's skinned mesh can't do: his hat, the sabre, glove and standard in his
 // right fist, the hand in his waistcoat, his coat tails, the stick horse, cannonball and barrel, the
 // frame of his Portrait, and his temper without the hat (the other face of assets/napoleon.glb, red,
 // steaming). In model units unless it says otherwise. Cosmetic: it only reads the fighter.
@@ -141,7 +141,7 @@ export class NapoleonProps extends HandReach {
     // The knuckle guard bows round in front of his fingers.
     const bow = new THREE.CatmullRomCurve3([[0.125, -0.08], [0.1, -0.14], [0, -0.165], [-0.1, -0.13], [-0.15, -0.02]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
     solid(new THREE.TubeGeometry(bow, 20, 0.014, 8), brass, g);
-    this.tip = new THREE.Object3D(); // for the smear trail (fx3d.js)
+    this.tip = new THREE.Object3D(); // for the trail behind it (demolition/swings.js)
     this.tip.position.set(1.4, 0.15, 0);
     g.add(this.tip);
     return g;
@@ -410,7 +410,7 @@ export class NapoleonProps extends HandReach {
     }
   }
 
-  /** Limb tips the smear trail should follow besides hands and feet (fx3d.js): the sabre's. */
+  /** What a trail should follow besides hands and feet (demolition/swings.js): the sabre's tip. */
   smears() {
     return this.held.sabre.visible ? [[this.model.bones.upperArmR, this.tip]] : [];
   }

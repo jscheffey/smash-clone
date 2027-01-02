@@ -1,22 +1,108 @@
-// The camera that frames the fighters and the KO punch-in (render.js). Pure parts only: the
-// forecast, the framing maths and the Renderer's camera/punch state, with a stub canvas.
+// The camera's arithmetic (camera3d.js): it never loses anyone who is inside the view that it may show, and
+// never shows past that; and the forecast of whether a blow is a knockout (koForecast, demolition/blows.js),
+// which is what the finish goes by. What it frames in a fight, and when, is demolition-framing.test.js's.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createGateStage } from '../js/airport/gate.js';
+import { CAMERA3D, cameraPose, clampShot, frameFighters, mixShot, stepShot, view3d } from '../js/camera3d.js';
+import { koForecast } from '../js/demolition/blows.js';
+import { createSiteStage } from '../js/demolition/site.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
-import { CAMERA, PUNCH, REPLAY, Renderer, clampShot, frameFighters, fullView, isMatchPoint, koForecast } from '../js/render.js';
 
-const stubCanvas = () => ({ width: 0, height: 0, getContext: () => ({}) });
-function renderer(w = 1600, h = 900) {
-  const r = new Renderer(stubCanvas());
-  r.resize(w, h, 1);
-  return r;
+const WIDE = 16 / 9;
+const ASPECTS = [WIDE, 4 / 3, 2.165]; // desktop, tablet, a phone on its side
+const STAGES = { 'the Demolition Site': createSiteStage(), 'the Airport': createGateStage() };
+const HEIGHT = () => 90;
+const at = (x, y = 0) => ({ x, y, out: false });
+const inside = (shot, view, aspect) => {
+  const h = shot.w / aspect;
+  return shot.x - shot.w / 2 >= view.left - 1e-6 && shot.x + shot.w / 2 <= view.right + 1e-6 && shot.y - h / 2 >= view.top - 1e-6 && shot.y + h / 2 <= view.bottom + 1e-6;
+};
+
+/** Perspective projection of a sim point at the fighters' depth: screen -1..1 each way. */
+function project(shot, aspect, x, y) {
+  const { position: [cx, cy, cz], target: [tx, ty] } = cameraPose(shot, aspect);
+  const fy = ty - cy;
+  const fz = -cz;
+  const n = Math.sqrt(fy * fy + fz * fz);
+  const dx = x - cx;
+  const dy = -y - cy;
+  const dz = -cz;
+  const depth = (dy * fy + dz * fz) / n;
+  const up = (dy * -fz + dz * fy) / n;
+  const tan = Math.tan((CAMERA3D.fov * Math.PI) / 360);
+  assert.equal(tx, cx); // never turned sideways
+  return { x: dx / (depth * tan * aspect), y: up / (depth * tan) };
 }
 
-/** Brawler side-strongs the other at `percent`; calls onHit(game) on the hit step. Returns whether it KO'd. */
-function sideStrong(percent, onHit = () => {}, options = {}) {
-  const game = new Game({ characters: ['brawler', 'brawler'], ...options });
+test('it closes in on two who are close, and not past its closest', () => {
+  for (const [name, stage] of Object.entries(STAGES)) {
+    const view = view3d(stage, WIDE);
+    const near = frameFighters([at(-160), at(160)], view, WIDE, HEIGHT);
+    assert.ok(near.w < 0.6 * (view.right - view.left), `${name}: ${near.w}`);
+    assert.equal(frameFighters([at(-30), at(30)], view, WIDE, HEIGHT).w, CAMERA3D.minWidth);
+  }
+});
+
+test('fighters far apart, high or low are all on screen, on both stages and any shape of screen', () => {
+  for (const [name, stage] of Object.entries(STAGES)) {
+    const box = stage.camera;
+    const spreads = [
+      [at(-160), at(160)],
+      [at(box.left), at(box.right)],
+      [at(0, box.top), at(0, 0)],
+      [at(box.left, box.top), at(box.right, box.bottom)],
+      [at(box.right - 40, box.bottom), at(box.right, 0)],
+      [at(box.left, 0), at(-200, box.top), at(150, 0), at(box.right, box.bottom)],
+    ];
+    for (const aspect of ASPECTS) {
+      const view = view3d(stage, aspect);
+      for (const fighters of spreads) {
+        const shot = frameFighters(fighters, view, aspect, HEIGHT);
+        for (const f of fighters) {
+          for (const y of [f.y, f.y - HEIGHT()]) {
+            const p = project(shot, aspect, f.x, y);
+            assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1, `${name} ${aspect.toFixed(2)}: (${f.x}, ${y}) at ${p.x.toFixed(4)}, ${p.y.toFixed(4)}`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('a shot never shows past its view, however far someone flies', () => {
+  for (const stage of Object.values(STAGES)) {
+    const view = view3d(stage, WIDE);
+    assert.ok(inside(frameFighters([at(0), at(5000, -5000)], view, WIDE, HEIGHT), view, WIDE));
+    assert.ok(inside(clampShot({ x: 5000, y: -5000, w: 300 }, view, WIDE), view, WIDE));
+    // With nobody in, all there is to see.
+    const all = frameFighters([{ ...at(0), out: true }], view, WIDE, HEIGHT);
+    assert.ok(Math.abs(all.w - (view.right - view.left)) < 1e-6);
+  }
+});
+
+test('the camera eases toward its shot, backing off faster than it closes in', () => {
+  const view = view3d(STAGES['the Demolition Site'], WIDE);
+  const a = { x: 0, y: -100, w: 600 };
+  const b = { x: 0, y: -100, w: 1200 };
+  const out = stepShot(a, b, view, WIDE).w - a.w;
+  const back = b.w - stepShot(b, a, view, WIDE).w;
+  assert.ok(out > 0 && back > 0 && out > back * 2);
+  let shot = a;
+  for (let i = 0; i < 60; i++) shot = stepShot(shot, b, view, WIDE);
+  assert.ok(Math.abs(shot.w - b.w) < 1);
+  assert.deepEqual(mixShot(a, b, 0.5), { x: 0, y: -100, w: 900 });
+  // The punch-in closes the same share of the gap each step, faster than easing in.
+  const snapped = stepShot(b, a, view, WIDE, 0.4);
+  assert.ok(Math.abs(snapped.w - (b.w + (a.w - b.w) * 0.4)) < 1e-9);
+  assert.ok(CAMERA3D.punchWidth < CAMERA3D.minWidth, 'the match-winning hit zooms closer than play does');
+});
+
+/** Chud's Haymaker on another Chud at `percent`; calls onHit(game) on the hit step. Returns whether it knocked him out. */
+function haymaker(percent, onHit) {
+  const game = new Game({ characters: ['brawler', 'brawler'] });
   const [a, d] = game.fighters;
   const main = game.stage.byId.main;
   d.placeOnGround(200, main);
@@ -44,7 +130,7 @@ test('koForecast agrees with what actually happens, low to high percent', () => 
   let sawSurvive = false;
   for (let p = 0; p <= 200; p += 10) {
     let forecast = null;
-    const ko = sideStrong(p, (game, d) => (forecast = koForecast(game, d.id)));
+    const ko = haymaker(p, (game, d) => (forecast = koForecast(game, d.id)));
     assert.equal(forecast, ko, `percent ${p}`);
     if (ko) sawKo = true;
     else sawSurvive = true;
@@ -53,175 +139,10 @@ test('koForecast agrees with what actually happens, low to high percent', () => 
 });
 
 test('koForecast reads the game and never changes it', () => {
-  sideStrong(180, (game, d) => {
+  haymaker(180, (game, d) => {
     d.cooldowns = { sspecial: 170 }; // (once shared with the copy: every hard hit ran it down)
     const before = JSON.stringify(game);
     assert.equal(koForecast(game, d.id), true);
     assert.equal(JSON.stringify(game), before);
   });
-});
-
-test('framing: zooms in on close fighters, never past the full view, never outside it', () => {
-  const game = new Game({ characters: ['brawler', 'brawler'] });
-  const view = fullView(game.stage.camera, 1600, 900);
-  const aspect = 16 / 9;
-  const close = frameFighters(game.fighters, view, aspect);
-  assert.ok(close.w >= CAMERA.minWidth - 1e-9 && close.w < view.right - view.left, 'closer than the full view');
-  // Far apart: as wide as it goes.
-  game.fighters[0].x = -900;
-  game.fighters[1].x = 900;
-  const wide = frameFighters(game.fighters, view, aspect);
-  assert.ok(Math.abs(wide.w - (view.right - view.left)) < 1e-6);
-  // Any shot stays inside the view.
-  for (const shot of [close, wide, clampShot({ x: 5000, y: -5000, w: 300 }, view, aspect)]) {
-    const h = shot.w / aspect;
-    assert.ok(shot.x - shot.w / 2 >= view.left - 1e-6 && shot.x + shot.w / 2 <= view.right + 1e-6);
-    assert.ok(shot.y - h / 2 >= view.top - 1e-6 && shot.y + h / 2 <= view.bottom + 1e-6);
-  }
-});
-
-test('the camera follows a fighter smoothly and frames nobody as the full view', () => {
-  const r = renderer();
-  const game = new Game({ characters: ['brawler', 'brawler'] });
-  r.addEvents([], 1, game);
-  const start = r.cam;
-  game.fighters.forEach((f) => (f.x -= 250));
-  r.addEvents([], 2, game);
-  assert.ok(r.cam.x < start.x && r.cam.x > start.x - 250, 'moves part of the way per step');
-  for (const f of game.fighters) f.out = true;
-  for (let i = 0; i < 200; i++) r.addEvents([], 3 + i, game);
-  const v = r.fullView(game);
-  assert.ok(Math.abs(r.cam.w - (v.right - v.left)) < 1);
-});
-
-test('a KO hit: flash, shockwave, kick and boom in its own hit-pause; only the match-winning one holds, zooms and slows', () => {
-  assert.ok(PUNCH.hold <= 6, 'the extra hold is 0.1 s or less');
-  // An ordinary KO (endless training: never match point): no extra hold, no zoom.
-  const r = renderer();
-  let seen = false;
-  sideStrong(200, (game) => {
-    r.stepCamera(game); // the shot before the hit
-    r.addEvents(game.events, game.frame, game);
-    assert.ok(r.punch, 'a KO hit');
-    assert.equal(r.punch.final, false);
-    assert.equal(r.holding, false, 'no freeze beyond the hit-pause');
-    assert.ok(r.kick && r.kick.mag === PUNCH.kick && r.kick.ux > 0, 'a camera kick along the launch');
-    assert.ok(r.effects.some((e) => e.type === 'impact'), 'a shockwave ring');
-    assert.deepEqual(r.takeCues().map((c) => [c.type, c.final]), [['smash', false]], 'a boom');
-    const w0 = r.cam.w;
-    for (let i = 0; i < 5; i++) {
-      game.step([NO_INPUT, NO_INPUT]);
-      r.addEvents(game.events, game.frame, game);
-    }
-    assert.ok(Math.abs(r.cam.w - w0) < 40, 'no zoom for an ordinary KO');
-    assert.equal(r.finalAt, null);
-    assert.equal(r.slowMotion(game), false);
-    seen = true;
-  });
-  assert.ok(seen);
-  // The match-winning hit (last stock, one opponent left): a short hold, the camera snaps in, then
-  // slow motion once the hit-pause is over.
-  const r3 = renderer();
-  let punched = false;
-  sideStrong(
-    200,
-    (game, d) => {
-      r3.stepCamera(game);
-      r3.addEvents(game.events, game.frame, game);
-      assert.ok(r3.punch?.final, 'match point');
-      assert.equal(r3.finalAt, game.frame);
-      const w0 = r3.cam.w;
-      const before = JSON.stringify(game);
-      let steps = 0;
-      while (r3.holding) {
-        r3.holdStep(game);
-        steps++;
-      }
-      assert.equal(steps, PUNCH.hold);
-      assert.equal(JSON.stringify(game), before, 'the hold changes nothing in the game');
-      assert.equal(r3.slowMotion(game), false, 'not slowed while frozen');
-      while (d.hitpause > 0) {
-        game.step([NO_INPUT, NO_INPUT]);
-        r3.addEvents(game.events, game.frame, game);
-      }
-      assert.ok(r3.cam.w < w0 && Math.abs(r3.cam.w - PUNCH.width) < 60, `zoomed in on the victim (${r3.cam.w})`);
-      assert.equal(r3.slowMotion(game), true, 'slow motion once it flies');
-      punched = true;
-    },
-    { stocks: 1 },
-  );
-  assert.ok(punched);
-  // A hit that won't KO gets nothing of it.
-  const r2 = renderer();
-  sideStrong(0, (game) => {
-    r2.addEvents(game.events, game.frame, game);
-    assert.equal(r2.punch, null);
-  });
-});
-
-test('isMatchPoint: last stock and one other fighter left', () => {
-  const g = new Game({ characters: ['brawler', 'brawler'], stocks: 2 });
-  const [a, d] = g.fighters;
-  assert.equal(isMatchPoint(g, d.id), false, 'two stocks left');
-  d.stocks = 1;
-  assert.equal(isMatchPoint(g, d.id), true);
-  assert.equal(isMatchPoint(new Game(), 'dummy'), false, 'endless: never');
-  const ffa = new Game({ lineup: [{ kind: 'player' }, { kind: 'cpu' }, { kind: 'cpu' }], stocks: 1 });
-  assert.equal(isMatchPoint(ffa, ffa.fighters[1].id), false, 'two others still in');
-  ffa.fighters[2].out = true;
-  assert.equal(isMatchPoint(ffa, ffa.fighters[1].id), true);
-  assert.ok(a);
-});
-
-test('instant replay: plays the recorded KO (punch-in included) without touching the game', () => {
-  const r = renderer();
-  // The side strong KO from sideStrong, with the renderer watching every step the way main.js does.
-  const g = new Game({ characters: ['brawler', 'brawler'] });
-  const [a, d] = g.fighters;
-  const main = g.stage.byId.main;
-  d.placeOnGround(200, main);
-  a.placeOnGround(200 - a.moves[a.moveIdFor('side')].hitboxes[0].x, main);
-  a.facing = 1;
-  d.facing = -1;
-  d.percent = 200;
-  a.startMove(a.moveIdFor('side'));
-  a.attackButton = 'attack';
-  for (let i = 0; i < 150; i++) {
-    if (r.holding) r.holdStep(g);
-    else {
-      g.step([NO_INPUT, NO_INPUT]);
-      r.addEvents(g.events, g.frame, g);
-    }
-  }
-  assert.ok(r.history.some((h) => h.events.some((e) => e.type === 'ko')));
-  const before = JSON.stringify(g);
-  assert.equal(r.startReplay(g), true);
-  let steps = 0;
-  let punched = false;
-  while (r.replayStep() !== null && steps < 2000) {
-    steps++;
-    if (r.punch) punched = true;
-  }
-  assert.ok(punched, 'the KO hit plays again in the replay');
-  assert.equal(r.replay, null);
-  assert.equal(JSON.stringify(g), before);
-  assert.ok(steps > REPLAY.slow * 20);
-});
-
-test('no words through a whole brawl: nothing written pops up on anything', () => {
-  const r = renderer();
-  const g = new Game({ players: 0, cpuSeed: 1, stocks: 2, characters: ['kettle', 'pip'] });
-  const seen = new Set();
-  for (let i = 0; i < 3600 && g.phase !== 'over'; i++) {
-    if (r.holding) {
-      r.holdStep(g);
-      continue;
-    }
-    g.step([]);
-    for (const e of g.events) seen.add(e.type);
-    r.addEvents(g.events, g.frame, g);
-    r.takeCues();
-    for (const e of r.effects) assert.equal(e.word, undefined, e.type);
-  }
-  assert.ok(seen.has('hit') && seen.has('bounce'), `a real fight (${[...seen].join(', ')})`);
 });

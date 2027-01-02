@@ -1,5 +1,5 @@
 // The Slugger: his bat moves and The Juice (down special): 8 s juiced, then 3 s crashed, once per
-// stock, the KO* asterisk, the charged Fungo ball, and the CPU's use of the Juice.
+// stock, the charged Fungo ball, and the CPU's use of the Juice.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -120,19 +120,18 @@ function sideLaunch(prep) {
     hit = game.events.find((e) => e.type === 'hit' && e.id === d.id);
   }
   assert.ok(hit, 'the swing connects');
-  return { hit, d };
+  return { hit };
 }
 
-test('juiced hits launch ×1.3 and a KO they cause is KO*; a crashed Slugger flies ×1.15', () => {
+test('juiced hits launch ×1.3; a crashed Slugger flies ×1.15', () => {
   // The momentum bonus (his lunge) adds on top, unmultiplied.
   const own = (h) => h.strength - h.momentum;
   const plain = own(sideLaunch(() => {}).hit);
-  const { hit, d } = sideLaunch((s) => {
+  const { hit } = sideLaunch((s) => {
     s.juiceFrames = 100;
     s.juiceLeft = 0;
   });
   assert.ok(Math.abs(own(hit) / plain - J.launchMul) < 1e-6, `${own(hit)} vs ${plain}`);
-  assert.equal(d.lastHitJuiced, true);
 
   // Crashed: the brawler's jab sends him further.
   const jabOn = (crashed) => {
@@ -153,25 +152,6 @@ test('juiced hits launch ×1.3 and a KO they cause is KO*; a crashed Slugger fli
     throw new Error('no hit');
   };
   assert.ok(Math.abs(jabOn(true) / jabOn(false) - J.crashLaunchMul) < 1e-6);
-});
-
-test('KO*: a KO from a juiced hit carries the asterisk and counts for the Slugger', () => {
-  const { game, s, d } = setup();
-  d.lastHitBy = s.id;
-  d.lastHitJuiced = true;
-  d.respawn(game.stage.blastZone.right + 50, -100);
-  d.lastHitBy = s.id;
-  d.lastHitJuiced = true;
-  game.step([NO_INPUT, NO_INPUT]);
-  const ko = game.events.find((e) => e.type === 'ko' && e.id === d.id);
-  assert.ok(ko?.asterisk);
-  assert.equal(ko.by, s.id);
-  assert.equal(s.asteriskKOs, 1);
-  assert.equal(d.lastHitJuiced, false, 'the respawn clears it');
-  // An ordinary KO has none.
-  d.respawn(game.stage.blastZone.right + 50, -100);
-  game.step([NO_INPUT, NO_INPUT]);
-  assert.ok(!game.events.find((e) => e.type === 'ko' && e.id === d.id).asterisk);
 });
 
 test('Fungo: a charged swing bats the ball faster and harder', () => {

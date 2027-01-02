@@ -6,10 +6,8 @@
  * how loud, from which side (-1 left, 1 right)]; bright: 0 (dull) to 1; wet: how much of it is heard.
  */
 export const ROOMS = {
-  // Out in the open, high up: hardly anything but the deck itself.
-  arena: { tail: 0.55, early: [[0.019, 0.5, -0.3], [0.033, 0.42, 0.4], [0.052, 0.25, -0.6]], bright: 0.45, wet: 0.55 },
   // Between half-built walls, with houses across the street to answer.
-  construction: { tail: 0.95, early: [[0.014, 0.55, 0.5], [0.029, 0.5, -0.6], [0.071, 0.34, 0.7], [0.138, 0.3, -0.7], [0.241, 0.16, 0.5]], bright: 0.55, wet: 0.8 },
+  site: { tail: 0.95, early: [[0.014, 0.55, 0.5], [0.029, 0.5, -0.6], [0.071, 0.34, 0.7], [0.138, 0.3, -0.7], [0.241, 0.16, 0.5]], bright: 0.55, wet: 0.8 },
   // A hall as long as an aeroplane, stone floor, glass front.
   terminal: { tail: 1.7, early: [[0.023, 0.4, -0.5], [0.041, 0.42, 0.6], [0.067, 0.34, -0.8], [0.104, 0.28, 0.7]], bright: 0.75, wet: 0.9 },
 };

@@ -72,5 +72,5 @@ for (const [key, set] of Object.entries(GRAPPLES)) {
 }
 
 test('a fighter with no 3D model has no grapple', () => {
-  assert.equal(grappleAt('pip', { state: 'grabbing' }), null);
+  assert.equal(grappleAt('nobody', { state: 'grabbing' }), null);
 });

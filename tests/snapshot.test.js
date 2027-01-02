@@ -1,16 +1,16 @@
 // Game.snapshot / Game.restore: save → step → restore → step gives exactly the same states, for
-// every character, both stages, items, hazards, mutators, CPUs and free-for-all; the text form is
-// exact; checksums agree only when states do.
+// every character, both stages, CPUs and free-for-all; the text form is exact; checksums agree only
+// when states do.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { CHARACTERS, ITEM_KINDS, MUTATORS } from '../js/config.js';
+import { airportGame } from '../js/airport/match.js';
+import { ROSTER } from '../js/config.js';
+import { siteGame } from '../js/demolition/match.js';
 import { Game } from '../js/game.js';
 import { checksum, cloneData, decodeSnapshot, encodeSnapshot } from '../js/snapshot.js';
-import { STAGE_KEYS } from '../js/stage.js';
 import { matchOptions } from '../tools/matchlength.js';
 
-const KEYS = Object.keys(CHARACTERS);
 const text = (game) => encodeSnapshot(game.snapshot());
 
 /**
@@ -20,7 +20,7 @@ const text = (game) => encodeSnapshot(game.snapshot());
  */
 function roundTrip(make, { before = 400, after = 300, every = 25 } = {}) {
   const a = make();
-  const seen = { projectiles: 0, items: 0, hazards: !!a.hazards, kos: 0 };
+  const seen = { projectiles: 0, broken: 0, kos: 0 };
   for (let i = 0; i < before; i++) a.step([]);
   const snap = a.snapshot();
   const wire = encodeSnapshot(snap);
@@ -28,7 +28,7 @@ function roundTrip(make, { before = 400, after = 300, every = 25 } = {}) {
   for (let i = 1; i <= after; i++) {
     a.step([]);
     seen.projectiles = Math.max(seen.projectiles, a.projectiles.length);
-    seen.items = Math.max(seen.items, a.items?.list.length ?? 0);
+    seen.broken += a.events.filter((e) => e.type === 'break').length;
     seen.kos += a.events.filter((e) => e.type === 'ko').length;
     if (i % every === 0) states.push(text(a));
   }
@@ -53,48 +53,40 @@ function roundTrip(make, { before = 400, after = 300, every = 25 } = {}) {
 
 const cpuMatch = (extra) => () => new Game({ players: 0, cpuSeed: 3, ...matchOptions(), countdownFrames: 0, ...extra });
 
-test('round trip: every pair of characters on every stage', () => {
-  for (const stage of STAGE_KEYS) {
-    for (let i = 0; i < KEYS.length; i++) {
-      for (let j = i; j < KEYS.length; j++) {
-        roundTrip(cpuMatch({ stage, characters: [KEYS[i], KEYS[j]] }), { before: 300, after: 200, every: 50 });
-      }
+test('round trip: every pair of characters', () => {
+  for (let i = 0; i < ROSTER.length; i++) {
+    for (let j = i; j < ROSTER.length; j++) {
+      roundTrip(cpuMatch({ characters: [ROSTER[i], ROSTER[j]] }), { before: 300, after: 200, every: 50 });
     }
   }
 });
 
-test('round trip: projectiles, hazards and KOs are covered', () => {
-  const seen = roundTrip(cpuMatch({ stage: 'construction', characters: ['pip', 'kettle'] }), { before: 900, after: 900 });
-  assert.ok(seen.hazards, 'the Construction Site has hazards');
-  const pip = roundTrip(cpuMatch({ characters: ['pip', 'pip'] }), { before: 200, after: 1200 });
-  assert.ok(pip.projectiles > 0, 'Pip threw something');
+test('round trip: shots in the air', () => {
+  const seen = roundTrip(cpuMatch({ characters: ['slugger', 'professor'] }), { before: 200, after: 1200 });
+  assert.ok(seen.projectiles > 0, 'somebody threw something');
 });
 
-test('round trip: items (every kind) and every mutator', () => {
-  const kinds = Object.keys(ITEM_KINDS);
-  const seen = roundTrip(cpuMatch({ items: { rate: 'lots', kinds }, itemSeed: 9 }), { before: 600, after: 900 });
-  assert.ok(seen.items > 0, 'items dropped');
-  for (const mutator of Object.keys(MUTATORS)) {
-    roundTrip(cpuMatch({ mutator, items: { rate: 'some' } }), { before: 300, after: 300, every: 50 });
+test('round trip: four CPUs on both stages, with things breaking', () => {
+  for (const make of [siteGame, airportGame]) {
+    const lineup = ROSTER.slice(0, 4).map((character, i) => ({ kind: 'cpu', character, level: ['hard', 'easy', 'normal', 'normal'][i] }));
+    const seen = roundTrip(() => make({ lineup, seed: 4, pace: 'slower', countdownFrames: 0 }), { before: 900, after: 900, every: 50 });
+    assert.ok(seen.broken > 0, 'something broke');
   }
 });
 
-test('round trip: four-way free-for-all with CPUs, items and a dummy', () => {
+test('round trip: a free-for-all with a dummy in it', () => {
   const lineup = [
     { kind: 'cpu', character: 'brawler', level: 'hard' },
     { kind: 'cpu', character: 'kettle', level: 'easy' },
-    { kind: 'cpu', character: 'pip' },
+    { kind: 'cpu', character: 'napoleon' },
     { kind: 'dummy' },
   ];
-  roundTrip(() => new Game({ lineup, stage: 'construction', items: { rate: 'lots' }, ...matchOptions(), countdownFrames: 0 }), {
-    before: 500,
-    after: 600,
-  });
+  roundTrip(() => new Game({ lineup, ...matchOptions(), countdownFrames: 0 }), { before: 500, after: 600 });
 });
 
 test('round trip: across a KO, a respawn and the end of a match', () => {
   // Find the first KO of a seeded CPU match, then save just before it.
-  const make = cpuMatch({ characters: ['kettle', 'pip'] });
+  const make = cpuMatch({ characters: ['kettle', 'napoleon'] });
   const probe = make();
   let ko = null;
   while (probe.phase !== 'over' && probe.frame < 60 * 200) {

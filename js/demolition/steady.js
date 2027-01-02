@@ -1,5 +1,6 @@
 // Keeps the picture steady: watches how long each frame takes and turns the picture's sharpness and
-// finish down a step when the machine can't keep up, and back up, between fights, when it can.
+// finish down a step when the machine can't keep up, and back up, between fights, when it can. It also
+// knows when there is nothing left to turn down and it still can't be played (`hopeless`).
 // Pure: it is told the time, and says which step to use. main.js does the asking.
 
 /** From the best picture down. `share`: of the pixels `ratio` and `pixels` allow. `name`: as ?quality= has it. */
@@ -35,6 +36,7 @@ export const STEADY = {
   steps: 3, // ...by so many steps down, or it isn't the picture that is slow, and it goes back up
   calm: 0.03, // a fight with no more than this share of late frames, and...
   long: 900, // ...so many frames counted, earns a try at a step up
+  crawl: [40, 2], // the usual frame over so many ms for so many windows running, and nothing left to turn down: too slow to play (a screen that shows 30 a second is not)
 };
 
 export class Steady {
@@ -47,8 +49,14 @@ export class Steady {
     this.from = null; // { level, ms }: how it ran before it was first turned down
     this.fight = { frames: 0, late: 0 };
     this.poor = 0;
+    this.crawl = { windows: 0, ms: 0 }; // running that were too slow to play with nothing left to turn down, and its usual frame
     this.stalled = false; // the last frame took longer than any should
     this.pause();
+  }
+
+  /** Pictures a second here, if that is too few to play with and the plainest picture doesn't help; otherwise null. */
+  get hopeless() {
+    return this.crawl.windows >= this.rules.crawl[1] ? Math.max(1, Math.round(1000 / this.crawl.ms)) : null;
   }
 
   /** Start counting afresh: something other than the picture is about to hold frames up. */
@@ -84,6 +92,8 @@ export class Steady {
     const mean = usual.reduce((sum, t) => sum + t, 0) / usual.length;
     this.fight.frames += times.length;
     this.fight.late += late;
+    const least = this.given || this.level === STEPS.length - 1;
+    this.crawl = { windows: least && mean > r.crawl[0] ? this.crawl.windows + 1 : 0, ms: mean };
     if (this.given) return null;
     this.poor = late > r.poor * times.length ? this.poor + 1 : 0;
     const bad = late >= r.bad * times.length;

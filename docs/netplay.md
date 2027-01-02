@@ -1,7 +1,7 @@
 # Online play: snapshots and rollback netcode
 
 The simulation side of online play for two to four: saving and restoring a game, rollback
-netcode, checksums and resync, a fake network, and the `?netsim` flag. The real network (room
+netcode, checksums and resync, and a fake network for tests. The real network (room
 links, the room server, WebRTC, the online session) is in [online.md](online.md). Read
 before touching snapshot.js, netplay.js, fakenet.js or tools/netsim.js, or adding state to the
 simulation.
@@ -9,19 +9,19 @@ simulation.
 ## Snapshots (js/snapshot.js)
 
 - `game.snapshot()` returns plain data: every field that changes during a match, for the game,
-  each fighter, projectile, item, the item manager and each CPU. `game.restore(snap)` puts a game
+  each fighter, projectile and CPU, and what happens on the stage (`game.site`, `game.gadgets`). `game.restore(snap)` puts a game
   back to it (a game built with the same options: every online page builds its from the same
   options). The snapshot is not changed by restoring, so it can be restored again.
-- The copy is generic: a field added to `Fighter`, `Projectile`, `Item`, `ItemManager` or
+- The copy is generic: a field added to `Fighter`, `Projectile` or
   `CpuController` later is saved and restored with no change here. Only fields holding shared,
   read-only data are skipped (`STATIC` in snapshot.js: a fighter's `p`, `moves`, `combat`, `mech`;
-  an item's `def`; the CPU's params and what it last looked at). Add to `STATIC` only for such data.
+  the CPU's params and what it last looked at). Add to `STATIC` only for such data.
   Restore deletes fields the snapshot doesn't have.
 - **State has to be plain data:** numbers, strings, booleans, null, arrays, plain objects. No
   `Map`, `Set`, functions or references to other objects (links are ids, see CLAUDE.md).
   `cloneData` throws on a Map or Set, so the round-trip tests catch one.
-- The stage is shared geometry, except the seesaw plank's slope, which hazards.js moves:
-  `syncStage` re-applies it after a restore.
+- The stage's solids and platforms aren't in it: a stage that breaks rebuilds them from `game.site` after a restore
+  (`stage.sync`).
 - `encodeSnapshot` / `decodeSnapshot`: exact text form (JSON, with Infinity, NaN and -0 kept) for
   sending a snapshot to the other peer. `checksum(snap)`: FNV-1a over that text, 8 hex digits.
   Numbers print the same way on every engine, so equal states give equal checksums.
@@ -50,7 +50,7 @@ page's slot, and the lowest slot is the host's. Every real step (60 a second):
 for (const { from, msg } of arrived) peer.receive(msg, from); // from: the sender's slot
 const { stepped, rolledBack, events } = peer.tick(inputFrame); // this person's InputFrame
 for (const { to, msg } of peer.flush()) send(to, msg);         // JSON-safe objects
-renderer.addEvents(events, peer.game.frame, peer.game);        // each event once
+view.step(peer.game, events);                                  // each event once
 ```
 
 - **A star:** the host exchanges messages with every guest and passes on what it has of each
@@ -83,23 +83,21 @@ renderer.addEvents(events, peer.game.frame, peer.game);        // each event onc
   out once per frame (keyed by type and ids), and a KO, game over, GO or squeeze only once within
   30 frames, since a rollback can move one. An event that a rollback undoes has already been shown
   and can't be taken back (so a predicted KO can still flash and then not happen). Ragdolls are
-  renderer-side and may pop a little when a rollback moves a fighter.
+  the view's own and may pop a little when a rollback moves a fighter.
 - `peer.stats`: steps, rollbacks, rolledFrames, maxRollback, depths (histogram), stalls, waits,
   checks, desyncs, resyncs. `peer.log` (with `log: true`): every settled frame's inputs, for replays.
 - Numbers live in `NETPLAY` in config.js.
 
-The page side: the match-winning hit can't hold an online match (`renderer.allowHold = false`)
-and its slow motion is skipped, because the others won't wait. Stale-move queues and move
+The page side: no slow motion for the match-winning hit online, because the others won't wait. Stale-move queues and move
 cooldowns are plain fighter fields, so snapshots carry them.
 
 ## Fake network and harness
 
 - js/fakenet.js: `FakeLink` (one direction: latency + jitter × U[0,1) ms, loss, seeded, JSON text)
   and `linkPair({ rtt, jitter, loss, seed })`. Time is passed in, so it is pure.
-- `node tools/netsim.js [n=100] [seed=1] [rttMs=100] [jitterMs=150] [loss=0.05] [people=2]`: n
+- `node tools/netsim.js [n=100] [seed=1] [rttMs=100] [jitterMs=150] [loss=0.05] [people=2] [site|airport|plain]`: n
   seeded matches between CPU-driven peers (the round trip is guest to host), with guests joining
-  up to 200 ms late and 2% of steps hiccuping (a missed or doubled step). Characters, stage, items (every 3rd) and mutators
-  (every 4th) rotate with the seed. Each match must end with both games byte-identical and equal
+  up to 200 ms late and 2% of steps hiccuping (a missed or doubled step). The characters rotate with the seed. Each match must end with both games byte-identical and equal
   to an offline replay of the confirmed inputs. Prints rollbacks, depth, stalls, waits and traffic.
 - Measured 2026-12-20 (100 matches each):
 
@@ -116,18 +114,9 @@ cooldowns are plain fighter fields, so snapshots carry them.
 | 100 ms RTT, 20 ms jitter, 2% loss | 56 | 3.8 | 7 | 0.9 | 2.3 MB |
 | 150 ms RTT, 60 ms jitter, 3% loss | 52 | 7.0 | 12 | 79 | 2.6 MB |
 
-  Rollbacks/s counts all four pages together. A snapshot with four fighters and items is ~37 KB.
+  Rollbacks/s counts all four pages together. A snapshot with four fighters is ~37 KB.
 
   The deepest rollbacks (8) on a steady link are the first second, before frame advantage has
   evened out a late join. About 260–320 KB each way per match (JSON text; a binary format would be a tenth of that).
 - tests/netplay.test.js runs a handful of these, plus input encoding, prediction, dedupe, a
   perfect link, a forced desync (fixed by a resync, also at 30% loss) and "each KO shown once".
-
-## ?netsim in the page
-
-`?netsim=120` (round trip in ms; add `&jitter=40&loss=0.05`) turns VS CPU into an online match
-against a local copy: this page's Game is player 1's side, a second Game is the CPU's side (the
-CPU decides on its own copy), and two fake links carry the messages. A readout at the top left
-shows rollbacks (latest and deepest), stalls and desyncs. `__game.net` is `{ peers, links, brain,
-now }`. Rollbacks show as small jumps in the opponent's motion, mostly when the CPU presses
-something new.

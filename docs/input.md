@@ -1,15 +1,17 @@
 # Input, touch and iPhone
 
-InputState and actions, keyboard bindings (one and two players), gamepads, the touch controls and iPhone specifics. Read before changing input.js, touch.js, gamepad.js, style.css or key bindings.
+InputState and actions, keyboard bindings (one and two players), gamepads, the touch controls and iPhone specifics. Read before changing input.js, touch.js, gamepad.js, focus.js, style.css or key bindings.
 
 ## Input
 
-- **Gamepads** (js/gamepad.js): main.js polls `navigator.getGamepads()` once per step; the n-th
+- **Gamepads** (js/gamepad.js): js/demolition/main.js polls `navigator.getGamepads()` once per step; the n-th
   connected pad drives `inputs[n]` (pad 1 → P1 …) through `input.set('pad', …)`, beside the
   keyboard and touch. Standard mapping: stick/d-pad move and aim (up doesn't jump; up and down want a firm push,
   `TILT`, so that a run held a little low is not a duck), A attack, B special, X/Y jump, LB/RB/LT/RT shield, the right stick pressed in is attack and special at once (the
-  super; the left one gets pressed by accident); Start confirms and Back leaves in menus. Pads
-  also drive the title (d-pad + A), the select (their own slot) and the winner screen.
+  super; the left one gets pressed by accident); Start confirms and Back leaves in menus.
+- **The menus** go by the arrow keys and a pad's d-pad or stick alike: the focus moves to whatever is nearest that way on the
+  screen (`nearest`, `moveFocus` in js/focus.js), on the front page (js/home.js) and in the stages' own menus and results.
+  Enter, Space, J or A presses it.
 - **Rumble** (js/rumble.js, pure: `rumbleFor(events, id)` → `{ strong, weak, ms }`): a pad shakes for the blows its
   own player lands and, harder, for those they take, by the blow's `heft` (js/impact.js), and for throws, pummels, blows on a
   shield, hard landings, knockouts and their own super (a heartbeat, a ticking box, whatever goes off). `Gamepads.feel(events, ids)` is called once a step in a match with who plays from here. Only a
@@ -31,7 +33,7 @@ InputState and actions, keyboard bindings (one and two players), gamepads, the t
   `UI_KEYS`. One key may drive several actions (`attachKeyboard` maps code → actions) and
   returns `setBindings(map)` for the switch. Touch always drives P1, so on a phone P2 stands
   still. Touch ▲ is `up` only: JUMP is its own button.
-- The results of the 3D stages listen to keys and pads only after `SETTLE` (0.7 s; js/demolition/main.js): the last presses of the
+- The results listen to keys and pads only after `SETTLE` (0.7 s; js/demolition/main.js): the last presses of the
   fight are still coming then, and player two's jump is the key that chooses a button.
 - The keyboard binds by `KeyboardEvent.code` (physical keys), ignores keys
   pressed with Ctrl/Cmd/Alt, and releases everything on blur or when the tab is hidden.
@@ -39,11 +41,10 @@ InputState and actions, keyboard bindings (one and two players), gamepads, the t
   the move from its state and the held direction. Shield + attack on the ground grabs (touch:
   hold SHIELD and tap ATTACK); while holding, attack pummels and a direction throws. Attack + special together is
   the super, once a life ([supers.md](supers.md)).
-- View toggles and the mode switch are not actions. `UI_KEYS` (backquote for debug, H for boxes,
-  2 for players, M for sound, N for music, P to save the KO clip on the results screen) are handled by
-  main.js's own keydown listener, so they never reach `InputState` or the simulation.
+- `UI_KEYS` (M for sound, N for music, backquote for the frame-rate readout) are not actions: js/demolition/main.js and
+  js/home.js have their own keydown listeners for them, so they never reach `InputState` or the simulation.
 - To add an action: add it to `ACTIONS` and the frame built in `sample()` (input.js), bind keys in
-  `KEY_BINDINGS` and both maps of `KEY_BINDINGS_2P`, add a `data-action` button in index.html if touch needs it, then use it in
+  `KEY_BINDINGS` and both maps of `KEY_BINDINGS_2P`, add a `data-action` button in demolition.html and airport.html if touch needs it, then use it in
   fighter.js. Add tests.
 
 ## Touch and iPhone
@@ -58,13 +59,11 @@ InputState and actions, keyboard bindings (one and two players), gamepads, the t
     SHIELD and tap ATTACK**, then a direction (◀ ▶ ▲ ▼) throws and ATTACK pummels. A smaller star further out, over
     ATTACK and SPECIAL (θ 114°), is the super: `data-action="attack special"` (a button may press several actions), dim
     (`#touch.spent`) once this life's is used up or for a fighter without one.
-  - Small sound and hitbox/hurtbox toggles top-right, and a ☰ button top-left that goes back to the
-    title screen.
+  - A small ☰ button at the top that goes back to the menu.
   - Checked on iPhone SE landscape (568×320 CSS viewport in Playwright; buttons 46–71 px) and
-    iPhone 14 Pro landscape: no buttons overlap, and they cover less of the main platform's ends
-    than the old three-button rows did.
+    iPhone 14 Pro landscape: no buttons overlap.
 
-  They show when `(pointer: coarse)` matches, or on the first touch.
+  They show in a match when `(pointer: coarse)` matches, or with `?touch=1`.
 - touch.js uses Touch Events for fingers (cancelling them stops iOS scrolling, zoom and the
   magnifier) and Pointer Events for mouse/pen. After every event, every finger is re-hit-tested
   against padded button rects (nearest centre wins), so multi-touch and sliding between buttons
@@ -77,12 +76,9 @@ InputState and actions, keyboard bindings (one and two players), gamepads, the t
   running.
 - Button size and placement are CSS only (`--btn*` variables, `env(safe-area-inset-*)` with
   `viewport-fit=cover`). touch.js re-measures the buttons after a resize.
-- iOS Safari can't lock orientation or go fullscreen from a tab. Portrait shows a rotate prompt;
-  Add to Home Screen runs full screen (manifest + `apple-mobile-web-app-capable`).
+- iOS Safari can't lock orientation or go fullscreen from a tab. The front page asks for the phone to be turned
+  (`#rotate`); Add to Home Screen runs full screen (manifest + `apple-mobile-web-app-capable`).
 - In Low Power Mode, iOS caps rAF at 30 Hz. The game then runs 2 steps per frame at the same speed.
-- The canvas backing store is capped at DPR 2 (`RENDER.maxDpr`).
-- The camera frames the fighters inside the stage's camera box (`stage.camera`) fitted to the
-  screen, zooming in when they are close (see [presentation.md](presentation.md)). Wider screens
-  show more background. Zoomed all the way out, the main platform's top sits about 70% down the
-  screen, so the corner buttons stay below the play area; zoomed in it rises a little. An arrow at the screen edge, in the fighter's colour, points to a fighter
-  that has left the view.
+- How many of the screen's dots are drawn goes by how well the machine keeps up (`pixelRatio`, js/demolition/steady.js); a
+  phone starts at the middle setting.
+- What the camera shows, and the badges for whoever has left the picture: [demolition.md](demolition.md), "Look".

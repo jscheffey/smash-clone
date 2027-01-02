@@ -1,5 +1,5 @@
 // The sounds of the site coming apart: recordings (../foley.js), and under them, or in place of any that
-// hasn't arrived, sounds synthesised with the game's Sound. The ordinary fight sounds stay sound.js's own.
+// hasn't arrived, sounds synthesised with the game's Sound. The ordinary fight sounds are sound.js's.
 import { SITE, foley } from '../foley.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -50,6 +50,9 @@ const SITE_SOUNDS = {
     s.blow(0.2 + 0.7 * k, { gain: 0.45 + 0.45 * k, pitch: 0.8, cut: 520 + 500 * k });
     if (k > 0.3) rattle(s, Math.round(2 + 4 * k), 0.3, 0.1 * k, 1500, 0.03);
   },
+  // The ball about to be let go (the crane's horn), and hanging still again.
+  ballwarn: (s) => [0, 0.3].forEach((d) => s.tone({ type: 'sawtooth', f0: 220, f1: 205, dur: 0.24, gain: 0.07, delay: d })),
+  ballrest: (s) => s.tone({ type: 'triangle', f0: 180, f1: 120, dur: 0.25, gain: 0.08 }),
   // Tonnes of iron landing on something: a deep knock, a clank that rings, the chain rattling.
   ballhit: (s, e) => {
     const k = clamp((e.strength ?? 8) / 11, 0.35, 1);
@@ -323,10 +326,8 @@ export class SiteAudio {
 
   play(events, frame) {
     const s = this.sound;
-    // The blast has its own sound here, and so has anybody coming down.
-    s.playEvents(events.filter((e) => e.type !== 'boom' && e.type !== 'ballswing' && e.type !== 'bounce'), frame);
+    s.playEvents(events, frame);
     if (!s.ready) return;
-    for (const e of events) if (e.type === 'bounce') s.fighters?.event(e);
     this.own(events, frame, SITE_SOUNDS, this.page ?? SITE);
   }
 

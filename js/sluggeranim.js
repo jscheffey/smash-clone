@@ -1,4 +1,4 @@
-// How the Slugger's 3D model moves (anim3d.js's Animator; ?render=3d only): a hitter's stance
+// How the Slugger's 3D model moves (anim3d.js's Animator): a hitter's stance
 // with the bat up by his back shoulder, and where the bat points in every state that has no key poses
 // of its own (those are in sluggermoves.js). Pure (no DOM, clock or randomness) and cosmetic.
 import { Animator, CHEER_RATE, gait } from './anim3d.js';
@@ -106,7 +106,7 @@ export class SluggerAnimator extends Animator {
   }
 
   /** Where the bat (and so his hands) goes when no move says. */
-  hold(T, f, L, t, rag, extra) {
+  hold(T, f, L, t, extra) {
     const at = t + f.slot * 23;
     const bob = Math.sin(at * 0.085);
     const grip = (gx, gy, gz, az, el) => Object.assign(T, { gx, gy, gz, az, el });
@@ -117,7 +117,7 @@ export class SluggerAnimator extends Animator {
     if (this.cheer !== null) {
       // The winner, without the captured moves: the bat pumped up over his head in both fists.
       grip(0.02, 0.68 + Math.sin(this.cheer * CHEER_RATE) * 0.05, 0.26, 0, 1.5);
-    } else if (rag || f.state === 'hitstun' || f.state === 'grabbed') {
+    } else if (f.state === 'hitstun' || f.state === 'grabbed') {
       // Loose in his fist: his arms flail and the bat goes with the near one.
       T.ik = 0;
       T.two = 0;
@@ -173,13 +173,13 @@ export class SluggerAnimator extends Animator {
     for (const k of ['footNx', 'footNy', 'footFx', 'footFy']) springs[k] = this.springs.feet;
   }
 
-  targets(f, L, t, extra, rag, roll) {
-    const out = super.targets(f, L, t, extra, rag, roll);
+  targets(f, L, t, extra, roll) {
+    const out = super.targets(f, L, t, extra, roll);
     const { target: T, springs } = out;
-    const keyed = !!f.move && (!extra || extra.grip) && !rag && !!this.moves.tracks[f.moveId];
+    const keyed = !!f.move && (!extra || extra.grip) && !!this.moves.tracks[f.moveId];
     if (!keyed) {
       for (const k of EXTRA) T[k] = 0;
-      this.hold(T, f, L, t, rag, extra);
+      this.hold(T, f, L, t, extra);
     } else if (f.charging) {
       // Quivering with it.
       T.el += Math.sin(t * 2.1) * 0.05;

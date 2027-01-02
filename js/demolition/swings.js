@@ -5,7 +5,6 @@
 // The limb is posed several times within each simulation step, so a fist that crosses a third of the
 // screen in one step still leaves its true curve, at any refresh rate. Everything shares one mesh.
 import { layoutOf, looksLike } from '../figure.js';
-import { swingWindow } from '../fx3d.js';
 import { overhead } from './passing.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -13,6 +12,26 @@ const smooth = (lo, hi, v) => {
   const k = clamp((v - lo) / (hi - lo), 0, 1);
   return k * k * (3 - 2 * k);
 };
+
+/**
+ * The part of `f`'s current move that swings: { from, to } in state frames and `heavy` (0 a tap,
+ * 1 the biggest hits), or null if it isn't swinging anything.
+ */
+export function swingWindow(f) {
+  const move = f.move;
+  if (!move || f.charging) return null;
+  const boxes = move.hitboxes ?? [];
+  if (boxes.length) {
+    const damage = Math.max(...boxes.map((h) => h.damage ?? 0));
+    return {
+      from: Math.min(...boxes.map((h) => h.frames[0])),
+      to: Math.max(...boxes.map((h) => h.frames[1])),
+      heavy: clamp((damage - 4) / 11, 0, 1),
+    };
+  }
+  if (move.release !== undefined) return { from: move.release, to: move.release + 2, heavy: 0.6 };
+  return null;
+}
 
 /** What can hit: the joint it swings from and the end that lands. */
 export const TIPS = {

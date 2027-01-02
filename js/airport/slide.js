@@ -6,7 +6,7 @@
 // packed → blow → out → flat. State: game.site.slide.
 import { overlaps } from '../demolition/bodies.js';
 import { touchedBy } from '../demolition/controls.js';
-import { itemHit } from '../items.js';
+import { itemHit } from '../combat.js';
 import { GATE, settled } from './gate.js';
 
 export const SLIDE = {

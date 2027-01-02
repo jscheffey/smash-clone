@@ -4,38 +4,32 @@
 // must be in exactly the same state, and that state must equal an offline replay of the confirmed
 // inputs.
 //
-//   node tools/netsim.js [n=100] [seed=1] [rttMs=100] [jitterMs=150] [loss=0.05] [people=2]
+//   node tools/netsim.js [n=100] [seed=1] [rttMs=100] [jitterMs=150] [loss=0.05] [people=2] [site|airport|plain]
 //
+// They meet on the Demolition Site unless it says otherwise; `plain` is the bare stage the tests use.
 // The round trip is each guest's to the host; guest to guest goes through the host, so it is the
 // same again. Prints identical/desync counts, rollback depth, stalls and traffic.
 import { pathToFileURL } from 'node:url';
 
-import { MUTATORS, ROSTER, STEP_MS } from '../js/config.js';
+import { airportGame } from '../js/airport/match.js';
+import { ROSTER, STEP_MS } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
+import { siteGame } from '../js/demolition/match.js';
 import { linkPair, rand } from '../js/fakenet.js';
 import { Game } from '../js/game.js';
 import { NetPeer, decodeInput } from '../js/netplay.js';
 import { encodeSnapshot } from '../js/snapshot.js';
-import { STAGE_KEYS } from '../js/stage.js';
 import { matchOptions } from './matchlength.js';
 
 /**
- * The Game options of a netsim match for `seed`: characters and stage rotate with it. `people`
- * (2–4) play over the network and `cpus` more are the Game's own CPUs.
+ * The match of `seed` as every side builds it, a new Game. The characters rotate with the seed. `people`
+ * (2–4) play over the network and `cpus` more are the Game's own CPUs. `extra`: over the match's rules.
  */
-export function netMatchOptions(seed, extra = {}, { people = 2, cpus = 0 } = {}) {
-  const characters = Array.from({ length: people + cpus }, (_, i) => ROSTER[Math.floor(seed / ROSTER.length ** i) % ROSTER.length]);
-  // Every third match has items and every fourth a mutator, so those go online too.
-  const mutators = Object.keys(MUTATORS);
-  const rules = {
-    items: seed % 3 === 0 ? { rate: 'lots' } : null,
-    itemSeed: seed,
-    mutator: seed % 4 === 0 ? mutators[(seed / 4) % mutators.length] : null,
-  };
-  const who = people === 2 && !cpus
-    ? { players: 2, characters }
-    : { lineup: characters.map((character, i) => ({ kind: i < people ? 'player' : 'cpu', character })), cpuSeed: seed };
-  return { ...who, stage: STAGE_KEYS[seed % STAGE_KEYS.length], ...matchOptions(), ...rules, ...extra };
+export function netMatch(seed, extra = {}, { people = 2, cpus = 0, stage = 'plain' } = {}) {
+  const lineup = Array.from({ length: people + cpus }, (_, i) => ({ kind: i < people ? 'player' : 'cpu', character: ROSTER[Math.floor(seed / ROSTER.length ** i) % ROSTER.length] }));
+  if (stage === 'site') return siteGame({ lineup, seed, pace: 'slower', ...extra });
+  if (stage === 'airport') return airportGame({ lineup, seed, pace: 'slower', ...extra });
+  return new Game({ lineup, cpuSeed: seed, ...matchOptions(), ...extra });
 }
 
 /**
@@ -46,17 +40,13 @@ export function netMatchOptions(seed, extra = {}, { people = 2, cpus = 0 } = {})
  * `leave` ({ slot, frame }): that guest vanishes at that frame, and a second later the host takes
  * its slot over with a CPU.
  */
-export function runNetMatch(seed, { people = 2, cpus = 0, rtt = 100, jitter = 150, loss = 0.05, wobble = 0.02, capFrames = 60 * 150, corrupt = null, leave = null, game: extra = {}, net = {} } = {}) {
-  const opts = netMatchOptions(seed, extra, { people, cpus });
+export function runNetMatch(seed, { people = 2, cpus = 0, stage = 'plain', rtt = 100, jitter = 150, loss = 0.05, wobble = 0.02, capFrames = 60 * 150, corrupt = null, leave = null, game: extra = {}, net = {} } = {}) {
+  const build = () => netMatch(seed, extra, { people, cpus, stage });
   const slots = Array.from({ length: people }, (_, i) => i);
-  const games = slots.map(() => new Game(opts));
+  const games = slots.map(build);
   const peers = games.map((game, i) => new NetPeer({ game, local: i, net, log: true }));
   const brains = slots.map((i) => new CpuController({ seed: seed * 7 + i + 1 }));
-  const think = (brain, g, i) => {
-    const me = g.fighters[i];
-    const target = g.fighters.length === 2 ? g.fighters[1 - i] : brain.pickTarget(me, g.fighters);
-    return brain.think(me, target, g.stage, g);
-  };
+  const think = (brain, g, i) => brain.think(g.fighters[i], brain.pickTarget(g.fighters[i], g.fighters), g.stage, g);
   // One link each way between the host and each guest: up[i] carries guest i's messages, down[i]
   // the host's messages to it.
   // (With two people the pair's first link is the host's, as it always has been here.)
@@ -114,7 +104,7 @@ export function runNetMatch(seed, { people = 2, cpus = 0, rtt = 100, jitter = 15
   }
   const finals = games.filter((_, i) => !gone.has(i)).map((g) => encodeSnapshot(g.snapshot()));
   // The same inputs offline, frame by frame, must give the same game.
-  const offline = new Game(opts);
+  const offline = build();
   let replayable = !peers.some((p) => p.stats.resyncs) && !corrupted;
   const offlineEvents = {};
   if (replayable) {
@@ -189,11 +179,13 @@ export function runNetMatches(n = 100, first = 1, opts = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [n = 100, seed = 1, rtt = 100, jitter = 150, loss = 0.05, people = 2] = process.argv.slice(2).map(Number);
+  const args = process.argv.slice(2);
+  const stage = args.length && Number.isNaN(Number(args.at(-1))) ? args.pop() : 'site';
+  const [n = 100, seed = 1, rtt = 100, jitter = 150, loss = 0.05, people = 2] = args.map(Number);
   const t0 = process.hrtime.bigint();
-  const { results, summary } = runNetMatches(n, seed, { rtt, jitter, loss, people });
+  const { results, summary } = runNetMatches(n, seed, { rtt, jitter, loss, people, stage });
   const bad = results.filter((r) => !r.identical || !r.finished || r.matchesOffline === false);
-  console.log(`netsim: ${n} ${people}-person matches from seed ${seed}, rtt ${rtt} ms, jitter ${jitter} ms, loss ${loss * 100}%`);
+  console.log(`netsim: ${n} ${people}-person matches (${stage}) from seed ${seed}, rtt ${rtt} ms, jitter ${jitter} ms, loss ${loss * 100}%`);
   console.log(summary);
   if (bad.length) console.log('PROBLEMS', bad);
   console.log(`${(Number(process.hrtime.bigint() - t0) / 1e9).toFixed(1)} s`);

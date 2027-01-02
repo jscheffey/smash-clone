@@ -1,4 +1,4 @@
-// Hands that hold things (?render=3d only): a two-bone reach that closes a fighter's modelled fist
+// Hands that hold things: a two-bone reach that closes a fighter's modelled fist
 // round a handle (or a fold of his coat) at a given place and angle, whatever his body is doing. The
 // Slugger's bat (sluggerprops.js) and Napoleon's sabre (napoleonprops.js) extend it. Works on
 // model3d.js's `world` (every bone's orientation this frame), in model units, in the way he faces.

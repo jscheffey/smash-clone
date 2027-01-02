@@ -22,7 +22,7 @@
 // The state is plain data on `game.site`; the collision surfaces on the stage are rebuilt from it
 // (sync), so a snapshot restores them too. Big hits also knock fighters limp (`fighter.limp`).
 
-import { itemHit } from '../items.js';
+import { itemHit } from '../combat.js';
 import { LIMP, bowl, makeRoom, overlaps, rouseCpu, settle, stepLimp, surfaceUnder } from './bodies.js';
 import { BALL, ballSpeed, createBall, dropBall, moveBall, swingAhead } from './ball.js';
 import { callCpu, createControls, stepControls } from './controls.js';

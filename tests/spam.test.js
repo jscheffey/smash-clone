@@ -1,10 +1,10 @@
-// Anti-spam: stale moves (COMBAT.stale*), move cooldowns (cooldown / groundCooldown), Pip's seed
-// limit, and the proof that a one-move spam bot loses to the normal CPU (tools/spambot.js).
+// Anti-spam: stale moves (COMBAT.stale*), move cooldowns (cooldown / groundCooldown), how many of a shot
+// may be out at once (limit), and the proof that a one-move spam bot loses to the normal CPU (tools/spambot.js).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { recordStale, resolveHits, staleMultiplier } from '../js/combat.js';
-import { CHARACTERS, COMBAT, MOVES, PROJECTILES } from '../js/config.js';
+import { CHARACTERS, COMBAT, MOVES, PROJECTILES, ROSTER } from '../js/config.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
@@ -83,47 +83,57 @@ test('a multi-hit move joins the queue once per use, and its later hits are not 
 });
 
 test('a projectile carries its move\'s staleness and joins its owner\'s queue when it lands', () => {
-  const game = new Game({ characters: ['pip'] });
-  const { fighter: pip, dummy: d } = game;
-  pip.staleMoves = ['nspecial', 'nspecial'];
-  pip.facing = 1;
-  d.placeOnGround(pip.x + 120, game.stage.byId.main);
+  const game = new Game({ characters: ['brawler'] });
+  const { fighter: chud, dummy: d } = game;
+  chud.staleMoves = ['nspecial', 'nspecial'];
+  chud.facing = 1;
+  d.placeOnGround(chud.x + 90, game.stage.byId.main);
   game.step(SPECIAL);
   let hit = null;
   for (let i = 0; i < 60 && !hit; i++) {
     game.step(NO_INPUT);
     hit = game.events.find((e) => e.type === 'hit' && e.projectile);
   }
-  assert.ok(hit, 'the seed hit');
+  assert.ok(hit, 'the ball hit');
   near(hit.stale, 1 - 2 * COMBAT.staleStep, 'stale × on the event');
-  near(d.percent, PROJECTILES.seed.damage * (1 - 2 * COMBAT.staleStep), 'damage');
-  assert.deepEqual(pip.staleMoves, ['nspecial', 'nspecial', 'nspecial']);
+  near(d.percent, PROJECTILES.ball.damage * (1 - 2 * COMBAT.staleStep), 'damage');
+  assert.deepEqual(chud.staleMoves, ['nspecial', 'nspecial', 'nspecial']);
 });
 
-test('Pip\'s seed: one every `cooldown` frames (a press during it is a dud), and at most `limit` out', () => {
-  const ns = CHARACTERS.pip.moves.nspecial;
-  assert.ok(ns.cooldown > ns.frames, 'the cooldown outlasts the move');
-  assert.ok(PROJECTILES.seed.limit >= 1);
-  const game = new Game({ characters: ['pip'], opponent: null });
-  const pip = game.fighter;
-  const fired = [];
-  const duds = [];
-  for (let i = 0; i < 200; i++) {
-    game.step(i % 2 ? NO_INPUT : SPECIAL); // mash
+/** Mashes `input` with `character` for `steps`: when it threw and when a press did nothing, and the most of `kind` out at once. */
+function mash(character, input, kind, steps) {
+  const game = new Game({ characters: [character], opponent: null });
+  const seen = { fired: [], duds: [], most: 0 };
+  for (let i = 0; i < steps; i++) {
+    game.step(i % 2 ? NO_INPUT : input);
     for (const e of game.events) {
-      if (e.type === 'projectile') fired.push(game.frame);
-      if (e.type === 'cooldown') duds.push(game.frame);
+      if (e.type === 'projectile') seen.fired.push(game.frame);
+      if (e.type === 'cooldown') seen.duds.push(game.frame);
     }
-    assert.ok(game.projectiles.filter((p) => p.kind === 'seed').length <= PROJECTILES.seed.limit);
+    seen.most = Math.max(seen.most, game.projectiles.filter((p) => p.kind === kind).length);
   }
+  return seen;
+}
+
+test('the sour note: one every `cooldown` frames, and a press during it is a dud', () => {
+  const { cooldown, frames } = CHARACTERS.professor.moves.sspecial;
+  assert.ok(cooldown > frames, 'the cooldown outlasts the move');
+  const { fired, duds } = mash('professor', { ...SPECIAL, dirX: 1 }, 'note', 200);
   assert.ok(duds.length > 0, 'mashing hits the cooldown');
-  for (let i = 1; i < fired.length; i++) assert.ok(fired[i] - fired[i - 1] >= ns.cooldown, `seed ${i + 1} waited`);
-  assert.ok(fired.length <= Math.ceil(200 / ns.cooldown), `${fired.length} seeds in 200 frames`);
-  assert.ok(pip.state !== 'attack' || pip.moveId === 'nspecial');
+  assert.ok(fired.length >= 2);
+  for (let i = 1; i < fired.length; i++) assert.ok(fired[i] - fired[i - 1] >= cooldown, `note ${i + 1} waited`);
+  assert.ok(fired.length <= Math.ceil(200 / cooldown), `${fired.length} notes in 200 frames`);
+});
+
+test('the fungo ball: at most `limit` out at once, however fast it is mashed', () => {
+  const { limit } = PROJECTILES.baseball;
+  const { fired, most } = mash('slugger', SPECIAL, 'baseball', 400);
+  assert.ok(fired.length > limit, `${fired.length} of them`);
+  assert.equal(most, limit);
 });
 
 test('up specials: a ground start blocks another ground start for groundCooldown, but never the air one', () => {
-  for (const key of ['brawler', 'kettle', 'pip', 'slugger']) {
+  for (const key of ROSTER) {
     const us = CHARACTERS[key].moves.uspecial;
     assert.ok(us.groundCooldown > 0, `${key} has a ground cooldown`);
     const game = new Game({ characters: [key], opponent: null });
@@ -157,22 +167,21 @@ test('up specials: a ground start blocks another ground start for groundCooldown
 });
 
 test('stale queue and cooldowns survive a snapshot and restore (rollback)', () => {
-  const game = new Game({ characters: ['pip'] });
-  const pip = game.fighter;
-  pip.staleMoves = ['nspecial', 'jab'];
+  const game = new Game({ characters: ['professor'] });
+  const f = game.fighter;
+  f.staleMoves = ['nspecial', 'jab'];
   game.step(SPECIAL);
   const snap = snapshotGame(game);
   const json = JSON.stringify(snap);
   for (let i = 0; i < 10; i++) game.step(NO_INPUT);
   restoreGame(game, JSON.parse(json));
-  assert.deepEqual(pip.staleMoves, ['nspecial', 'jab']);
-  assert.ok(pip.cooldowns.nspecial > 0);
-  near(pip.moveStale, 1 - COMBAT.staleStep, 'the move started stale');
+  assert.deepEqual(f.staleMoves, ['nspecial', 'jab']);
+  assert.ok(f.cooldowns.nspecial > 0);
+  near(f.moveStale, 1 - COMBAT.staleStep, 'the move started stale');
 });
 
 // The proof: a bot that only spams one move loses to the normal CPU. Before the anti-spam rules,
-// up-special spam (Kettle's rocket) won 6 of 20 on the Hover Deck and 7 of 20 on the
-// Construction Site; seed spam out-damaged nothing but chipped 2,100% in 20 matches.
+// up-special spam (Kettle's rocket) won 6 of 20.
 for (const kind of Object.keys(SPAM_KINDS)) {
   test(`a ${kind}-spam bot (${SPAM_KINDS[kind].character}) loses clearly to the normal CPU`, () => {
     const r = spamRecord(kind, 10, 1);

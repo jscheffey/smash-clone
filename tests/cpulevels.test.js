@@ -61,17 +61,17 @@ test('the easy CPU never shields; the CPU shields a projectile flying at it', ()
     easy.step(input({ attack: i % 20 === 0, attackPressed: i % 20 === 0 }));
     assert.notEqual(easy.cpu.state, 'shield');
   }
-  const game = new Game({ opponent: 'cpu', characters: ['pip', 'brawler'], cpu: { ...CPU, shieldChance: 1, spacingChance: 0, hesitateChance: 0 } });
+  const game = new Game({ opponent: 'cpu', characters: ['brawler', 'brawler'], cpu: { ...CPU, shieldChance: 1, spacingChance: 0, hesitateChance: 0 } });
   const [p, c] = game.fighters;
   p.placeOnGround(-200, game.stage.byId.main);
   p.facing = 1;
-  c.placeOnGround(150, game.stage.byId.main);
+  c.placeOnGround(100, game.stage.byId.main);
   let shielded = false;
   for (let i = 0; i < 60 && !shielded; i++) {
     game.step(i === 0 ? input({ special: true, specialPressed: true }) : NO_INPUT);
     shielded = c.state === 'shield';
   }
-  assert.ok(shielded, 'shielded the seed shot');
+  assert.ok(shielded, 'shielded the ball');
 });
 
 test('spacing: with spacingChance 1 it hangs back about spaceDistance from a standing target', () => {

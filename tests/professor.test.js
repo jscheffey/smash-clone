@@ -116,9 +116,9 @@ test('the well draws in someone standing about, and not someone running away', (
 });
 
 test('a sour note stops a shot and carries on', () => {
-  const { game, n, o } = setup({ gap: 330, victim: 'pip' });
+  const { game, n, o } = setup({ gap: 330 });
   game.projectiles.push(new Projectile({ id: 'a', kind: 'note', owner: n.id, x: 60, y: -44, vx: 7 }));
-  game.projectiles.push(new Projectile({ id: 'b', kind: 'seed', owner: o.id, x: 130, y: -44, vx: -9, facing: -1 }));
+  game.projectiles.push(new Projectile({ id: 'b', kind: 'ball', owner: o.id, x: 130, y: -44, vx: -9, facing: -1 }));
   const seen = run(game, 10);
   assert.ok(seen.some((e) => e.type === 'clank'));
   assert.deepEqual(game.projectiles.map((p) => p.id), ['a']);

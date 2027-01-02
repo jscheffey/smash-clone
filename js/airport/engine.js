@@ -7,7 +7,7 @@
 //
 // off → warn → pull → down → off. State: game.site.engine.
 import { GADGETS } from '../config.js';
-import { itemHit } from '../items.js';
+import { itemHit } from '../combat.js';
 import { PROPS } from '../demolition/props.js';
 import { GATE, paneRect, settled } from './gate.js';
 

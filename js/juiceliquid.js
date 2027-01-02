@@ -1,4 +1,4 @@
-// Juice in the air, drawn as liquid (juicegauge.js; ?render=3d only). A stream is one skin along a
+// Juice in the air, drawn as liquid (juicegauge.js). A stream is one skin along a
 // path, swelling in pulses that travel outward, with a rounded head and a tail that thins as it
 // breaks off; drops are stretched along the way they fly. Cosmetic.
 

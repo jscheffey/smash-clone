@@ -1,8 +1,7 @@
 // What the Professor does to space and time: his gravity well (and Critical Mass) drawing in
-// fighters, items and shots, the two ends of his wormhole, which anyone can go through, and his
+// fighters and shots, the two ends of his wormhole, which anyone can go through, and his
 // bubble of slow time. The balls are projectiles with `pull`, the rest are gadgets.
 // Pure: no DOM, timers or randomness. Runs only in a match with gadgets, after they have moved.
-import { allies } from './combat.js';
 import { GADGETS, PROJECTILES } from './config.js';
 import { addGadget } from './gadgets.js';
 import { Projectile } from './projectile.js';
@@ -90,15 +89,14 @@ function through(g, game, live, events) {
 /** Counts the steps each fighter and shot has spent in someone else's bubble; they skip the odd ones. */
 function slowTime(game, live) {
   const bubbles = game.gadgets.filter((g) => g.kind === 'bubble');
-  const slow = (x, y, owner, team = null) =>
+  const slow = (x, y, owner) =>
     bubbles.some((g) => {
       if (g.owner === owner) return false;
-      if (team !== null && live.some((o) => o.id === g.owner && o.team === team)) return false;
       const dx = x - g.x;
       const dy = y - g.y;
       return dx * dx + dy * dy <= (g.w * g.w) / 4;
     });
-  for (const f of live) f.slowed = slow(f.x, middle(f), f.id, f.team) ? f.slowed + 1 : 0;
+  for (const f of live) f.slowed = slow(f.x, middle(f), f.id) ? f.slowed + 1 : 0;
   for (const pr of game.projectiles) pr.slowed = slow(pr.x, pr.y, pr.owner) ? pr.slowed + 1 : 0;
 }
 
@@ -119,7 +117,7 @@ function draw(pr, pull, game, live) {
     return v * Math.sign(u) >= max ? v : round6(v + Math.sign(u) * Math.min(Math.abs(u) * accel, max - v * Math.sign(u)));
   };
   for (const f of live) {
-    if (f === owner || allies(owner, f) || f.frozen || f.invincible > 0 || f.intangible || BUSY.has(f.state) || f.holding) continue;
+    if (f === owner || f.frozen || f.invincible > 0 || f.intangible || BUSY.has(f.state) || f.holding) continue;
     if (f.state === 'hitstun' && f.vx * f.vx + f.vy * f.vy > FLUNG * FLUNG) continue;
     const u = toward(f.x, middle(f));
     if (!u) continue;
@@ -138,12 +136,6 @@ function draw(pr, pull, game, live) {
     if (!u) continue;
     o.vx = round6(o.vx + u[0] * pull.accel);
     o.vy = round6(o.vy + u[1] * pull.accel);
-  }
-  for (const item of game.items?.list ?? []) {
-    const u = item.dead ? null : toward(item.x, item.y);
-    if (!u) continue;
-    item.vx = gain(item.vx, u[0], pull.accel);
-    if (!item.groundId) item.vy = gain(item.vy, u[1], pull.accel * 0.6);
   }
 }
 

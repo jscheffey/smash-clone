@@ -3,11 +3,9 @@
 // its fuse runs out, the way it points then, for whoever turned it last) and the siege gun of his super,
 // the same only bigger, and nobody knows when.
 // Pure: no DOM, timers or randomness. `game.gadgets` holds plain objects, so snapshots copy them.
-import { angleVector, overlaps } from './combat.js';
+import { angleVector, itemHit, overlaps } from './combat.js';
 import { GADGETS } from './config.js';
-import { itemHit } from './items.js';
 import { Projectile } from './projectile.js';
-import { surfaceTop } from './stage.js';
 import { chance } from './supers.js';
 
 const round6 = (v) => Math.round(v * 1e6) / 1e6;
@@ -94,7 +92,7 @@ function fall(g, stage) {
   if (g.groundId) {
     const s = stage.byId[g.groundId];
     if (!s || g.x < s.left || g.x > s.right) g.groundId = null; // slid off, or the floor went
-    else g.y = surfaceTop(s, g.x) - g.h / 2;
+    else g.y = s.top - g.h / 2;
   }
   const before = g.y + g.h / 2;
   g.x += g.vx;
@@ -108,9 +106,8 @@ function fall(g, stage) {
   if (g.vy < 0) return;
   for (const s of d.heavy ? stage.solids : [...stage.solids, ...stage.platforms]) {
     if (g.x < s.left || g.x > s.right) continue;
-    const top = surfaceTop(s, g.x);
-    if (before <= top + 0.001 && g.y + g.h / 2 >= top) {
-      g.y = top - g.h / 2;
+    if (before <= s.top + 0.001 && g.y + g.h / 2 >= s.top) {
+      g.y = s.top - g.h / 2;
       g.vy = 0;
       g.groundId = s.id;
       return;

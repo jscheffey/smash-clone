@@ -6,10 +6,9 @@
 //   node tools/combos.js [slower|original] [percent] [attacker,attacker] [victim,victim]
 //   node tools/combos.js chains ...   the longest string of hits it can find, to catch endless ones
 //
-// `slower` is the breakable stages' fighters at their default pace; `original` the 2D game's seven.
+// `slower` is the stages' default pace; `original` the other one.
 import { startGrabHold } from '../js/combat.js';
 import { CHARACTERS, ROSTER } from '../js/config.js';
-import { SITE_ROSTER } from '../js/demolition/match.js';
 import { pacedCharacter, paceOf } from '../js/demolition/pace.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
@@ -169,9 +168,8 @@ export function longest(options, { tries = 6, most = 30 } = {}) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const chains = process.argv[2] === 'chains';
   const [pace = 'slower', percent = '0', from, onto] = process.argv.slice(chains ? 3 : 2);
-  const roster = pace === 'original' ? ROSTER : SITE_ROSTER;
-  for (const attacker of from?.split(',') ?? roster) {
-    for (const victim of onto?.split(',') ?? roster) {
+  for (const attacker of from?.split(',') ?? ROSTER) {
+    for (const victim of onto?.split(',') ?? ROSTER) {
       const options = { pace, attacker, victim, percent: Number(percent) };
       if (chains) {
         const { chain, percent: end } = longest(options);

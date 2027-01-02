@@ -1,4 +1,4 @@
-// The title's two big pictures: one moment of a fight on each 3D stage, stopped, with the camera
+// The front page's two big pictures: one moment of a fight on each stage, stopped, with the camera
 // going round it. Each is a film of the game itself (assets/title/, made by tools/titlefilm.js) that
 // comes up over its own first picture once it can play, so the title doesn't wait for it. Which of
 // the two the pointer or the keyboard is on, and the little the pictures give as the pointer moves.
@@ -7,13 +7,11 @@
 const PUSH = [16, 9]; // px the pictures move, either way, as the pointer crosses the window
 const EASE = 0.07; // of what is left to go, each frame
 
-export function createTitle(menuEl) {
-  const title = menuEl.querySelector('.title');
+export function createTitle(title) {
   const stages = [...title.querySelectorAll('.stage')];
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const roomy = matchMedia('(min-width: 900px)'); // on a phone the still pictures will do
   const films = new Map();
-  let shown = false;
   let frame = 0;
   const to = [0, 0];
   const at = [0, 0];
@@ -38,7 +36,7 @@ export function createTitle(menuEl) {
   // (Back from a stage.)
   addEventListener('pageshow', () => {
     title.classList.remove('go');
-    if (shown) play();
+    play();
   });
 
   const moving = () => !calm.matches && roomy.matches && !navigator.connection?.saveData;
@@ -71,25 +69,15 @@ export function createTitle(menuEl) {
     }
     title.style.setProperty('--x', `${(-at[0] * PUSH[0]).toFixed(2)}px`);
     title.style.setProperty('--y', `${(-at[1] * PUSH[1]).toFixed(2)}px`);
-    if (shown && left > 0.002) frame = requestAnimationFrame(drift);
+    if (left > 0.002) frame = requestAnimationFrame(drift);
   }
-  menuEl.addEventListener('pointermove', (e) => {
+  title.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || calm.matches) return;
     to[0] = (e.clientX / innerWidth) * 2 - 1;
     to[1] = (e.clientY / innerHeight) * 2 - 1;
     frame ||= requestAnimationFrame(drift);
   });
 
-  for (const q of [calm, roomy]) q.addEventListener('change', () => shown && play());
-
-  return {
-    /** The title has come up, or gone. */
-    show(on) {
-      if (on === shown) return;
-      shown = on;
-      if (!on) return films.forEach((film) => film.pause());
-      delete title.dataset.lead;
-      play();
-    },
-  };
+  for (const q of [calm, roomy]) q.addEventListener('change', play);
+  play();
 }

@@ -1,5 +1,5 @@
-// The solids the supers need, on every 3D page: Napoleon's siege gun and the red-hot ball out of it
-// (empire3d.js, demolition/gear.js, render3d.js), the wave of juice Juice Boy lands in, and the Professor's
+// The solids the supers need: Napoleon's siege gun and the red-hot ball out of it
+// (empire3d.js, demolition/gear.js), the wave of juice Juice Boy lands in, and the Professor's
 // box (professorprops.js). World units, x the way it faces, y up, z toward the camera; the box in his
 // model's. Cosmetic: they only read the game.
 import { GADGETS, PROJECTILES } from './config.js';

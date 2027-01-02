@@ -1,4 +1,4 @@
-// Gamepads (the browser Gamepad API). Polled once per animation frame by main.js: each connected
+// Gamepads (the browser Gamepad API). Polled once per step by demolition/main.js: each connected
 // pad, in the order the browser lists them, drives one player's InputState (pad 1 → P1, pad 2 →
 // P2, ...) through the same `set(source, action, held)` as the keyboard and touch controls, so the
 // simulation can't tell them apart. Standard mapping (Xbox names; PlayStation and Switch pads in

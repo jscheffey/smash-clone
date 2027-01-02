@@ -1,15 +1,22 @@
 # The Demolition Site
 
-`demolition.html` is a page of its own, one of the two that lead the title screen: a 3D match, four fighters (or a duel) of Chud,
-Juice Boy, the Slugger, Napoleon and the Professor, on a construction site that breaks apart, offline or online. Nothing else loads it: the game, `?render=3d` and the main game's online play are unchanged.
+`demolition.html`, one of the two pages people play on (the other is the Airport's, [airport.md](airport.md), and runs on the same
+code): a 3D match, four fighters (or a duel) of Chud, Juice Boy, the Slugger, Napoleon and the Professor, on a construction site that
+breaks apart, offline or online.
+
 ## Running it
 
 `python3 -m http.server 8000`, then http://localhost:8000/demolition.html. Flags: `?mode=chud|kettle|slugger|napoleon|professor|2p|watch|practice`
 (skip the menu; `&who=slugger` for practice), `?pace=slower|original` (slower otherwise), `?fighters=2` (a duel; four otherwise), `?cpu=easy|normal|hard`, `?quality=high|medium|low` (otherwise it finds
-its own: see Smooth running), `?seed=N` (the CPU's seed), `?mute`,
+its own: see Smooth running), `?seed=N` (the CPU's seed), `?mute`, `?rumble=0` (a controller that keeps still),
 `?touch=1`, `?fps=1` (frame-rate readout; also the ` key and a menu button), `?online=1` (the room screen), `?room=CODE` (a friend's
-room), `?server=…` and `?rtc=0` as for the main game. For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
-It needs WebGL 2 and no fallback: without it the page says it couldn't start.
+room), `?server=…` and `?rtc=0` ([online.md](online.md)). For screenshots: `__demo.loop.stop()`, then `__demo.advance(frames)` and `__demo.draw()`.
+
+**When it can't run.** It needs WebGL 2, and there is nothing plainer to go on in. So whatever goes wrong, the page says what and
+what helps (`TROUBLE`, js/trouble.js), with a way to try again and one back to the front page: no 3D graphics, a file that didn't come
+(the models are asked for twice), graphics that the browser takes away in the middle of a fight, anything else in the browser's own
+words. When even the plainest picture is too slow to play (`Steady.hopeless`), the menu has a line about it; nothing interrupts the
+fight. The few words for when not even the page's own script arrives are in the page. tests/trouble.test.js.
 
 ## The front page
 
@@ -29,16 +36,13 @@ The first 12 s of a match show the keys (`keyHelp`). The results give each fight
 damage dealt and pieces broken (`Placings`, placings.js, pure: read off the events after each step), with
 the HUD out of the way and the winner framed above them.
 
-(style.css has rules for `#menu`, `#results` and `#hint` of the main game: the page's own have to outrank
-them. The old front page was dark because one of them won.)
-
 ## Two paces
 
 John found the site too chaotic to get a feel for the fighters and moves (2026-12-24), so there are
-two paces to compare: **Slower** (the default) and **Original**, the main game's. The menu has the
+two paces to compare: **Slower** (the default) and **Original**, which is config.js's numbers as they stand. The menu has the
 switch, the results screen and the P key play the same match again at the other one, and online the
 host picks it in the room. Everything that differs is data in `PACES.slower` (`pace.js`, pure);
-config.js and the regular game are not touched, and Original plays frame for frame as it did before
+config.js is not touched, and Original plays frame for frame as it did before
 the switch (checked over 40 CPU matches), bar the fix to climbing CPUs noted under "Down below".
 
 - **Moves** (`moves`, by `retimeMove` in js/retime.js): the strongs wind up ×1.5 and recover ×1.3,
@@ -87,7 +91,7 @@ PRACTICE on the menu: one fighter and a dummy, for getting the feel of each figh
 ## Four fighters
 
 The default. CPUs fill the places nobody plays (`MODES` in main.js: a `lineup` for `Game`); the
-characters (`SITE_ROSTER`, match.js: every one with a model) take turns: the opponents move along by one
+characters (`ROSTER`, config.js) take turns: the opponents move along by one
 each match, so that everybody gets met; a second of the same wears the other colours, and ring and tag colour say whose slot is whose.
 Each fighter's swings wear the site 2 / fighters as hard, so the floor lasts about as long as in a
 duel (median over 40 CPU matches: 55 s against 50 s, about 6 of 7 slabs standing at 30 s). The
@@ -96,17 +100,17 @@ room under the fighters (`CROWD`, framing.js).
 
 ## Online
 
-PLAY ONLINE on the menu makes a room or joins one; `demolition.html?room=CODE` is the link. It is
-the main game's online play (the same room server, `OnlineSession` and rollback; see
-[online.md](online.md)) with this page's stage, or the other one when the host changes it (names, wins and
-stage changes: "An evening in one room" there): up to four people, each any of the five,
+PLAY ONLINE on the menu makes a room or joins one; `demolition.html?room=CODE` is the link. The room
+server, `OnlineSession` and the rollback are in [online.md](online.md) and [netplay.md](netplay.md). A match is on this page's
+stage, or the other one when the host changes it (names, wins and
+stage changes: "An evening in one room" in online.md): up to four people, each any of the five,
 and the host fills the empty places with CPUs (or leaves them empty), sets the CPU level and the pace and presses Start.
 Someone who drops is taken over by a CPU. No restart, slow motion or half-speed knockout online:
 everyone keeps the same pace. Esc (or the touch menu button) leaves the room.
 
-- `match.js` (pure) builds the game from the host's `start` message (`onlineSiteGame`), lists the
-  characters with a model (`SITE_ROSTER`) and stamps the build (`SITE_BUILD`), which goes into the room's (`ROOM_BUILD`, venues.js),
-  so this page only pairs with the same version of the breakable stages, never with the main game. **Bump `SITE_PROTOCOL` when the
+- `match.js` (pure) builds the game from the host's `start` message (`onlineSiteGame`) and stamps the
+  build (`SITE_BUILD`), which goes into the room's (`ROOM_BUILD`, venues.js),
+  so this page only pairs with the same version of the game. **Bump `SITE_PROTOCOL` when the
   site's rules change in code**; changes to `HERE` (what is different about a fighter here: the Slugger is lighter), `SITE`, `PROPS`, `CARRY`, `FETCH`, `BALL`, `CONTROLS`, `JIB`, `RULES`, `PACES` or the game's numbers
   change the stamp by themselves.
 - `online.js` is the room screen and the connections. The destruction is simulation state
@@ -134,7 +138,7 @@ platforms and ledges from it, and `snapshot.restore` calls it, so it rolls back.
 
 The base under it all never breaks. **Wear:** what fighters do to the floor and walls counts ×0.4 at
 the start, rising to ×1.0 by 45 s (`SITE.wear`), so the floor mostly lasts until the finale. Matches
-are the main game's 2 lives and 48 s squeeze; CPU matches run about 51 s (60 measured: 6.8 of 7
+are 2 lives, with the squeeze from 48 s; CPU matches run about 51 s (60 measured: 6.8 of 7
 slabs left at 15 s, 6 at 30 s, 1 at 45 s).
 
 **Down below:** a fighter under the deck gets back through a hole, round the ends, or by hitting a
@@ -167,8 +171,7 @@ keeps a share of its speed each time (`keep`); the chain cuts the scaffold board
 Faster than `hitSpeed` it launches fighters the way it is going and knocks them limp; slower, it
 only shoves them aside. The times are the original pace's; either pace's ball can also be called
 (next section). The CPU walks out of its half when the horn goes and shields a late one,
-about two times in three. `crane.js` draws it (the chain's bow and shudder are cosmetic). The
-Construction Site's ball (hazards.js) is a different, simpler one and is unchanged.
+about two times in three. `crane.js` draws it (the chain's bow and shudder are cosmetic).
 
 ## The crane's controls (js/demolition/controls.js, pure; numbers in `CONTROLS`)
 
@@ -297,7 +300,7 @@ time limp 11.8 → 12.3%; at the Airport 0.1 → 3.5, 78 → 81 s, 8.5 → 8.8%.
 The limp rule, and putting fighters right after a floor has gone, are in `bodies.js` (pure, `LIMP`),
 which any breakable stage can use.
 
-Engine hooks, all inert elsewhere: `Fighter.smashes/smashThrough` (surfaces with `smash`),
+Engine hooks, all inert on a plain stage: `Fighter.smashes/smashThrough` (surfaces with `smash`),
 `stage.createState/sync/step`, `stage.inputs` (game.js), `stage.groundFor/adjustCpu` (cpu.js), `fighter.burden`.
 
 ## Reports to copy (js/demolition/report.js, pure; reports.js its buttons and box)
@@ -326,7 +329,7 @@ subclasses say what the floors and the shows are (`floorOf`, `shows`).
 chain, trolley and the falling jib · `pendant.js` the crane's controls · `cabin.js` the toilet · `world.js` scenery and lights ·
 `city.js` the sky and the city · `blocks.js` the streets, houses and yards round the site · `daylight.js` the evening's colours, by the match clock (pure) · `storm.js` how strong the storm is, likewise (pure) · `rain.js` the rain, spray and lightning · `pieces.js` breakable meshes and how they split · `debris.js` rubble in Rapier
 (js/vendor/rapier.mjs) · `lumps.js` what can be picked up · `heaves.js` how it is lifted and thrown · `../ragdoll3.js` verlet floppy body driving the skinned model, run by `../grapple3d.js` (held or thrown; `reeling.js` when struck) · `alive.js` what they notice · `../flow.js` one pose into the next · `../stride.js` running without skating ·
-`blows.js` what a landed blow does to the picture, `scuffs.js` when feet dig in (both pure) · `fighters.js` the models (model3d.js, as ?render=3d) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` sparks, smoke, fire and the lamps they light · `films.js` (pure), `footage.js`, `smoke.js`, `fire.js` the film of simulated fire and smoke: what is where, loading it, puffs, and blasts · `scorch.js` soot on the floor · `air.js` the haze · `post.js` contact
+`blows.js` what a landed blow does to the picture, `scuffs.js` when feet dig in (both pure) · `fighters.js` the models (model3d.js, [presentation.md](presentation.md)) · `standout.js` keeping them easy to see · `gear.js` shots, and the hat, cannon, holes and bubble · `swings.js` the trails attacks leave · `particles.js` sparks, smoke, fire and the lamps they light · `films.js` (pure), `footage.js`, `smoke.js`, `fire.js` the film of simulated fire and smoke: what is where, loading it, puffs, and blasts · `scorch.js` soot on the floor · `air.js` the haze · `post.js` contact
 shadows, reflections, light shafts, haze, bloom, distance blur, tone mapping, shockwaves, hot air · `hud.js` (no words pop up in a fight) · `portraits.js` faces for it · `audio.js` ·
 `textures.js` every surface painted on canvases · `sway.js` the hung things' give · `geo.js` ·
 `warm.js` and `steady.js` smooth running · `loading.js` the loading screen.
@@ -341,7 +344,7 @@ own fighter who is away, everybody stays in, so they can see the way back. The b
 jib pull less with a crowd in; the falling jib gets the whole pull. Over 20 CPU matches of four with a
 person's fighter in the first place: the shot is over 1000 wu wide 34 → 14% of the time, the median
 870 → 770 wu, the others are off screen 0.5 → 5% of the time (median 0.6 s), the person's own 0.5%
-as before. It has weight (`glide`, `GLIDE`): it gets up to speed and slows down, where the main game's
+as before. It has weight (`glide`, `GLIDE`): it gets up to speed and slows down, where a plain follower (`stepShot`, js/camera3d.js)
 sets off at full speed whenever what it frames changes at once, and pulls back 5% of the picture a step at most. Over 14 matches: sudden changes of more
 than 1% of the picture 12 → 3 a minute, the worst 12 → 4%, the person's own fighter off screen 0.6 → 0.7%.
 
@@ -374,7 +377,7 @@ is off the screen, or down behind a crowd's row of cards, has a badge with their
 pointing at them. The keys are shown along the bottom, never over the fight: 12 s for the first four
 matches on a machine, then 6 s (`remind`, main.js), and only the page's own keys when watching.
 
-**Attack trails** (`Swings`, swings.js; the regular 3D game keeps its own, fx3d.js): `HITS_WITH` says
+**Attack trails** (`Swings`, swings.js): `HITS_WITH` says
 what each move hits with (a fist, a knee, the head, the bat, the whole body), so a new move needs a line
 there. In each step of a swing the model is posed four times and the tip's path kept, so a fist that
 crosses the screen in a step still leaves its true curve at any refresh rate; the samples hold still
@@ -410,7 +413,7 @@ Napoleon's boots: a golden horseshoe, and more of them flying. The Professor's h
 painted on canvases in bursts.js, kept off the faces, and drawn by Particles' own sheets.
 
 **The finish:** as a blow lands on somebody's last life, `findFinisher` (view.js) flies a copy of
-them (`koForecast`, render.js). If they will not come back, the page steps the fight at a third of
+them (`koForecast`, blows.js). If they will not come back, the page steps the fight at a third of
 the speed while they fly, the camera closes on them and stays level (`FLY`, view.js: it aims ahead of their flight and may look past the stage's edges), names and arrows go, black bars slide in, the light drops, a low
 sting plays, and the hit flash is cut short (held that long it looked washed out). The knockout itself then plays at half speed for a second. Only the page's step
 loop is slowed; the simulation is untouched.
@@ -485,7 +488,7 @@ or puddles behind it go dull.
 **Depth passes** (`Post.look`): contact shadows (`occlusion`), reflections (`mirror`) at half size,
 light shafts (`sunlit`, `smear`) at a quarter, and the haze. The city out of focus: `behind` keeps only what is far behind the
 fight, `lensed` blurs it over a disc, so nothing in focus runs into the blur (it used to put a pale halo round every head).
-Read the depth only in the middle of its dots (`mid`): `occlusion` used to look anywhere, and put stripes of shade across whatever is seen at a slant. `QUALITY` in view.js: all of it on high, fewer samples on
+Read the depth only in the middle of its dots (`mid`): `occlusion` used to look anywhere, and put stripes of shade across whatever is seen at a slant. `detail` in `STEPS` (steady.js): all of it on high, fewer samples on
 medium (the start on phones), none on low.
 
 **The haze** (air.js, `Post.breathe`): each line of sight is followed through a slab behind the fight (`slab`), and at 12 or
@@ -529,8 +532,8 @@ stands on them (more at that end), bounce under a hard landing, and swing when s
 blast. It is drawing only: collision stays level and still, and riders (and their rings) are drawn
 moved by the same amount, at most 13 wu down and 24 wu across.
 
-**Napoleon and the Professor:** their hat, cannon, holes, bubble and shots are the solids of ?render=3d
-(empire3d.js, professor3d.js), run by `Gear` (gear.js). It builds and draws every kind once with the page, so that
+**Napoleon and the Professor:** their hat, cannon, holes, bubble and shots are built by js/empire3d.js and
+js/professor3d.js, and run by `Gear` (gear.js). It builds and draws every kind once with the page, so that
 the first cannon doesn't make the picture hitch, and adds no lights. See-through materials go through
 `keepAlpha`: the picture's alpha marks the wet floor (post.js), so they must leave it alone. A new prop
 in a fighter's hand that hits needs a line in `HELD` (swings.js). The hat and the cannon fall with the
@@ -601,7 +604,7 @@ struck, not just the limp (four hits in five launch slower than that and used a 
   feet; on the floor, feet under them first, then up. Faster if they are already doing something.
 - The body is pulled toward the joints of the animation (`goal`, read as each frame is drawn), which
   is told they are standing or falling meanwhile (`composed`). It is the grab body with `loose` and
-  `carry` replaced; `?render=3d` keeps the old tumble.
+  `carry` replaced.
 
 Over four CPU matches: about 60 hits each, 13 steps from stirring to upright (26 at most), and the
 hips never further than 45 wu from the fighter the simulation has.
@@ -640,7 +643,7 @@ It stands aside at once for an attack, a hold, a ledge or the floppy body. A sta
 watching in its view's `alarms(st)` (the Airport adds its buggy). In three CPU matches: 9 to 17 ducks,
 9 or 10 long falls and 3 to 6 teeters each.
 
-**One pose into the next** (js/flow.js, numbers in `FLOW`; drawing only; `?render=3d` has it too). A fighter facing left is drawn as
+**One pose into the next** (js/flow.js, numbers in `FLOW`; drawing only). A fighter facing left is drawn as
 a mirror image, so turning round was a cut: hands and head jumped up to half a body's height in a step.
 So was a somersault cut short, legs that start to hang, and a strike in the air.
 
@@ -726,6 +729,5 @@ page's own work and the size of the picture.
 
 ## Not checked or not built
 
-Frame rate on real hardware and phones (only software rendering here). Safari. Pip and the
-Looksmaxxer (no 3D models). Items, mutators, the instant replay. Online has only been played
+Frame rate on real hardware and phones (only software rendering here). Safari. Online has only been played
 between headless browsers against a local room server (direct and relayed), not between homes.
