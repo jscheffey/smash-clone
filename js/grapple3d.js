@@ -1,4 +1,4 @@
-// The bodies in a grab, for both 3D pages (render3d.js and js/demolition/fighters.js). Whoever is held
+// The bodies in a grab (demolition/fighters.js draws them). Whoever is held
 // is a real floppy body (ragdoll3.js): the end that is held goes where the throw takes it and the rest
 // trails, swings and flops after it, all the way through the release. The holder's hands reach for
 // places on that body wherever it has got to, and somebody held on their feet claws at the arms that

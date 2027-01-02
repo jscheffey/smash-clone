@@ -1,30 +1,73 @@
-// Where the ?render=3d camera sits (pure: no DOM, no Three.js). It frames the fighters the way the
-// 2D camera does (frameFighters in render.js) but closer, so the models read at a decent size, and
-// may look a little past the stage's 2D camera box so that pulling in never costs sight of anyone.
-// Also where to point at whatever is off the screen. Cosmetic: the simulation never reads this.
-
-import { CAMERA, clampShot, frameFighters, fullView } from './render.js';
+// Where the camera sits (pure: no DOM, no Three.js): the shot that frames the fighters, how it gets there, and where
+// that puts the camera. Cosmetic: the simulation never reads this. What the breakable stages frame, and when, is
+// demolition/framing.js's.
 
 export const CAMERA3D = {
   fov: 40, // vertical, degrees
   tilt: 0.1, // the camera sits this share of its distance above the point it looks at
-  minWidth: 560, // closest: this much of the world across the screen (2D: CAMERA.minWidth, 760)
+  minWidth: 560, // closest: this much of the world across the screen
   padX: 150, // room kept beside the outermost fighters
   padTop: 110, // above the highest head
   padBottom: 90, // below the lowest feet
-  punchWidth: 360, // the match-winning hit's zoom (2D: PUNCH.width, 440)
-  // How far past the stage's camera box the 3D camera may look, for fighters at its edges.
+  punchWidth: 360, // the match-winning hit's zoom
+  // How far past the stage's camera box it may look, for fighters at its edges.
   grow: { side: 120, top: 100, bottom: 80 },
-  // Easing per simulation step, the same as the 2D camera's.
-  follow: CAMERA.follow,
-  zoomIn: CAMERA.zoomIn,
-  zoomOut: CAMERA.zoomOut,
+  // The share of the gap closed per simulation step (zooming out is quicker, so a launch stays in shot).
+  follow: 0.1,
+  zoomIn: 0.045,
+  zoomOut: 0.16,
 };
 
 const lerp = (a, b, t) => a + (b - a) * t;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-/** The widest the 3D camera may show of `stage` on a screen of this aspect (sim coordinates). */
+/** The world rectangle that fitting `box` into a w × h screen shows (wider screens see more). */
+export function fullView(box, w, h) {
+  const s = Math.min(w / (box.right - box.left), h / (box.bottom - box.top));
+  const cx = (box.left + box.right) / 2;
+  const cy = (box.top + box.bottom) / 2;
+  return { left: cx - w / s / 2, right: cx + w / s / 2, top: cy - h / s / 2, bottom: cy + h / s / 2 };
+}
+
+/** How far up the camera goes along with somebody who is `aloft` (Juice Boy's super), wu. */
+export const ALOFT = -150;
+
+/**
+ * Where the camera wants to be: { x, y, w } (centre and view width, wu) for a w/h `aspect` screen,
+ * framing `fighters` (those not out) inside `view` (view3d), at least `cam.minWidth` wide, with the room that
+ * `cam` keeps around them (demolition/framing.js passes its own).
+ */
+export function frameFighters(fighters, view, aspect, heightOf = () => 80, cam = CAMERA3D) {
+  const maxW = view.right - view.left;
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (const f of fighters) {
+    if (f.out) continue;
+    // Someone flying off is followed to the edge of the view, no further; and Juice Boy, on his way up out
+    // of the picture, hardly at all: it stays with the floor that he is about to land on.
+    const x = Math.max(view.left, Math.min(view.right, f.x));
+    const y = Math.max(f.aloft ? ALOFT : view.top, Math.min(view.bottom, f.y));
+    left = Math.min(left, x - cam.padX);
+    right = Math.max(right, x + cam.padX);
+    top = Math.min(top, y - heightOf(f) - cam.padTop);
+    bottom = Math.max(bottom, y + cam.padBottom);
+  }
+  if (left === Infinity) return clampShot({ x: (view.left + view.right) / 2, y: (view.top + view.bottom) / 2, w: maxW }, view, aspect);
+  const w = Math.min(maxW, Math.max(cam.minWidth, right - left, (bottom - top) * aspect));
+  return clampShot({ x: (left + right) / 2, y: (top + bottom) / 2, w }, view, aspect);
+}
+
+/** Keep a shot { x, y, w } inside `view`: no wider than it, and not past any of its edges. */
+export function clampShot(shot, view, aspect) {
+  const w = Math.min(shot.w, view.right - view.left, (view.bottom - view.top) * aspect);
+  const h = w / aspect;
+  const x = Math.max(view.left + w / 2, Math.min(view.right - w / 2, shot.x));
+  const y = Math.max(view.top + h / 2, Math.min(view.bottom - h / 2, shot.y));
+  return { x, y, w };
+}
+
+/** The widest the camera may show of `stage` on a screen of this aspect (sim coordinates). */
 export function view3d(stage, aspect) {
   const b = stage.camera;
   const g = CAMERA3D.grow;
@@ -33,17 +76,8 @@ export function view3d(stage, aspect) {
 }
 
 /**
- * The shot the camera heads for: { x, y, w }, the centre and width (wu) of what is on screen at the
- * fighters' depth. `follow` false (?camera=0) shows the whole view.
- */
-export function shot3d(fighters, view, aspect, heightOf, follow = true) {
-  if (!follow) return clampShot({ x: (view.left + view.right) / 2, y: (view.top + view.bottom) / 2, w: Infinity }, view, aspect);
-  return frameFighters(fighters, view, aspect, heightOf, CAMERA3D);
-}
-
-/**
  * One simulation step of the camera from `shot` toward `target` (zooming out is the quicker).
- * `snap` (the punch-in, PUNCH.snap) closes that share of the gap in every direction instead.
+ * `snap` (the punch-in) closes that share of the gap in every direction instead.
  */
 export function stepShot(shot, target, view, aspect, snap = 0) {
   const zoom = snap || (target.w > shot.w ? CAMERA3D.zoomOut : CAMERA3D.zoomIn);
@@ -69,18 +103,4 @@ export function cameraPose(shot, aspect) {
   const lift = (z * (Math.tan(half + pitch) - Math.tan(half - pitch) - 2 * CAMERA3D.tilt)) / 2;
   const y = -shot.y + lift;
   return { position: [shot.x, y + z * CAMERA3D.tilt, z], target: [shot.x, y, 0] };
-}
-
-/**
- * Where to point at something whose screen box (CSS px) is `box`: { x, y, angle } at the edge of a
- * width × height screen, or null while any of it is on screen. `bottom` keeps markers above the
- * damage cards and `top` below the banner in the corner.
- */
-export function edgeMarker(box, width, height, margin = 22, bottom = margin, top = margin) {
-  if (box.right >= 0 && box.left <= width && box.bottom >= 0 && box.top <= height) return null;
-  const cx = (box.left + box.right) / 2;
-  const cy = (box.top + box.bottom) / 2;
-  const x = clamp(cx, margin, width - margin);
-  const y = clamp(cy, top, height - bottom);
-  return { x, y, angle: Math.atan2(cy - y, cx - x) };
 }

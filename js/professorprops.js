@@ -1,4 +1,4 @@
-// What the Professor's skinned mesh can't do (?render=3d only): both fists brought to where the poses say,
+// What the Professor's skinned mesh can't do: both fists brought to where the poses say,
 // what he fights with (erasers, a pendulum, a light bulb, moons, a violin and its bow, papers, chalk,
 // a pile of books and a box that ticks) and his hair, which has a joint of its own and grows and crackles as it charges.
 // In model units, unless it says otherwise. Cosmetic: it only reads the fighter.
@@ -152,7 +152,7 @@ export class ProfessorProps extends HandReach {
     }
     solid(new THREE.SphereGeometry(0.17, 24, 18), brass, this.bobOn, [0, -CHAIN, 0]);
     solid(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 12), brass, this.bobOn, [0, -CHAIN + 0.18, 0]);
-    this.bob = new THREE.Object3D(); // for the smear trail (fx3d.js)
+    this.bob = new THREE.Object3D(); // for the trail behind it (demolition/swings.js)
     this.bob.position.y = -CHAIN;
     this.bobOn.add(this.bob);
 
@@ -415,7 +415,7 @@ export class ProfessorProps extends HandReach {
     this.sealed.pose({ width, grown, beat: held > 0 ? 1 - since / 8 : 0, open, t });
   }
 
-  /** Limb tips the smear trail should follow besides hands and feet (fx3d.js): the bow's and the bob. */
+  /** What a trail should follow besides hands and feet (demolition/swings.js): the bow's tip and the bob. */
   smears() {
     if (this.held.bow[0].g.visible) return [[this.model.bones.upperArmR, this.tip]];
     return this.bobOn.visible ? [[this.model.bones.upperArmR, this.bob]] : [];

@@ -1,54 +1,44 @@
 # Platform Fighter (working title)
 
-A browser platform fighter in plain JavaScript and Canvas: no build step, no dependencies.
+A slapstick fighting game for up to four, in the browser: big launches, floppy bodies, and two stages that come apart while
+you fight on them. Plain JavaScript modules, drawn in 3D with WebGL 2. No build step, and nothing to install.
 
-**Milestone 1:** one fighter on a stage with a solid main platform and two pass-through platforms.
-Run, short and full hop, double jump, drop through platforms and a placeholder jab, on a fixed
-60 Hz simulation, with keyboard and on-screen touch controls.
+**Play: https://jscheffey.github.io/smash-clone/** (GitHub Pages, deployed from `main`)
 
-**Milestone 2:** combat core.
-- Data-driven moves (a jab and a neutral aerial), with hitboxes and hurtboxes.
-- Damage percent, knockback that grows with percent, hitstun and hit-pause.
-- A training dummy that shows its percent and respawns at the centre when knocked off the stage.
-- A view of the hitboxes and hurtboxes.
+- **Two stages.** At the Demolition Site the building comes down around you, with a wrecking ball, fuel drums and a storm that moves in as
+  night falls. At the Airport there is an engine that swallows people, and the jet leaves at sunrise, with or without you.
+- **Five fighters:** Chud, Juice Boy, the Slugger, Napoleon and the Professor. Each has one super a life.
+- **Against** CPUs, each other on one keyboard or with controllers, or up to four people in different homes, by a link.
+- **Practice** shows every move with the keys for it.
 
-**CPU opponent:** a rule-based CPU fighter that chases you, climbs and drops through platforms,
-jabs and hops in with aerials, and recovers when knocked off. Add `?cpu=0` to the URL for the
-training dummy instead.
-
-Play: https://jscheffey.github.io/smash-clone/ (GitHub Pages, deployed from `main`).
+It needs a browser with WebGL 2 (a current Chrome, Edge, Firefox or Safari) and graphics acceleration turned on.
 
 ## Controls
 
-| Action | Keyboard | Touch (landscape) |
-| --- | --- | --- |
-| Run | A / D or ← / → | ◀ ▶ |
-| Jump: tap for a short hop, hold for a full hop, press again in the air to double jump | Space | JUMP |
-| Aim up | W or ↑ | ▲ |
-| Duck, for as long as it is held; on a platform a press drops through it | S or ↓ | ▼ |
-| Attack | J or X | ATTACK |
-| Special | L or C | SPECIAL |
-| Super: once a life, for the five fighters who have one ([docs/supers.md](docs/supers.md)) | I or V, or attack and special together | ★ |
-| Shield; with a direction a roll, with attack a grab | K or Z | SHIELD |
-| Show hitboxes (red) and hurtboxes (blue) | H | small button, top right |
-| Debug overlay | ` (backquote) | add `?debug` to the URL |
+| Action | Keyboard | Controller | Touch (landscape) |
+| --- | --- | --- | --- |
+| Run | A / D or ← / → | stick or d-pad | ◀ ▶ |
+| Jump: tap for a short hop, hold for a full hop, press again in the air to double jump | Space | X or Y | JUMP |
+| Aim up | W or ↑ | up | ▲ |
+| Duck, for as long as it is held; on a platform a press drops through it | S or ↓ | down | ▼ |
+| Attack | J or X | A | ATTACK |
+| Special | L or C | B | SPECIAL |
+| Super, once a life ([docs/supers.md](docs/supers.md)) | I or V, or attack and special together | right stick pressed in | ★ |
+| Shield; with a direction a roll, with attack a grab | K or Z | any shoulder button | SHIELD |
+| Back to the menu | Esc | Start | ☰ |
 
-On a phone, play in landscape. Add to Home Screen runs it full screen.
+M turns the sound on and off, N just the music. Two on one keyboard have keys of their own, which are on the screen as a match starts
+([docs/input.md](docs/input.md)). On a phone, play in landscape; Add to Home Screen runs it full screen.
 
 ## Develop
 
 ```sh
 python3 -m http.server 8000   # then open http://localhost:8000
-npm test                      # simulation and combat tests (Node 20+, no install step)
+npm test                      # the tests (Node 20+, no install step)
 ```
 
-URL flags:
-- `?touch=1` shows the touch controls on a desktop.
-- `?boxes` starts with the hitboxes and hurtboxes shown.
-- `?debug` opens the debug overlay.
-
-Moves and combat rules are plain numbers in `js/config.js` (`MOVES`, `COMBAT`). See
-[CLAUDE.md](CLAUDE.md) and [docs/](docs/) for the architecture and conventions.
+Moves and rules are plain numbers in `js/config.js` and the stages' own files. See [CLAUDE.md](CLAUDE.md) and [docs/](docs/) for how it all
+fits together; URL flags, tests and tools are in [docs/dev.md](docs/dev.md).
 
 ## Credits
 

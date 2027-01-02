@@ -4,15 +4,16 @@
 // past the edge, alone on another floor) stops pulling the shot wide and gets a badge at the edge
 // of the screen until they are back. Never anyone standing on the floor where the fight is, and
 // never the person at the keyboard: their own fighter is always in the picture.
-import { CAMERA3D } from '../camera3d.js';
-import { ALOFT, clampShot, frameFighters, heightOf } from '../render.js';
+import { ALOFT, CAMERA3D, clampShot, frameFighters } from '../camera3d.js';
+import { layoutOf } from '../figure.js';
 import { BALL } from './ball.js';
 import { JIB, jibPoint } from './jib.js';
 import { SITE } from './site.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const heightOf = (f) => (f.kind === 'dummy' ? 78 : layoutOf(f).drawnHeight);
 
-// Tighter than ?render=3d's framing, so that the fighters stay a readable size with all this going on.
+// Tighter than camera3d.js's own, so that the fighters stay a readable size with all this going on.
 const DUEL = { ...CAMERA3D, padX: 120, padTop: 70, padBottom: 70 };
 // With three or four: tighter at the sides, and more below so nobody stands behind the cards.
 const CROWD = { ...DUEL, padX: 90, padTop: 55, padBottom: 115 };

@@ -1,17 +1,18 @@
-// Match length, measured headless: `node tools/matchlength.js [matches] [firstSeed] [p1 p2 | roster] [stage]`.
-// Runs CPU-vs-CPU matches (new Game({ players: 0 })) under the page's MATCH rules, each with its
-// own seed, and prints how long they last and at what percent the KOs happen. The CPU is only a
-// proxy for people, but it shows whether the stock count, knockback and overtime squeeze give
-// short matches. Two character names pick the fighters (default brawler vs brawler); `roster`
-// runs every pairing of ROSTER and sums them up. A stage key last (`construction`) plays there
-// (default `arena`). Not loaded by the page.
+// Match length, measured headless: `node tools/matchlength.js [matches] [firstSeed] [p1 p2 | roster] [site|airport|plain]`.
+// Runs CPU-vs-CPU matches, one on one, each with its own seed, and prints how long they last and at
+// what percent the KOs happen. The CPU is only a proxy for people, but it shows whether the stock
+// count, knockback and overtime squeeze give short matches. Two character names pick the fighters
+// (default brawler vs brawler); `roster` runs every pairing of ROSTER and sums them up. The place comes
+// last: the Demolition Site (the default) or the Airport at their slower pace, or the bare stage the
+// tests use. Not loaded by the page.
+import { airportGame } from '../js/airport/match.js';
 import { MATCH, ROSTER } from '../js/config.js';
+import { siteGame } from '../js/demolition/match.js';
 import { Game } from '../js/game.js';
-import { STAGES } from '../js/stage.js';
 
-// A trailing stage key picks the stage; the rest of the arguments are as before.
+const STAGES = { site: siteGame, airport: airportGame, plain: null };
 const cli = process.argv.slice(2);
-const stage = STAGES[cli[cli.length - 1]] && cli.length > 0 ? cli.pop() : 'arena';
+const stage = Object.hasOwn(STAGES, cli.at(-1) ?? '') ? cli.pop() : 'site';
 
 /** Options for a Game that plays by the page's match rules. */
 export function matchOptions(match = MATCH) {
@@ -26,12 +27,18 @@ export function matchOptions(match = MATCH) {
   };
 }
 
+/** That match on one of STAGES. */
+function build(stage, seed, match, { characters = ['brawler', 'brawler'], ...extra }) {
+  if (!STAGES[stage]) return new Game({ players: 0, cpuSeed: seed, characters, ...matchOptions(match), ...extra });
+  return STAGES[stage]({ lineup: characters.map((character) => ({ kind: 'cpu', character })), seed, pace: 'slower', ...extra });
+}
+
 /**
  * One CPU-vs-CPU match. Returns { seconds (from GO to the last KO, or the cap), frames, kos:
  * [{ percent, frame, squeezed }], winner, finished }.
  */
-export function playMatch(seed, { capFrames = 60 * 300, match = MATCH, ...extra } = {}) {
-  const game = new Game({ players: 0, cpuSeed: seed, ...matchOptions(match), ...extra });
+export function playMatch(seed, { capFrames = 60 * 300, match = MATCH, stage = 'plain', ...extra } = {}) {
+  const game = build(stage, seed, match, extra);
   const kos = [];
   const lastPercent = new Map(game.fighters.map((f) => [f.id, 0]));
   while (game.phase !== 'over' && game.frame < capFrames + (match.countdownFrames ?? 0)) {
@@ -82,7 +89,7 @@ if (import.meta.url === `file://${process.argv[1]}` && cli[2] === 'roster') {
       kos += m.kos;
       overtimeKos += m.squeezedKos;
       const f = (v) => v.toFixed(1);
-      console.log(`${`${ROSTER[i]} v ${ROSTER[j]}`.padEnd(18)} mean ${f(m.mean)}  median ${f(m.median)}  max ${f(m.max)}  KO% median ${m.koPercent.median}  overtime KOs ${m.squeezedKos}/${m.kos}`);
+      console.log(`${`${ROSTER[i]} v ${ROSTER[j]}`.padEnd(18)} mean ${f(m.mean)}  median ${f(m.median)}  max ${f(m.max)}  KO% median ${f(m.koPercent.median)}  overtime KOs ${m.squeezedKos}/${m.kos}`);
     }
   }
   all.sort((a, b) => a - b);

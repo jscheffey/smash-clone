@@ -168,7 +168,7 @@ async function cards(browser) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   await page.emulateMedia({ reducedMotion: 'reduce' }); // (the pictures, not the films)
   await page.goto(`${SITE}/index.html?mute`);
-  await page.addStyleTag({ content: '.title { --bar: 0px; } .title-bar, .stage-name { display: none !important; } #menu .logo { top: 8vh; }' });
+  await page.addStyleTag({ content: '.title { --bar: 0px; } .title-bar, .stage-name { display: none !important; } .logo { top: 8vh; }' });
   await page.waitForTimeout(800);
   await page.screenshot({ path: join(ASSETS, 'shots/preview.jpg'), type: 'jpeg', quality: 84 });
 }

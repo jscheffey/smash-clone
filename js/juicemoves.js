@@ -1,4 +1,4 @@
-// Hand-set key poses for Juice Boy's 3D moves (anim3d.js plays them; ?render=3d only), in the same
+// Hand-set key poses for Juice Boy's 3D moves (anim3d.js plays them), in the same
 // format as chudmoves.js: each key is [phase, at, channels], placed on the move's own startup /
 // active / recovery. He is a heavy full jug, so he coils further, throws his whole weight into a hit,
 // over-swings and takes his time getting back. His belly spin turns him like a top and his flop is a

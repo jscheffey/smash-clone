@@ -1,6 +1,5 @@
 import { angleVector, boxRect, moveFrames, normaliseMoves, round6, staleMultiplier } from './combat.js';
 import { CHARACTERS, COMBAT, DEFAULT_CHARACTER, MECHANICS } from './config.js';
-import { surfaceTop } from './stage.js';
 
 const approach = (value, target, delta) =>
   value < target ? Math.min(value + delta, target) : Math.max(value - delta, target);
@@ -86,14 +85,12 @@ export class Fighter {
     moves = params?.moves,
     combat = COMBAT,
     mechanics = MECHANICS,
-    team = null,
   } = {}) {
     if (!params) throw new RangeError(`unknown character ${character}`);
     if (!moves) throw new RangeError(`character ${params.name ?? character} has no moves`);
     this.id = id; // unique in a game; hit bookkeeping stores ids, not references
     this.slot = slot; // index in game.fighters: player number - 1, picks the colours
     this.kind = kind; // which look the renderer draws: 'player', 'cpu' or 'dummy'
-    this.team = team; // fighters with the same non-null team don't hit or target each other (the Gauntlet's 2-v-1)
     this.p = params; // the character: stats, hurtbox, moveset (read-only, shared between fighters)
     this.moves = normaliseMoves(moves); // every move in one shape (combat.normaliseMove)
     this.combat = combat;
@@ -185,9 +182,6 @@ export class Fighter {
     // Wriggle free (the victim's escape): uses left this stock, and frames left of its intangibility.
     this.escapes = mechanics.escapesPerStock ?? 0;
     this.escapeInvuln = 0;
-    // Power-up (the glove item): frames left, and its launch multiplier for this fighter's hits.
-    this.powerFrames = 0;
-    this.powerMul = 1;
     // The Juice (a character with `juice`, its move with `juice`): frames left juiced, then
     // crashed, and uses left this stock.
     this.juiceFrames = 0;
@@ -200,8 +194,6 @@ export class Fighter {
     this.deploying = null;
     // Damage and launch multiplier of the slap that answers a countered hit.
     this.counterMul = 1;
-    // Mog's glow-up (a character with `glow`, its move with `glowup`): frames left glowing.
-    this.glowFrames = 0;
     // Juice Boy's jug (a character with `jug`): how full (0..jug.max), and frames it has been full.
     this.jug = 0;
     this.jugFull = 0;
@@ -222,11 +214,7 @@ export class Fighter {
     this.slowed = 0;
     this.warpLock = 0;
     this.floating = 0;
-    // Who hit it last and whether they were juiced then (a KO it causes gets an asterisk), and
-    // the KOs this fighter scored juiced.
-    this.lastHitBy = null;
-    this.lastHitJuiced = false;
-    this.asteriskKOs = 0;
+    this.lastHitBy = null; // who hit it last
     // Cosmetic only: read by the renderer, never by gameplay.
     this.runPhase = 0;
     this.landTimer = 0;
@@ -253,7 +241,7 @@ export class Fighter {
 
   placeOnGround(x, surface) {
     this.x = this.prevX = x;
-    this.y = this.prevY = surfaceTop(surface, x);
+    this.y = this.prevY = surface.top;
     this.vx = this.vy = 0;
     this.groundId = surface.id;
     this.airJumpsLeft = this.p.airJumps;
@@ -298,10 +286,8 @@ export class Fighter {
     this.flailDir.x = this.flailDir.y = 0;
     this.escapes = this.mech.escapesPerStock ?? 0;
     this.escapeInvuln = 0;
-    this.powerFrames = 0;
     this.juiceFrames = this.crashFrames = 0;
     this.juiceLeft = this.p.juice?.perStock ?? 0;
-    this.glowFrames = 0;
     this.hatOff = 0;
     this.deploying = null;
     this.jug = this.jugFull = 0;
@@ -311,7 +297,6 @@ export class Fighter {
     this.boxed = this.blast = this.undo = null;
     this.slowed = this.warpLock = this.floating = 0;
     this.lastHitBy = null;
-    this.lastHitJuiced = false;
     this.cooldowns = {};
     this.setState('air');
     this.respawnTimer = this.p.respawnBlinkFrames;
@@ -357,12 +342,10 @@ export class Fighter {
     this.flailDir.x = this.flailDir.y = 0;
     for (const id in this.cooldowns) if (--this.cooldowns[id] <= 0) delete this.cooldowns[id];
     if (this.escapeInvuln > 0) this.escapeInvuln--;
-    if (this.powerFrames > 0) this.powerFrames--;
     if (this.juiceFrames > 0 && --this.juiceFrames === 0) {
       this.crashFrames = this.p.juice.crashFrames;
       this.emit('crash');
     } else if (this.crashFrames > 0) this.crashFrames--;
-    if (this.glowFrames > 0) this.glowFrames--;
     if (this.p.jug) this.updateJug();
     if (this.hatOff > 0) this.hatOff++;
     if (this.warpLock > 0) this.warpLock--;
@@ -858,10 +841,6 @@ export class Fighter {
     // Cosmetic cues: a bat slammed into the floor, a bellow.
     if (move.quake === this.stateFrame && this.grounded) this.emit('quake');
     if (move.roar === this.stateFrame) this.emit('roar');
-    if (move.glowup === this.stateFrame && this.p.glow) {
-      this.glowFrames = this.p.glow.frames;
-      this.emit('glowup', { frames: this.glowFrames });
-    }
   }
 
   /** Damage/launch multiplier from charging the current move: 1 + (mul − 1) × charge / max. */
@@ -1037,24 +1016,6 @@ export class Fighter {
   /** Launch multiplier on hits it takes while crashed. */
   get crashLaunchMul() {
     return this.crashFrames > 0 ? this.p.juice.crashLaunchMul : 1;
-  }
-
-  /** Launch multiplier on this fighter's own hits from Mog's glow-up. */
-  get glowLaunchMul() {
-    return this.glowFrames > 0 ? this.p.glow.launchMul : 1;
-  }
-
-  /** The glass face (character `face`) in world coordinates, or null (none, or lying flat). */
-  faceRect() {
-    const fc = this.p.face;
-    return fc && !this.lying ? boxRect(this.x, this.y, this.facing, fc) : null;
-  }
-
-  /** A hit on the face: the glow-up ends at once (event `glowend`). */
-  faceHit() {
-    if (this.glowFrames <= 0) return;
-    this.glowFrames = 0;
-    this.emit('glowend');
   }
 
   /**
@@ -1797,7 +1758,6 @@ export class Fighter {
     if (this.grounded) {
       const ground = stage.byId[this.groundId];
       if (this.x + hw <= ground.left || this.x - hw >= ground.right) this.leaveGround();
-      else if (ground.slope) this.y = surfaceTop(ground, this.x); // walking along a tilted plank
       return;
     }
 
@@ -1825,18 +1785,17 @@ export class Fighter {
     if (this.vy >= 0) {
       for (const s of stage.platforms) {
         if (s.behind && this.aloft) continue; // out of the sky, and past what hangs there
-        // A tilted plank's top is taken under the fighter, before and after the move.
-        const crossed = feet0 <= surfaceTop(s, x0) && this.y >= surfaceTop(s, this.x);
+        const crossed = feet0 <= s.top && this.y >= s.top;
         if (crossed && this.x + hw > s.left && this.x - hw < s.right) {
           if (this.smashes(s, vy0)) (down ??= []).push(s);
-          else if (!landOn || surfaceTop(s, this.x) < surfaceTop(landOn, this.x)) landOn = s;
+          else if (!landOn || s.top < landOn.top) landOn = s;
         }
       }
     }
     if (down) this.smashThrough(down, 0, Math.sign(-vy0));
     if (!landOn) return;
     if (this.bounces(this.vy)) {
-      this.y = surfaceTop(landOn, this.x);
+      this.y = landOn.top;
       this.bounce(0, -1, landOn.id);
     } else {
       this.land(landOn, this.vy);
@@ -1896,7 +1855,7 @@ export class Fighter {
   /** Touch down on `surface`, coming down at `speed` (wu/frame; the `land` event carries it). */
   land(surface, speed = 0) {
     const plunged = this.aloft === 'fall';
-    this.y = surfaceTop(surface, this.x);
+    this.y = surface.top;
     this.vy = 0;
     this.groundId = surface.id;
     this.airJumpsLeft = this.p.airJumps;
@@ -1937,13 +1896,7 @@ export class Fighter {
     this.events.push({ type, id: this.id, x: this.x, y: this.y, facing: this.facing, ...extra });
   }
 
-  /** Collision box in world coordinates. */
-  ecbRect() {
-    const hw = this.p.ecbWidth / 2;
-    return { left: this.x - hw, right: this.x + hw, top: this.y - this.p.ecbHeight, bottom: this.y };
-  }
-
-  /** Lying flat: skidding along the ground in hitstun (the ragdoll is drawn on its back). */
+  /** Lying flat: skidding along the ground in hitstun. */
   get lying() {
     return this.state === 'hitstun' && this.grounded;
   }

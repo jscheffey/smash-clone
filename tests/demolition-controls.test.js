@@ -2,11 +2,12 @@
 // answer, which way the ball comes, and that the CPUs put them to use.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ROSTER } from '../js/config.js';
 import { NO_INPUT } from '../js/input.js';
 import { checksum } from '../js/snapshot.js';
 import { BALL } from '../js/demolition/ball.js';
 import { CONTROLS, callCpu, controlsRect } from '../js/demolition/controls.js';
-import { SITE_ROSTER, siteGame } from '../js/demolition/match.js';
+import { siteGame } from '../js/demolition/match.js';
 import { PACES } from '../js/demolition/pace.js';
 import { QUIET } from '../js/demolition/practice.js';
 
@@ -31,7 +32,7 @@ function pair(x = 0, { character = 'brawler', other = 'dummy', times = QUIET, wa
 const UP = { attack: true, attackPressed: true, up: true, dirY: -1 };
 const JAB = { attack: true, attackPressed: true };
 
-for (const character of SITE_ROSTER) {
+for (const character of ROSTER) {
   test(`${character}: an up attack from under the box calls the ball; a jab goes under it`, () => {
     const s = pair(0, { character });
     assert.equal(s.st.controls.ready, true);
@@ -93,7 +94,7 @@ test('at the slower pace they work after a quiet start, never with something els
   const { site } = PACES.slower;
   let lit = 0;
   for (const seed of [2, 9, 14]) {
-    const game = siteGame({ seed, pace: 'slower', lineup: [0, 1, 2, 3].map((i) => ({ kind: 'cpu', character: SITE_ROSTER[(i + seed) % SITE_ROSTER.length], level: 'normal' })) });
+    const game = siteGame({ seed, pace: 'slower', lineup: [0, 1, 2, 3].map((i) => ({ kind: 'cpu', character: ROSTER[(i + seed) % ROSTER.length], level: 'normal' })) });
     while (game.phase !== 'over' && game.frame < 60 * 150) {
       // (A drum lit on this very step puts the lamp out on the next.)
       const burning = game.site.barrels.some((b) => b.state === 'fused' || b.state === 'thrown');
@@ -159,7 +160,7 @@ test('the box takes no part in a rollback: the same steps give the same match', 
 
 test('it hangs over everybody but Juice Boy, clear of the planks and under the hung beams', () => {
   const box = controlsRect();
-  const game = siteGame({ pace: 'slower', seed: 1, seats: SITE_ROSTER.length, lineup: SITE_ROSTER.map((character) => ({ kind: 'cpu', character, level: 'easy' })) });
+  const game = siteGame({ pace: 'slower', seed: 1, seats: ROSTER.length, lineup: ROSTER.map((character) => ({ kind: 'cpu', character, level: 'easy' })) });
   for (const f of game.fighters) if (f.p.key !== 'kettle' && f.p.art !== 'kettle') assert.ok(-f.p.ecbHeight > box.bottom, f.p.name);
   for (const s of game.stage.platforms) assert.ok(s.right <= box.left || s.left >= box.right || s.bottom < box.top, s.id);
 });

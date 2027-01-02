@@ -4,15 +4,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { normaliseMoves } from '../js/combat.js';
-import { CHARACTERS } from '../js/config.js';
+import { CHARACTERS, ROSTER } from '../js/config.js';
 import { looksLike } from '../js/figure.js';
-import { SITE_ROSTER } from '../js/demolition/match.js';
-import { HITS_WITH, section, TIPS, tipsFor } from '../js/demolition/swings.js';
+import { HITS_WITH, section, swingWindow, TIPS, tipsFor } from '../js/demolition/swings.js';
 
 test('every attack of every fighter knows what it hits with', () => {
   // These have a show of their own: juice in the air (his super's landing too), the roar, a slam's dust, a light bulb, sparks, papers.
   const own = { kettle: ['nspecial', 'nspecialFull', 'uspecial', 'dspecialLand', 'superLand'], slugger: ['dspecial'], brawler: ['dspecialLand'], napoleon: [], professor: ['up', 'down', 'uair'] };
-  for (const key of SITE_ROSTER) {
+  for (const key of ROSTER) {
     const p = CHARACTERS[key];
     const art = looksLike(p);
     for (const [id, move] of Object.entries(normaliseMoves(p.moves))) {
@@ -25,6 +24,16 @@ test('every attack of every fighter knows what it hits with', () => {
       for (const t of tips) assert.ok(TIPS[t], `unknown tip ${t}`);
     }
   }
+});
+
+test('a trail covers the swinging steps of a move, broader for bigger hits', () => {
+  const box = (from, to, damage) => ({ frames: [from, to], damage });
+  assert.equal(swingWindow({ move: null }), null, 'nothing swings');
+  assert.equal(swingWindow({ move: { frames: 30 } }), null, 'nothing to hit with');
+  assert.deepEqual(swingWindow({ move: { hitboxes: [box(3, 6, 4)] } }), { from: 3, to: 6, heavy: 0 });
+  const heavy = { move: { hitboxes: [box(10, 13, 9), box(15, 18, 16)] } };
+  assert.deepEqual(swingWindow(heavy), { from: 10, to: 18, heavy: 1 });
+  assert.equal(swingWindow({ ...heavy, charging: true }), null, 'still winding up');
 });
 
 test('a limb swung across its length cuts a blade, inward from the tip', () => {

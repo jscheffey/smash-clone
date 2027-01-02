@@ -143,9 +143,6 @@ export const overlaps = (a, b) =>
 export const hitKey = (victimId, group = 0) => (group ? `${victimId}#${group}` : victimId);
 
 const hittable = (f) => f.invincible <= 0 && !f.intangible;
-/** Teammates (the same non-null `team`) don't hit or grab each other. */
-export const allies = (a, b) => !!a && !!b && a.team != null && a.team === b.team;
-const fighterById = (fighters, id) => fighters.find((f) => f.id === id);
 
 /**
  * Two projectiles of different owners that touch cancel each other out ('clank' event), except that
@@ -210,7 +207,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
     const boxes = attacker.activeHitboxes();
     if (!boxes.length) continue;
     for (const victim of fighters) {
-      if (victim === attacker || !hittable(victim) || allies(attacker, victim)) continue;
+      if (victim === attacker || !hittable(victim)) continue;
       const hurtbox = victim.hurtboxRect();
       for (const { rect, data } of boxes) {
         if (attacker.hitIds.includes(hitKey(victim.id, data.group))) continue;
@@ -229,7 +226,6 @@ function resolveStrikes(fighters, events, c, projectiles) {
     const rect = proj.hitboxRect();
     for (const victim of fighters) {
       if ((victim.id === proj.owner && !proj.hitsOwner) || !hittable(victim) || proj.hitIds.includes(victim.id)) continue;
-      if (victim.team != null && victim.id !== proj.owner && allies(fighterById(fighters, proj.owner), victim)) continue;
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
       const stale = proj.stale ?? 1;
@@ -284,7 +280,7 @@ function resolveStrikes(fighters, events, c, projectiles) {
     h.victim.percent += damage;
     // Juice Boy's jug fills with damage dealt and taken (fillJug ignores everyone else).
     h.victim.fillJug?.(damage, false);
-    const by = fighterById(fighters, h.by);
+    const by = byId(fighters, h.by);
     by?.fillJug?.(damage, true);
     // The Professor's hair charges with different attacks landed (not on himself, not Critical Mass).
     if (by?.p.hair && by !== h.victim && !h.body) {
@@ -316,18 +312,15 @@ function resolveStrikes(fighters, events, c, projectiles) {
     victim.applyHit({
       vx: dir * speed * ux,
       vy: -speed * uy,
-      hitstun: hitstunFrames(hit.baseSpeed, c, data.hitstunMul ?? 1) + (hit.face ? victim.p.face.hitstunAdd ?? 0 : 0),
+      hitstun: hitstunFrames(hit.baseSpeed, c, data.hitstunMul ?? 1),
       facing: -dir,
       snap: snapSteps(speed, c),
     });
-    if (hit.face) victim.faceHit();
     // Rally: this attack joins the combo (a multi-hit move's later hits don't count again).
     victim.rally = hit.rally;
     victim.rallyLast = hit.rallyKey;
     victim.rallyFree = 0;
-    // For the KO*: a KO from a juiced fighter's own hit gets an asterisk.
     victim.lastHitBy = hit.by;
-    victim.lastHitJuiced = !!(hit.attacker && !hit.projectile && !hit.body && hit.attacker.juiced);
   }
 
   for (const h of hits) {
@@ -355,7 +348,6 @@ function resolveStrikes(fighters, events, c, projectiles) {
       rallyMul: h.rallyMul,
       ...(h.stale < 1 && { stale: h.stale }),
       ...(h.splatted && { splatted: true }),
-      ...(h.face && { face: true }),
       ...(h.bat && { bat: true }),
       ...(h.data.sweet && { sweet: true }),
       ...(h.super && { super: true }),
@@ -425,8 +417,6 @@ function batProjectile(proj, attacker, data, c) {
   proj.mul = round6(Math.min(c.batMaxMul, proj.mul * c.batMul));
   proj.life = proj.lifetime;
   proj.bounces = proj.maxBounces;
-  proj.returnAfter = null; // a batted boomerang flies on
-  proj.returning = false;
   proj.hitIds = [];
   proj.move = attacker.moveId;
   proj.stale = attacker.moveStale ?? 1;
@@ -463,17 +453,10 @@ function bonusLaunch(hit) {
   hit.rally = victim.rally + (hit.rallyKey === victim.rallyLast ? 0 : 1);
   hit.rallyMul = round6(rallyMultiplier(hit.rally, m));
   hit.momentum = projectile || hit.body ? 0 : momentumBonus(attacker, data, dir, attacker.mech ?? m);
-  // A powered-up attacker (the glove item, the Juice) launches harder with its own hits; a
-  // crashed victim (after the Juice) flies further.
+  // The Juice and a tantrum make his own hits launch harder; crashed (after the Juice), he flies further.
   const own = attacker && !projectile && !hit.body;
-  const power = (own && attacker.powerFrames > 0 ? attacker.powerMul : 1) * (own ? attacker.juiceLaunchMul * attacker.glowLaunchMul * attacker.tantrumLaunchMul : 1) * victim.crashLaunchMul * victim.tantrumTakenMul;
-  // The glass face (the Looksmaxxer): a hit landing on it (the centre of the hitbox's overlap
-  // with the hurtbox, where the spark goes, inside the face box) launches harder.
-  const face = victim.faceRect?.();
-  const at = face && overlapCentre(hit.hitbox, hit.hurtbox);
-  hit.face = !!face && at.x >= face.left && at.x <= face.right && at.y >= face.top && at.y <= face.bottom;
-  const faceMul = hit.face ? victim.p.face.launchMul : 1;
-  hit.speed = hit.baseSpeed * hit.rallyMul * (hit.splatted ? m.splatHitMul : 1) * power * faceMul + hit.momentum;
+  const power = (own ? attacker.juiceLaunchMul * attacker.tantrumLaunchMul : 1) * victim.crashLaunchMul * victim.tantrumTakenMul;
+  hit.speed = hit.baseSpeed * hit.rallyMul * (hit.splatted ? m.splatHitMul : 1) * power + hit.momentum;
 }
 
 /** Sideways launch direction (-1 or 1) for a hit. A target dead centre goes the way it faces. */
@@ -528,6 +511,29 @@ function applyShieldHit({ attacker, projectile, body, by, victim, data, mul, hit
   });
 }
 
+/**
+ * A blow from something that isn't a fighter (a crane, a thrown drum, the jet's engine, somebody's hat): the hit pipeline's
+ * damage, launch (with weight and this step's combat rules, overtime included), hitstun and hit-pause,
+ * launched `dir` (-1/1) at data.angle. Shields block it. It doesn't join a rally (nobody's combo).
+ * `by` is the id of whoever is behind it, `item` what it was: both go out with the `hit` event.
+ */
+export function itemHit(game, f, data, dir, { x, y, by = null, item }, events) {
+  const c = game.hitCombat();
+  if (f.shielding) {
+    f.applyShieldHit({ damage: data.damage * c.shieldDamage, push: dir * (c.shieldPushBase + data.damage * c.shieldPushPerDamage) });
+    f.freeze(Math.floor(c.hitpauseBase + data.damage * c.shieldPausePerDamage));
+    events.push({ type: 'shieldhit', id: f.id, x, y, item });
+    return;
+  }
+  f.percent += data.damage;
+  const speed = launchSpeed(data, f.percent, { weight: f.p.weight ?? c.weightRef, c });
+  const [ux, uy] = angleVector(data.angle);
+  f.applyHit({ vx: dir * speed * ux, vy: -speed * uy, hitstun: hitstunFrames(speed, c), facing: -dir, snap: snapSteps(speed, c) });
+  const pause = hitpauseFrames(speed, c, data.damage);
+  f.freeze(pause);
+  events.push({ type: 'hit', id: f.id, by, item, x, y, damage: data.damage, strength: speed, pause, dir, angle: data.angle, rally: f.rally, rallyMul: 1, momentum: 0 });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Grabs, pummels, throws and thrown bodies. Links between a grabber and its victim are ids
 // (`holding` on the grabber, `grabbedBy` on the victim), never references, so a Game still
@@ -555,7 +561,6 @@ function bodyHits(fighters, hits, c) {
     const rect = body.hurtboxRect();
     for (const victim of fighters) {
       if (victim === body || victim.id === bh.owner || !hittable(victim) || bh.hitIds.includes(victim.id)) continue;
-      if (victim.team != null && allies(fighterById(fighters, bh.owner), victim)) continue;
       const hurtbox = victim.hurtboxRect();
       if (!overlaps(rect, hurtbox)) continue;
       bh.hitIds.push(victim.id);
@@ -667,7 +672,7 @@ function resolveGrabCatches(fighters, events, c) {
     if (!box) continue;
     let best = null;
     for (const v of fighters) {
-      if (v === g || !hittable(v) || allies(g, v) || v.state === 'hitstun' || v.state === 'grabbed' || v.grabGuard > 0) continue;
+      if (v === g || !hittable(v) || v.state === 'hitstun' || v.state === 'grabbed' || v.grabGuard > 0) continue;
       if (v.state === 'ledge' || v.state === 'ledgeclimb') continue; // hanging off the stage: out of reach
       if (!overlaps(box, v.hurtboxRect())) continue;
       const d = Math.abs(v.x - g.x);

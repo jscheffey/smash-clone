@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { view3d } from '../js/camera3d.js';
+import { ALOFT, frameFighters, view3d } from '../js/camera3d.js';
 import { CHARACTERS, KEY_BINDINGS, KEY_BINDINGS_2P, ROSTER } from '../js/config.js';
 import { Framing } from '../js/demolition/framing.js';
 import { siteGame } from '../js/demolition/match.js';
@@ -12,7 +12,6 @@ import { NAMES, moveList } from '../js/demolition/practice.js';
 import { Game } from '../js/game.js';
 import { Gamepads, padActions } from '../js/gamepad.js';
 import { ACTIONS, InputState, NO_INPUT } from '../js/input.js';
-import { ALOFT, frameFighters, fullView } from '../js/render.js';
 import { rumbleFor } from '../js/rumble.js';
 import { Sound } from '../js/sound.js';
 import { beats, heartbeat, SUPER_SOUNDS, SuperSound } from '../js/supersound.js';
@@ -134,7 +133,7 @@ function ear(recorded = false) {
   return { heard, ready: true, tone: make, noise: make, blow: make, sample, bank: { has: () => recorded }, once: () => true, music: { duck: () => heard.ducked++ } };
 }
 
-/** `key` going for it on the classic stage, with nobody near: { game, f, sound, superSound, step }. */
+/** `key` going for it on the plain stage, with nobody near: { game, f, sound, superSound, step }. */
 function going(key) {
   const game = new Game({ characters: [key, 'brawler'], stocks: 2, cpuSeed: 5 });
   while (game.phase === 'countdown') game.step([]);
@@ -248,8 +247,8 @@ test('while Juice Boy is out of the picture it stays on the floor he is about to
   for (const o of rest) assert.ok(Math.abs(o.x - s.x) < s.w / 2, 'and everybody on it');
   assert.ok(Math.abs(f.x - s.x) < s.w / 2, 'and where he comes down');
 
-  // The Classic game's camera likewise: no higher than if he were jumping.
-  const view = fullView(game.stage.camera, 16, 9);
+  // No higher than if he were jumping.
+  const view = view3d(game.stage, 16 / 9);
   const up = frameFighters([f, ...rest], view, 16 / 9);
   const jumping = frameFighters([{ x: f.x, y: ALOFT }, ...rest], view, 16 / 9);
   assert.deepEqual(up, jumping);

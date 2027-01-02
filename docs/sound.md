@@ -10,10 +10,10 @@ and rollback are unaffected. Read before changing any of these.
 | js/soundbook.js | data: what every fighter's moves, steps, landings and falls sound like |
 | js/voices.js | who cries out, how often, and who has to wait (`CRIES`, `ROOM`) |
 | js/fightersound.js | `FighterSound`: follows the fighters step by step and plays the book; what happens to them (`EVENTS`) |
-| js/foley.js | data: whatever isn't a fighter: walls, girders, drums, glass, the crane, the jet, the items |
-| js/room.js | the echo of each place (`ROOMS`): the open deck, between half-built walls, the airport's hall |
+| js/foley.js | data: whatever isn't a fighter: walls, girders, drums, glass, the crane, the jet |
+| js/room.js | the echo of each place (`ROOMS`): between half-built walls, the airport's hall |
 | js/impact.js | how heavy a blow is and what it sounds like, sample by sample |
-| js/supersound.js, js/demolition/audio.js, js/airport/audio.js | the supers; the breakable stages' synthesised half, rain, thunder, scuffs |
+| js/supersound.js, js/demolition/audio.js, js/airport/audio.js | the supers; the stages' synthesised half, rain, thunder, scuffs |
 | js/music.js | the music |
 | tools/listen.js | what whole matches sound like, on paper |
 | tools/sounds.html | every one of them on a button, to be judged by ear: https://jscheffey.github.io/smash-clone/tools/sounds.html |
@@ -33,13 +33,11 @@ Until then everything was synthesised, and every fighter made the same blips.
   sound a little higher and lower (`TWINS`).
 - **On time:** a move's swing is loudest on the step it hits, begun up to `LEAD` (10) steps ahead; the stages that play moves slower
   move it along (retime.js). Whoever is knocked out of a move falls silent with it (`silence`).
-- **Acted out in 3D** (`acted` in the book): Juice Boy's cap going off, the Slugger's gum, Napoleon's horse and the Professor's hair are to be seen on the 3D
-  models only ([presentation.md](presentation.md), the signature moves), so what they sound like goes over the move's own page only there: `FighterSound.acted`,
-  always on for the breakable stages, and in main.js as long as the 3D renderer is the one drawing.
+- **The signature moves** ([presentation.md](presentation.md)): Juice Boy's cap going off, the Slugger's gum, Napoleon's horse and the Professor's hair are in
+  the move's own page like any other (js/soundbook.js).
 - **Where:** left and right follow the picture (`look`, `side`), never so far that one ear hears nothing. `room` is how much of a sound the place throws back.
 - **Ducking** is a quiet shoe on the way down (`duck`). Four times in quick succession (`BOBS`) is rubbing it in, and gets a taunt to go with it; the
   next one takes another sixteen.
-- A knockout's instant replay is heard as well, all but the bell; who cries out in it, and how, is left to chance again.
 
 ## The voices
 
@@ -54,12 +52,10 @@ round every few seconds is a joke that dies. All of them are recordings of real 
 | the Slugger | a hoarse one with a roar | bat, cleats, dugout, crowd, syringe, bubble gum |
 | Napoleon | small, quick, some of it French, sped up to 126% | sabre, glove, boots and medals, horse, cannon, ruff and fanfare |
 | the Professor | an old hand's "heh" and "aha" | papers, chalk, violin, pendulum, sparks, a real cat in the box |
-| Pip | sped up to 142% | leaves, acorns, slaps, a tiny whip |
-| the Looksmaxxer | bored, vain, then very upset | phone, hairspray, trainers on a gym floor, glass when the face goes |
 
 `voices.js` decides who is heard. Every cry has a rank (a blow cuts a shout off, never the other way round), a chance, and a rest
 before the same fighter has breath for another. With one other voice going, nobody shouts of their own accord; with two, nobody but a scream gets
-through. Aim, from `node tools/listen.js [site|airport|classic] [n] [seed]`: somebody crying out about half the time, 13 to 19 cries a minute from
+through. Aim, from `node tools/listen.js [site|airport] [n] [seed]`: somebody crying out about half the time, 13 to 19 cries a minute from
 each fighter, three at once hardly ever. (The first version had 24 to 36 a minute and was at it three quarters of the time.)
 A fighter hit hard enough to fly (`SCREAM`, 23 wu a step, one launch in seven) screams until something stops them; a knockout is a scream getting smaller, then whatever they landed in.
 The training dummy says nothing.
@@ -76,15 +72,15 @@ The training dummy says nothing.
 | swings | −28.1 |
 | steps, music | −38, −35 |
 
-The Airport is about the same, a Classic duel 3 to 5 dB softer. Hits on top, then voices, then swings; nobody should notice the steps until they stop.
+The Airport is about the same. Hits on top, then voices, then swings; nobody should notice the steps until they stop.
 More than 30 recordings at once and the quiet ones are left out (`MOST`).
 
 ## The files
 
 `bank.json`: `{ mark, files: { <file>: { <kind>: [[at, seconds, loudest], …] } } }`, times in seconds. Every MP3 opens with a click at `mark`
 (0.05 s): browsers disagree on whether an MP3's run-in counts, and the click tells (`lateness`). Kinds that go round and round (`rain`, `jet`, `purr`)
-are cut to join up. 4.9 MB in all; a page fetches `common`, its fighters, `stage` and its place's own, after everything else has loaded.
-Unpacked (44.1 kHz, mono) they take 0.18 MB of memory a second: some 85 MB on a breakable stage's page, which has all five of its fighters.
+are cut to join up. 4.2 MB in all; a page fetches `common`, the five fighters, `stage` and its place's own, after everything else has loaded.
+Unpacked (44.1 kHz, mono) they take 0.18 MB of memory a second: some 85 MB on a stage's page.
 
 **Adding or replacing one:** use only recordings that are free for any use (CC0), and add them to CREDITS.md. The Python scripts that chose, cut, cleaned,
 levelled and packed these are not in the repository (they are with the project's files, `fighter-sounds/`): one list says who voices whom and
@@ -93,7 +89,7 @@ nothing but its name in soundbook.js or foley.js. tests/sounds.test.js checks th
 
 **A new fighter** needs `voice` in config.js, a page in `SOUNDBOOK`, and a file with at least the cries in the test's list.
 
-**A new event** is heard once it has an entry in `EVENTS` (a fighter's), `FOLEY`, `RUIN`, `SITE` or `GATE` (anything else's), or in
+**A new event** is heard once it has an entry in `EVENTS` (a fighter's), `RUIN`, `SITE` or `GATE` (anything else's), or in
 `SOUNDS` (synthesised). `GATE` must not repeat what `RUIN` has: the Airport plays both.
 
 ## Blows (js/impact.js, pure)
@@ -112,19 +108,18 @@ rush of air as they leave (`flight`, after the freeze).
 
 ## Music (js/music.js, `TRACKS`, `MUSIC`)
 
-A synthesised loop per stage (`arena` bright and driving at 132 bpm, `construction` a clanky groove at 120) and one for the
+A synthesised loop per stage (`airport` bright and driving at 132 bpm, `site` a clanky groove at 120) and one for the
 menus (`menu`, 108), each a tempo, one chord per bar and 16-step patterns (bass, square arpeggio, kick, snare, hats).
 `notesAt(track, step, hurry)` is pure and tested; `Music` schedules notes 0.12 s ahead of the audio clock from a 25 ms timer,
-through the Sound's output (so M mutes it) at 0.32 of the effects' volume. `trackFor(screen, game, replaying)`: the stage's loop
-in a match, silence after GAME! and over the KO replay, the menu loop on the title, select, room, Gauntlet and results screens.
-Overtime: `musicPace(game)` takes the tempo to ×1.12 when the squeeze starts, rising to ×1.3 as the blast zone closes, and hats
-fill every off-step. N turns the music alone off and on (remembered, `platform-fighter-music`); `?music=0` starts with it off.
+through the Sound's output (so M mutes it) at 0.32 of the effects' volume. `update(track, pace)` says what to play: the stage's loop
+in a match, nothing once it is decided, the menu loop on the front page, the menu and the room screen (js/demolition/main.js).
+Overtime: ×1.12 (`MUSIC.overtime`) when the squeeze starts, and hats fill every off-step. N turns the music alone off and on (remembered, `platform-fighter-music`); `?music=0` starts with it off.
 
 ## Checking it
 
 - `npm test` (tests/sounds.test.js, impact, heft, supers-page, music) and `node tools/listen.js site 12 1 "" names` (which recordings are heard, and how often).
 - By ear: `tools/sounds.html` (also live) has a button for every cry, move and thing that breaks, by fighter and by stage. It plays them with
-  the game's own code, in a small Classic match of their own, so whatever changes in the books is heard there too. ✕ marks one that is
+  the game's own code, in a small match of their own on the real stage, so whatever changes in the books is heard there too. ✕ marks one that is
   wrong, *Copy the list* names them all in one line. What the buttons are called is in `tools/soundnames.js`; a test says when a new sound has no name there.
 - Claude, who made this, can't hear. What was checked: the recordings' titles and descriptions, their spectra and loudness, a speech recogniser
   (for stray words), a model that matches sounds with descriptions, and whole matches rendered to a file and measured. Whether it is any

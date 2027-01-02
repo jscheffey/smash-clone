@@ -1,11 +1,8 @@
 import { resolveGrabs, resolveHits } from './combat.js';
-import { COMBAT, MECHANICS, PROJECTILES, cpuParams } from './config.js';
+import { COMBAT, PROJECTILES, cpuParams } from './config.js';
 import { CpuController } from './cpu.js';
 import { Fighter } from './fighter.js';
 import { hasGadgets, stepGadgets } from './gadgets.js';
-import { createHazards, stepHazards } from './hazards.js';
-import { ItemManager } from './items.js';
-import { mutateCharacter, mutateCombat, mutateMechanics } from './mutators.js';
 import { NO_INPUT } from './input.js';
 import { Projectile } from './projectile.js';
 import { restoreGame, snapshotGame } from './snapshot.js';
@@ -23,7 +20,7 @@ import { hasSuper, stepSupers } from './supers.js';
  *   'cpu'   a CPU fighter: an ordinary Fighter whose InputFrames come from a CpuController.
  *   null    no opponent (same as `dummy: false`).
  *
- * Match rules (all off by default, which is endless training; the page passes config.MATCH):
+ * Match rules (all off by default, which is endless training; the stages pass theirs, demolition/match.js and airport/match.js):
  *   stocks            lives per fighter. Leaving the blast zone costs one; with none left the
  *                     fighter is `out` (no longer stepped, can't be hit). When one fighter (or
  *                     none) is left, `phase` becomes 'over' and `winner` is its id (null: a draw).
@@ -38,19 +35,18 @@ import { hasSuper, stepSupers } from './supers.js';
  * Free-for-all: `lineup` (1–4 entries, overrides players/opponent) lists every slot: { kind:
  * 'player' | 'cpu' | 'dummy', character?, level? (CPU difficulty, a key of CPU_LEVELS) }.
  * Players are 'p1'…'p4' and CPUs 'cpu1'…'cpu4' by slot number; they start at spawnsFor(n).
- * An entry's `team` (any string) makes allies: they don't hit, grab or target each other, and the
- * match ends when only one team is left (the Gauntlet's 2-v-1).
  * `players` is then the number of human slots. Each CPU fights the closest other fighter.
  *
  * `characters` picks each slot's character (a key of CHARACTERS or a character object, see
  * config.js); a slot left out uses `fighterParams`, or the default character. `moves` overrides
  * every fighter's moves (handy in tests).
- * `stage` is a stage key ('arena', 'construction'; see stage.js) or a stage object.
+ * `stage` is a stage object: demolition/site.js's or airport/gate.js's, or the plain one of stage.js
+ * (the default, for tests and tools).
  * Pure (no DOM, no timers), so it runs the same in the browser and in Node tests.
  */
 export class Game {
   constructor({
-    stage = 'arena',
+    stage = createStage(),
     characters: characterList = [],
     fighterParams,
     moves,
@@ -70,9 +66,6 @@ export class Game {
     squeezeMin = null,
     squeezeLaunch = 1,
     lineup = null,
-    items = null,
-    itemSeed = cpuSeed,
-    mutator = null,
     seats = 4,
   } = {}) {
     if (lineup) {
@@ -85,11 +78,6 @@ export class Game {
     }
     if (characterList.length > 4) throw new RangeError(`at most 4 characters, got ${characterList.length}`);
     const characters = [...characterList];
-    if (typeof stage === 'string') stage = createStage(stage);
-    // A mutator (MUTATORS in config.js) changes every character's stats and the combat rules.
-    this.mutator = mutator;
-    if (mutator) combat = mutateCombat(combat, mutator);
-    const mechanics = mutator ? mutateMechanics(MECHANICS, mutator) : MECHANICS;
     this.stage = stage;
     this.combat = combat;
     this.players = players;
@@ -103,8 +91,6 @@ export class Game {
       ? { start: squeezeStart, frames: squeezeFrames, min: squeezeMin, launch: squeezeLaunch }
       : null;
     this.blastZone = { ...stage.blastZone };
-    // Stage hazards (hazards.js): the wrecking ball and seesaw, or null on a stage without any.
-    this.hazards = createHazards(stage);
     this.clock = 0; // frames of play since GO (stops when the match is over): the match timer
     this.phase = countdownFrames > 0 ? 'countdown' : 'play'; // 'countdown' → 'play' → 'over'
     this.winner = null; // id of the fighter that won, once phase is 'over' (null there = a draw)
@@ -115,13 +101,10 @@ export class Game {
     this.projectiles = []; // live Projectiles (projectile.js), oldest first
     this.projectileCount = 0; // ids are 'proj0', 'proj1', ... in spawn order
     this.cpus = new Map(); // CPU fighter → its CpuController
-    // Items (items.js): `items` is { rate: 'some' | 'lots', kinds? } or null for none.
-    this.items = items ? new ItemManager({ ...items, seed: itemSeed }) : null;
-    const add = (id, kind, spawn, team = null) => {
+    const add = (id, kind, spawn) => {
       const slot = this.fighters.length;
-      let character = characters[slot] ?? fighterParams;
-      if (mutator && kind !== 'dummy') character = mutateCharacter(character, mutator);
-      const f = new Fighter({ id, kind, slot, team, ...(character && { character }), ...(moves && { moves }), combat, mechanics });
+      const character = characters[slot] ?? fighterParams;
+      const f = new Fighter({ id, kind, slot, ...(character && { character }), ...(moves && { moves }), combat });
       f.placeOnGround(spawn.x, stage.byId[spawn.groundId]);
       if (spawn.facing) f.facing = spawn.facing;
       f.stocks = stocks;
@@ -133,7 +116,7 @@ export class Game {
         if (e.character) characters[i] = e.character;
         const kind = e.kind === 'cpu' || e.kind === 'dummy' ? e.kind : 'player';
         const id = kind === 'dummy' ? 'dummy' : kind === 'cpu' ? `cpu${i + 1}` : `p${i + 1}`;
-        add(id, kind, spawns[i], e.team ?? null);
+        add(id, kind, spawns[i]);
         if (kind === 'cpu') {
           const params = e.level ? cpuParams(e.level) : cpu;
           this.cpus.set(this.fighters[i], new CpuController({ params, seed: cpuSeed + i * 7919 }));
@@ -305,12 +288,12 @@ export class Game {
     // they come back lower, far enough in that a double jump (177 at most) doesn't cost them the next life too.
     const respawn = { x: this.stage.respawn.x, y: Math.max(this.stage.respawn.y, bz.top + 190) };
     for (const pr of this.projectiles) {
-      pr.step(this.stage, this.events, this.fighters);
+      pr.step(this.stage, this.events);
       if (!pr.dead && (pr.x < bz.left || pr.x > bz.right || pr.y < bz.top || pr.y > bz.bottom)) pr.dead = true;
     }
     for (const f of live) {
       for (const s of f.spawns) {
-        // A kind with a `limit` (a boomerang) can't be thrown again while that many are out.
+        // A kind with a `limit` (a gravity well) can't be thrown again while that many are out.
         const limit = PROJECTILES[s.kind]?.limit;
         if (limit && this.projectiles.filter((p) => !p.dead && p.owner === f.id && p.kind === s.kind).length >= limit) continue;
         const pr = new Projectile({ id: `proj${this.projectileCount++}`, owner: f.id, ...s });
@@ -327,14 +310,8 @@ export class Game {
 
     if (this.luck !== undefined) stepSupers(this, live, this.events);
 
-    // Items drop, move, and do their thing to whoever touches (or whacks) them.
-    if (this.items) this.items.step(this, this.events);
-
     // Grabs: escapes, pummels, held fighters placed in front of their holders, throws released.
     resolveGrabs(live, this.events, this.combat);
-
-    // Stage hazards: the seesaw reacts to this step's landings, the wrecking ball swings and hits.
-    stepHazards(this, this.events);
 
     for (const f of live) {
       // (Juice Boy on his way over: up there is where he means to be.)
@@ -344,11 +321,8 @@ export class Game {
           continue;
         }
         if (f.stocks !== null) f.stocks--;
-        // A KO from a juiced fighter's hit: KO*, pending review (cosmetic, and counted for them).
-        const by = f.lastHitJuiced ? this.fighters.find((o) => o.id === f.lastHitBy && o !== f) : null;
-        if (by) by.asteriskKOs++;
-        // Where it left the arena, for the KO flare.
-        this.events.push({ type: 'ko', id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, stocks: f.stocks, ...(by && { by: by.id, asterisk: true }) });
+        // Where it left the stage, and how fast, for what is seen and heard of it.
+        this.events.push({ type: 'ko', id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, stocks: f.stocks });
         if (f.stocks === 0) {
           f.out = true;
           f.vx = f.vy = 0;
@@ -361,8 +335,7 @@ export class Game {
     }
     if (this.phase === 'play' && this.stocks !== null && this.fighters.length > 1) {
       const left = this.fighters.filter((f) => !f.out);
-      // Over when one fighter is left, or only teammates (lineup `team`): the first one left wins.
-      if (left.length <= 1 || left.every((f) => f.team != null && f.team === left[0].team)) {
+      if (left.length <= 1) {
         this.phase = 'over';
         this.overFrame = this.frame;
         this.winner = left[0]?.id ?? null;
@@ -377,7 +350,6 @@ export class Game {
       this.hitCombat(),
       this.projectiles,
     );
-    for (const pr of this.projectiles) pr.checkCatch(this.fighters, this.events);
     this.projectiles = this.projectiles.filter((pr) => !pr.dead);
     for (const f of live) for (const e of f.events) this.events.push(e);
     // Last: a breakable stage reads this step's events (hits, landings, smashes) and changes.

@@ -7,14 +7,15 @@ import { GATE } from '../js/airport/gate.js';
 import { ROLL } from '../js/airport/roll.js';
 import { ENGINE, blastAt, stepEngine } from '../js/airport/engine.js';
 import { resolveHits } from '../js/combat.js';
+import { ROSTER } from '../js/config.js';
 import { BALL, createBall, dropBall } from '../js/demolition/ball.js';
 import { BOWL } from '../js/demolition/bodies.js';
 import { heftOf } from '../js/demolition/lug.js';
-import { SITE_ROSTER, siteGame } from '../js/demolition/match.js';
+import { siteGame } from '../js/demolition/match.js';
 import { PROPS, createProp, propRect, sweepProps } from '../js/demolition/props.js';
 import { surfaceUnder } from '../js/demolition/bodies.js';
 
-const cpus = (seed) => ({ lineup: [0, 1, 2, 3].map((i) => ({ kind: 'cpu', character: SITE_ROSTER[(seed + i) % 5], level: 'normal' })), seed, pace: 'slower' });
+const cpus = (seed) => ({ lineup: [0, 1, 2, 3].map((i) => ({ kind: 'cpu', character: ROSTER[(seed + i) % 5], level: 'normal' })), seed, pace: 'slower' });
 const pair = (characters = ['brawler', 'kettle']) => siteGame({ lineup: characters.map((character) => ({ kind: 'player', character })), seed: 2, countdownFrames: 0 });
 
 test('nothing hangs past the end of a floor, and nothing drops through one', () => {
@@ -116,7 +117,7 @@ test("the Airport's engine doesn't pull anyone off its own roof, and blows softe
   // Whoever is thrown off behind the tail can outfly the blast and the wind together.
   assert.ok(after < before);
   const wind = ROLL.speed.at(-1)[1] * ROLL.dragAir;
-  for (const character of SITE_ROSTER) {
+  for (const character of ROSTER) {
     const [f] = pair([character, 'brawler']).fighters;
     assert.ok(ENGINE.blast * ENGINE.away * ENGINE.aloft + wind < f.p.airSpeed, `${character} ${f.p.airSpeed}`);
   }

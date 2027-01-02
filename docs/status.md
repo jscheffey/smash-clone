@@ -2,6 +2,10 @@
 
 What each milestone built, what still needs a human playtest, and what is deliberately not built yet.
 
+Every entry says how things were on its day. **The 2D game is gone since 2027-01-02** (the last entry), and with it Pip, the
+Looksmaxxer, the Gauntlet, party items and mutators, the tutorial, the clips to save, the Hover Deck, the Construction Site, the
+bobblehead art and `?render=3d`: what is said of them below is history. The last commit that has them is `646b757`.
+
 **Milestone 1 (done):** one fighter; a stage with a solid main platform and two pass-through
 platforms; run, short and full hop, double jump, drop-through, placeholder jab; fixed 60 Hz
 simulation; keyboard and touch controls; debug overlay; tests.
@@ -90,7 +94,7 @@ the final KO before the winner screen. See "Camera, KO punch-in and instant repl
 
 **Construction Site stage (Sprint 1 workstream D):** a second stage with a wrecking ball on a
 timer, a seesaw that catapults, and girder walls to splat on; a stage pick on the select screen;
-the CPU jumps the ball. See [stages.md](stages.md). Pace goals hold on both stages (CPU vs CPU).
+the CPU jumps the ball. Pace goals hold on both stages (CPU vs CPU).
 - Needs a human playtest: is the ball too frequent (every 11 s) or too strong (KOs ~97%), does
   the seesaw catapult feel worth setting up, do the girders save too many launches.
 
@@ -160,9 +164,8 @@ relayed, 0 desyncs).
 pick a fighter): easy, normal, 2-v-1 vs two easy CPUs, a mutator round, hard, and a boss: a
 double-size Kettle (`bigKettle`, `scaleCharacter`) at hard level on the Construction Site. Three
 continues (each costs 25% of the score), a score from time, damage taken and style, a local best,
-and a results card naming the run's best KO. Lineup `team`s make the 2-v-1 work. See
-[gauntlet.md](gauntlet.md). `node tools/gauntlet.js 60`: a hard CPU clears 35–42% of runs, a run
-takes ~8.8 min (p90 10.2).
+and a results card naming the run's best KO. Lineup `team`s make the 2-v-1 work.
+`node tools/gauntlet.js 60`: a hard CPU clears 35–42% of runs, a run takes ~8.8 min (p90 10.2).
 - Needs a human playtest: boss difficulty for a person, the continue cost, the score weights.
 
 **Clips and music (Sprint 2 workstream F):** the final KO's instant replay is recorded as a
@@ -269,8 +272,7 @@ nudged ever feel like the controls are fighting you?
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.
-- More than two stages; moving platforms other than the seesaw.
-- Teams outside the Gauntlet's 2-v-1; holding and throwing items (items act on touch or when hit).
+- Teams.
 
 **The Slugger in 3D (2026-12-23):** John's sculpt is in `?render=3d` as the third skinned model,
 with his bat, syringe, fungo ball and tied-back dreads built by the game and key poses for his
@@ -538,3 +540,17 @@ the look in [presentation.md](presentation.md).
   somebody on the Demolition Site's lower level for good, hammering a down special that does nothing to a floor; a winner started the victory dance
   between two ducks; and a last duck or jump of the fight pressed a button on the results.
 - Unchecked: by hand, on a real pad and by ear. What to ask John: whether Enter is the right key for player two, and whether the duck is low and quick enough.
+
+**The 2D game is gone (2027-01-02):** John: "Finally, let's completely get rid of the 2D version". Asked about what existed only there, he chose
+to drop all of it rather than to keep it until it was in 3D or to build the Gauntlet again in 3D. What is left is a front page, the Demolition Site
+and the Airport, and the five fighters who have a 3D model. `ONLINE.protocol` 18; the numbers of the two stages are as they were.
+- Out: the 2D page and its renderer, `?render=3d`, Pip, the Looksmaxxer, the Gauntlet and its boss, party items and mutators, the tutorial, the
+  clips to save, the Hover Deck, the Construction Site, two on one keyboard as a mode of its own there (the breakable stages have theirs), and the recordings
+  only they used (136 of 668). The old flat stage is still in js/stage.js, for the tests and the tools.
+- Old links still lead somewhere: a room's goes to that room, the rest to the nearest thing on the Demolition Site (the script in index.html).
+- There is nothing to fall back to any more, so whoever's computer can't run it is told what is wrong and what helps ("When it can't run",
+  [demolition.md](demolition.md)).
+- Nothing else was to change, and it was compared with the game of the day before: matches of CPUs on both stages step for step, 53,000
+  poses, every sound, the pages' styles. One thing did, on purpose: the results no longer mark a knockout made on the Juice ("KO*"), which
+  only the 2D game showed.
+- Unchecked: by hand. What to ask John: whether the front page says enough to a friend who has never seen the game.

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { normaliseMove } from '../js/combat.js';
-import { CHARACTERS } from '../js/config.js';
-import { HERE, SITE_ROSTER, onlineSiteGame, siteGame } from '../js/demolition/match.js';
+import { CHARACTERS, ROSTER } from '../js/config.js';
+import { HERE, onlineSiteGame, siteGame } from '../js/demolition/match.js';
 import { PACES, pacedCharacter } from '../js/demolition/pace.js';
 import { heaver } from '../js/demolition/props.js';
 import { SITE, createSiteStage } from '../js/demolition/site.js';
@@ -13,7 +13,7 @@ import { Game } from '../js/game.js';
 import { retimeMove, writtenFrame } from '../js/retime.js';
 import { checksum } from '../js/snapshot.js';
 
-const four = (level = 'normal') => [0, 1, 2, 0].map((i) => ({ kind: 'cpu', character: SITE_ROSTER[i], level }));
+const four = (level = 'normal') => [0, 1, 2, 0].map((i) => ({ kind: 'cpu', character: ROSTER[i], level }));
 const slower = PACES.slower;
 
 test('a retimed move winds up and recovers longer around the same hit', () => {
@@ -42,7 +42,7 @@ test('armor lasts no longer on a retimed move', () => {
 });
 
 test('at the slower pace big attacks can be seen coming and jabs stay quick', () => {
-  for (const key of SITE_ROSTER) {
+  for (const key of ROSTER) {
     const at = pacedCharacter(key, slower);
     const written = CHARACTERS[key];
     for (const slot of ['side', 'up', 'down']) assert.ok(normaliseMove(at.moves[slot]).startup >= 14, `${key} ${slot}`);

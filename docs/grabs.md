@@ -26,8 +26,8 @@ Grab input, grab boxes, holding, mashing, pummels, the four throws, thrown-body 
     off. At 0 it escapes (not mid-throw): `grabescape`, the victim hops away, the grabber is in
     `landing` for `grabEscapeLag`.
   - **No regrabs:** thrown or wriggled free, nobody can catch a fighter again until `grabGuard` (45) frames after
-    its hitstun ends. Before this, a well-timed down throw could be regrabbed until the KO (Pip on Juice Boy, 9 to 60 times).
-    CPUs never down-throw, so no bot match showed it; tests/regrab.test.js tries every pairing.
+    its hitstun ends. Before this, a well-timed down throw could be regrabbed until the KO (a quick fighter on Juice Boy, 9 to 60 times).
+    CPUs didn't down-throw then, so no bot match showed it; tests/regrab.test.js tries every pairing.
   - **While holding:** attack → `pummel` (`pummelAt` frame: `damage`, `pummelHitpause`, no launch,
     event `pummel`; back to `grabbing` after). A *new* direction throws (▲ `uthrow`, ▼ `dthrow`,
     toward facing `fthrow`, away `bthrow`); a direction already held when the grab caught counts
@@ -43,7 +43,7 @@ Grab input, grab boxes, holding, mashing, pummels, the four throws, thrown-body 
     (never itself or its thrower) once, damage `round(speed × 0.6)`, launch the way it flies,
     credited `by` the thrower (`hit` event has `body`). Then it bonks (keeps `bodyHitRecoil` of
     its vx) and stops being one. Shields block it. Generic: any code may set `fighter.bodyHit`,
-    with `soft` numbers of its own (the breakable stages do, for launched fighters: [demolition.md](demolition.md), Bowling).
+    with `soft` numbers of its own (the stages do, for launched fighters: [demolition.md](demolition.md), Bowling).
   - **Releases:** any hit on either fighter, a KO, respawn, `out`, or the grabber leaving the
     ground drops the link; `syncGrabs` frees the other (victim → `air`, grabber → `idle`/`air`).
     Links are ids, so `JSON.stringify(game)` works.
@@ -52,15 +52,14 @@ Grab input, grab boxes, holding, mashing, pummels, the four throws, thrown-body 
     uthrow 6%, straight up, +10 frames at 0% (uair juggles). dthrow 7%, floor bounce up and forward,
     +13 at 0%, +17 at 30% (combo starter). Neither up nor down throw KOs.
   - **Wind-ups:** a throw is a real heave, 18–40 frames to the release for Chud, Juice Boy and the
-    Slugger, 10–18 for Pip and the Looksmaxxer. The frames after the release are what they were when
+    Slugger. The frames after the release are what they were when
     throws were quicker, so what follows up from a throw is unchanged. Chud: shoulder throw, suplex,
     overhead toss, body slam. Juice Boy: overhead press, giant swing, belly pop, slam. The Slugger
     shoves or tosses them up one-handed and hits them with the bat.
-  - **How it looks in 3D:** [presentation.md](presentation.md), "Grabs in 3D".
+  - **How it looks:** [presentation.md](presentation.md), "Grabs".
   - **Kettle**: a slow, wide hug (grab box 9–12, reaching 92 wu, 44 frames: very punishable),
     belly-bonk pummel 3%, heavy throws (fthrow 12%, bthrow 14% KOs a brawler at ~87%, uthrow
-    10%, dthrow 10% squash-and-bounce). **Pip**: a quick snatch (4–5, reaching 41 wu, 22 frames),
-    1% nibble, weak throws (4–6%) with ×1.15–1.4 hitstun: combo starters, never KOs a brawler.
+    10%, dthrow 10% squash-and-bounce).
   - **Rally:** a throw counts as an attack in the victim's rally (`${thrower}:${attackSeq}`; launch
     × rallyMul, no momentum bonus: the thrower is standing still); the thrown body's hit on a third
     fighter counts as that same throw (`bodyHit.key`). Being held isn't hitstun, so a rally usually

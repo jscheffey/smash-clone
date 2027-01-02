@@ -1,4 +1,4 @@
-// What the Juice does to the Slugger's 3D model (?render=3d only; sluggerprops.js runs it): muscles
+// What the Juice does to the Slugger's 3D model (sluggerprops.js runs it): muscles
 // that swell (a morph of the sculpt), sleeves split off his arms, a red glow round him, slanted brows,
 // burning eyes, gritted teeth that open into a roar, a throbbing vein mark and steam off his head.
 // Built from primitives and the model's own vertices. Cosmetic: it only reads the fighter.

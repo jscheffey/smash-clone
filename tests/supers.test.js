@@ -1,11 +1,11 @@
 // Supers (js/supers.js, js/supercpu.js; config.js "SUPERS"): attack and special together, one a life.
-// The rules they share, then each fighter's own gamble, on the classic stage and on a breakable one,
+// The rules they share, then each fighter's own gamble, on the plain stage and on a breakable one,
 // that they roll back exactly, and what the CPUs make of them.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { airportGame } from '../js/airport/match.js';
-import { CHARACTERS, CPU, CPU_LEVEL_NAMES, GADGETS, MATCH, MECHANICS, PROJECTILES, ROSTER, cpuParams } from '../js/config.js';
+import { CHARACTERS, CPU, CPU_LEVEL_NAMES, GADGETS, MECHANICS, PROJECTILES, ROSTER, cpuParams } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
 import { siteGame } from '../js/demolition/match.js';
 import { SITE } from '../js/demolition/site.js';
@@ -549,10 +549,7 @@ function against(place, people, level, seeds) {
   return seeds.map((seed) => {
     const cast = Array.from({ length: people }, (_, i) => HAVE_ONE[(seed + i) % 5]);
     const lineup = cast.map((character, i) => ({ kind: i ? 'cpu' : 'player', character, level }));
-    const game =
-      place === 'classic'
-        ? new Game({ lineup, cpuSeed: seed, stage: seed % 2 ? 'arena' : 'construction', stocks: MATCH.stocks, squeezeStart: MATCH.squeezeStart, squeezeFrames: MATCH.squeezeFrames, squeezeMin: MATCH.squeezeMin, squeezeLaunch: MATCH.squeezeLaunch })
-        : { site: siteGame, airport: airportGame }[place]({ lineup, seed, pace: 'slower' });
+    const game = { site: siteGame, airport: airportGame }[place]({ lineup, seed, pace: 'slower' });
     const [me] = game.fighters;
     const head = new CpuController({ params: { ...cpuParams('normal'), superChance: 0, superWhim: 0 }, seed: seed * 31 });
     let off = 0;
@@ -565,10 +562,10 @@ function against(place, people, level, seeds) {
   });
 }
 
-test('they use them on a person too, one on one as well as four at a time, on every stage and at every level', () => {
+test('they use them on a person too, one on one as well as four at a time, on both stages and at every level', () => {
   const seeds = [1, 2, 3, 4, 5];
   const sum = (list) => list.reduce((a, b) => a + b, 0);
-  for (const [place, people, least] of [['site', 2, 6], ['airport', 2, 5], ['classic', 2, 4], ['site', 4, 15]]) {
+  for (const [place, people, least] of [['site', 2, 6], ['airport', 2, 5], ['site', 4, 15]]) {
     const off = against(place, people, 'normal', seeds);
     assert.ok(sum(off) >= least && off.filter((n) => n === 0).length <= 1, `${place}, ${people}: ${off}`);
   }

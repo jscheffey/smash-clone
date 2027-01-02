@@ -1,13 +1,19 @@
 // The loading screen of both breakable stages: a picture of where this is going, what it is busy
-// with, and how far along it is. The pages have it in them from the start, so it shows at once.
+// with, and how far along it is; and, if it isn't going to get there, why not and what to do. The
+// pages have it in them from the start, so it shows at once.
 
 const FADE = 420; // ms it takes to clear (demolition.css)
 
 const el = document.getElementById('loading');
-const [picture, name, says, bar] = ['img', 'b', '.d-says', '.d-bar i'].map((s) => el.querySelector(s));
+const [picture, name, says, bar, instead] = ['img', 'b', '.d-says', '.d-bar i', '.d-instead'].map((s) => el.querySelector(s));
 let leaving = 0;
 
 export const loading = {
+  /** The page's code is all here and running: from now on it speaks for itself (see the script in demolition.html). */
+  begun() {
+    el.dataset.begun = '';
+  },
+
   /** Up it comes, over whatever is there: on the way to `place` ({ name, picture }). */
   show(place, text) {
     clearTimeout(leaving);
@@ -37,13 +43,16 @@ export const loading = {
     leaving = setTimeout(() => (el.hidden = true), FADE);
   },
 
-  /** It never will be. */
-  failed(text, link) {
+  /** It never will be: why (trouble.js), and where trying again goes, if not to this same page. */
+  failed(text, again = '') {
     clearTimeout(leaving);
     el.classList.remove('leaving');
     el.hidden = false;
     says.textContent = text;
     bar.parentElement.hidden = true;
-    says.append(' ', link);
+    instead.hidden = false;
+    const first = instead.querySelector('a');
+    first.setAttribute('href', again);
+    first.focus();
   },
 };

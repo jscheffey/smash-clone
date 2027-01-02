@@ -218,8 +218,8 @@ test('hit again and again while limp, each counts for less', () => {
   assert.equal(f.limp, limp[0], 'a new spell counts in full');
 });
 
-test('no other stage gets any of it', () => {
-  const game = new Game({ stage: 'construction', players: 2 });
+test('a stage that does not break gets none of it', () => {
+  const game = new Game({ players: 2 });
   game.step([NO_INPUT, NO_INPUT]);
   assert.ok(!('site' in game));
   assert.ok(!('limp' in game.fighters[0]));

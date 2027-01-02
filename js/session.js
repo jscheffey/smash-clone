@@ -6,21 +6,20 @@
 // (reliable, in order: picks, starts, pings) and 'net' (may lose or reorder: the rollback messages,
 // which resend themselves). Time is passed in (ms), so it is pure and runs in Node against the fake
 // network (tests/session.test.js). The transport (WebRTC or the server relay) is js/online.js; the
-// screens are js/screens.js.
+// screens are js/demolition/online.js.
 //
 // Seats are places in the room; a match's fighter slots are the people in seat order, then the
 // CPUs. CPUs are part of the Game, so they need no messages.
-import { CHARACTERS, COMBAT, CPU, CPU_LEVELS, GADGETS, HAZARDS, ITEM_KINDS, ITEM_RATES, MATCH, MECHANICS, MUTATORS, NETPLAY, ONLINE, PROJECTILES, ROSTER, cpuParams } from './config.js';
+import { CHARACTERS, COMBAT, CPU, CPU_LEVELS, GADGETS, MATCH, MECHANICS, NETPLAY, ONLINE, PROJECTILES, ROSTER, cpuParams } from './config.js';
 import { CpuController } from './cpu.js';
 import { Game } from './game.js';
-import { pickMutator } from './mutators.js';
 import { NetPeer } from './netplay.js';
 import { checksum } from './snapshot.js';
-import { STAGES, STAGE_KEYS } from './stage.js';
 
 /**
- * This build's fingerprint: the protocol number and a hash of every tunable the simulation reads.
- * Two pages only play if theirs match (a page left open from an older version would desync).
+ * This build's fingerprint: the protocol number and a hash of every tunable the simulation reads, which
+ * the stages add their own to (demolition/venues.js). Two pages only play if theirs match (a page left
+ * open from an older version would desync).
  */
 export const BUILD = checksum({
   protocol: ONLINE.protocol,
@@ -31,17 +30,16 @@ export const BUILD = checksum({
   NETPLAY,
   PROJECTILES,
   GADGETS,
-  ITEM_KINDS,
-  ITEM_RATES,
-  MUTATORS,
-  HAZARDS,
-  STAGES,
   CPU,
   CPU_LEVELS,
 });
 
-/** A match's rules as Game options: MATCH's stocks, countdown, overtime, plus items and a mutator. */
-export function matchRules({ items = 'off', mutator = null } = {}) {
+/**
+ * The Game options a 'start' message describes, on the plain stage (stage.js), for tests and tools; the
+ * game's own stages build theirs in demolition/match.js and airport/match.js. `spec.players` lists the
+ * fighter slots, { seat, character }, people first; a CPU's seat is null.
+ */
+export function onlineGameOptions(spec) {
   return {
     stocks: MATCH.stocks,
     invincibleFrames: MATCH.respawnInvincibleFrames,
@@ -50,46 +48,27 @@ export function matchRules({ items = 'off', mutator = null } = {}) {
     squeezeFrames: MATCH.squeezeFrames,
     squeezeMin: MATCH.squeezeMin,
     squeezeLaunch: MATCH.squeezeLaunch,
-    items: items && items !== 'off' ? { rate: items } : null,
-    mutator,
-  };
-}
-
-/**
- * The Game options for a 'start' message: every page builds its game from exactly these.
- * `spec.players` lists the fighter slots, { seat, character }, people first; a CPU's seat is null.
- */
-export function onlineGameOptions(spec) {
-  return {
-    ...matchRules({ items: spec.items, mutator: spec.mutator }),
     lineup: spec.players.map((p) =>
       p.seat === null ? { kind: 'cpu', character: p.character, level: spec.level } : { kind: 'player', character: p.character },
     ),
-    stage: spec.stage,
     cpuSeed: spec.seed,
-    itemSeed: spec.seed,
   };
 }
 
 const SEATS = ONLINE.maxPlayers;
-const ITEM_CHOICES = ['off', 'some', 'lots'];
 /** Rules as the host picked them, made safe (a guest never trusts them blindly). */
 function cleanRules(r = {}) {
   const cpus = Math.trunc(Number(r.cpus) || 0);
-  const level = r.level ?? r.cpuLevel;
   return {
-    stage: Object.hasOwn(STAGES, r.stage) || r.stage === 'random' ? r.stage : 'arena',
-    items: ITEM_CHOICES.includes(r.items) ? r.items : 'off',
-    mutator: Object.hasOwn(MUTATORS, r.mutator) || r.mutator === 'random' ? r.mutator : 'none',
     cpus: Math.min(SEATS - 1, Math.max(0, cpus)),
-    level: Object.hasOwn(CPU_LEVELS, level) ? level : 'normal',
+    level: Object.hasOwn(CPU_LEVELS, r.level) ? r.level : 'normal',
     ...paceRule(r.pace),
     ...placeRule(r.place),
   };
 }
-/** A page with more than one pace (demolition.html) names it here; its makeGame knows what it means. */
+/** Which pace (demolition/pace.js): the page's makeGame knows what it means. */
 const paceRule = (pace) => (typeof pace === 'string' && /^[a-z]{1,16}$/.test(pace) ? { pace } : {});
-/** And one with more than one stage of its own (demolition/venues.js) names which. */
+/** And which stage (demolition/venues.js). */
 const placeRule = (place) => (typeof place === 'string' && /^[a-z]{1,16}$/.test(place) ? { place } : {});
 /** What somebody typed as their name: one short line, or nothing. */
 export const cleanName = (name) => (typeof name === 'string' ? name.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, ONLINE.nameLength).trim() : '');
@@ -104,11 +83,11 @@ const isSeat = (n) => Number.isInteger(n) && n >= 0 && n < SEATS;
  * Send what `drain()` returns ({ to: seat, ch, msg }). `takeNotes()` says what the page should
  * react to.
  *
- * A page with its own stage (demolition.html) passes `makeGame(spec)` to build the match its way,
- * `roster` for the characters it can show, and its own `build` so it only meets its own kind.
+ * The page passes `makeGame(spec)` to build the match on its stages, and its own `build`, which covers
+ * those stages too. Left out, it is a plain match on a plain stage.
  */
 export class OnlineSession {
-  constructor({ role, character, name = '', rules = {}, build = BUILD, net = {}, roster = ROSTER, makeGame = (spec) => new Game(onlineGameOptions(spec)) }) {
+  constructor({ role, character, name = '', rules = {}, build = BUILD, net = {}, makeGame = (spec) => new Game(onlineGameOptions(spec)) }) {
     if (role !== 'host' && role !== 'guest') throw new RangeError(`role must be host or guest, got ${role}`);
     this.role = role;
     this.host = role === 'host';
@@ -116,19 +95,18 @@ export class OnlineSession {
     this.capacity = SEATS; // people the room takes: 2 on an old room server
     this.build = build;
     this.net = net; // NETPLAY overrides for the NetPeer
-    this.roster = roster;
     this.makeGame = makeGame;
     // 'hello' (waiting to be in the room) → 'pick' → 'match' → 'results' → 'match' (rematch) or
     // 'pick'. Ends in 'lost' (gone quiet or left) or 'mismatch' (different versions).
     this.state = 'hello';
     this.reason = null; // why it ended: 'quiet', 'left', 'removed' (by the host), 'closed', 'version'
-    this.me = { character: this.clean(character) ?? roster[0], name: cleanName(name), ready: false, again: false };
+    this.me = { character: this.clean(character) ?? ROSTER[0], name: cleanName(name), ready: false, again: false };
     this.rules = cleanRules(rules); // the host's; a guest's copy follows the host's messages
     // Host: everyone who has said hello, by seat: { character, ready, in (wants the next match),
     // away (a match started without them: nobody waits for them until they press something), name
     // (as typed, or ''), wins (matches won in this room) }.
     this.members = new Map();
-    this.cpuPicks = Array.from({ length: SEATS - 1 }, (_, i) => roster[(i + 1) % roster.length]); // host's CPUs
+    this.cpuPicks = Array.from({ length: SEATS - 1 }, (_, i) => ROSTER[(i + 1) % ROSTER.length]); // host's CPUs
     // Guest: the host's latest list.
     this.others = []; // [{ seat, character, ready, in }] including this seat
     this.lobbyCpus = [];
@@ -148,7 +126,7 @@ export class OnlineSession {
 
   /** A character key this page can play, or null. */
   clean(c) {
-    return this.roster.includes(c) && CHARACTERS[c] ? c : null;
+    return ROSTER.includes(c) ? c : null;
   }
 
   // ---- Who is here ----------------------------------------------------------------
@@ -378,7 +356,7 @@ export class OnlineSession {
     this.sendPick();
   }
 
-  /** The host changes the stage, items, mutator, how many CPUs or their level. */
+  /** The host changes the stage, the pace, how many CPUs or their level. */
   setRules(rules) {
     if (!this.host || this.over) return;
     const { place } = this.rules;
@@ -388,14 +366,6 @@ export class OnlineSession {
       this.me.ready = false;
       for (const m of this.members.values()) Object.assign(m, { ready: false, in: false });
     }
-    this.tellLobby();
-  }
-
-  /** Host: CPU number `i` (0–2) plays `character`. */
-  setCpu(i, character) {
-    const c = this.clean(character);
-    if (!this.host || this.over || !c || !(i >= 0 && i < this.cpuPicks.length)) return;
-    this.cpuPicks[i] = c;
     this.tellLobby();
   }
 
@@ -481,15 +451,11 @@ export class OnlineSession {
 
   startNext() {
     const n = this.n + 1;
-    const stage = this.rules.stage === 'random' ? STAGE_KEYS[n % STAGE_KEYS.length] : this.rules.stage;
     const spec = {
       t: 'start',
       n,
       seed: n,
       players: this.nextPlayers(),
-      stage,
-      items: this.rules.items,
-      mutator: pickMutator(this.rules.mutator, n),
       level: this.rules.level,
       ...paceRule(this.rules.pace),
       ...placeRule(this.rules.place),
@@ -638,7 +604,7 @@ export class OnlineSession {
     if (msg.t === 'hello') {
       if (msg.build !== this.build) return this.note('refused'); // their page says why, and leaves
       if (msg.role !== 'guest') return this.end('closed'); // two hosts: something is badly wrong
-      if (!this.members.has(seat)) this.members.set(seat, { character: this.roster[0], name: '', wins: 0, ready: false, in: false });
+      if (!this.members.has(seat)) this.members.set(seat, { character: ROSTER[0], name: '', wins: 0, ready: false, in: false });
       this.names[seat] = '';
       this.tellLobby();
       return;
@@ -691,7 +657,7 @@ export class OnlineSession {
         const people = Array.isArray(msg.people) ? msg.people : [];
         this.others = people
           .filter((p) => p && isSeat(p.seat))
-          .map((p) => ({ seat: p.seat, character: this.clean(p.character) ?? this.roster[0], name: cleanName(p.name), wins: Math.max(0, Math.trunc(Number(p.wins)) || 0), ready: !!p.ready, in: !!p.in, away: !!p.away }));
+          .map((p) => ({ seat: p.seat, character: this.clean(p.character) ?? ROSTER[0], name: cleanName(p.name), wins: Math.max(0, Math.trunc(Number(p.wins)) || 0), ready: !!p.ready, in: !!p.in, away: !!p.away }));
         for (const p of this.others) this.names[p.seat] = p.name;
         this.lobbyCpus = (Array.isArray(msg.cpus) ? msg.cpus : []).map((c) => this.clean(c)).filter(Boolean).slice(0, SEATS - 2);
         const { place } = this.rules;
@@ -728,9 +694,6 @@ export class OnlineSession {
           n: msg.n,
           seed: Number(msg.seed) || 1,
           players,
-          stage: Object.hasOwn(STAGES, msg.stage) ? msg.stage : 'arena',
-          items: ITEM_CHOICES.includes(msg.items) ? msg.items : 'off',
-          mutator: Object.hasOwn(MUTATORS, msg.mutator) ? msg.mutator : null,
           level: Object.hasOwn(CPU_LEVELS, msg.level) ? msg.level : 'normal',
           ...paceRule(msg.pace),
           ...placeRule(msg.place),

@@ -1,11 +1,10 @@
-// The fighters: their skinned models posed as ?render=3d poses them (model3d.js), with a floppy
+// The fighters: their skinned models, posed by model3d.js, with a floppy
 // body (reeling.js) taking over while one is struck, held, thrown or limp, a shield bubble, a player-colour ring on the
 // floor below and the smear trails off their attacks. Cosmetic only: reads the game.
 import { inOtherColours, layoutOf, looksLike } from '../figure.js';
 import { CHEER_RATE } from '../anim3d.js';
 import { shudder, throwing } from '../grapple3d.js';
 import { FighterModel, MODEL_HEIGHT } from '../model3d.js';
-import { ledgeCorner } from '../render.js';
 import { Alive } from './alive.js';
 import { PRESS, closing, meeting, pressed } from './blows.js';
 import { keepAlpha } from './gear.js';
@@ -31,6 +30,18 @@ const STEP = 0.3; // how high the foot that lunged is picked up on its way back,
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
+
+/** The ledge corner a hanging or climbing fighter holds (world coordinates), or null. */
+function ledgeCorner(f, stage) {
+  if (f.state === 'ledge') {
+    const l = stage.ledges?.find((e) => e.id === f.ledgeId);
+    return l ? { x: l.x, y: l.y } : null;
+  }
+  if (f.state === 'ledgeclimb' && f.climb) {
+    return { x: f.climb.fromX + f.facing * (f.p.ecbWidth / 2), y: f.climb.toY };
+  }
+  return null;
+}
 
 /** A little see-through while dodging, blinking after a respawn: any thinner, and they are lost against a bright sky. */
 function ghost(object, f) {

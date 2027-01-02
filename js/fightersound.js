@@ -1,6 +1,5 @@
 // What the fighters sound like: their moves, steps, cries and falls, each out of their own recordings
-// (bank.js), by the book (soundbook.js), with somebody deciding who may cry out when (voices.js). On every
-// page. Two halves, like supersound.js: `step` follows what they are doing, so that whoever is knocked out of
+// (bank.js), by the book (soundbook.js), with somebody deciding who may cry out when (voices.js). Two halves, like supersound.js: `step` follows what they are doing, so that whoever is knocked out of
 // a move falls silent; `event` is asked by sound.js about every event before it plays its own sound for it.
 // Cosmetic only: it reads the match and never changes it.
 import { COMMON, STAGE } from './bank.js';
@@ -23,7 +22,7 @@ const BOBS = { within: 30, taunt: 4, again: 12 };
 
 // What a shot hits with, by its kind (config.js PROJECTILES).
 const SHOTS = {
-  ball: ['ball', 'punch'], seed: ['acorn'], leafrang: ['slap'], baseball: ['crack'], cannonball: ['wallop'], siegeball: ['wallop'],
+  ball: ['ball', 'punch'], baseball: ['crack'], cannonball: ['wallop'], siegeball: ['wallop'],
   wave: ['wet'], note: ['punch'], flash: [], well: [], mass: ['shock'],
 };
 
@@ -33,15 +32,13 @@ export class FighterSound {
     this.sound = sound;
     this.dice = dice;
     sound.fighters = this;
-    this.game = null; // the match as it stands, or as an instant replay shows it
-    this.match = null; // the match itself
+    this.game = null; // the match
     this.level = 1; // how loud all of it is: less while a match is only a backdrop
-    this.acted = false; // whether they are seen as their 3D models, which act some moves out (soundbook.js `acted`)
     this.voices = new VoiceDirector();
     this.reset();
   }
 
-  /** A new match, or an old one seen again: nobody is in the middle of anything. */
+  /** A new match: nobody is in the middle of anything. */
   reset() {
     this.told = new Map(); // fighter → { key, at }: how much of which move has been heard
     this.ran = new Map(); // fighter → { phase, since }: how far it has run since its last footfall
@@ -60,13 +57,6 @@ export class FighterSound {
     return this.sound.bank.load([COMMON, ...new Set(voices), STAGE, ...places]);
   }
 
-  /** Before anybody has asked for a match: what the menus need, and then these voices. For when the page has nothing better to do. */
-  ahead(voices = []) {
-    const go = () => this.sound.bank.load([COMMON, ...new Set(voices)]);
-    if (document.readyState === 'complete') go();
-    else window.addEventListener('load', go, { once: true });
-  }
-
   // ---- Playing ----------------------------------------------------------------------------------
 
   /** Where `f` has `name`: [file, kind], its own before everybody's; null when it isn't here (yet). */
@@ -78,10 +68,10 @@ export class FighterSound {
     return null;
   }
 
-  /** How high `f` sounds: a giant is deeper, a twin a little off, the Juice makes a monster of him. */
+  /** How high `f` sounds: a twin a little off, and the Juice makes a monster of him. */
   pitch(f) {
     const twin = this.game ? this.game.fighters.filter((o) => o.slot < f.slot && o.p.voice === f.p.voice).length : 0;
-    return TWINS[twin % TWINS.length] * ((f.p.body?.scale ?? 1) > 2 ? 0.78 : 1) * (f.juiced ? 0.88 : 1);
+    return TWINS[twin % TWINS.length] * (f.juiced ? 0.88 : 1);
   }
 
   /** Play `name` where `f` is. What it returns can be cut short (Sound.sample); null when there is nothing to play. */
@@ -156,9 +146,7 @@ export class FighterSound {
 
   /** Once per step, after the game's (however many times online play went over it), before its events. */
   step(game) {
-    const match = Object.getPrototypeOf(game).fighters ? Object.getPrototypeOf(game) : game; // (render.js replayStep)
-    if (match !== this.match || game.frame < this.frame - 30) this.reset();
-    this.match = match;
+    if (game !== this.game || game.frame < this.frame - 30) this.reset();
     this.game = game;
     this.frame = game.frame;
     if (!this.sound.ready) return;
@@ -197,7 +185,7 @@ export class FighterSound {
     const before = was?.key === key ? was.at : -1;
     if (at <= before) return;
     this.told.set(f.id, { key, at, move: f.moveId });
-    for (const c of cuesOf(f.p.voice, f.moveId, move, this.acted)) {
+    for (const c of cuesOf(f.p.voice, f.moveId, move)) {
       if (c.at > at) break;
       if (c.at <= before && before >= 0) continue;
       if (c.sound === 'gum' && f.juiced) continue; // (he grits his teeth then)
@@ -213,7 +201,7 @@ export class FighterSound {
 
   /** What goes on for as long as a ride does, over and over. */
   ride(f, move, at) {
-    const loop = move.ride && pageOf(f.p.voice, f.moveId, this.acted)?.while;
+    const loop = move.ride && pageOf(f.p.voice, f.moveId)?.while;
     if (!loop) return;
     const [from, to] = move.ride.frames;
     const riding = at >= from && at < to && f.grounded;
@@ -286,7 +274,7 @@ export class FighterSound {
     if (e.body) return ['floor', 'punch'];
     const move = by?.moveId ?? null;
     if (e.item || !by) return ['wallop'];
-    const lands = [pageOf(by.p.voice, move, this.acted)?.lands ?? 'punch'].flat();
+    const lands = [pageOf(by.p.voice, move)?.lands ?? 'punch'].flat();
     return e.sweet && lands.includes('crack') ? lands.map((l) => (l === 'crack' ? 'sweet' : l)) : lands;
   }
 
@@ -330,7 +318,7 @@ const EVENTS = {
     a.landed.set(f.id, a.frame);
     if (again) return 'instead';
     const last = a.told.get(f.id);
-    const floor = last?.over === a.frame && pageOf(f.p.voice, last.from, a.acted)?.floor;
+    const floor = last?.over === a.frame && pageOf(f.p.voice, last.from)?.floor;
     if (floor) a.play(f, floor);
     return own(a, f, 'land', { gain: 0.35 + 0.6 * clamp((e.speed - 5) / 14, 0, 1), room: 0.1 });
   },
@@ -359,9 +347,8 @@ const EVENTS = {
     if (!e.armored) {
       a.silence(e.id);
       const freeze = (e.pause ?? 0) / 60;
-      if (e.face) a.play(f, 'glass', { gain: 1.2 });
       if (e.strength >= SCREAM) a.cry(f, 'fly', { delay: freeze });
-      else a.cry(f, w > 0.4 || e.face ? 'pain' : 'hurt', { delay: 0.03 });
+      else a.cry(f, w > 0.4 ? 'pain' : 'hurt', { delay: 0.03 });
       if (e.strength >= 14) a.play(f, 'gust', { gain: clamp((e.strength - 11) / 14, 0.2, 1), delay: freeze });
     }
     return heard ? 'too' : undefined;
@@ -418,7 +405,7 @@ const EVENTS = {
     if (a.shots.size > 60) a.shots.delete(a.shots.keys().next().value);
     const f = a.who(e.owner);
     // (Its launch is a cue of the move's, where there is a recording of one.)
-    return f && a.find(f, { ball: 'ball', seed: 'seed', leafrang: 'rang', baseball: 'crack', note: 'sour', wave: 'flop' }[e.kind] ?? 'x/x') ? 'instead' : undefined;
+    return f && a.find(f, { ball: 'ball', baseball: 'crack', note: 'sour', wave: 'flop' }[e.kind] ?? 'x/x') ? 'instead' : undefined;
   },
   projbounce: (a, e) => (e.kind === 'ball' ? own(a, a.with('brawler'), 'ball', { x: e.x, gain: 0.5 }) : undefined),
 
@@ -445,10 +432,9 @@ const EVENTS = {
   },
   respawn: (a, e, f) => own(a, f, SOUNDBOOK[f?.p.voice]?.back ?? 'ledge', { gain: 0.8 }),
   gameover: (a) => {
-    if (a.game === a.match) a.play(null, 'bells', { gain: 0.9, vary: 0, delay: 0.7, room: 0.12 }); // (not again in the replay)
+    a.play(null, 'bells', { gain: 0.9, vary: 0, delay: 0.7, room: 0.12 });
     return undefined;
   },
-  smash: (a, e) => (a.play(null, 'stamp', { gain: e.final ? 1.4 : 1, room: 0.25 }) ? 'too' : undefined),
   flop: (a, e, f) => {
     a.cry(f, 'dazed', { delay: 0.35 });
     const near = a.game.fighters.filter((o) => o !== f && !o.out && o.state !== 'hitstun').sort((p, q) => Math.abs(p.x - f.x) - Math.abs(q.x - f.x))[0];
@@ -499,12 +485,6 @@ const EVENTS = {
     a.play(f, 'rubble', { gain: 0.6 });
     return own(a, f, 'wallop', { gain: 1.6, pitch: 0.7, room: 0.2 }) && 'too';
   },
-  // The Looksmaxxer.
-  glowup: (a, e, f) => {
-    a.cry(f, 'taunt', { chance: 1, delay: 0.1 });
-    return own(a, f, 'shimmer');
-  },
-  glowend: (a, e, f) => own(a, f, 'glass', { gain: 0.5, pitch: 1.2 }),
   // Napoleon: nobody touches the hat.
   hatoff: (a, e, f) => {
     a.later(0.7, () => a.cry(f, 'roar', { gain: 0.9 }));

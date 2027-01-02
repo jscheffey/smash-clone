@@ -1,7 +1,6 @@
-// The fighters that have a 3D model for ?render=3d, and what differs between them. model3d.js loads
-// and poses them; a fighter that isn't listed here is built from primitives by render3d.js. To add
-// one: paint and skin its sculpt (see docs/presentation.md), then give it an entry, keyed like its
-// bobblehead art (`art`, or the roster key).
+// The fighters' 3D models, and what differs between them. model3d.js loads and poses them. To add
+// one: paint and skin its sculpt (see docs/presentation.md), then give it an entry under its roster
+// key (or its `art`, if it has one).
 import { Animator, CHUD_BODY } from './anim3d.js';
 import { CLIPS_URL, loadClips } from './chudclips.js';
 import { CHUD_MOVES, swollen } from './chudmoves.js';
@@ -20,7 +19,6 @@ import { SluggerProps } from './sluggerprops.js';
 export const MODELS_3D = {
   brawler: {
     name: 'Chud',
-    credit: 'Chud model made with Meshy (CC BY 4.0), modified',
     url: new URL('../assets/chud.glb', import.meta.url),
     clips: CLIPS_URL, // hand-animated run, guard, jab and more (chudclips.js)
     animator: () => new Animator({ body: CHUD_BODY, moves: CHUD_MOVES }),
@@ -38,7 +36,6 @@ export const MODELS_3D = {
   },
   kettle: {
     name: 'Juice Boy',
-    credit: 'Juice Boy model made with Meshy (CC BY 4.0), modified',
     url: new URL('../assets/juiceboy.glb', import.meta.url),
     animator: () => new JuiceAnimator(),
     attach: (THREE, model, opts) => new JuiceGauge(THREE, model, opts),
@@ -61,7 +58,6 @@ export const MODELS_3D = {
   },
   slugger: {
     name: 'Slugger',
-    credit: 'Slugger model made with Meshy (CC BY 4.0), modified',
     url: new URL('../assets/slugger.glb', import.meta.url),
     animator: () => new SluggerAnimator(),
     clips: SLUGGER_CLIPS_URL, // motion capture: stance, run, swing, slam, roar (sluggerclips.js)
@@ -79,7 +75,6 @@ export const MODELS_3D = {
   },
   napoleon: {
     name: 'Napoleon',
-    credit: 'Napoleon model made with Meshy (CC BY 4.0), modified',
     url: new URL('../assets/napoleon.glb', import.meta.url),
     animator: () => new NapoleonAnimator(),
     attach: (THREE, model, opts) => new NapoleonProps(THREE, model, opts), // hat, sabre, coat tails, temper
@@ -91,7 +86,6 @@ export const MODELS_3D = {
   },
   professor: {
     name: 'The Professor',
-    credit: 'The Professor model made with Meshy (CC BY 4.0), modified',
     url: new URL('../assets/professor.glb', import.meta.url),
     animator: () => new ProfessorAnimator(),
     attach: (THREE, model, opts) => new ProfessorProps(THREE, model, opts), // his hair, and what he fights with
@@ -106,19 +100,23 @@ export const MODELS_3D = {
   },
 };
 
+const RETRY = 700; // ms before asking again for a file that didn't come
+
 /**
- * Fetch every model: { key: { spec, glb, clips } }. One that fails to load is left out (and that
- * fighter is built from primitives); Chud's clips failing only means he's posed by code.
+ * Fetch every model: { key: { spec, glb, clips } }, asking twice for a file that doesn't come. One that still doesn't
+ * is left out, and a plain shape stands in for that fighter; clips that don't only mean posing by code. With none of
+ * the models there is no game to show, and it throws.
  */
-export async function loadModels(warn = console.error, each = () => {}) {
+export async function loadModels(warn = console.error, each = () => {}, retry = RETRY) {
+  const get = (load, url) => load(url).catch(() => new Promise((done) => setTimeout(done, retry)).then(() => load(url)));
   const entries = await Promise.all(Object.entries(MODELS_3D).map(async ([key, spec]) => {
     const [glb, clips] = await Promise.all([
-      loadGlb(spec.url).catch((err) => {
-        warn(`${spec.name}'s model failed to load, using the primitive one:`, err);
+      get(loadGlb, spec.url).catch((err) => {
+        warn(`${spec.name}'s model failed to load, a plain shape stands in:`, err);
         return null;
       }),
       spec.clips
-        ? loadClips(spec.clips).catch((err) => {
+        ? get(loadClips, spec.clips).catch((err) => {
           warn(`${spec.name}'s animation clips failed to load, posing by code:`, err);
           return null;
         })
@@ -127,5 +125,6 @@ export async function loadModels(warn = console.error, each = () => {}) {
     each();
     return glb && [key, { spec, glb, clips }];
   }));
+  if (!entries.some(Boolean)) throw new Error("The fighters didn't arrive");
   return Object.fromEntries(entries.filter(Boolean));
 }

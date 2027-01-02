@@ -1,8 +1,9 @@
 // What a fight leaves on the fighters (marks.js): soot, dust, blue and scuffs. Only the picture.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ROSTER } from '../js/config.js';
 import { MARKS, Marks } from '../js/demolition/marks.js';
-import { SITE_ROSTER, siteGame } from '../js/demolition/match.js';
+import { siteGame } from '../js/demolition/match.js';
 
 const fighter = (more = {}) => ({ id: 'a', x: 0, y: 0, percent: 0, invincible: 0, respawnTimer: 0, p: { ecbHeight: 80 }, ...more });
 const boom = { type: 'boom', x: 0, y: -40, radius: 160 };
@@ -51,7 +52,7 @@ test('scuffs go by damage, and a new life starts clean', () => {
 test('in real matches everybody is clean most of the time, and somebody gets marked in most of them', () => {
   let [dirty, steps, marked] = [0, 0, 0];
   for (let seed = 1; seed <= 6; seed++) {
-    const game = siteGame({ pace: 'slower', seed, lineup: [0, 1, 2, 0].map((k) => ({ kind: 'cpu', character: SITE_ROSTER[k], level: 'normal' })) });
+    const game = siteGame({ pace: 'slower', seed, lineup: [0, 1, 2, 0].map((k) => ({ kind: 'cpu', character: ROSTER[k], level: 'normal' })) });
     const marks = game.fighters.map(() => new Marks());
     let most = 0;
     while (game.phase !== 'over') {

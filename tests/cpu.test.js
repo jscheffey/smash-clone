@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { CPU, MOVES } from '../js/config.js';
+import { CPU, MOVES, ROSTER } from '../js/config.js';
 import { CpuController } from '../js/cpu.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
@@ -214,10 +214,11 @@ function setupAs(character, { cpuX = -300, targetX = 100, params = CPU, seed = 1
 
 const SPECIALS_ONLY = { ...CPU, hopInChance: 0, hesitateChance: 0, dashChance: 0, slamChance: 0 };
 
-test('from range, Pip shoots seeds and throws its leaf-a-rang; the brawler throws its ball', () => {
+test('from range, Chud throws his ball, the Slugger bats one and the Professor has a gravity well and a sour note', () => {
   for (const [character, allowed] of [
-    ['pip', ['nspecial', 'sspecial']],
     ['brawler', ['nspecial']],
+    ['slugger', ['nspecial']],
+    ['professor', ['nspecial', 'sspecial']],
   ]) {
     const used = new Set();
     for (let seed = 1; seed <= 6; seed++) {
@@ -234,7 +235,7 @@ test('from range, Pip shoots seeds and throws its leaf-a-rang; the brawler throw
 
 test('projectile specials wait out a cooldown instead of being spammed', () => {
   // closeEnough: stays where it is, so the target stays in projectile range the whole time.
-  const sim = setupAs('pip', { params: { ...SPECIALS_ONLY, projectileChance: 1, closeEnough: 1000 } });
+  const sim = setupAs('brawler', { params: { ...SPECIALS_ONLY, projectileChance: 1, closeEnough: 1000 } });
   sim.target.placeOnGround(200, sim.stage.byId.main);
   let shots = 0;
   run(sim, 240, (s) => {
@@ -274,15 +275,15 @@ test('Kettle swings its armored strongs as soon as they reach', () => {
 
 test('special choices are deterministic for a seed', () => {
   const runOnce = () => {
-    const sim = setupAs('pip', { seed: 42 });
+    const sim = setupAs('professor', { seed: 42 });
     run(sim, 300);
     return JSON.stringify(sim.frames);
   };
   assert.equal(runOnce(), runOnce());
 });
 
-test('Kettle and Pip recover to the ledge with their own jumps and up specials', () => {
-  for (const character of ['kettle', 'pip']) {
+test('the others recover to the ledge with their own jumps and up specials', () => {
+  for (const character of ROSTER.slice(1)) {
     for (const [x, y, spend] of [
       [460, 40, false],
       [450, 60, true],

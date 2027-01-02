@@ -1,18 +1,19 @@
 // The front page's line-up (siteCast, airportCast) and the results' numbers (placings.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ROSTER } from '../js/config.js';
 import { looksLike } from '../js/figure.js';
 import { NO_INPUT } from '../js/input.js';
-import { ROSTER, airportCast } from '../js/airport/match.js';
-import { SITE_ROSTER, siteCast, siteGame } from '../js/demolition/match.js';
+import { airportCast } from '../js/airport/match.js';
+import { siteCast, siteGame } from '../js/demolition/match.js';
 import { Placings } from '../js/demolition/placings.js';
 import { shown } from '../js/demolition/portraits.js';
 
-for (const [name, cast, roster] of [['the Demolition Site', siteCast, SITE_ROSTER], ['the Airport', airportCast, ROSTER]]) {
+for (const [name, cast] of [['the Demolition Site', siteCast], ['the Airport', airportCast]]) {
   test(`${name}: everybody stands there to be picked, for as long as it takes`, () => {
     const game = cast('slower');
-    assert.deepEqual(game.fighters.map((f) => looksLike(f.p)), roster);
-    assert.equal(new Set(game.fighters.map((f) => f.id)).size, roster.length);
+    assert.deepEqual(game.fighters.map((f) => looksLike(f.p)), ROSTER);
+    assert.equal(new Set(game.fighters.map((f) => f.id)).size, ROSTER.length);
     const at = game.fighters.map((f) => f.x);
     for (let i = 0; i < 60 * 120; i++) {
       game.step(game.fighters.map(() => NO_INPUT));
@@ -27,7 +28,7 @@ for (const [name, cast, roster] of [['the Demolition Site', siteCast, SITE_ROSTE
 
 test('places run from the winner to the first one out, and the knockouts add up', () => {
   for (let seed = 1; seed <= 4; seed++) {
-    const game = siteGame({ pace: 'slower', seed, lineup: [0, 1, 2, 0].map((k) => ({ kind: 'cpu', character: SITE_ROSTER[k], level: 'normal' })) });
+    const game = siteGame({ pace: 'slower', seed, lineup: [0, 1, 2, 0].map((k) => ({ kind: 'cpu', character: ROSTER[k], level: 'normal' })) });
     const placings = new Placings(game);
     const out = [];
     let kos = 0;

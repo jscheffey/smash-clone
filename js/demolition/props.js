@@ -8,9 +8,8 @@
 // state  idle     lying there               falling  dropped or knocked about: harmless
 //        held     in `by`'s hands           thrown   by `owner`: hits what it meets
 //        (and a drum's own: gone, lowering, fused)
-import { angleVector } from '../combat.js';
+import { angleVector, itemHit } from '../combat.js';
 import { makeCharacter } from '../config.js';
-import { itemHit } from '../items.js';
 import { bodyInReach, lugBurden, lugInput, lugged, pickUp } from './lug.js';
 
 export const PROPS = {

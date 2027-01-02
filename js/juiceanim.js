@@ -1,4 +1,4 @@
-// How Juice Boy's 3D model moves (anim3d.js's Animator, made heavy; ?render=3d only): a wide, low
+// How Juice Boy's 3D model moves (anim3d.js's Animator, made heavy): a wide, low
 // wrestler's stance with slow breaths, a stamping waddle, soft springs so the jug wobbles and settles
 // late, and a squash that keeps going after he lands. His attacks' key poses are in juicemoves.js.
 // Pure (no DOM, clock or randomness) and cosmetic.
@@ -128,25 +128,20 @@ export class JuiceAnimator extends Animator {
     T.lean = (0.17 * speed + 0.04 * bob * w) * back;
   }
 
-  targets(f, L, t, extra, rag, roll) {
+  targets(f, L, t, extra, roll) {
     const falling = this.lastVy;
-    const out = super.targets(f, L, t, extra, rag, roll);
+    const out = super.targets(f, L, t, extra, roll);
     // Landing his weight: the legs give further and the jug squashes and wobbles.
-    if (f.grounded && falling > 3 && this.now && !rag) {
+    if (f.grounded && falling > 3 && this.now) {
       this.vel.hipY -= Math.min(0.07, falling * 0.006);
       this.vel.sy -= Math.min(0.09, falling * 0.008);
       this.vel.sx += Math.min(0.09, falling * 0.008);
     }
     // Never so far round that his face is gone: he stands turned toward the camera (GUARD.yaw), and
     // hips and shoulders together may only give back part of that. The wind-up the other way is free.
-    const air = !f.grounded && !f.move && !rag;
+    const air = !f.grounded && !f.move;
     out.target.hipTwist = Math.min(out.target.hipTwist, 0.15);
     out.target.twist = clamp(out.target.twist * (air ? 0.25 : 1), -1.2, FACE_TWIST - Math.max(0, out.target.hipTwist));
-    if (rag) {
-      // A jug doesn't bend much in the middle.
-      out.target.lean = clamp(out.target.lean * 0.4, -0.2, 0.2);
-      out.target.twist *= 0.5;
-    }
     return out;
   }
 }

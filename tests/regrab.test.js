@@ -58,7 +58,7 @@ for (const a of ROSTER) {
 }
 
 test('the guard runs out: a fighter who stands about after a throw can be grabbed again', () => {
-  const g = thrown('pip', 'kettle', 0);
+  const g = thrown('napoleon', 'kettle', 0);
   for (let i = 0; i < 150; i++) g.step([NO_INPUT, NO_INPUT]);
   assert.equal(g.fighters[1].grabGuard, 0);
   assert.notEqual(chase(g, 60), null);

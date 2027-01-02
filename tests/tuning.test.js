@@ -31,10 +31,6 @@ test('KO percents from mid-stage: side strong 72–85% (charged 45–55%), bair 
   between(throwKoPercent('bthrow'), 120, 135, 'back throw');
 });
 
-test('Pip’s finisher: the side strong’s toe KOs the brawler from mid-stage at about 110%', () => {
-  between(koPercent('side', { character: 'pip' }), 100, 120, 'Pip side strong (toe)');
-});
-
 test('a rally x3 finisher KOs ~15–20% earlier than the same hit alone', () => {
   for (const move of ['side', 'bair']) {
     const alone = koPercent(move);
@@ -48,8 +44,8 @@ test('weight classes: the heavy dies later and the small one earlier than the br
   for (const move of ['side', 'bair']) {
     const brawler = koPercent(move);
     const kettle = koPercent(move, { victim: 'kettle' });
-    const pip = koPercent(move, { victim: 'pip' });
-    assert.ok(kettle > brawler + 15 && pip < brawler - 8, `${move}: kettle ${kettle}%, brawler ${brawler}%, pip ${pip}%`);
+    const napoleon = koPercent(move, { victim: 'napoleon' });
+    assert.ok(kettle > brawler + 15 && napoleon < brawler - 5, `${move}: kettle ${kettle}%, brawler ${brawler}%, napoleon ${napoleon}%`);
   }
 });
 

@@ -2,7 +2,7 @@
 // hide behind, stand on, and knock people through. A body going fast enough bursts it, and so do the
 // ball, a blast, a thrown block and a few good hits; the bowl is left for anyone to pick up and throw
 // (props.js). Pure, like the rest of the simulation (site.js), which runs it. State, `site.loo`.
-import { itemHit } from '../items.js';
+import { itemHit } from '../combat.js';
 import { overlaps, surfaceUnder } from './bodies.js';
 import { PROPS, flingProps, propRect } from './props.js';
 

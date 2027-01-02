@@ -2,7 +2,6 @@
 // flies, falls, bounces off the stage and hits fighters through combat.resolveHits.
 // Pure: no DOM, timers or randomness. Plain fields only, so JSON.stringify(game) still works.
 import { PROJECTILES } from './config.js';
-import { surfaceTop } from './stage.js';
 
 export class Projectile {
   /**
@@ -32,11 +31,6 @@ export class Projectile {
     this.pierce = !!def.pierce;
     this.solid = def.solid ?? true; // false: passes through the stage
     this.drag = def.drag ?? 1;
-    // Boomerang: after `returnAfter` frames it homes back to its owner, who catches it.
-    this.returnAfter = def.returnAfter ?? null;
-    this.returnAccel = def.returnAccel ?? 0;
-    this.returnMaxSpeed = def.returnMaxSpeed ?? Infinity;
-    this.returning = false;
     // Hit data, read by combat.js like a hitbox entry.
     this.damage = def.damage ?? 0;
     this.baseKnockback = def.baseKnockback ?? 0;
@@ -71,9 +65,9 @@ export class Projectile {
   /**
    * Advance one step: gravity, move X then Y against the stage's solids (all sides) and platform
    * tops. A touch with no bounces left, or running out of lifetime, kills it with a 'fizzle' event.
-   * A bounce emits 'projbounce'. `fighters` (the game's) lets a boomerang find its owner.
+   * A bounce emits 'projbounce'.
    */
-  step(stage, events, fighters = []) {
+  step(stage, events) {
     this.prevX = this.x;
     this.prevY = this.y;
     if (this.slowed % 2 === 1) return; // slow time: every other step (spacetime.js)
@@ -83,12 +77,6 @@ export class Projectile {
     if (this.drag !== 1) {
       this.vx *= this.drag;
       this.vy *= this.drag;
-    }
-    if (this.returnAfter !== null && this.age >= this.returnAfter) {
-      const owner = fighters.find((f) => f.id === this.owner && !f.out);
-      if (!owner) return this.fizzle(events);
-      this.returning = true;
-      this.homeTo(owner);
     }
     this.vy = Math.min(this.vy + this.gravity, this.maxFall);
     if (this.crawls && !this.floorAhead(stage)) return this.fizzle(events);
@@ -132,47 +120,8 @@ export class Projectile {
   floorAhead(stage) {
     const x = this.x + this.vx;
     const bottom = this.y + this.h / 2;
-    const under = (s) => x > s.left && x < s.right && Math.abs(surfaceTop(s, x) - bottom) < 2;
+    const under = (s) => x > s.left && x < s.right && Math.abs(s.top - bottom) < 2;
     return stage.solids.some(under) || stage.platforms.some(under);
-  }
-
-  /**
-   * Boomerang return: accelerate toward the owner's body centre, capped at returnMaxSpeed. Only
-   * + − × ÷ and sqrt (correctly rounded everywhere), so it stays deterministic across engines.
-   */
-  homeTo(owner) {
-    const box = owner.hurtboxRect();
-    const dx = owner.x - this.x;
-    const dy = (box.top + box.bottom) / 2 - this.y;
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d > 1e-9) {
-      this.vx += (dx / d) * this.returnAccel;
-      this.vy += (dy / d) * this.returnAccel;
-    }
-    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
-    if (speed > this.returnMaxSpeed) {
-      const k = this.returnMaxSpeed / speed;
-      this.vx *= k;
-      this.vy *= k;
-    }
-  }
-
-  /**
-   * A returning boomerang that touches its owner's hurtbox is caught ('catch' event) and gone.
-   * Game calls this after the fighters and projectiles have moved.
-   */
-  checkCatch(fighters, events) {
-    if (!this.returning || this.dead) return false;
-    const owner = fighters.find((f) => f.id === this.owner && !f.out);
-    if (!owner) return false;
-    const a = this.hitboxRect();
-    const b = owner.hurtboxRect();
-    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
-      this.dead = true;
-      events.push({ type: 'catch', id: this.id, kind: this.kind, owner: this.owner, x: this.x, y: this.y });
-      return true;
-    }
-    return false;
   }
 
   overlapsSurface(s) {

@@ -21,225 +21,47 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
-  <script type="module" src="./js/main.js"></script>
+  <link rel="stylesheet" href="title.css">
+  <script>
+    // There was a 2D game here, started by what came after the address. Links to it go on to the 3D one.
+    (() => {
+      const old = new URLSearchParams(location.search);
+      const room = old.get('room');
+      const who = old.get('p1');
+      const mode = old.get('players') === '2' ? '2p'
+        : old.has('tutorial') || old.get('cpu') === '0' ? 'practice'
+        : who || old.has('ffa') || old.get('menu') === '0' ? (who ?? 'brawler').replace('brawler', 'chud')
+        : null;
+      if (room === null && !mode) return;
+      const to = new URLSearchParams(room === null ? { mode } : { room });
+      for (const key of ['server', 'rtc', 'mute']) if (old.has(key)) to.set(key, old.get(key));
+      location.replace(`./demolition.html?${to}`);
+    })();
+  </script>
+  <script type="module" src="./js/home.js"></script>
 </head>
 <body>
-  <canvas id="game" aria-label="Game view"></canvas>
-
-  <!-- On-screen controls. touch.js hit-tests them by position; size and placement are in style.css. -->
-  <div id="touch" hidden>
-    <!-- Left thumb: a d-pad cross. ▲ is the up direction (up moves, up special, ledge climb), not
-         jump. ▲ and ▼ only count for a finger that came down on them. -->
-    <div class="cluster left">
-      <div class="btn" data-action="left" aria-label="Move left">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5 7 12l8.5 7z"/></svg>
-      </div>
-      <div class="btn small up" data-action="up" aria-label="Up (up attacks and specials, climb a ledge)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15.5h14L12 7z"/></svg>
-      </div>
-      <div class="btn small down" data-action="down" aria-label="Down (down attacks, fast-fall, drop through a platform)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h14L12 17z"/></svg>
-      </div>
-      <div class="btn" data-action="right" aria-label="Move right">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5 17 12l-8.5 7z"/></svg>
-      </div>
+  <!-- Plain links, so that they work whatever else does; js/home.js adds the films, the keys and the sound. -->
+  <main class="title">
+    <!-- Behind each stage's name is one moment of a fight there, which the camera goes round (js/title.js). -->
+    <div class="stages">
+      <a class="stage" href="./demolition.html" data-film="./assets/title/demolition.mp4">
+        <span class="stage-scene"><img src="./assets/title/demolition.jpg" width="1440" height="1216" alt=""></span>
+        <span class="stage-name"><b>DEMOLITION SITE</b><span><i>PLAY</i><small>The building comes down around you</small></span></span>
+      </a>
+      <a class="stage" href="./airport.html" data-film="./assets/title/airport.mp4">
+        <span class="stage-scene"><img src="./assets/title/airport.jpg" width="1440" height="1216" alt=""></span>
+        <span class="stage-name"><b>AIRPORT</b><span><i>PLAY</i><small>The jet leaves at sunrise, with or without you</small></span></span>
+      </a>
     </div>
-    <!-- Right thumb: Shield, Attack and Special on an arc around Jump. Hold SHIELD + tap ATTACK
-         to grab. The star is Attack and Special at once: the super. -->
-    <div class="cluster right">
-      <div class="btn shield" data-action="shield" aria-label="Shield (with a direction: roll; in the air: dodge; with attack: grab)">SHIELD</div>
-      <div class="btn attack" data-action="attack" aria-label="Attack">ATTACK</div>
-      <div class="btn special" data-action="special" aria-label="Special">SPECIAL</div>
-      <div class="btn super" data-action="attack special" aria-label="Super: once a life"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 14.8 9.2 23 12l-8.2 2.8L12 23l-2.8-8.2L1 12l8.2-2.8z"/></svg></div>
-      <div class="btn big jump" data-action="jump" aria-label="Jump">JUMP</div>
-    </div>
-    <!-- Tap button: leave the match for the title screen. -->
-    <div class="btn toggle menu" data-toggle="menu" role="button" aria-label="Back to the title screen">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
-    </div>
-    <!-- Tap button (a view setting, not a held action): show hitboxes and hurtboxes. -->
-    <div class="btn toggle" data-toggle="boxes" role="button" aria-pressed="false"
-         aria-label="Show hitboxes and hurtboxes">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <rect class="hurt" x="3" y="7.5" width="11" height="13" rx="1.5"/>
-        <rect class="hit" x="10" y="3.5" width="11" height="9" rx="1.5"/>
-      </svg>
-    </div>
-    <!-- Tap button: sound on/off. -->
-    <div class="btn toggle mute" data-toggle="mute" role="button" aria-pressed="false" aria-label="Mute sound">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path class="speaker" d="M4 9h4l5-4v14l-5-4H4z"/>
-        <path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>
-        <path class="cross" d="M16 9l6 6M22 9l-6 6"/>
-      </svg>
-    </div>
-  </div>
-
-  <p id="hint">
-    <span class="hint-1p">
-      Run <kbd>A</kbd><kbd>D</kbd> <kbd>←</kbd><kbd>→</kbd> ·
-      Jump <kbd>Space</kbd> (tap for a short hop) ·
-      Duck / drop / fast-fall <kbd>S</kbd> <kbd>↓</kbd> ·
-      Attack <kbd>J</kbd> <kbd>X</kbd> (+ direction; hold to charge) ·
-      Special <kbd>L</kbd> <kbd>C</kbd> (+ direction) ·
-      Super <kbd>I</kbd> <kbd>V</kbd> (once a life) ·
-      Shield <kbd>K</kbd> <kbd>Z</kbd> (+ direction: roll, in the air: dodge) ·
-      Grab: shield + attack, then a direction throws ·
-      In a combo, shield wriggles free (once a life) ·
-    </span>
-    <span class="hint-2p">
-      <b>P1</b> <kbd>A</kbd><kbd>D</kbd> run, <kbd>Space</kbd> jump, <kbd>S</kbd> duck, <kbd>F</kbd> attack, <kbd>E</kbd> special, <kbd>T</kbd> super, <kbd>G</kbd> shield ·
-      <b>P2</b> <kbd>←</kbd><kbd>→</kbd> run, <kbd>Enter</kbd> jump, <kbd>↓</kbd> duck, <kbd>/</kbd> attack, <kbd>;</kbd> special, <kbd>L</kbd> super, <kbd>,</kbd> shield ·
-      shield + attack grabs ·
-    </span>
-    Gamepads: plug in and press <b>A</b> ·
-    Menu <kbd>Esc</kbd> ·
-    Hitboxes <kbd>H</kbd> ·
-    Sound <kbd>M</kbd> ·
-    Debug <kbd>`</kbd>
-  </p>
-
-  <!-- Title screen, character select and winner screen. main.js shows one at a time; buttons say what they start. -->
-  <div id="menu" class="screen" hidden>
-    <div class="panel title">
-      <!-- The 3D stages are pages of their own (js/demolition/). Behind each name is one moment of a
-           fight there, which the camera goes round (js/title.js). -->
-      <div class="stages">
-        <a class="stage" href="./demolition.html" data-film="./assets/title/demolition.mp4">
-          <span class="stage-scene"><img src="./assets/title/demolition.jpg" width="1440" height="1216" alt=""></span>
-          <span class="stage-name"><b>DEMOLITION SITE</b><span><i>PLAY</i><small>The building comes down around you</small></span></span>
-        </a>
-        <a class="stage" href="./airport.html" data-film="./assets/title/airport.mp4">
-          <span class="stage-scene"><img src="./assets/title/airport.jpg" width="1440" height="1216" alt=""></span>
-          <span class="stage-name"><b>AIRPORT</b><span><i>PLAY</i><small>The jet leaves at sunrise, with or without you</small></span></span>
-        </a>
-      </div>
-      <h1 class="logo"><span>PLATFORM</span> <span>FIGHTER</span></h1>
-      <div class="title-bar">
-        <div class="ways">
-          <a class="way" href="./demolition.html?online=1"><b>PLAY WITH FRIENDS</b><small>up to four, by link</small></a>
-          <a class="way" href="./demolition.html?mode=practice"><b>LEARN THE MOVES</b><small>practice, with the keys on screen</small></a>
-        </div>
-        <p class="classic">CLASSIC 2D</p>
-        <div class="choices">
-          <button type="button" data-start="cpu"><b>VS CPU</b><small>easy · normal · hard</small></button>
-          <button type="button" data-start="gauntlet" class="gauntlet-btn"><b>GAUNTLET</b><small>six fights, one run</small></button>
-          <button type="button" data-start="online"><b>ONLINE</b><small>send a link</small></button>
-          <button type="button" data-start="party"><b>PARTY</b><small>up to 4, items</small></button>
-          <button type="button" data-start="2p" class="keyboard-only"><b>2 PLAYERS</b><small>one keyboard</small></button>
-          <button type="button" data-start="training"><b>TRAINING</b><small>endless, a dummy</small></button>
-          <button type="button" data-start="tutorial"><b>TUTORIAL</b><small>one minute</small></button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Character select: main.js builds one card per character (portrait canvas, name, stat bars). -->
-  <div id="select" class="screen" hidden>
-    <div class="panel">
-      <h2 class="select-title">CHOOSE YOUR FIGHTER</h2>
-      <!-- Online only: the room's code and link, to bring more friends in. -->
-      <div class="rules invite" hidden><span>ROOM <b class="invite-code"></b></span><button type="button" data-invite>COPY LINK</button><input class="invite-link" type="text" readonly aria-label="Room link" hidden></div>
-      <div class="roster"></div>
-      <div class="slots" hidden></div>
-      <p class="select-status"></p>
-      <div class="rules" hidden></div>
-      <div class="choices small">
-        <button type="button" data-online-start hidden><b>START</b></button>
-        <button type="button" data-start="back"><b>BACK</b></button>
-      </div>
-      <p class="keys keyboard-only"><span class="hint-1p"><kbd>←</kbd><kbd>→</kbd> choose · <kbd>J</kbd> / <kbd>Enter</kbd> confirm · <kbd>K</kbd> back · gamepads: press <b>A</b> to join</span><span class="hint-2p"><b>P1</b> <kbd>A</kbd><kbd>D</kbd> <kbd>F</kbd> ok <kbd>G</kbd> back · <b>P2</b> <kbd>←</kbd><kbd>→</kbd> <kbd>/</kbd> ok <kbd>,</kbd> back</span></p>
-    </div>
-  </div>
-
-  <!-- The tutorial's prompt: one step at a time (main.js fills it from js/tutorial.js). -->
-  <div id="lesson" hidden>
-    <span class="lesson-step"></span>
-    <p class="lesson-text"></p>
-    <p class="lesson-sub" hidden></p>
-    <div class="lesson-end choices small" hidden>
-      <button type="button" data-start="next"><b>VS CPU</b></button>
-      <button type="button" data-start="menu"><b>MENU</b></button>
-    </div>
-  </div>
-
-  <!-- Online: make a room and share its link, or join one (main.js shows one part at a time). -->
-  <div id="online" class="screen" hidden>
-    <div class="panel">
-      <h2 class="online-title">PLAY ONLINE</h2>
-      <section data-view="home" hidden>
-        <p class="online-lead">Make a room, send the link to up to three friends, and fight.</p>
-        <div class="choices">
-          <button type="button" data-online="create"><b>CREATE ROOM</b><small>get a link to send</small></button>
-        </div>
-        <div class="code-row">
-          <input class="code-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="7" placeholder="ROOM CODE" aria-label="Room code">
-          <button type="button" data-online="join-code">JOIN</button>
-        </div>
-      </section>
-      <section data-view="join" hidden>
-        <p class="online-lead">You're invited to room <b class="join-code"></b>.</p>
-        <div class="choices">
-          <button type="button" data-online="join"><b>JOIN ROOM</b><small>fight your friends</small></button>
-        </div>
-      </section>
-      <section data-view="busy" hidden>
-        <p class="busy-text online-wait"></p>
-      </section>
-      <section data-view="off" hidden>
-        <p class="online-lead">Online play isn't switched on yet: its room server hasn't been set up.</p>
-      </section>
-      <section data-view="error" hidden>
-        <p class="error-text"></p>
-        <div class="choices small">
-          <button type="button" data-online="home"><b>TRY AGAIN</b></button>
-        </div>
-      </section>
-      <p class="ip-notice">Online play connects each player's browser straight to the browser of whoever made the room, so <b>you and the host can see each other's IP address</b> (roughly where you are and who your internet provider is). Only play with people you trust. If a direct connection fails, the game goes through our server instead.</p>
-      <div class="choices small">
-        <button type="button" data-online="menu"><b>BACK</b></button>
-      </div>
-    </div>
-  </div>
-
-  <!-- The Gauntlet's card between fights and at the end of a run (screens.js fills it). -->
-  <div id="gauntlet" class="screen" hidden>
-    <div class="panel">
-      <h2 class="g-title"></h2>
-      <p class="g-sub"></p>
-      <div class="g-body"></div>
-      <div class="choices">
-        <button type="button" data-gauntlet="go"><b>FIGHT</b></button>
-        <button type="button" data-gauntlet="menu"><b>MENU</b></button>
-      </div>
-      <p class="keys keyboard-only"><kbd>Enter</kbd> go on · <kbd>Esc</kbd> menu</p>
-    </div>
-  </div>
-
-  <!-- The Gauntlet during a fight: which fight, the score, continues left. -->
-  <p id="gauntlet-hud" hidden></p>
-
-  <div id="results" class="screen" hidden>
-    <div class="panel">
-      <h2 class="winner"></h2>
-      <p class="review" hidden>*pending review</p>
-      <div class="choices">
-        <button type="button" data-start="again"><b>REMATCH</b></button>
-        <button type="button" data-start="pick" hidden><b>CHANGE FIGHTER</b></button>
-        <button type="button" data-start="menu"><b>MENU</b></button>
-      </div>
-      <button type="button" class="clip" data-clip hidden><b>SAVE KO CLIP</b></button>
-      <p class="keys keyboard-only"><kbd>Enter</kbd> rematch · <kbd>Esc</kbd> menu · <kbd>P</kbd> save the KO clip</p>
-      <div class="playtest-stats" hidden>
-        <textarea readonly rows="6" aria-label="Playtest stats"></textarea>
-        <button type="button">COPY STATS</button>
-      </div>
-    </div>
-  </div>
-
-  <pre id="debug" hidden></pre>
-  <pre id="netsim" hidden></pre>
-  <pre id="netinfo" hidden></pre>
+    <h1 class="logo"><span>PLATFORM</span> <span>FIGHTER</span></h1>
+    <nav class="title-bar">
+      <a class="way" href="./demolition.html?online=1"><b>PLAY WITH FRIENDS</b><small>up to four, by link</small></a>
+      <a class="way keyboard-only" href="./demolition.html?mode=2p"><b>TWO PLAYERS</b><small>on one keyboard</small></a>
+      <a class="way" href="./demolition.html?mode=practice"><b>LEARN THE MOVES</b><small>practice, with the keys on screen</small></a>
+      <p class="title-note" role="status" hidden></p>
+    </nav>
+  </main>
 
   <div id="rotate">
     <div>

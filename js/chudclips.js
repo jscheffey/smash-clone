@@ -1,5 +1,4 @@
-// Animation clips for Chud's 3D model (model3d.js blends them over anim3d.js's poses;
-// ?render=3d only). assets/chud-clips.json holds the run, jog and jab clips from Quaternius's Universal
+// Animation clips for Chud's 3D model (model3d.js blends them over anim3d.js's poses). assets/chud-clips.json holds the run, jog and jab clips from Quaternius's Universal
 // Animation Library (CC0), and the guard, sweep and ground pound from Mixamo (see CREDITS.md), retargeted onto his skeleton: per frame, every joint's
 // orientation in model space and where his hips are. This picks the clip and the time in it from the
 // fighter's state, and crossfades. The game stays in charge of timing: an attack's clip is warped so
@@ -60,8 +59,8 @@ export class ChudClips {
   }
 
   /** The clip this fighter should be in, or null to leave the procedural pose alone. */
-  choose(f, { extra = null, rag = null, roll = 0, cheer = null } = {}) {
-    if (extra || rag || roll || cheer !== null) return null; // the win dance is all procedural
+  choose(f, { extra = null, roll = 0, cheer = null } = {}) {
+    if (extra || roll || cheer !== null) return null; // the win dance is all procedural
     const { clips } = this.data;
     if (f.move) {
       const m = MOVE_CLIPS[f.moveId];

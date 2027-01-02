@@ -1,4 +1,4 @@
-// How Napoleon's 3D model moves (anim3d.js's Animator; ?render=3d only): upright and chest out, a hand
+// How Napoleon's 3D model moves (anim3d.js's Animator): upright and chest out, a hand
 // in his waistcoat, the other on his hip, and looking down his nose, until his hat comes off; then hunched, fists shaking
 // and stamping. His attacks' key poses are in napoleonmoves.js. Pure (no DOM, clock or randomness)
 // and cosmetic.
@@ -92,22 +92,22 @@ export class NapoleonAnimator extends Animator {
     T.sx = 1 + breath * 0.008;
   }
 
-  targets(f, L, t, extra, rag, roll) {
-    const out = super.targets(f, L, t, extra, rag, roll);
+  targets(f, L, t, extra, roll) {
+    const out = super.targets(f, L, t, extra, roll);
     const { target: T, springs } = out;
-    const keyed = !!f.move && (!extra || extra.grip) && !rag && !!this.moves.tracks[f.moveId];
+    const keyed = !!f.move && (!extra || extra.grip) && !!this.moves.tracks[f.moveId];
     const holding = !!extra?.grip && !f.move;
     if (keyed) {
       if (f.move.pose === 'ride') this.gallop(T, f, t);
       if (f.charging && T.ik > 0.5) T.gy += Math.sin(t * 1.9) * 0.012; // quivering with it
     } else if (!holding) {
       // At ease with his hand in his waistcoat; everywhere else his arms are his own.
-      const ease = f.state === 'idle' && f.grounded && !rag && !extra && !this.cheering && Math.abs(f.vx) < 0.5;
+      const ease = f.state === 'idle' && f.grounded && !extra && !this.cheering && Math.abs(f.vx) < 0.5;
       for (const k of EXTRA) T[k] = GUARD[k];
       if (!ease) T.ik = T.tuck = T.hip = 0;
-      if (!f.grounded && !rag && !this.evading) {
+      if (!f.grounded && !this.evading) {
         this.aloft(T, f, extra);
-      } else if (f.state === 'run' && f.grounded && !rag && !extra && !(f.hatOff > 0)) {
+      } else if (f.state === 'run' && f.grounded && !extra && !(f.hatOff > 0)) {
         // Running, that hand is up holding his hat on.
         T.armF = -DOWN + 0.25;
         T.bendF = 0.5;

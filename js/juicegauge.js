@@ -1,5 +1,4 @@
-// The parts of Juice Boy's 3D model that a skinned mesh can't do (model3d.js runs them; ?render=3d
-// only): the clear strip on his side that shows how full the jug is, his screw cap rattling when it's
+// The parts of Juice Boy's 3D model that a skinned mesh can't do (model3d.js runs them): the clear strip on his side that shows how full the jug is, his screw cap rattling when it's
 // full and popping off when he overflows, and the juice that sprays from his juice moves (the geyser of
 // his up air, and the cap on it, are juicecork.js's). Cosmetic: only reads the fighter.
 //

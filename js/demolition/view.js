@@ -1,8 +1,7 @@
 // The Demolition Site's renderer: puts the scenery, the breakable pieces, the rubble, the fighters
 // and the effects together, moves the camera, and reacts to the simulation's events. It only reads
 // the game; `step` once per simulation step, `draw` once per screen frame.
-import { CAMERA3D, cameraPose, mixShot, stepShot, view3d } from '../camera3d.js';
-import { clampShot, koForecast } from '../render.js';
+import { CAMERA3D, cameraPose, clampShot, mixShot, stepShot, view3d } from '../camera3d.js';
 import { layoutOf } from '../figure.js';
 import { SOAK } from '../materials3d.js';
 import { JIB, jibPoint } from './jib.js';
@@ -12,7 +11,7 @@ import { EVENING, lampsAt } from './daylight.js';
 import { Debris } from './debris.js';
 import { siteAlarms } from './alive.js';
 import { heft } from '../impact.js';
-import { GIVE, GLARES, Give, Glares, Zoom, burstOf, wakeOf } from './blows.js';
+import { GIVE, GLARES, Give, Glares, Zoom, burstOf, koForecast, wakeOf } from './blows.js';
 import { signatureOf } from './bursts.js';
 import { Fighters, SLOT_COLORS } from './fighters.js';
 import { footage } from './footage.js';

@@ -1,4 +1,4 @@
-// A fighter's 3D model for the ?render=3d renderer: loads its .glb (a sculpt made with Meshy,
+// A fighter's 3D model: loads its .glb (a sculpt made with Meshy,
 // shrunk, painted and given a skeleton; see docs/presentation.md) and poses that skeleton every frame
 // from the joint channels of an Animator (anim3d.js). What differs between fighters is its entry in
 // models3d.js. Cosmetic: only reads the simulation.
@@ -231,8 +231,8 @@ export class FighterModel {
     this.extra?.step(f, t, ctx);
   }
 
-  /** Pose it `alpha` of the way between the last two steps. `lie`: launched and lying on the floor. */
-  pose(f, L, alpha = 1, { lie = false, tremble = 0 } = {}) {
+  /** Pose it `alpha` of the way between the last two steps. */
+  pose(f, L, alpha = 1) {
     const THREE = this.THREE;
     const turn = (x, y, z, a) => new THREE.Quaternion(x * Math.sin(a / 2), y * Math.sin(a / 2), z * Math.sin(a / 2), Math.cos(a / 2));
     const turnY = (a) => turn(0, 1, 0, a);
@@ -318,8 +318,8 @@ export class FighterModel {
     const turned = c.rot + c.tip;
     this.spin.rotation.z = -turned;
     // Lying flat, the middle of the body is near the floor rather than half its height up.
-    const down = Math.abs(Math.sin(turned)) * Math.max(lie ? 1 : 0, c.flat) * (centre - 0.3 * this.unit);
-    this.spin.position.set(tremble + centre * -Math.sin(turned), centre * (1 - Math.cos(turned)) - down, 0);
+    const down = Math.abs(Math.sin(turned)) * Math.max(0, c.flat) * (centre - 0.3 * this.unit);
+    this.spin.position.set(centre * -Math.sin(turned), centre * (1 - Math.cos(turned)) - down, 0);
     if (c.floor > 0.01) {
       // Rolling on the floor: on whatever part of him is lowest, and over the place he is at.
       const { low, across } = this.lowest(turned, centre / this.unit);

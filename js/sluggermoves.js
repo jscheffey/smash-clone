@@ -1,4 +1,4 @@
-// Hand-set key poses for the Slugger's 3D moves (anim3d.js plays them; ?render=3d only), placed on
+// Hand-set key poses for the Slugger's 3D moves (anim3d.js plays them), placed on
 // each move's own startup / active / recovery like chudmoves.js, so the bat arrives with the hitbox.
 // He holds the bat in both hands, so these say where the BAT is, and sluggerprops.js brings his
 // hands to it. Where a motion-capture clip has his body (sluggerclips.js: side and the roar) only
@@ -140,7 +140,7 @@ export const TRACKS = {
   ],
   // Batting Circle: two full turns with the bat out.
   nair: air([
-    ['w', 0, { rot: 0 }], // a level spin, not the 2D art's cartwheel
+    ['w', 0, { rot: 0 }], // a level spin
     ['w', 0.55, { rot: 0, ...spin(-1.1, 0.34, 0.2), twist: -0.3, hipTwist: 0 }],
     ['w', 1, { ...spin(0), twist: 0, footFx: 0.4, footFy: 0.3, footNx: -0.4, footNy: 0.2 }],
     ...whirl(5, 19, 2, 5, 15),

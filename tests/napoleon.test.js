@@ -58,7 +58,7 @@ const knock = (f, speed, dir = -1) => f.applyHit({ vx: dir * speed * 0.8, vy: -s
 test('Napoleon is on the roster, and a match without him has no gadgets at all', () => {
   assert.ok(ROSTER.includes('napoleon'));
   assert.ok(Array.isArray(setup().game.gadgets));
-  const plain = setup({ me: 'pip' }).game;
+  const plain = setup({ me: 'kettle' }).game;
   assert.equal('gadgets' in plain, false);
   assert.equal('gadgetCount' in plain, false);
 });
@@ -268,7 +268,7 @@ test('a grab beats the portrait', () => {
 });
 
 test('a CPU plays him with his hat, cannon, horse and portrait, and rollback repeats it exactly', () => {
-  const lineup = ['napoleon', 'slugger', 'pip', 'napoleon'].map((character) => ({ kind: 'cpu', character }));
+  const lineup = ['napoleon', 'slugger', 'professor', 'napoleon'].map((character) => ({ kind: 'cpu', character }));
   const game = new Game({ lineup, stocks: 3, cpuSeed: 11 });
   const used = new Set();
   const events = new Set();

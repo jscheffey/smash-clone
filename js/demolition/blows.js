@@ -2,6 +2,8 @@
 // whoever took it shudders the way they are about to go, and flies off trailing smoke, whoever landed it with their hips is
 // right up against them till then; and how often the picture may flash.
 // Pure, and cosmetic: reads the fighters and their events, and nothing reads it back.
+import { NO_INPUT } from '../input.js';
+import { copyFighter } from '../snapshot.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -246,4 +248,25 @@ export function burstOf(e, shot, aspect) {
   const dir = Math.atan2(into((e.vy ?? 0) / speed, e.y - y), into(-(e.vx ?? 0) / speed, x - e.x));
   const under = y > BURST.floor;
   return { x, y: -y, dir, size: clamp(w * BURST.size, BURST.least, BURST.most) * (under ? BURST.short : 1), z: under ? BURST.front : 0 };
+}
+
+/**
+ * Will this hit KO? Flies a copy of the just-hit fighter `id` with nothing pressed (no flail, no
+ * wriggle) for up to `lookahead` steps: true if it leaves `game.blastZone` before its hitstun ends,
+ * the same rule as tools/measure.js. Reads the game, never changes it. Ignores everyone else (a
+ * follow-up hit, a ledge or an item can still change the outcome).
+ */
+export function koForecast(game, id, lookahead = 180) {
+  const src = game.fighters.find((f) => f.id === id);
+  if (!src || src.out || src.state !== 'hitstun') return false;
+  const f = copyFighter(src); // its own copy of everything a step changes, down to the cooldowns
+  f.events = [];
+  f.spawns = [];
+  const bz = game.blastZone ?? game.stage.blastZone;
+  for (let i = 0; i < lookahead; i++) {
+    f.step(NO_INPUT, game.stage, new Set());
+    if (f.x < bz.left || f.x > bz.right || f.y < bz.top || f.y > bz.bottom) return true;
+    if (f.state !== 'hitstun') return false;
+  }
+  return false;
 }

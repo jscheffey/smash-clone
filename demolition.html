@@ -33,10 +33,22 @@
     <img src="./assets/title/demolition-wide.jpg" alt="">
     <div class="d-getting">
       <b>Demolition Site</b>
-      <p class="d-says">Building the site…</p>
+      <p class="d-says" role="status">Building the site…</p>
       <span class="d-bar"><i></i></span>
+      <p class="d-instead" hidden><a href="">Try again</a> <a href="./">Main menu</a></p>
     </div>
   </div>
+  <script>
+    // If the game's code doesn't arrive, or this browser can't read it, this is all there is to say so. After that, js/trouble.js.
+    addEventListener('error', function (e) {
+      var at = document.getElementById('loading');
+      if ('begun' in at.dataset || (e.target !== window && e.target.type !== 'module')) return;
+      at.querySelector('.d-says').textContent = "Part of the game didn't load. Check the connection and try again. If it still won't start, try a newer browser.";
+      at.querySelector('.d-bar').hidden = true;
+      at.querySelector('.d-instead').hidden = false;
+      at.querySelector('.d-instead a').focus();
+    }, true);
+  </script>
 
   <div id="menu" class="d-screen d-front" hidden>
     <header>
@@ -136,6 +148,7 @@
   <p id="hint" class="d-hint" hidden></p>
 
   <p id="fps" class="d-fps" hidden>measuring…</p>
+  <p id="slow" class="d-fps d-slow" role="status" hidden></p>
 
   <div id="touch" hidden>
     <div class="cluster left">

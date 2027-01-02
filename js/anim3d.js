@@ -1,4 +1,4 @@
-// How the 3D models move (model3d.js draws them; ?render=3d only). figure.js's poseFigure says where a
+// How the 3D models move (model3d.js draws them). figure.js's poseFigure says where a
 // move wants the limbs, but as separate drawings that jump from one to the next. This layer turns
 // those into motion: every joint is a spring that chases its target once per simulation step, so
 // poses flow into each other, overshoot and settle; the body puts its weight into a punch; the run
@@ -213,12 +213,12 @@ export class Animator {
     this.bob = null; // the springs he goes down on, or comes up on again
   }
 
-  /** One simulation step. ctx: { extra (ledge/grab hands, or { carry }), rag (a Ragdoll pose or null), roll, cheer }. */
-  step(f, L, t, { extra = null, rag = null, roll = 0, cheer = null } = {}) {
+  /** One simulation step. ctx: { extra (ledge/grab hands, or { carry }), roll, cheer }. */
+  step(f, L, t, { extra = null, roll = 0, cheer = null } = {}) {
     if (this.facing && f.facing !== this.facing) this.mirror();
     this.facing = f.facing;
     this.unit = L.height / 2;
-    const { target, springs } = this.targets(f, L, t, extra, rag, roll);
+    const { target, springs } = this.targets(f, L, t, extra, roll);
     if (cheer !== null) {
       cheerPose(target, cheer, this.body);
       for (const k in target) if (/^(arm|bend|grow|foot|hip)/.test(k)) springs[k] = this.springs.quick;
@@ -242,7 +242,7 @@ export class Animator {
     // Flips are exact (they are timed); take the short way when a finished one resets to upright.
     now.rot = target.rot;
     this.prev.rot = nearestTurn(this.prev.rot, now.rot);
-    if (f.grounded && !rag) for (const k of ['footNy', 'footFy']) if (now[k] < 0) [now[k], this.vel[k]] = [0, 0];
+    if (f.grounded) for (const k of ['footNy', 'footFy']) if (now[k] < 0) [now[k], this.vel[k]] = [0, 0];
     this.lastVx = f.vx;
     this.lastVy = f.vy;
   }
@@ -264,7 +264,7 @@ export class Animator {
     this.accel = -this.accel;
   }
 
-  targets(f, L, t, extra, rag, roll) {
+  targets(f, L, t, extra, roll) {
     // Look a step ahead in a move, so the springs land the strike on its first active frame.
     const ahead = f.move ? Object.create(f, { stateFrame: { value: f.stateFrame + 1 } }) : f;
     const pose = poseFigure(ahead, L, t, 0, extra);
@@ -272,8 +272,8 @@ export class Animator {
     const fwd = f.vx * f.facing; // wu/step the way he faces
     this.accel += ((f.vx - this.lastVx) * f.facing - this.accel) * 0.35;
     const move = f.move;
-    const kind = rag ? 'rag' : move ? move.pose ?? 'punch' : f.state;
-    const planted = f.grounded && !rag && kind !== 'ledge' && kind !== 'ledgeclimb' && kind !== 'roll';
+    const kind = move ? move.pose ?? 'punch' : f.state;
+    const planted = f.grounded && kind !== 'ledge' && kind !== 'ledgeclimb' && kind !== 'roll';
     const running = planted && speed > 0.08 && (!move || kind === 'dash') && (!extra || extra.carry) && kind !== 'landing' && kind !== 'jumpsquat' && kind !== 'duck';
     this.up = kind === 'duck' ? 0 : this.up + 1;
     const striking = !!move && !f.charging;
@@ -307,14 +307,12 @@ export class Animator {
       T[`foot${S}p`] = DOWN - (a + bend * 0.5) - (f.grounded ? 0 : 0.35); // toes trail
     };
 
-    const flying = !f.grounded && !rag && kind === 'air' && !extra;
+    const flying = !f.grounded && kind === 'air' && !extra;
     if (!flying) this.air.land();
     // Getting out of the way, or on a ledge (evade.js).
-    const evading = !move && !rag && (kind === 'roll' || kind === 'airdodge' ? !extra : extra?.hand) ? kind : null;
+    const evading = !move && (kind === 'roll' || kind === 'airdodge' ? !extra : extra?.hand) ? kind : null;
     this.evading = evading;
-    if (rag) {
-      this.ragdoll(T, L, rag, t, hang, pose, fold);
-    } else if (flying) {
+    if (flying) {
       this.fly(T, f);
     } else if (evading === 'roll' || evading === 'airdodge') {
       this.dodge(T, f, evading);
@@ -339,12 +337,12 @@ export class Animator {
       }
     }
     // A move with key poses of its own takes over the channels they set.
-    const keys = move && (!extra || extra.grip || extra.carry) && !rag
+    const keys = move && (!extra || extra.grip || extra.carry)
       ? movePose(this.moves, f.moveId, timingOf(move), f.stateFrame + (extra?.grip ? 3 : 2), { turn: move.turn, turned: f.stateFrame >= move.turn })
       : null;
     if (extra?.grip && !move && this.moves.hold) this.holding(T, f, t, extra);
-    if (extra?.held && !rag) this.heldUp(T, f, t, extra.held);
-    if (extra?.carry && !move && !rag) this.carrying(T, f, t, extra.carry); // something over his head (demolition/heaves.js)
+    if (extra?.held) this.heldUp(T, f, t, extra.held);
+    if (extra?.carry && !move) this.carrying(T, f, t, extra.carry); // something over his head (demolition/heaves.js)
     if (keys) {
       Object.assign(T, keys);
       T.hipTwist = keys.hipTwist || (keys.twist ?? 0) * 0.4;
@@ -378,9 +376,9 @@ export class Animator {
 
     // Which spring each joint gets: strikes snap, recoveries and idling are loose.
     const curled = flying && this.flight.tucked > 0.5; // into a somersault: at once
-    const arm = striking || kind === 'shield' || extra || kind === 'grabbed' ? 'snap' : curled ? 'snap' : rag || running || flying || kind === 'jumpsquat' || kind === 'landing' ? 'quick' : 'loose';
+    const arm = striking || kind === 'shield' || extra || kind === 'grabbed' ? 'snap' : curled ? 'snap' : running || flying || kind === 'jumpsquat' || kind === 'landing' ? 'quick' : 'loose';
     const body = striking || extra || flying || kind === 'jumpsquat' ? 'quick' : 'loose';
-    const foot = running || striking || rag || extra || !f.grounded ? (striking || curled ? 'snap' : 'quick') : 'loose';
+    const foot = running || striking || extra || !f.grounded ? (striking || curled ? 'snap' : 'quick') : 'loose';
     const springs = {};
     // Ducking and straight up again has to keep time with the thumb that does it.
     const bob = (this.bob = !planted || move || running || extra ? null : kind === 'duck' ? 'duck' : this.up < UP ? 'quick' : null);
@@ -451,7 +449,7 @@ export class Animator {
     T.yaw += p.spin;
   }
 
-  /** On a ledge: `hand` is its corner as fighters.js and render3d.js give it (world units from the feet, not mirrored). */
+  /** On a ledge: `hand` is its corner as demolition/fighters.js gives it (world units from the feet, not mirrored). */
   ledge(T, f, L, [x, y]) {
     const { body } = this;
     const unit = L.height / 2;
@@ -633,39 +631,5 @@ export class Animator {
     T.fist = 1.1;
     T.lean = 0.3 * speed * back;
     T.sx = T.sy = 1;
-  }
-
-  /** Launched: the ragdoll's spin and trailing limbs, with the spine whipping against the spin. */
-  ragdoll(T, L, rag, t, hang, pose, fold) {
-    const rot = rag.theta * rag.facing;
-    const angle = (l) => {
-      const [ax, ay] = l.anchor;
-      const c = Math.cos(rag.theta);
-      const s = Math.sin(rag.theta);
-      const x = rag.cx + ax * rag.facing * c - ay * s;
-      const y = rag.cy + ax * rag.facing * s + ay * c;
-      return Math.atan2(l.at[1] - y, (l.at[0] - x) * rag.facing) - rot;
-    };
-    const wob = (i, k) => Math.sin(t * k + i * 1.9);
-    const { frontArm, backArm, frontLeg, backLeg } = rag.limbs;
-    T.armN = angle(frontArm);
-    T.armF = angle(backArm);
-    T.bendN = 0.7 + 0.5 * wob(0, 0.33);
-    T.bendF = 0.8 + 0.5 * wob(1, 0.29);
-    T.outN = T.outF = 0.45;
-    T.growN = T.growF = 1;
-    T.fist = 0.2;
-    T.hipY = this.body.hips;
-    fold.N = 0.75 + 0.5 * wob(2, 0.27);
-    fold.F = 0.9 + 0.5 * wob(3, 0.31);
-    const near = (a) => clamp(nearestTurn(a, DOWN), DOWN - 1.9, DOWN + 1.6); // hips only bend so far
-    hang('N', [near(angle(frontLeg)), L.legSeg]);
-    hang('F', [near(angle(backLeg)), L.legSeg]);
-    T.lean = 0.35 * wob(4, 0.17);
-    T.twist = 0.4 * wob(5, 0.21);
-    T.hipTwist = -0.25 * wob(5, 0.21);
-    T.nod = 0.5 * wob(6, 0.25);
-    T.sx = T.sy = 1;
-    T.rot = rot;
   }
 }

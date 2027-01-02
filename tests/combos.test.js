@@ -5,31 +5,23 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ROSTER } from '../js/config.js';
-import { SITE_ROSTER } from '../js/demolition/match.js';
 import { longest, pairs } from '../tools/combos.js';
 
-for (const [pace, roster] of [['slower', SITE_ROSTER], ['original', ROSTER]]) {
+for (const pace of ['slower', 'original']) {
   test(`${pace}: every fighter has a two-hit combo on every rival, even fresh`, () => {
-    for (const attacker of roster) {
-      for (const victim of roster) {
+    for (const attacker of ROSTER) {
+      for (const victim of ROSTER) {
         assert.ok(pairs({ pace, attacker, victim, percent: 0 }).length > 0, `${attacker} on ${victim}`);
       }
     }
   });
 
   test(`${pace}: no string of hits goes on and on`, () => {
-    for (const attacker of roster) {
-      for (const victim of roster) {
+    for (const attacker of ROSTER) {
+      for (const victim of ROSTER) {
         const { chain } = longest({ pace, attacker, victim, percent: 40 }, { tries: 1, most: 9 });
         assert.ok(chain.length < 9, `${attacker} on ${victim}: ${chain.join(' > ')}`);
       }
     }
   });
 }
-
-test('Ring Light leads into Jaw Check on all seven', () => {
-  for (const victim of ROSTER) {
-    const found = pairs({ pace: 'original', attacker: 'looks', victim, percent: 40 }).map(([key]) => key);
-    assert.ok(found.includes('nspecial > side'), `on ${victim}: ${found.filter((k) => k.startsWith('nspecial'))}`);
-  }
-});

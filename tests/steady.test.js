@@ -71,6 +71,28 @@ test('after a fight without a hitch the next one tries a step up; one that was t
   assert.equal(steady.between(), null);
 });
 
+test('with nothing left to turn down and still too slow to play, it says how many pictures a second there are', () => {
+  const told = (cost, seconds, level = 0) => {
+    const steady = new Steady(level);
+    run(steady, cost, seconds);
+    return steady.hopeless;
+  };
+  assert.equal(told((level) => [300, 250, 150, 110, 100, 100][level], 30), 10, 'at the plainest picture');
+  assert.equal(told(() => 125, 30), 8, 'and where the picture makes no difference');
+  assert.equal(told((level) => [300, 250, 150, 110, 40, 20][level], 30), null, 'it runs in the end');
+  assert.equal(told(() => 1000 / 30, 60), null, 'a screen that shows 30 a second can be played on');
+  assert.equal(told(() => 1400, 60), 1, 'never none at all');
+  // One bad moment is not it; and if it runs again, it is taken back.
+  const steady = new Steady(STEPS.length - 1);
+  let n = 0;
+  run(steady, () => (++n === 200 ? 900 : 16.7), 20);
+  assert.equal(steady.hopeless, null);
+  run(steady, () => 90, 20);
+  assert.equal(steady.hopeless, 11);
+  run(steady, () => 16.7, 20);
+  assert.equal(steady.hopeless, null);
+});
+
 test('time in a hidden tab is not a slow frame', () => {
   const steady = new Steady(0);
   let n = 0;

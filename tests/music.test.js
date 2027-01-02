@@ -1,13 +1,12 @@
-// Music (js/music.js): every track's patterns are well formed, notes come out where they should,
-// the right track plays on each screen, and the loop speeds up through overtime.
+// Music (js/music.js): every track's patterns are well formed, and notes come out where they should.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TRACKS, MUSIC, notesAt, trackFor, musicPace } from '../js/music.js';
-import { Game } from '../js/game.js';
-import { STAGE_KEYS } from '../js/stage.js';
+import { readFileSync } from 'node:fs';
+import { TRACKS, notesAt } from '../js/music.js';
 
-test('every stage has a track, and every pattern is 16 steps of known letters', () => {
-  for (const key of STAGE_KEYS) assert.ok(TRACKS[key], `no track for ${key}`);
+test('the menus and both stages have a track, and every pattern is 16 steps of known letters', () => {
+  const asked = ['demolition', 'airport'].map((place) => /music: '(\w+)'/.exec(readFileSync(new URL(`../js/${place}/venue.js`, import.meta.url), 'utf8'))[1]);
+  assert.deepEqual(Object.keys(TRACKS).sort(), ['menu', ...asked].sort(), 'those and no others');
   for (const [name, t] of Object.entries(TRACKS)) {
     assert.ok(t.bpm >= 80 && t.bpm <= 180, name);
     assert.ok(t.chords.length >= 1);
@@ -39,31 +38,7 @@ test('notesAt plays the bar\'s chord: bass on the root, arp tones above it', () 
 });
 
 test('overtime fills the gaps with hats', () => {
-  const t = TRACKS.arena;
+  const t = TRACKS.site;
   const hats = (hurry) => Array.from({ length: 16 }, (_, s) => notesAt(t, s, hurry)).flat().filter((n) => n.voice === 'hat').length;
   assert.ok(hats(true) > hats(false));
-});
-
-test('the stage track plays in a match, none over the KO replay or after GAME!, the menu track elsewhere', () => {
-  const game = new Game({ stage: 'construction' });
-  assert.equal(trackFor('match', game), 'construction');
-  assert.equal(trackFor('match', new Game()), 'arena');
-  assert.equal(trackFor('match', game, true), null);
-  for (const screen of ['menu', 'select', 'results', 'online', 'gauntlet']) assert.equal(trackFor(screen, game), 'menu');
-  game.phase = 'over';
-  assert.equal(trackFor('match', game), null);
-});
-
-test('the loop speeds up when overtime starts and keeps speeding up as the zone closes', () => {
-  const game = new Game({ stocks: 2, squeezeStart: 60, squeezeFrames: 120, squeezeMin: { left: -300, right: 300, top: -300, bottom: 300 } });
-  game.clock = 30;
-  assert.equal(musicPace(game), 1);
-  game.clock = 60;
-  assert.equal(musicPace(game), MUSIC.overtime);
-  game.clock = 120;
-  const mid = musicPace(game);
-  assert.ok(mid > MUSIC.overtime && mid < MUSIC.overtimeMax);
-  game.clock = 400;
-  assert.equal(musicPace(game), MUSIC.overtimeMax);
-  assert.equal(musicPace(null), 1);
 });

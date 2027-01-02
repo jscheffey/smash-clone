@@ -1,7 +1,7 @@
 // What makes ../demolition/main.js the Airport's page (airport.html): its match, view, sounds and the
 // few words that differ from the Demolition Site's (../demolition/venue.js).
 import { GateAudio } from './audio.js';
-import { AIRPORT_BUILD, ROSTER, airportCast, airportGame } from './match.js';
+import { AIRPORT_BUILD, airportCast, airportGame } from './match.js';
 import { GateView } from './view.js';
 
 export const venue = {
@@ -12,9 +12,8 @@ export const venue = {
   makeGame: airportGame,
   cast: airportCast,
   build: AIRPORT_BUILD,
-  roster: ROSTER,
   practice: false,
-  music: 'arena', // a key of TRACKS (music.js)
+  music: 'airport', // a key of TRACKS (music.js)
   room: 'terminal', // what it all sounds like in there: a key of ROOMS (../room.js)
   sounds: ['gate'], // and its own files of recordings (../bank.js)
   things: 'a suitcase or anyone out cold', // what there is to lift

@@ -6,17 +6,16 @@ import test from 'node:test';
 
 import { hitpauseFrames, shotpauseFrames, snapSteps } from '../js/combat.js';
 import { CHARACTERS, COMBAT, ROSTER } from '../js/config.js';
-import { SITE_ROSTER } from '../js/demolition/match.js';
 import { pacedCharacter, paceOf } from '../js/demolition/pace.js';
 import { Fighter } from '../js/fighter.js';
 import { Game } from '../js/game.js';
 import { InputState, NO_INPUT } from '../js/input.js';
 import { createStage } from '../js/stage.js';
 
-/** Everybody as the 2D game has them, and as the breakable stages do at their default pace. */
+/** Everybody as config.js has them, and as the stages do at their default pace. */
 const EVERYBODY = [
   ...ROSTER.map((key) => [key, CHARACTERS[key]]),
-  ...SITE_ROSTER.map((key) => [`${key} (slower)`, pacedCharacter(CHARACTERS[key], paceOf('slower'))]),
+  ...ROSTER.map((key) => [`${key} (slower)`, pacedCharacter(CHARACTERS[key], paceOf('slower'))]),
 ];
 
 /** One fighter on the main platform, played through an InputState like the page does. */
@@ -205,7 +204,7 @@ test('a shot freezes whoever it hits for no longer than it did: it gives nobody 
 
 /** Where a launch at `speed` has got to after each step, from the main platform's middle, up and to the right. */
 function flight(speed, snap, steps = 60) {
-  const stage = createStage('arena');
+  const stage = createStage();
   const f = new Fighter({ character: 'brawler' });
   f.placeOnGround(-100, stage.byId.main);
   f.applyHit({ vx: speed * 0.7, vy: -speed * 0.7, hitstun: 90, facing: -1, snap });
@@ -229,7 +228,7 @@ test('a hard launch starts with a snap: twice as far at first, along the same pa
 });
 
 test('a snap ends where the body does: at a bounce, a splat, or back in control', () => {
-  const stage = createStage('arena');
+  const stage = createStage();
   const f = new Fighter({ character: 'brawler' });
   f.respawn(0, -30);
   f.applyHit({ vx: 0, vy: 20, hitstun: 60, facing: 1, snap: 6 });

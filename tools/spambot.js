@@ -1,19 +1,16 @@
-// Spam bots, headless: `node tools/spambot.js [matches] [firstSeed] [kind] [stage]`.
+// Spam bots, headless: `node tools/spambot.js [matches] [firstSeed] [kind]`.
 // A spam bot plays one move over and over (it only recovers when knocked off) against the normal
-// CPU under the page's match rules. The anti-spam rules (stale moves, special cooldowns, the
-// seed limit; see docs/combat.md) should make it lose clearly: tests/spam.test.js checks it.
-// Kinds (character, move): `seed` (Pip, neutral special from range), `copter` (Pip, up special),
-// `corkscrew` (Brawler, up special), `rocket` (Kettle, up special), `jab` (Brawler, jab).
-// Not loaded by the page.
+// CPU under the match rules, on the bare stage the tests use. The anti-spam rules (stale moves,
+// special cooldowns; see docs/combat.md) should make it lose clearly: tests/spam.test.js checks it.
+// Kinds (character, move): `ball` (Chud, neutral special from range), `corkscrew` (Chud, up special),
+// `rocket` (Juice Boy, up special), `jab` (Chud, jab). Not loaded by the page.
 import { MATCH } from '../js/config.js';
 import { Game } from '../js/game.js';
 import { NO_INPUT } from '../js/input.js';
-import { STAGES } from '../js/stage.js';
 import { matchOptions } from './matchlength.js';
 
 export const SPAM_KINDS = {
-  seed: { character: 'pip', button: 'special', dirY: 0, range: 600, keepAway: 140 },
-  copter: { character: 'pip', button: 'special', dirY: -1, range: 70 },
+  ball: { character: 'brawler', button: 'special', dirY: 0, range: 600, keepAway: 140 },
   corkscrew: { character: 'brawler', button: 'special', dirY: -1, range: 80 },
   rocket: { character: 'kettle', button: 'special', dirY: -1, range: 90 },
   jab: { character: 'brawler', button: 'attack', dirY: 0, range: 60 },
@@ -62,9 +59,9 @@ export function spamBot(kind) {
 }
 
 /** One spam bot (slot 0) vs the normal CPU (slot 1). Returns { winner: 'bot'|'cpu'|null, seconds }. */
-export function playSpam(kind, seed, { stage = 'arena', opponent = null, capFrames = 60 * 240, match = MATCH } = {}) {
+export function playSpam(kind, seed, { opponent = null, capFrames = 60 * 240, match = MATCH } = {}) {
   const k = SPAM_KINDS[kind];
-  const game = new Game({ players: 1, opponent: 'cpu', cpuSeed: seed, stage, characters: [k.character, opponent ?? k.character], ...matchOptions(match) });
+  const game = new Game({ players: 1, opponent: 'cpu', cpuSeed: seed, characters: [k.character, opponent ?? k.character], ...matchOptions(match) });
   const bot = spamBot(kind);
   const [me, cpu] = game.fighters;
   while (game.phase !== 'over' && game.frame < capFrames + (match.countdownFrames ?? 0)) {
@@ -86,11 +83,10 @@ export function spamRecord(kind, n = 10, first = 1, opts = {}) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [n = '10', first = '1', kind = 'all', stage = 'arena'] = process.argv.slice(2);
-  if (!STAGES[stage]) throw new RangeError(`unknown stage ${stage}`);
+  const [n = '10', first = '1', kind = 'all'] = process.argv.slice(2);
   const kinds = kind === 'all' ? Object.keys(SPAM_KINDS) : [kind];
   for (const k of kinds) {
-    const r = spamRecord(k, Number(n), Number(first), { stage });
+    const r = spamRecord(k, Number(n), Number(first));
     console.log(`${k.padEnd(10)} bot ${r.bot}  cpu ${r.cpu}  unfinished ${r.none}  mean ${r.seconds.toFixed(1)} s`);
   }
 }

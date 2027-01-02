@@ -39,6 +39,10 @@ const stand = (key) => {
 const chudAnimator = () => new Animator({ moves: CHUD_MOVES });
 const at = (m, n) => new THREE.Vector3().setFromMatrixPosition(m.bones[n].matrixWorld);
 
+test('both stages say on screen who made the models, as their licence asks', () => {
+  for (const page of ['demolition.html', 'airport.html']) assert.match(read(page).toString(), /<p class="d-credit">Models made with Meshy \(CC BY 4\.0\), modified/, page);
+});
+
 for (const [key, spec] of Object.entries(MODELS_3D)) {
   test(`${spec.name}: the file is small enough to ship and fully skinned`, () => {
     const { json, accessor } = load(key);
@@ -59,7 +63,6 @@ for (const [key, spec] of Object.entries(MODELS_3D)) {
     assert.match(read('CREDITS.md').toString(), new RegExp(`${spec.name}[^\n]*Meshy|Meshy[\\s\\S]*CC BY 4\\.0`));
     assert.ok(read('CREDITS.md').toString().includes(path(spec)), 'the file is credited by name');
     assert.match(load(key).json.asset.copyright, /Meshy.*CC BY 4\.0/);
-    assert.match(spec.credit, /Meshy \(CC BY 4\.0\)/); // the on-screen line (render3d.js creditText)
   });
 
   test(`${spec.name}: posing gives finite bones, upright, with both feet on the floor`, () => {
@@ -346,7 +349,7 @@ test('clips: the file covers his skeleton, the jab lands on the hit frame, clips
   for (let i = 0; i < pose.q.length; i += 4) {
     assert.ok(Math.abs(Math.sqrt(pose.q.slice(i, i + 4).reduce((s, x) => s + x * x, 0)) - 1) < 1e-6);
   }
-  assert.equal(clips.choose(fighter, { rag: {} }), null); // launched: the ragdoll has him
+  assert.equal(clips.choose({ ...fighter, state: 'hitstun' }, {}), null); // launched: the floppy body has him
   assert.equal(clips.choose({ ...fighter, state: 'idle', vx: 0 }, {}).name, 'guard');
   // Out of the air he takes it in his knees before he stands as captured; running on, he just runs.
   clips.step({ ...fighter, state: 'air', vx: 0, vy: 8, grounded: false }, {});
@@ -524,7 +527,7 @@ test('Slugger clips: the file covers his skeleton, and each is picked for its st
   assert.equal(clips.choose({ ...f, state: 'run', vx: 7 }, {}).name, 'run');
   assert.equal(clips.choose({ ...f, juiceFrames: 100 }, {}), null, 'raging, he heaves instead');
   assert.equal(clips.choose({ ...f, crashFrames: 100 }, {}), null);
-  assert.equal(clips.choose(f, { rag: {} }), null, 'launched: the ragdoll has him');
+  assert.equal(clips.choose({ ...f, state: 'hitstun' }, {}), null, 'launched: the floppy body has him');
   assert.equal(clips.choose(f, { cheer: 0 }).name, 'slam');
   for (let i = 0; i < 12; i++) clips.step(f, {});
   const bat = clips.batAt(0.5);

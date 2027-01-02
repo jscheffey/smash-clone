@@ -1,6 +1,5 @@
-// The Professor's work in the 3D view (render3d.js, ?render=3d): the gravity well, Critical Mass and its
-// flash, the sour note, the two ends of his wormhole and the bubble of slow time. And a plain body
-// for him, for when his sculpted model fails to load. World units, z toward the camera. Cosmetic.
+// The Professor's work (demolition/gear.js): the gravity well, Critical Mass and its flash, the sour note,
+// the two ends of his wormhole and the bubble of slow time. World units, z toward the camera. Cosmetic.
 import { PROJECTILES } from './config.js';
 
 const PI = Math.PI;
@@ -166,34 +165,4 @@ export function poseSpacetime(m, g, life, t) {
     u.hands[1].rotation.z = 2.4 - g.age * 0.004;
     u.tint.material.opacity = 0.12 + 0.03 * Math.sin(t * 0.06);
   }
-}
-
-// ---- A plain body -----------------------------------------------------------------------------------
-
-/** His torso and head in the rig's groups; returns the limb materials buildFighterRig wants. */
-export function buildSage(THREE, s, alt, torso, head, flashMats) {
-  const mat = (color, roughness = 0.7) => new THREE.MeshStandardMaterial({ color, roughness });
-  const [wool, shirt, tie, skin, hair, ink, pants, shoe] = [mat(alt ? 0x4f7a9c : 0x6f8444), mat(0xf6f1e6), mat(alt ? 0xb8443a : 0xd9a441), mat(0xf0c39c, 0.5), mat(0xf4f3f0, 0.95), mat(0x2a2433), mat(0x6a5a4c), mat(0x4a3022, 0.4)];
-  flashMats.push(wool, shirt);
-  const add = (group, geo, m, x, y, z) => {
-    const o = put(THREE, group, geo, m, x * s, y * s, z * s);
-    o.castShadow = true;
-    return o;
-  };
-  const ball = (r) => new THREE.SphereGeometry(r * s, 18, 14);
-  add(torso, new THREE.CapsuleGeometry(14 * s, 14 * s, 10, 20), wool, 0, 33, 0);
-  add(torso, ball(11), shirt, 5, 36, 0).scale.set(0.95, 1.1, 0.6);
-  add(torso, new THREE.BoxGeometry(2 * s, 16 * s, 4 * s), tie, 15.6, 36, 0);
-  torso.rotation.y = -0.5;
-  head.rotation.y = -0.7;
-  head.position.set(2 * s, 62 * s, 0);
-  add(head, ball(15), skin, 0, 0, 0);
-  add(head, ball(4.4), skin, 15, -2, 0);
-  for (const [x, y, z, r] of [[-6, 13, 0, 11], [-3, 9, 12, 9], [-3, 9, -12, 9], [-10, 2, 9, 8], [-10, 2, -9, 8], [2, 16, 6, 7], [2, 16, -6, 7]]) add(head, ball(r), hair, x, y, z);
-  for (const z of [-1, 1]) {
-    add(head, ball(2), ink, 13.6, 3, z * 5.5);
-    add(head, ball(3), hair, 13, 7.5, z * 6).scale.set(0.8, 0.6, 1.4);
-    add(head, ball(4), hair, 14, -7, z * 4).scale.set(0.8, 0.8, 1.4);
-  }
-  return { armMat: wool, forearmMat: wool, handMat: skin, pantMat: pants, bootMat: shoe };
 }

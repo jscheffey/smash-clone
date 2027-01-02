@@ -7,10 +7,10 @@ import test from 'node:test';
 
 import { airportGame } from '../js/airport/match.js';
 import { Bank, COMMON, STAGE, lateness } from '../js/bank.js';
-import { CHARACTERS, MATCH, ROSTER } from '../js/config.js';
-import { SITE_ROSTER, siteGame } from '../js/demolition/match.js';
+import { CHARACTERS, ROSTER } from '../js/config.js';
+import { siteGame } from '../js/demolition/match.js';
 import { FighterSound } from '../js/fightersound.js';
-import { FOLEY, GATE, RUIN, SITE, foley } from '../js/foley.js';
+import { GATE, RUIN, SITE, foley } from '../js/foley.js';
 import { Game } from '../js/game.js';
 import { ROOMS, impulse } from '../js/room.js';
 import { encodeSnapshot } from '../js/snapshot.js';
@@ -93,12 +93,13 @@ test('every fighter has a voice of its own, with every cry a fight can ask of it
 test('whatever anything asks for by name has been recorded', () => {
   for (const [voice, page] of Object.entries(SOUNDBOOK)) {
     const names = [page.back, 'step', 'land', 'jump', ...(page.gone ?? []).map(([, name]) => name)];
-    for (const id of new Set([...Object.keys(page.moves), ...Object.keys(page.acted ?? {}), ...Object.keys(CHARACTERS[voice].moves)])) {
-      for (const move of [pageOf(voice, id), pageOf(voice, id, true)]) names.push(...[move.swing, move.lands, move.floor, move.while].flat(), ...(move.cues ?? []).map(([, name]) => name));
+    for (const id of new Set([...Object.keys(page.moves), ...Object.keys(CHARACTERS[voice].moves)])) {
+      const move = pageOf(voice, id);
+      names.push(...[move.swing, move.lands, move.floor, move.while].flat(), ...(move.cues ?? []).map(([, name]) => name));
     }
     for (const name of names) if (name) assert.ok(finds(voice, name), `${voice} asks for ${name}`);
   }
-  for (const [title, page] of Object.entries({ FOLEY, RUIN, SITE, GATE })) {
+  for (const [title, page] of Object.entries({ RUIN, SITE, GATE })) {
     for (const [key, list] of Object.entries(page)) for (const [name] of list) assert.ok(has(name), `${title} ${key} asks for ${name}`);
   }
   // Named in the code: sample('file', 'kind'), and the fighters' own (…, 'kind', …) for what happens to them.
@@ -123,8 +124,8 @@ test('every move of every fighter sounds like something, on its own timing at ei
   const games = [
     new Game({ lineup: ROSTER.slice(0, 4).map((character) => ({ kind: 'cpu', character: CHARACTERS[character] })) }),
     new Game({ lineup: ROSTER.slice(4).map((character) => ({ kind: 'cpu', character: CHARACTERS[character] })) }),
-    siteGame({ pace: 'slower', seed: 1, lineup: SITE_ROSTER.slice(0, 4).map((character) => ({ kind: 'cpu', character: CHARACTERS[character] })) }),
-    siteGame({ pace: 'slower', seed: 1, lineup: SITE_ROSTER.slice(1).map((character) => ({ kind: 'cpu', character: CHARACTERS[character] })) }),
+    siteGame({ pace: 'slower', seed: 1, lineup: ROSTER.slice(0, 4).map((character) => ({ kind: 'cpu', character: CHARACTERS[character] })) }),
+    siteGame({ pace: 'slower', seed: 1, lineup: ROSTER.slice(1).map((character) => ({ kind: 'cpu', character: CHARACTERS[character] })) }),
   ];
   let retimed = 0;
   for (const game of games) {
@@ -133,30 +134,27 @@ test('every move of every fighter sounds like something, on its own timing at ei
         const what = `${f.p.voice} ${id}`;
         if (move.was) retimed++;
         if (/^(lift|setdown|hurl)/.test(id)) continue; // (what is carried there is heard by its events: foley.js)
-        for (const acted of [false, true]) {
-          const cues = cuesOf(f.p.voice, id, move, acted);
-          assert.ok(cues.length > 0 || pageOf(f.p.voice, id, acted)?.lands, `${what} is silent`);
-          const beats = beatsOf(move);
-          for (const c of cues) {
-            assert.ok(c.at >= 0 && c.at <= move.frames, `${what}: ${c.sound ?? c.cry} at ${c.at}, and the move is over by ${move.frames}`);
-            assert.ok(c.moment === null || c.moment >= c.at, `${what}: ${c.sound ?? c.cry} is loudest before it begins`);
-            if (c.sound) assert.ok(c.gain > 0 && c.gain < 3 && c.pitch > 0.3 && c.pitch < 3, `${what}: ${c.sound}`);
-          }
-          const swings = cues.filter((c) => c.sound && c.moment !== null);
-          assert.ok(swings.every((c) => beats.includes(c.moment)), `${what}: a swing is loudest as it hits`);
-          assert.deepEqual(cues, [...cues].sort((a, b) => a.at - b.at), `${what}: in order`);
+        const cues = cuesOf(f.p.voice, id, move);
+        assert.ok(cues.length > 0 || pageOf(f.p.voice, id)?.lands, `${what} is silent`);
+        const beats = beatsOf(move);
+        for (const c of cues) {
+          assert.ok(c.at >= 0 && c.at <= move.frames, `${what}: ${c.sound ?? c.cry} at ${c.at}, and the move is over by ${move.frames}`);
+          assert.ok(c.moment === null || c.moment >= c.at, `${what}: ${c.sound ?? c.cry} is loudest before it begins`);
+          if (c.sound) assert.ok(c.gain > 0 && c.gain < 3 && c.pitch > 0.3 && c.pitch < 3, `${what}: ${c.sound}`);
         }
+        const swings = cues.filter((c) => c.sound && c.moment !== null);
+        assert.ok(swings.every((c) => beats.includes(c.moment)), `${what}: a swing is loudest as it hits`);
+        assert.deepEqual(cues, [...cues].sort((a, b) => a.at - b.at), `${what}: in order`);
       }
     }
   }
   assert.ok(retimed > 50, 'the slower pace was looked at too');
 });
 
-test('what only their 3D models act out is heard only where those are what is seen', () => {
-  const heard = (character, id, acted, juiced = false) => {
+test('the signature moves are heard: a jet of juice, a popped bubble, a horse, lightning', () => {
+  const heard = (character, id, juiced = false) => {
     const ear = new Ear();
     const fighters = new FighterSound(ear, () => 0);
-    fighters.acted = acted;
     const game = siteGame({ pace: 'slower', seed: 1, countdownFrames: 0, lineup: [character, 'brawler'].map((c) => ({ kind: 'player', character: CHARACTERS[c] })) });
     const [f] = game.fighters;
     Object.assign(f, { y: f.y - 260, prevY: f.y - 260, groundId: null, state: 'air', vy: -8, juiceFrames: juiced ? 400 : 0 });
@@ -169,10 +167,9 @@ test('what only their 3D models act out is heard only where those are what is se
     return new Set(ear.heard.map((h) => h.kind));
   };
   for (const [character, id, own] of [['kettle', 'uair', 'burst'], ['slugger', 'bair', 'gum'], ['napoleon', 'bair', 'neigh'], ['professor', 'bair', 'zap']]) {
-    assert.ok(heard(character, id, true).has(own), `${character}: ${own}`);
-    assert.ok(!heard(character, id, false).has(own), `${character}: no ${own} in the Classic game`);
+    assert.ok(heard(character, id).has(own), `${character}: ${own}`);
   }
-  assert.ok(!heard('slugger', 'bair', true, true).has('gum'), 'nor any gum through gritted teeth');
+  assert.ok(!heard('slugger', 'bair', true).has('gum'), 'but no gum through gritted teeth');
 });
 
 // ---- Who cries out ----
@@ -378,7 +375,7 @@ test('while nothing has arrived, and with a dummy, it leaves everything to the s
   assert.ok(!ear.heard.some((h) => h.file === 'kettle' && h.kind.startsWith('cry-')), 'a dummy says nothing');
 });
 
-test('online play going over a step again is not heard again, nor is a knockout\'s bell in its replay', () => {
+test('online play going over a step again is not heard again', () => {
   const ear = new Ear();
   const fighters = new FighterSound(ear, () => 0);
   const game = new Game({ characters: ['slugger', 'brawler'] });
@@ -392,19 +389,13 @@ test('online play going over a step again is not heard again, nor is a knockout\
   const n = ear.heard.length;
   for (let i = 0; i < 5; i++) fighters.step(game);
   assert.equal(ear.heard.length, n);
-  const bells = () => ear.heard.filter((h) => h.kind === 'bells').length;
-  fighters.event({ type: 'gameover', winner: 'p1' });
-  assert.equal(bells(), 1);
-  fighters.step(Object.assign(Object.create(game), { fighters: game.fighters, frame: game.frame - 60, phase: 'play' })); // (as render.js shows it)
-  fighters.event({ type: 'gameover', winner: 'p1' });
-  assert.equal(bells(), 1);
 });
 
 // ---- Whole matches ----
 
 const MATCHES = [
-  ['classic', ['brawler', 'kettle'], 3],
-  ['classic', ['pip', 'looks', 'slugger', 'napoleon'], 6],
+  ['site', ['brawler', 'kettle'], 3],
+  ['airport', ['brawler', 'professor', 'slugger', 'napoleon'], 6],
   ['site', ['professor', 'slugger', 'napoleon', 'kettle'], 2],
   ['airport', ['brawler', 'professor', 'kettle', 'slugger'], 5],
 ];
@@ -427,9 +418,9 @@ for (const [place, characters, seed] of MATCHES) {
       assert.ok(at >= 0 && ends > at - 1e-9 && ends < at + 14, `${file}/${kind} from ${at} to ${ends}`);
       assert.ok(how.gain > 0 && how.gain < 4, `${file}/${kind}: gain ${how.gain}`);
     }
-    // Not one after another out of the same mouth, either.
+    // Not one after another out of the same mouth, either. (One that was cut off as it began doesn't count.)
     for (const voice of characters) {
-      const own = cries.filter((h) => h.file === voice).sort((p, q) => p.at - q.at);
+      const own = cries.filter((h) => h.file === voice && h.ends - h.at > 0.06).sort((p, q) => p.at - q.at);
       for (let i = 1; i < own.length; i++) assert.ok(own[i].at > own[i - 1].ends - 0.25, `${voice}: ${own[i].kind} over his own ${own[i - 1].kind}`);
     }
   });
@@ -440,7 +431,6 @@ test('listening never changes the match', () => {
   const make = [
     () => siteGame({ pace: 'slower', ...options(['napoleon', 'professor', 'slugger'], 4) }),
     () => airportGame({ pace: 'slower', ...options(['kettle', 'brawler', 'professor'], 4) }),
-    () => new Game({ ...MATCH, lineup: options(['looks', 'pip', 'napoleon'], 4).lineup, cpuSeed: 4, itemSeed: 4, items: true, stage: 'construction' }),
   ];
   for (const game of make) {
     const [heard, silent] = [game(), game()];
@@ -453,7 +443,7 @@ test('listening never changes the match', () => {
       ear.ctx.currentTime = i / 60;
       fighters.step(heard);
       ear.playEvents(heard.events);
-      for (const e of heard.events) for (const page of [FOLEY, SITE, GATE]) foley(ear, page, e);
+      for (const e of heard.events) for (const page of [SITE, GATE]) foley(ear, page, e);
       if (before) assert.equal(encodeSnapshot(heard.snapshot()), before, `step ${i}`);
     }
     assert.ok(ear.heard.length > 50);
@@ -463,7 +453,7 @@ test('listening never changes the match', () => {
 
 test('the page with every sound on a button (tools/sounds.html) leaves nothing out', () => {
   for (const kind of Object.keys(CRIES)) assert.ok(CRY[kind], `cry-${kind}`);
-  const events = [FOLEY, RUIN, SITE, GATE].flatMap(Object.keys);
+  const events = [RUIN, SITE, GATE].flatMap(Object.keys);
   for (const key of events) assert.ok(eventName(key), key);
   // What a move turns into halfway is heard with the move itself.
   const later = new Set(['dspecialLand', 'superLand', 'stamps', 'headbutt', 'riposte']);

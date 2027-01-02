@@ -1,6 +1,6 @@
 # The Airport
 
-`airport.html`: a second 3D stage on the Demolition Site's engine, on its own page. Four fighters (or
+`airport.html`: the other stage, on the Demolition Site's engine, with a page of its own. Four fighters (or
 two) in a departure lounge, on a jet bridge and on the back of a small three-engined jet, before dawn.
 The jet leaves at sunrise and the match ends in the air. The layout, the airline, the livery, the
 signs and the names are our own: nothing in it is taken from another game's airport.

@@ -1,22 +1,22 @@
 # Credits
 
-- **Chud's 3D model** (`assets/chud.glb`, used by `?render=3d`): sculpt made with
+- **Chud's 3D model** (`assets/chud.glb`): sculpt made with
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 27k triangles, coloured, given a face and a skeleton,
   and reproportioned slightly.
-- **Juice Boy's 3D model** (`assets/juiceboy.glb`, used by `?render=3d`): sculpt made with
+- **Juice Boy's 3D model** (`assets/juiceboy.glb`): sculpt made with
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 29k triangles, coloured, given a new screw cap, a juice gauge
   and a skeleton, and made a little wider.
-- **Slugger's 3D model** (`assets/slugger.glb`, used by `?render=3d`): sculpt made with
+- **Slugger's 3D model** (`assets/slugger.glb`): sculpt made with
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 36k triangles, coloured, given eyes, new gloved hands, a skeleton
   and a slightly bigger head. His bat, syringe and extra dreads are built by the game.
-- **Napoleon's 3D model** (`assets/napoleon.glb`, used by `?render=3d` and the 3D test pages): sculpt made with
+- **Napoleon's 3D model** (`assets/napoleon.glb`): sculpt made with
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 34k triangles, coloured, given eyes, two faces, new hands,
   buttons and a skeleton. His hat, coat tails and props are built by the game.
-- **The Professor's 3D model** (`assets/professor.glb`, used by `?render=3d` and the 3D test pages): sculpt made with
+- **The Professor's 3D model** (`assets/professor.glb`): sculpt made with
   [Meshy](https://www.meshy.ai), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Modified for this game: reduced to 39k triangles, coloured, given eyes, a mouth, new hands, buttons,
   a tie and a skeleton. What he fights with is built by the game.
@@ -26,8 +26,8 @@
 - **Chud's standing guard, leg sweep and ground pound** (in the same file): animations from Adobe's
   [Mixamo](https://www.mixamo.com), cut, retargeted onto Chud's skeleton and turned toward his
   opponent. Mixamo's original files are not included.
-- **Slugger's stance, run, swing, roar and leap** (`assets/slugger-clips.json`, used by
-  `?render=3d`): animations from Adobe's [Mixamo](https://www.mixamo.com), cut, retargeted onto the
+- **Slugger's stance, run, swing, roar and leap** (`assets/slugger-clips.json`):
+  animations from Adobe's [Mixamo](https://www.mixamo.com), cut, retargeted onto the
   Slugger's skeleton and turned for the side view, with his bat's path worked out from their hands,
   and the stance re-posed.
   Mixamo's original files are not included.
@@ -75,18 +75,6 @@
     391491; mf_gloom 517851; mickdow 320913; neezen 503799; nekomimi07 410988; Nic3_one 434872; nuncaconoci 496875;
     one more 155651; Podcapocalipsis 559600; radwoc 256820; Rickmk2 164315; RowanT.Films 496000; rsellick 545525;
     Rudmer_Rotteveel 336006; Samulis 375115; SpaceJoe 484906; StormMiguel 191938; toddcircle 442344.
-  - `pip.mp3` (Pip). Voice: SuddenDice 572031, 572038, 572041, 572045, 572059, 572060, 572063, 572064, 572065. The
-    rest: Sheyvan 523286, 569482; a deleted account 330278; alienistcog 124981; anochrist 238949; Anthousai 406277;
-    burnsie289 152413; caitlynbananas 563601; Cam-shaft 558276; edzie777 367076; EricsSoundschmiede 514086; erkanozan
-    51755; JayRom01 615761; khenshom 539163; LampEight 400639; Matislav 521447; noahpardo 352398; qubodup 188797;
-    rsellick 545543; Scottrex05 593493; TRP 616859; Vehicle 319592.
-  - `looks.mp3` (the Looksmaxxer). Voice: SuddenDice 558536, 558539, 558540, 558542, 558544, 558548, 558550, 558552,
-    558564, 558565, 558575, 559745. The rest: Joao_Janz 493291, 493430, 493463; rsellick 545525, 545543; a deleted
-    account 325263; animationIsaac 234118; anochrist 238949; Brokenphono 343756; C_Rogers 203375; fernandohzilio
-    587153; greenlinker 484994; haratman 414513; jeremydbrooks 207148; khenshom 539163; LamaMakesMusic 403587;
-    LampEight 259671; matthiastidlund 249750; megashroom 391491; mf_gloom 517851; MichelleGrobler 410559;
-    nataliacampos 430942; Nic3_one 434872; qubodup 182855; Rob_Marion 542019; RowanT.Films 496000; RutgerMuller
-    155858; shakaharu 88502; Sheyvan 523286; tnk 538142; toddcircle 442344.
   - `common.mp3` (everybody: blows, swings, the bell). Joao_Janz 493291, 493360, 493430, 493463, 493492, 504282,
     504285, 504286, 504287, 563996; kyles 451896, 452667; rsellick 545525, 545545; SamsterBirdies 581596, 591998;
     Sheyvan 569414, 569425; toddcircle 442344, 443878; anochrist 238949; Anthousai 406278; bolkmar 475135; breiti
@@ -112,5 +100,5 @@
   Authors, [SIL Open Font License 1.1](assets/fonts/OFL.txt). Latin subset, unmodified.
 - **Three.js** r170 (`js/vendor/three.module.js`): MIT licence, © Three.js authors.
 - **Rapier** 0.21.0 (`js/vendor/rapier.mjs`, the `@dimforge/rapier3d-compat` build, its source map
-  comment removed): physics for the rubble on `demolition.html`. [Apache-2.0](js/vendor/rapier.LICENSE),
+  comment removed): physics for the rubble on both stages. [Apache-2.0](js/vendor/rapier.LICENSE),
   © Dimforge.

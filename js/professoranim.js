@@ -1,4 +1,4 @@
-// How the Professor's 3D model moves (anim3d.js's Animator; ?render=3d only): stooped and rocking on
+// How the Professor's 3D model moves (anim3d.js's Animator): stooped and rocking on
 // his heels, one hand on his lapel and the other explaining something, and on tiptoe with his arms wide
 // when his hair is charged. His attacks' key poses are in professormoves.js. Pure and cosmetic.
 import { Animator } from './anim3d.js';
@@ -96,10 +96,10 @@ export class ProfessorAnimator extends Animator {
     T.footNx -= 0.1 * grown;
   }
 
-  targets(f, L, t, extra, rag, roll) {
-    const out = super.targets(f, L, t, extra, rag, roll);
+  targets(f, L, t, extra, roll) {
+    const out = super.targets(f, L, t, extra, roll);
     const { target: T, springs } = out;
-    const keyed = !!f.move && (!extra || extra.grip) && !rag && !!this.moves.tracks[f.moveId];
+    const keyed = !!f.move && (!extra || extra.grip) && !!this.moves.tracks[f.moveId];
     const holding = !!extra?.grip && !f.move;
     if (keyed) {
       if (f.charging) {
@@ -112,7 +112,7 @@ export class ProfessorAnimator extends Animator {
         }
       }
     } else if (!holding) {
-      const ease = f.state === 'idle' && f.grounded && !rag && !extra && !this.cheering && Math.abs(f.vx) < 0.5;
+      const ease = f.state === 'idle' && f.grounded && !extra && !this.cheering && Math.abs(f.vx) < 0.5;
       const at = t + f.slot * 29;
       for (const k of EXTRA) T[k] = GUARD[k];
       if (!ease) T.ik = T.hk = 0;
@@ -125,13 +125,13 @@ export class ProfessorAnimator extends Animator {
         T.hy += Math.sin(at * 0.27) * 0.05 + Math.sin(at * 0.05) * 0.04;
         T.haz += Math.sin(at * 0.11) * 0.3;
       }
-      if (!f.grounded && !rag && !this.evading) {
+      if (!f.grounded && !this.evading) {
         // Both arms clear of his body, the far one out in front where it can be seen.
         if (f.state !== 'air' || extra) {
           T.armN = Math.max(T.armN, DOWN + 0.35);
           T.armF = clamp(T.armF, DOWN - 1.35, DOWN - 0.8);
         }
-      } else if (f.state === 'run' && f.grounded && !rag && !extra) {
+      } else if (f.state === 'run' && f.grounded && !extra) {
         // Late for something: leaning into it, the far arm pumping well in front.
         T.lean += 0.08;
         T.armF = Math.min(T.armF, DOWN - 0.35);
