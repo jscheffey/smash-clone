@@ -38,23 +38,24 @@ const PRESS = {
   nair: ['attack'], fair: ['ahead', 'attack'], bair: ['behind', 'attack'], uair: ['up', 'attack'], dair: ['down', 'attack'],
   nspecial: ['special'], nspecialFull: ['special'], sspecial: ['side', 'special'], shoulderDash: ['side', 'special'], uspecial: ['up', 'special'], dspecial: ['down', 'special'],
   grab: ['shield', 'attack'], pummel: ['attack'], fthrow: ['ahead'], bthrow: ['behind'], uthrow: ['up'], dthrow: ['down'],
-  shield: ['shield'], roll: ['shield', 'side'], airdodge: ['shield'],
+  duck: ['down'], shield: ['shield'], roll: ['shield', 'side'], airdodge: ['shield'],
   lift: ['shield', 'attack'], hurl: ['attack'], ballcall: ['up', 'attack'],
   super: ['attack', 'special'],
 };
 
+// Title, a note, the moves, and whether they go two to a line (the list has to fit a laptop's window).
 const GROUPS = [
   ['On the ground', 'hold attack to wind up', ['jab', 'side', 'up', 'down']],
   ['In the air', '', ['nair', 'fair', 'bair', 'uair', 'dair']],
   ['Specials', '', ['nspecial', 'nspecialFull', 'sspecial', 'shoulderDash', 'uspecial', 'dspecial']],
   ['Super', 'both at once; in a match, once a life', ['super']],
   ['Grab', 'then throw them', ['grab', 'pummel', 'fthrow', 'bthrow', 'uthrow', 'dthrow']],
-  ['Guard', '', ['shield', 'roll', 'airdodge']],
-  ['Drums, blocks, limp people', 'beside one', ['lift', 'hurl']],
+  ['Guard', '', ['duck', 'shield', 'roll', 'airdodge'], true],
+  ['Drums, blocks, limp people', 'beside one', ['lift', 'hurl'], true],
   ['The crane', 'stand under the yellow box, lamp green', ['ballcall']],
 ];
 
-const COMMON = { shield: 'Shield', roll: 'Roll', airdodge: 'Dodge in the air', lift: 'Lift it', hurl: 'Throw it', ballcall: 'Swing the ball' };
+const COMMON = { duck: 'Duck', shield: 'Shield', roll: 'Roll', airdodge: 'Air dodge', lift: 'Lift it', hurl: 'Throw it', ballcall: 'Swing the ball' };
 
 /** What each fighter's moves are called, by move id. One without a name here is not listed. */
 export const NAMES = {
@@ -93,7 +94,7 @@ export const NAMES = {
 /** Everything `key` (of NAMES) can do: [{ title, note, rows: [{ id, name, press }] }]. */
 export function moveList(key) {
   const names = { ...NAMES[key], ...COMMON };
-  return GROUPS.map(([title, note, ids]) => ({ title, note, rows: ids.filter((id) => names[id]).map((id) => ({ id, name: names[id], press: PRESS[id] })) }));
+  return GROUPS.map(([title, note, ids, paired = false]) => ({ title, note, paired, rows: ids.filter((id) => names[id]).map((id) => ({ id, name: names[id], press: PRESS[id] })) }));
 }
 
 /** Moves that count as another: the way it is thrown, how it ends, Napoleon's without his hat. */
@@ -102,7 +103,7 @@ const AS = { superLand: 'super', hurlUp: 'hurl', hurlDown: 'hurl', dspecialLand:
 /** The row of the list that `f` is doing just now, or null. */
 export function doing(f) {
   if (f.shielding) return 'shield';
-  if (f.state === 'roll' || f.state === 'airdodge') return f.state;
+  if (f.state === 'duck' || f.state === 'roll' || f.state === 'airdodge') return f.state;
   const id = f.move && f.moveId;
   if (!id) return null;
   return AS[id] ?? id;

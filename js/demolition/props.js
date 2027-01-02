@@ -173,7 +173,7 @@ export function propInputs(game, frames) {
 
 function reaching(game, f, input) {
   // The last frame of a landing counts: the press that waited it out would go to a grab.
-  const ready = f.state === 'idle' || f.state === 'run' || f.state === 'shield' || (f.state === 'roll' && f.stateFrame <= f.p.rollGrabFrames) || (f.state === 'landing' && f.stateFrame + 1 >= f.landingFrames);
+  const ready = f.state === 'idle' || f.state === 'run' || f.state === 'duck' || f.state === 'shield' || (f.state === 'roll' && f.stateFrame <= f.p.rollGrabFrames) || (f.state === 'landing' && f.stateFrame + 1 >= f.landingFrames);
   if (!f.moves.lift || !ready || !f.grounded || !input.shield || !(input.attackPressed || f.attackBuffer > 0)) return input;
   const body = bodyInReach(game, f);
   if (body) {
@@ -211,7 +211,7 @@ function carrying(f, q, input) {
     const up = dirYOf(input);
     if (input.dirX) f.facing = input.dirX;
     q.press = q.let = 0;
-    f.jumpBuffer = 0; // (up is also jump)
+    f.jumpBuffer = 0;
     f.startMove(up < 0 ? 'hurlUp' : up > 0 ? 'hurlDown' : 'hurl');
     out.jumpPressed = out.downPressed = false;
   } else if (q.let > 0 && ready) {

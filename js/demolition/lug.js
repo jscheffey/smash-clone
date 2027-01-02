@@ -95,7 +95,7 @@ export function lugInput(f, input, dirY) {
     if (input.dirX) f.facing = input.dirX;
     f.lugPress = f.lugLet = 0;
     f.lugRun = Math.max(0, f.vx * f.facing); // (his feet stop before his hands do)
-    f.jumpBuffer = 0; // (up is also jump)
+    f.jumpBuffer = 0;
     f.startMove(dirY < 0 ? 'hurlUp' : dirY > 0 ? 'hurlDown' : 'hurl');
     out.jumpPressed = out.downPressed = false;
   } else if (f.lugLet > 0) f.lugLet = -1; // stepLugs lets go

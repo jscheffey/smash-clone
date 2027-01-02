@@ -260,7 +260,7 @@ Built and merged to main: movement, combat, slapstick bounces and ragdolls, two 
 (three levels), seven characters (Chud the stuntman, Juice Boy the heavy jug of juice, Pip the small, the Slugger with his
 Juice, the Looksmaxxer with his glass face, Napoleon with his hat and cannon, the Professor with his hair, wormhole and slow time, both still stand-in bodies in 2D), two stages (Hover Deck and
 the Construction Site with a wrecking ball, seesaw and girder walls), stocks and the match
-loop, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle, supers (one a life, five fighters),
+loop, ducking, shield/roll/air dodge, ledges, grabs and throws, momentum/rally/splat/flail/wriggle, supers (one a life, five fighters),
 overtime squeeze, party free-for-all with items and mutators, gamepads, the tutorial, a
 word-free fight HUD and dark menu style, the
 bobblehead art, a camera that follows the fighters with a KO punch-in and instant replay, and
@@ -270,5 +270,5 @@ with retuned pace, and Sprint 2's rollback netcode core (snapshots, netplay.js, 
 (no comic words; KO flash/kick/boom; zoom and slow motion only on the match-winning hit), and workstream F's
 KO clips (the final replay as a video to save) and music (a loop per stage, faster in overtime), and a voice and sounds of its
 own for every fighter, out of recordings. Deliberately not built: DI (flail replaces it), techs, air grabs, ledge trumping,
-crouch, more than two stages, teams (beyond the Gauntlet's 2-v-1), holding items. History and open playtest
+more than two stages, teams (beyond the Gauntlet's 2-v-1), holding items. History and open playtest
 questions: [docs/status.md](docs/status.md).

@@ -269,7 +269,6 @@ nudged ever feel like the controls are fighting you?
 **Not built yet (deliberately):**
 - Directional influence (DI; flail replaces it); knockdowns and techs; air grabs.
 - Ledge trumping, ledge rolls; a respawn platform.
-- Crouch.
 - More than two stages; moving platforms other than the seesaw.
 - Teams outside the Gauntlet's 2-v-1; holding and throwing items (items act on touch or when hit).
 
@@ -527,3 +526,15 @@ and it needs no new online version.
   the back foot of a lunge hovered; a trail stopped short of the fist that had just been moved.
 - Of their sounds only the gum is a new recording (the cork, the neigh and the crackle were in the bank); the voices are heard as often as before.
 - Unchecked: by hand and by ear. What to ask John: which of the four isn't funny after the tenth time, and whether the lunges read as weight or as sliding.
+
+**Ducking, and jumping on Space only (2027-01-02):** John: "Let's make up not be jump, just space. Also, let make down be duck like in smash (also so
+you can t-bag)." `ONLINE.protocol` 17, `SITE_PROTOCOL` 22, the Airport's 16. The rules are in [simulation.md](simulation.md), the keys in [input.md](input.md),
+the look in [presentation.md](presentation.md).
+- Up only aims now, on the keyboard and on a pad's stick and cross (X and Y jump). Two on one keyboard can't share a Space bar: player two jumps with Enter.
+- Down and up again take about four steps each in the picture, so that it can be tapped as fast as a thumb goes. All five 3D fighters duck in a way of
+  their own. Four quick ones get a taunt.
+- It is a real dodge, but a small one: the hurtbox goes to 65%, which is as low as they are drawn. Some thrown things go over it, grabs and low strongs never do.
+- Found on the way: CPUs ducked by accident whenever they held down for something else; the Slugger's, Napoleon's and the Professor's stood over
+  somebody on the Demolition Site's lower level for good, hammering a down special that does nothing to a floor; a winner started the victory dance
+  between two ducks; and a last duck or jump of the fight pressed a button on the results.
+- Unchecked: by hand, on a real pad and by ear. What to ask John: whether Enter is the right key for player two, and whether the duck is low and quick enough.

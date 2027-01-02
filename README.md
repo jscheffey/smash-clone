@@ -23,8 +23,9 @@ Play: https://jscheffey.github.io/smash-clone/ (GitHub Pages, deployed from `mai
 | Action | Keyboard | Touch (landscape) |
 | --- | --- | --- |
 | Run | A / D or ← / → | ◀ ▶ |
-| Jump: tap for a short hop, hold for a full hop, press again in the air to double jump | W, ↑ or Space | JUMP |
-| Drop through a platform | S or ↓ | ▼ |
+| Jump: tap for a short hop, hold for a full hop, press again in the air to double jump | Space | JUMP |
+| Aim up | W or ↑ | ▲ |
+| Duck, for as long as it is held; on a platform a press drops through it | S or ↓ | ▼ |
 | Attack | J or X | ATTACK |
 | Special | L or C | SPECIAL |
 | Super: once a life, for the five fighters who have one ([docs/supers.md](docs/supers.md)) | I or V, or attack and special together | ★ |

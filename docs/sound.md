@@ -37,6 +37,8 @@ Until then everything was synthesised, and every fighter made the same blips.
   models only ([presentation.md](presentation.md), the signature moves), so what they sound like goes over the move's own page only there: `FighterSound.acted`,
   always on for the breakable stages, and in main.js as long as the 3D renderer is the one drawing.
 - **Where:** left and right follow the picture (`look`, `side`), never so far that one ear hears nothing. `room` is how much of a sound the place throws back.
+- **Ducking** is a quiet shoe on the way down (`duck`). Four times in quick succession (`BOBS`) is rubbing it in, and gets a taunt to go with it; the
+  next one takes another sixteen.
 - A knockout's instant replay is heard as well, all but the bell; who cries out in it, and how, is left to chance again.
 
 ## The voices

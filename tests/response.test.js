@@ -155,12 +155,15 @@ test('jump held, attack pressed late in jumpsquat: still a full hop (the old buf
   assert.ok(sim.f.events.some((e) => e.type === 'jump'), 'full hop');
 });
 
-test('up + attack together is still the up strong (tap-jump), not a hop aerial', () => {
+test('jump + attack + up is the hop with the up aerial; up + attack without jump is the up strong', () => {
   const sim = setup('brawler');
   press(sim, ['up', 'jump', 'attack']);
-  assert.equal(sim.f.state, 'attack');
-  assert.equal(sim.f.moveId, 'up');
-  assert.ok(sim.f.grounded);
+  while (sim.f.grounded) sim.f.step(sim.input.sample(), sim.stage);
+  assert.equal(sim.f.moveId, 'uair');
+  const still = setup('brawler');
+  press(still, ['up', 'attack']);
+  assert.equal(still.f.moveId, 'up');
+  assert.ok(still.f.grounded);
 });
 
 /** Land with `keys` pressed `early` steps before the floor and let go one step later; what comes out? */

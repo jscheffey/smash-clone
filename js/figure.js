@@ -194,6 +194,16 @@ export function poseFigure(f, L, t, alpha = 0, extra = null) {
     pose.fa = [0.5, armSeg];
     pose.ba = [PI - 0.5, armSeg];
     plant(0.25 + 0.2 * k);
+  } else if (state === 'duck') {
+    // Down on their haunches, arms tucked in.
+    const k = clamp01((f.stateFrame + 1 + alpha) / p.duckFrames);
+    pose.sx *= 1 + 0.07 * k;
+    pose.sy *= 1 - 0.14 * k;
+    pose.dy = b.legLen * 0.65 * k;
+    pose.fa = [0.35, armSeg * 0.8];
+    pose.ba = [PI - 0.35, armSeg * 0.8];
+    plant(0.45 * k);
+    pose.eye = 'narrow';
   } else if (state === 'helpless') {
     // Spent: limp flailing and a dizzy wobble on the way down.
     pose.rot = Math.sin(t * 0.25) * 0.22;

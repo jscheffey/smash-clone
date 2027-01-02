@@ -565,6 +565,12 @@ body.touch .d-net { top: auto; bottom: calc(2px + var(--safe-bottom)); left: 50%
 .p-row.done::after { content: '✓'; color: #7fe08a; }
 .p-row.now { background: var(--accent); color: #1c1422; }
 .p-row.now::after { color: inherit; }
+.p-pairs { display: grid; grid-template-columns: auto 1fr; column-gap: 4px; }
+.p-pairs h3 { grid-column: 1 / -1; }
+.p-pairs .p-row { gap: 6px; padding-right: 2px; }
+.p-pairs .p-row:nth-child(even) { gap: 8px; } /* (the first of each pair, in line with the rest of the list) */
+.p-pairs .p-row:nth-child(odd) { padding-left: 2px; }
+.p-pairs .p-row:nth-child(odd) .p-keys { min-width: 0; }
 .p-keys { flex: none; min-width: 62px; display: inline-flex; align-items: baseline; gap: 3px; }
 .p-keys kbd { font: inherit; font-size: 0.86em; font-weight: 700; padding: 0 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.16); }
 .p-keys i { font-size: 0.86em; font-style: normal; color: #cfc4dc; }

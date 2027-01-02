@@ -102,7 +102,7 @@ function stop(game, st, events) {
   events.push({ type: 'enginedown', x: GATE.engine.right, y: -56 });
 }
 
-const FREE = ['idle', 'run', 'air', 'landing', 'jumpsquat', 'attack', 'shield', 'hitstun', 'helpless', 'airdodge', 'roll', 'ledgeclimb'];
+const FREE = ['idle', 'run', 'duck', 'air', 'landing', 'jumpsquat', 'attack', 'shield', 'hitstun', 'helpless', 'airdodge', 'roll', 'ledgeclimb'];
 
 function pullBodies(st, live, events) {
   const mouth = GATE.engine.right;

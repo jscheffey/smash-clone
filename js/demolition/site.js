@@ -267,7 +267,10 @@ function adjustCpu(stage, brain, self, target, want) {
     // Over them: smash down. Otherwise head for the end of this stretch on their side.
     const over = Math.abs(target.x - self.x) < 46;
     if (over && brain.tick % 24 === 0) {
-      want.special = true;
+      // (A ground pound, for who has one. The others' down specials do nothing to a floor: they swing low at it.)
+      const pounds = !!self.moves[self.moveIdFor('dspecial')]?.onLand;
+      want.special = pounds;
+      want.attack = !pounds;
       want.dirY = 1;
       want.dirX = 0;
       return false;
@@ -851,7 +854,7 @@ function chainHits(ball, rect) {
 
 /** Too slow to send anyone flying, it still weighs tonnes: it moves them out of its way. */
 function shove(stage, ball, f) {
-  if (!['idle', 'run', 'air', 'landing', 'jumpsquat', 'attack', 'shield', 'hitstun'].includes(f.state)) return;
+  if (!['idle', 'run', 'duck', 'air', 'landing', 'jumpsquat', 'attack', 'shield', 'hitstun'].includes(f.state)) return;
   const dir = Math.sign(f.x - ball.x) || -ball.side;
   const x = f.x + dir * Math.min(7, Math.abs(ball.vx) + 1.5);
   const hw = f.p.ecbWidth / 2;

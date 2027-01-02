@@ -61,7 +61,8 @@ function turnOf(q, axis) {
 }
 
 /** What they are doing, for telling when that changes. */
-const doing = (f) => (f.move ? `move ${f.moveId}` : f.state === 'run' || f.state === 'idle' ? 'stand' : f.state);
+const STAND = ['idle', 'run', 'duck']; // (down and up again the joints go by their springs: this would be too slow for it)
+const doing = (f) => (f.move ? `move ${f.moveId}` : STAND.includes(f.state) ? 'stand' : f.state);
 
 export class Flow {
   /** `held`: his hands are put on something that goes its own way (the Slugger's bat), after this. */

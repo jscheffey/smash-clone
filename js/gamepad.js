@@ -3,7 +3,7 @@
 // P2, ...) through the same `set(source, action, held)` as the keyboard and touch controls, so the
 // simulation can't tell them apart. Standard mapping (Xbox names; PlayStation and Switch pads in
 // the standard layout work the same by position):
-//   left stick / d-pad   move; up is also jump (tap-jump, like the keyboard's ↑)
+//   left stick / d-pad   move, aim up and down, duck (up doesn't jump: X and Y do)
 //   A (bottom)           attack          B (right)            special
 //   X, Y (left, top)     jump            LB, RB, LT, RT       shield
 //   right stick, pressed attack and special at once: the super (the left one gets pressed by accident)
@@ -14,8 +14,8 @@
 // Edge, Safari on a Mac): only one that is in use, so none buzzes on the table.
 import { rumbleFor } from './rumble.js';
 
-const STICK = 0.5; // stick deflection that counts as a direction
-const UP_STICK = 0.65; // a firmer push for up, so running doesn't jump by accident
+const STICK = 0.5; // stick deflection that counts as left or right
+const TILT = 0.65; // a firmer push for up and down, so that nobody ducks by accident in mid-run
 const TRIGGER = 0.4;
 const IDLE = 1200; // polls without a button before a pad counts as put down
 
@@ -27,13 +27,12 @@ export function padActions(pad) {
   };
   const ax = pad.axes[0] ?? 0;
   const ay = pad.axes[1] ?? 0;
-  const up = ay < -UP_STICK || b(12);
   return {
     left: ax < -STICK || b(14),
     right: ax > STICK || b(15),
-    up,
-    down: ay > STICK || b(13),
-    jump: b(2) || b(3) || up,
+    up: ay < -TILT || b(12),
+    down: ay > TILT || b(13),
+    jump: b(2) || b(3),
     attack: b(0),
     special: b(1),
     super: b(11),

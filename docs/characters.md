@@ -217,9 +217,9 @@ Tuning is editing numbers in `config.js`; combat.js holds only the rules.
     `nspecialAir` etc. if given. Up/down beat left/right.
   - Fallbacks: side/up/down → jab, every aerial → nair, jab/nair → legacy `ground`/`air` keys, a
     missing special does nothing (the press is eaten).
-  - **Tap-jump:** the up key is also jump. Up + attack/special on the ground (same frame, or during
-    jumpsquat while up is held) starts the up move instead of jumping; in the air it's the uair /
-    uspecial instead of the double jump.
+  - **Up only aims** (John, 2027-01-02: "make up not be jump, just space"): a jump press always jumps. With ▲ and attack
+    as well, from the ground it is a hop with the up aerial (`hopAttack`), in the air a double jump with one. Only ▲ + special beats a
+    double jump pressed with it, so that an up special never costs the jump before it.
   - `fighter.startMove(id)` starts any move by key regardless of input (onLand, tests, tools).
 - **Brawler moves:** jab; `side` (lunging haymaker, chargeable), `up` (uppercut, chargeable),
   `down` (sweep front then back, chargeable); `nair` (spin), `fair` (flying hip thrust, sweet belt / sour thighs),

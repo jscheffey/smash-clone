@@ -5,7 +5,7 @@
 // arm lengths, the bat's direction and which way each elbow points). This picks the clip and the time
 // in it from the fighter's state; model3d.js blends the body over anim3d.js's pose and
 // sluggerprops.js puts both hands on the bat. Pure (no DOM, clock or randomness), cosmetic.
-import { ChudClips } from './chudclips.js';
+import { ChudClips, DUCKING } from './chudclips.js';
 import { writtenFrame } from './retime.js';
 
 export const SLUGGER_CLIPS_URL = new URL('../assets/slugger-clips.json', import.meta.url);
@@ -74,7 +74,7 @@ export class SluggerClips extends ChudClips {
     // The stance clip is 30 frames a second: half a frame a step.
     this.guardTime = (this.guardTime + 0.5) % this.data.clips.idle.frames;
     const want = this.choose(f, ctx);
-    const fade = want?.fade ?? FADE.other;
+    const fade = want?.fade ?? (f.state === 'duck' ? DUCKING : FADE.other);
     let layer = want && this.layers.find((l) => l.name === want.name);
     if (want && !layer) {
       layer = { name: want.name, time: want.time, prevTime: want.time, w: 0, prevW: 0, prevBat: want.bat };

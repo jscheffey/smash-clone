@@ -109,7 +109,9 @@ tests/characters.test.js  data-driven characters, self-hits, same-frame hits on 
 tests/match.test.js    stocks, four-sided blast zone, respawn invincibility, countdown, winner, draw
 tests/combos.test.js   every fighter has a real two-hit combo on every other, and none that goes on for ever (tools/combos.js)
 tests/defense.test.js  shield, shield hits and breaks, roll, air dodge, intangibility, lying-flat hurtbox
-tests/moves.test.js    move slots, tap-jump, charge, several hitboxes/groups, motion, landing lag, helpless, onLand, armor, fast-fall, weight
+tests/duck.test.js     ducking: down and up at once, tapping it, sliding out of a run, what goes over it and what doesn't, what comes straight out of it, platforms, carrying, CPUs against it
+tests/duck-look.test.js  how it looks and sounds, on the real models: as low as its hurtbox, quick both ways, feet that stay put, the bat, the hat and the hair, no dance in between, the shoe and the taunt
+tests/moves.test.js    move slots, up that aims and doesn't jump, charge, several hitboxes/groups, motion, landing lag, helpless, onLand, armor, fast-fall, weight
 tests/projectile.test.js  spawning, bounces, fizzles, hits, shields, clanks, blast zone
 tests/mechanics.test.js  momentum hits, rally, wall/ceiling splat, flail, CPU flail, determinism
 tests/tuning.test.js   jump heights/airtimes, KO percents (strongs, bair, bthrow, rally x3, weight classes) and combo advantage stay in their design ranges

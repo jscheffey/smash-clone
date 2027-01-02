@@ -6,6 +6,7 @@ import { through } from './curve.js';
 import { GUARD, SLUGGER_MOVES } from './sluggermoves.js';
 
 const PI = Math.PI;
+const DOWN = PI / 2;
 
 /** His legs, measured off the model (assets/slugger.glb). */
 export const SLUGGER_BODY = {
@@ -56,6 +57,16 @@ export class SluggerAnimator extends Animator {
     if (kind !== 'idle' && kind !== 'run') {
       super.stand(T, f, t, kind, pose);
       [T.footNx, T.footFx] = [T.footFx, T.footNx]; // he bats right-handed: his far foot leads
+      if (kind === 'duck') {
+        // A catcher's crouch: on his toes, the far hand out for the ball.
+        Object.assign(T, {
+          hipX: -0.08, hipY: 0.35 + Math.sin((t + f.slot * 23) * 0.085) * 0.008,
+          footNx: -0.37, footNy: 0.07, footNp: -0.7, footFx: 0.34,
+          lean: 0.64, twist: -0.25, hipTwist: -0.1, nod: 0.05,
+          armF: -0.15, bendF: 0.9, outF: 0.35, armN: DOWN - 0.3, bendN: 0.6, outN: 0.3,
+          sx: 1.04, sy: 0.95,
+        });
+      }
       return;
     }
     const at = t + f.slot * 23;
@@ -117,6 +128,11 @@ export class SluggerAnimator extends Animator {
       grip(gx, gy + Math.sin(at * 0.2) * 0.02, gz, az, el + Math.sin(at * 0.27) * 0.14);
     } else if (f.state === 'shield') {
       grip(0.4, 0.14, 0.2, PI / 2 - 0.5, 0.12); // squared up to bunt
+    } else if (f.state === 'duck') {
+      // Still cocked, tapped or only just down; staying there, he trails it on the floor behind him.
+      if (f.stateFrame < 11) grip(GUARD.gx, GUARD.gy - 0.06, GUARD.gz, GUARD.az, 1.5);
+      else grip(0.02, -0.14, 0.42, PI - 0.35, -0.3);
+      T.two = f.stateFrame < 11 ? 1 : 0;
     } else if (f.state === 'roll') {
       // Sliding: held up out of the way in one fist, the other hand on the floor.
       T.two = 0;
@@ -171,6 +187,7 @@ export class SluggerAnimator extends Animator {
       if (f.move.wait && f.grounded && Math.abs(f.vx) > 0.4) this.creep(T, springs, f.vx * f.facing);
     }
     if (f.carry || f.lugs) T.ik = T.two = 0;
+    if (this.bob && !keyed) springs.az = springs.el = this.springs.loose; // (too heavy to keep up with him)
     for (const k of EXTRA) {
       T[k] ??= 0;
       springs[k] ??= this.springs.quick;

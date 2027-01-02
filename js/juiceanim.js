@@ -26,6 +26,7 @@ export const HEAVY_SPRINGS = {
   lazy: [0.06, 0.26],
   jelly: [0.19, 0.27],
   track: [0.5, 0.88],
+  duck: [0.36, 0.78],
 };
 
 export class JuiceAnimator extends Animator {
@@ -37,7 +38,7 @@ export class JuiceAnimator extends Animator {
   }
 
   stand(T, f, t, kind, pose) {
-    if (!['idle', 'run', 'jumpsquat', 'landing', 'shield'].includes(kind)) return super.stand(T, f, t, kind, pose);
+    if (!['idle', 'run', 'jumpsquat', 'landing', 'shield', 'duck'].includes(kind)) return super.stand(T, f, t, kind, pose);
     const at = t + f.slot * 23;
     const breath = Math.sin(at * 0.075);
     const shift = Math.sin(at * 0.029); // his weight going from foot to foot
@@ -73,6 +74,15 @@ export class JuiceAnimator extends Animator {
       T.bendN = T.bendF = 1.5;
       T.outN = 0.7;
       T.outF = 0.5;
+    } else if (kind === 'duck') {
+      // A jug can't fold: it sits down between its feet, and spreads.
+      Object.assign(T, {
+        hipX: -0.05, hipY: 0.41 + breath * 0.008,
+        footNx: -0.25, footFx: 0.29,
+        lean: 0.14, twist: -0.05, nod: 0.05,
+        armN: DOWN - 0.5, bendN: 1.1, armF: DOWN - 0.8, bendF: 1.1, outN: 0.95, outF: 0.95,
+        sx: 1.1, sy: 0.87,
+      });
     } else {
       T.hipY += breath * 0.02 - 0.015;
       T.hipX = shift * 0.07;

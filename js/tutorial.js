@@ -14,7 +14,7 @@ export const LESSON = [
   {
     id: 'jump',
     text: {
-      keys: 'Jump with W, ↑ or Space, then jump again in the air',
+      keys: 'Jump with Space, then jump again in the air',
       touch: 'Tap JUMP, then JUMP again in the air',
       pad: 'Jump with X or Y, then jump again in the air',
     },

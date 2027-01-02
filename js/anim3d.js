@@ -41,7 +41,11 @@ export const SPRINGS = {
   lazy: [0.07, 0.3], // head, wrists
   jelly: [0.24, 0.4], // squash and stretch: wobbles
   track: [0.55, 0.9], // following a move's key poses (chudmoves.js), with a little carry
+  duck: [0.42, 0.86], // down in three steps; up again on `quick`, for UP of them
 };
+const UP = 9;
+/** Chud's feet, ducked: where his captured guard has them (chudclips.js), the far one in front. */
+const DUCK_FEET = { footNx: -0.23, footFx: 0.26 };
 
 /** How far an elbow folds (radians) for a pose limb drawn at `len` against its resting length. */
 export const elbowBend = (len, rest) => clamp((1.55 - len / rest) * 1.7, 0.08, 2.2);
@@ -205,6 +209,8 @@ export class Animator {
     this.lastVy = 0;
     this.accel = 0;
     this.evading = null; // the state, while evade.js has him
+    this.up = UP; // steps since he last ducked
+    this.bob = null; // the springs he goes down on, or comes up on again
   }
 
   /** One simulation step. ctx: { extra (ledge/grab hands, or { carry }), rag (a Ragdoll pose or null), roll, cheer }. */
@@ -268,7 +274,8 @@ export class Animator {
     const move = f.move;
     const kind = rag ? 'rag' : move ? move.pose ?? 'punch' : f.state;
     const planted = f.grounded && !rag && kind !== 'ledge' && kind !== 'ledgeclimb' && kind !== 'roll';
-    const running = planted && speed > 0.08 && (!move || kind === 'dash') && (!extra || extra.carry) && kind !== 'landing' && kind !== 'jumpsquat';
+    const running = planted && speed > 0.08 && (!move || kind === 'dash') && (!extra || extra.carry) && kind !== 'landing' && kind !== 'jumpsquat' && kind !== 'duck';
+    this.up = kind === 'duck' ? 0 : this.up + 1;
     const striking = !!move && !f.charging;
 
     const T = {
@@ -375,9 +382,15 @@ export class Animator {
     const body = striking || extra || flying || kind === 'jumpsquat' ? 'quick' : 'loose';
     const foot = running || striking || rag || extra || !f.grounded ? (striking || curled ? 'snap' : 'quick') : 'loose';
     const springs = {};
+    // Ducking and straight up again has to keep time with the thumb that does it.
+    const bob = (this.bob = !planted || move || running || extra ? null : kind === 'duck' ? 'duck' : this.up < UP ? 'quick' : null);
     for (const k in T) {
       if (keys && k in keys && !/^(sx|sy)$/.test(k)) {
         springs[k] = this.springs.track;
+        continue;
+      }
+      if (bob && !/^(sx|sy|wrist|scarf)/.test(k)) {
+        springs[k] = this.springs[bob];
         continue;
       }
       const name = /^(arm|grow|fist)/.test(k) ? arm
@@ -545,6 +558,7 @@ export class Animator {
       T.hipTwist = drift * -0.05;
       T.nod += bounce * -0.03;
       T.sx = T.sy = 1; // breathing is in the body, not a scale
+      if (this.up < UP) Object.assign(T, DUCK_FEET);
     } else if (kind === 'jumpsquat') {
       // Down into his legs, arms swung back.
       T.hipY -= 0.14;
@@ -565,6 +579,15 @@ export class Animator {
       T.hipY -= 0.05;
       T.lean = 0.14;
       T.bendN = T.bendF = 1.7;
+    } else if (kind === 'duck') {
+      // Down on his back knee, chin tucked in behind both fists.
+      Object.assign(T, {
+        hipX: -0.07, hipY: 0.42 + bounce * 0.008,
+        ...DUCK_FEET, footNy: 0.07, footNp: -0.75,
+        lean: 0.62 + bounce * 0.015, twist: -0.1, nod: 0.1,
+        armN: -0.35, bendN: 2.3, armF: -0.5, bendF: 2.15, outN: 0.25, outF: 0.25, fist: 1.15,
+        sx: 1.04, sy: 0.95,
+      });
     } else if (f.move && kind !== 'kick' && kind !== 'sweep') {
       // Weight goes back in the wind-up and through the target on the strike.
       const drive = clamp(T.twist, -0.9, 0.9);

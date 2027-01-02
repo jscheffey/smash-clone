@@ -45,6 +45,15 @@ export class ProfessorAnimator extends Animator {
         T.armN = T.armF = 0.15;
         T.bendN = T.bendF = 1.9;
         T.outN = T.outF = 0.6;
+      } else if (kind === 'duck') {
+        // Duck and cover: as small as he goes, both arms over his hair.
+        Object.assign(T, {
+          hipX: -0.06, hipY: 0.29 + Math.sin((t + f.slot * 29) * 0.11) * 0.006,
+          footNx: -0.14, footNy: 0.05, footNp: -0.6, footFx: 0.15, footFy: 0, footFp: 0,
+          lean: 0.72, twist: 0, hipTwist: 0, nod: 0.3,
+          armN: -DOWN - 0.5, bendN: 1.7, armF: -DOWN - 0.6, bendF: 1.7, outN: 0.35, outF: 0.35,
+          sx: 1.04, sy: 0.95,
+        });
       }
       return;
     }

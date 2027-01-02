@@ -79,7 +79,8 @@ PRACTICE on the menu: one fighter and a dummy, for getting the feel of each figh
   after each step mends whatever has been left alone for 8 s, brings blocks and the drum back, holds
   the dummy's damage at 0, 60 or 120% if asked, and stands it back up top if it falls below. It
   changes the game from outside its step, so it can't be used online.
-- `panel.js`: the panel. Fighter, dummy's damage, full or half speed, and the list: the move you are
+- `panel.js`: the panel. Fighter, dummy's damage, full or half speed, and the list (two to a line where `GROUPS` says so, so that it
+  fits a window 720 high): the move you are
   doing is lit and stays ticked. On a phone there is only the next one to try, between the thumbs.
 - A new move or fighter needs a name in `NAMES`; the test presses every row's keys and expects that move.
 
@@ -623,7 +624,8 @@ hips never further than 45 wu from the fighter the simulation has.
   one shoulder to the other as they went round.
 - *Ducking* (`cower`): under the ball, a falling load or anything thrown that will pass close (`fearOf`: how
   near, how soon), and from a blast: down, arms over the head, feet where they were. Only the
-  picture ducks: the hurtbox stays, so a ball low enough to hit still hits.
+  picture ducks: the hurtbox stays, so a ball low enough to hit still hits. (Holding ▼ is the real thing: `duck` in
+  [simulation.md](simulation.md), its look in [presentation.md](presentation.md).)
 - *The floor:* thuds (`thudOf`) rock everyone standing near. At an open end of the floor they teeter
   (`teetering`), arms going round, one leg up behind.
 - *Damage:* from 40% they begin to slump and breathe harder (`weariness`), all the way by 120%; left alone

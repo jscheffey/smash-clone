@@ -23,6 +23,7 @@ const RUN_STEPS = 20;
 /** Clip frames of the standing guard per step (the clips are 30 frames a second). */
 const GUARD_RATE = 0.5;
 const FADE = { move: 0.5, other: 0.16 }; // weight gained per step
+export const DUCKING = 0.45; // ...and lost, to duck
 
 export async function loadClips(url = CLIPS_URL) {
   const res = await fetch(url);
@@ -85,7 +86,7 @@ export class ChudClips {
     this.phase = (this.phase + (0.45 + 0.55 * speed) / RUN_STEPS) % 1;
     this.guardTime = (this.guardTime + GUARD_RATE) % this.data.clips.guard.frames;
     const want = this.choose(f, ctx);
-    const fade = want?.fade ?? FADE.other;
+    const fade = want?.fade ?? (f.state === 'duck' ? DUCKING : FADE.other);
     let layer = want && this.layers.find((l) => l.name === want.name);
     if (want && !layer) {
       layer = { name: want.name, time: want.time, prevTime: want.time, w: 0, prevW: 0 };
