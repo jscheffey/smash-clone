@@ -41,7 +41,7 @@ const SLOT_FALLBACK = {
 const FLOAT_GRAVITY = 0.4; // the share of gravity on a fighter let go of by a throw with `float`
 const LEGACY_SLOT = { jab: 'ground', nair: 'air' };
 // States a full jug can overflow in: free, not mid-hit, held, hanging or tumbling already.
-const SPILL_STATES = new Set(['idle', 'run', 'jumpsquat', 'air', 'landing', 'shield']);
+const SPILL_STATES = new Set(['idle', 'run', 'duck', 'jumpsquat', 'air', 'landing', 'shield']);
 
 /** The input slot an attack press picks (ground: jab/side/up/down; air: nair/fair/bair/uair/dair). */
 export function attackSlot(grounded, facing, dirX, dirY) {
@@ -66,7 +66,7 @@ export function specialSlot(grounded, dirX, dirY) {
 }
 
 /**
- * One fighter: a state machine (idle, run, jumpsquat, air, attack, landing, helpless, hitstun,
+ * One fighter: a state machine (idle, run, duck, jumpsquat, air, attack, landing, helpless, hitstun,
  * shield, roll, airdodge) plus movement, stage
  * collision and combat state (damage percent, hit-pause, hitstun). Pure simulation: no DOM, no
  * wall-clock time, no randomness, so the same inputs always produce the same result. (x, y) is the
@@ -400,6 +400,7 @@ export class Fighter {
     switch (this.state) {
       case 'idle':
       case 'run':
+      case 'duck':
         this.updateGround(input, stage);
         break;
       case 'jumpsquat':
@@ -412,8 +413,9 @@ export class Fighter {
         this.updateAttack(input, stage);
         break;
       case 'landing':
-        // A plain landing runs straight on, or stops, as the way held says; an aerial's lag skids.
-        if (this.landingFrames <= (p.landFrames ?? 0)) this.walk(input.dirX);
+        // A plain landing runs straight on, or stops, as the way held says; an aerial's lag skids, and
+        // so does coming down into a duck.
+        if (this.landingFrames <= (p.landFrames ?? 0) && dirYOf(input) <= 0) this.walk(input.dirX);
         else this.vx = approach(this.vx, 0, p.groundFriction);
         break;
       case 'helpless':
@@ -495,8 +497,8 @@ export class Fighter {
       this.vx = approach(this.vx, 0, p.groundFriction);
       return;
     }
-    // Tap-jump: up is also jump, so up + attack/special must not jump. It starts the up move.
-    if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove(aimX)) {
+    // Up only aims. (With jump pressed as well it is a jump, and the attack comes out of that.)
+    if (dirY < 0 && this.jumpBuffer === 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove(aimX)) {
       this.vx = approach(this.vx, 0, p.groundFriction);
       return;
     }
@@ -533,10 +535,26 @@ export class Fighter {
       this.dropThrough();
       return;
     }
+    if (this.ducks(input)) {
+      this.vx = approach(this.vx, 0, p.groundFriction); // out of a run it slides
+      if (this.state !== 'duck') this.setState('duck');
+      return;
+    }
     this.walk(dir);
     if (dir !== 0) this.facing = dir;
     const state = dir !== 0 ? 'run' : 'idle';
     if (this.state !== state) this.setState(state);
+  }
+
+  /**
+   * Down it goes for as long as ▼ is held, whichever way is held with it. Let go, it is up (and off)
+   * at once, except that the quickest tap still bobs for `duckLeast` steps if nothing else is wanted.
+   * Not with something over its head.
+   */
+  ducks(input) {
+    if (this.carry || this.lugs) return false;
+    if (dirYOf(input) > 0 || input.downPressed) return true;
+    return this.state === 'duck' && this.stateFrame < this.p.duckLeast && input.dirX === 0;
   }
 
   /**
@@ -561,8 +579,6 @@ export class Fighter {
 
   updateJumpsquat(input) {
     const p = this.p;
-    // Tap-jump: an attack or special pressed while up is held cancels the jump into the up move.
-    if (dirYOf(input) < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove(input.dirX)) return;
     // Attack pressed with the jump (same frame, or within jumpAttackWindow after): short hop aerial.
     if (input.attackPressed && this.stateFrame <= (p.jumpAttackWindow ?? 0)) this.hopAttack = true;
     if (this.stateFrame < p.jumpsquatFrames) return; // crouching; ground speed carries through
@@ -599,8 +615,8 @@ export class Fighter {
     if (this.comingDown(input, stage)) this.fallQuickly();
     else this.applyGravity();
     this.drift(input.dirX, !this.launched);
-    // Tap-jump: up + attack/special is the up move, not a double jump.
-    if (dirY < 0 && (this.attackBuffer > 0 || this.specialBuffer > 0) && this.startUpMove(aimX)) return;
+    // Up + special is the way home: it beats a double jump pressed with it, which it would only waste.
+    if (dirY < 0 && this.attackBuffer === 0 && this.specialBuffer > 0 && this.startUpMove(aimX)) return;
     // Coyote time: just walked off an edge, a jump is still the ground jump (a full hop that keeps
     // the double jump).
     if (this.jumpBuffer > 0 && this.coyote > 0) {
@@ -1911,7 +1927,7 @@ export class Fighter {
     else if (this.state === 'roll') return; // a roll off an edge finishes in the air
     else if (this.state !== 'hitstun') {
       // Walked (or slid) off: a few frames of coyote time in which jump is still a ground jump.
-      const walked = this.state === 'idle' || this.state === 'run' || this.state === 'landing';
+      const walked = this.state === 'idle' || this.state === 'run' || this.state === 'duck' || this.state === 'landing';
       this.setState('air'); // a skid off an edge stays launched
       if (walked) this.coyote = this.p.coyoteFrames ?? 0;
     }
@@ -1932,9 +1948,15 @@ export class Fighter {
     return this.state === 'hitstun' && this.grounded;
   }
 
-  /** Hurtbox in world coordinates: where attacks can land. Low and wide while lying flat. */
+  /** All the way down in a duck: what comes in high goes over it. */
+  get ducked() {
+    return this.state === 'duck' && this.stateFrame >= this.p.duckFrames;
+  }
+
+  /** Hurtbox in world coordinates: where attacks can land. Low and wide while lying flat, low while ducked. */
   hurtboxRect() {
-    const box = this.lying ? this.p.lyingHurtbox : this.p.hurtbox;
+    let box = this.lying ? this.p.lyingHurtbox : this.p.hurtbox;
+    if (this.ducked) box = { ...box, y: box.y * this.p.duckHeight, h: box.h * this.p.duckHeight };
     if (this.juiceFrames > 0) {
       // Juiced, it swells: the box grows by hurtMul about the feet.
       const k = this.p.juice.hurtMul;

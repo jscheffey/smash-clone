@@ -23,6 +23,6 @@ export function scuffOf(was, f) {
   if (f.state === 'run') {
     if (was.grounded && was.vx * f.facing < 0 && was.facing !== f.facing && pace > SCUFF.fast) return { kind: 'turn', dir: Math.sign(was.vx), k: SCUFF.turn * pace * heft };
     if (was.state === 'idle' && pace < 0.2) return { kind: 'start', dir: -f.facing, k: SCUFF.start * heft };
-  } else if (f.state === 'idle' && was.state === 'run' && pace > SCUFF.fast) return { kind: 'stop', dir: Math.sign(was.vx), k: SCUFF.stop * pace * heft };
+  } else if ((f.state === 'idle' || f.state === 'duck') && was.state === 'run' && pace > SCUFF.fast) return { kind: 'stop', dir: Math.sign(was.vx), k: SCUFF.stop * pace * heft };
   return null;
 }

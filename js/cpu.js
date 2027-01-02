@@ -83,6 +83,8 @@ export class CpuController {
     // And over the wrecking ball it is held all the way: that falls slower.
     if (self.grounded && self.state !== 'jumpsquat' && !want.jump) this.overBall = false;
     if ((self.tapFrames > 0 && !this.hopIn) || (this.overBall && self.state === 'air')) want.jump = want.holdJump = true;
+    // It aims and throws down, and drops through things, but doesn't duck.
+    if (DUCK_FROM.includes(self.state) && want.dirY > 0 && !want.attack && !want.special) want.dirY = 0;
     return this.press(want);
   }
 
@@ -575,7 +577,7 @@ export class CpuController {
         if (Math.max(0, vy) * t + 0.5 * self.p.gravity * t * t >= fall) return false;
       }
       const facing = self.grounded && o.dirX !== 0 && o.dirY === 0 ? o.dirX : self.facing;
-      return move && this.inReach(self, move, facing, target);
+      return move && this.inReach(self, move, facing, target) && (target.state !== 'duck' || lowEnough(self, move, target));
     });
     if (!reach.length) return null;
     // A heavy with armored strongs swings them as soon as they reach (they plough through the
@@ -603,8 +605,10 @@ export class CpuController {
       return pool[Math.floor(this.random('pressRngState') * pool.length)];
     }
     // On the ground, wait until the quick first option (the jab, or the side move that turns
-    // around) reaches, so it doesn't swing slow strongs from their longer range.
-    if (self.grounded && reach[0] !== options[0]) return null;
+    // around) reaches, so it doesn't swing slow strongs from their longer range. (Over the head of
+    // somebody ducking it never will: the first that is low enough, then.)
+    const first = target.state === 'duck' ? options.find((o) => lowEnough(self, moveOf(o), target)) : options[0];
+    if (self.grounded && reach[0] !== first) return null;
     // Usually the first (the jab, or the side move that turns to face the target); sometimes
     // another move that reaches.
     if (reach.length > 1 && this.random() < this.p.moveMixChance) return reach[1 + Math.floor(this.random() * (reach.length - 1))];
@@ -1082,6 +1086,9 @@ export class CpuController {
 }
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const DUCK_FROM = ['idle', 'run', 'duck', 'landing']; // where ▼ by itself is a duck
+/** Does any of `move` come in low enough from here to touch the target, and not go over its head? */
+const lowEnough = (self, move, target) => !!move && move.hitboxes.some((hb) => self.y + hb.y + hb.h / 2 > target.hurtbox.top + 2);
 /** Length of (dx, dy). Math.sqrt is exactly rounded on every engine; Math.hypot is not. */
 const vecLen = (dx, dy) => Math.sqrt(dx * dx + dy * dy);
 

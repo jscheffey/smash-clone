@@ -116,29 +116,30 @@ test('two-player keyboard bindings: every action bound for each player, no key s
     }
     for (const codes of Object.values(bindings)) {
       for (const code of codes) {
-        // One key may drive two actions of the same player (tap-jump: up is also jump).
+        // One key may drive two actions of the same player (the super's: attack and special at once).
         assert.ok(!owner.has(code) || owner.get(code) === player, `${code} is bound for both players`);
         assert.ok(!uiCodes.includes(code), `${code} is also a UI key`);
         owner.set(code, player);
       }
     }
-    // Tap-jump: every up key also jumps.
-    for (const code of bindings.up) assert.ok(bindings.jump.includes(code), `P${player + 1} ${code} up is also jump`);
+    // Jumping has a key of its own: up only aims, and down only aims and ducks.
+    for (const code of bindings.jump) assert.ok(!bindings.up.includes(code) && !bindings.down.includes(code), `P${player + 1} ${code} only jumps`);
   });
+  assert.deepEqual(KEY_BINDINGS_2P[0].jump, ['Space']);
+  assert.ok(KEY_BINDINGS_2P[1].jump.includes('Enter'), 'the Space bar is taken: player 2 has Enter');
 });
 
-test('one-player keyboard bindings: every action bound, tap-jump on the up keys, no UI key', () => {
+test('one-player keyboard bindings: every action bound, Space and nothing else jumps, no UI key', () => {
   const uiCodes = Object.values(UI_KEYS).flat();
   for (const action of ACTIONS) assert.ok(KEY_BINDINGS[action]?.length > 0, `a key for ${action}`);
-  for (const code of KEY_BINDINGS.up) assert.ok(KEY_BINDINGS.jump.includes(code));
-  assert.ok(KEY_BINDINGS.jump.includes('Space') && !KEY_BINDINGS.up.includes('Space'), 'Space only jumps');
+  assert.deepEqual(KEY_BINDINGS.jump, ['Space']);
   const used = new Map();
   for (const [action, codes] of Object.entries(KEY_BINDINGS)) {
     for (const code of codes) {
       assert.ok(!uiCodes.includes(code), `${code} is also a UI key`);
       const shared = used.get(code);
-      // (Up is jump as well, and the super's key is both buttons.)
-      assert.ok(!shared || ['jump,up', 'attack,special'].includes([shared, action].sort().join()), `${code} in ${shared} and ${action}`);
+      // (The super's key is both buttons.)
+      assert.ok(!shared || [shared, action].sort().join() === 'attack,special', `${code} in ${shared} and ${action}`);
       used.set(code, action);
     }
   }

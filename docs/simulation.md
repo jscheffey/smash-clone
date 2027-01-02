@@ -30,7 +30,7 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
   `fighter.spawns` → gadgets (js/gadgets.js: Napoleon's hat and cannon, only if someone has them; then js/spacetime.js: the Professor's holes, slow time, pulls and collapse) → items → `resolveGrabs` (escapes, pummels, held fighters placed, throws released) →
   `stepHazards` (stage hazards, [stages.md](stages.md)) → blast zone → `resolveHits(fighters, events, combat, projectiles)` (then grab catches and
   `syncGrabs`) → dead projectiles removed.
-- **Fighter states:** `idle`, `run`, `jumpsquat`, `air`, `attack`, `landing`, `helpless`,
+- **Fighter states:** `idle`, `run`, `duck`, `jumpsquat`, `air`, `attack`, `landing`, `helpless`,
   `hitstun`, `shield`, `roll`, `airdodge`, `ledge`, `ledgeclimb`, `grabbing`, `grabbed` (see [grabs.md](grabs.md)). `stateFrame` counts frames in the current state. A timed
   state (`attack`, `landing`, `hitstun`, `roll`, `airdodge`) that ends hands over *before* that
   frame's state logic runs, so there are no dead frames. (A super that waits, holds or hovers stands still on its frame:
@@ -41,7 +41,7 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
     fighter.js, and numbers per character:
     - *Stopping* (nothing held): `stopFriction` (Chud 1.9, Juice Boy 1.15: the heavy take a moment longer).
       A full run stops in 4 or 5 frames and about 10 wu at the demolition site's slower pace; it was 7 to 9 frames
-      and 15 to 25 wu. `groundFriction` is only for sliding: in a move, behind a shield, struck.
+      and 15 to 25 wu. `groundFriction` is only for sliding: in a move, behind a shield, ducked, struck.
     - *Turning round at a run*: `turnAccel` (3.8), and the moment that has it standing, off the other way at
       `turnBurst` (0.6) × `runSpeed`: 90% of full speed after 4 or 5 frames, where it was 8 or 9.
     - *Letting go in the air*: `airStop` (0.45) pulls it up in about 10 frames. `airFriction` (0.1) is left for
@@ -50,7 +50,7 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
       (1.5) and the fall at most ×`dropSpeed` (1.1). **Holding jump floats** down as ever. Never over a hole, nor
       after a blow, so getting back to the stage is no harder (`comingDown`).
     - A plain landing (`landing` for up to `landFrames`) runs straight on or stops, as the way held says; only a
-      move's landing lag skids.
+      move's landing lag, and a landing with ▼ held, skid.
     - Something that drags at a grounded fighter (the Professor's well) sets `pulled` for the step, and it
       can't dig in against that.
   - **Jumps** (brawler: gravity 0.42, maxFallSpeed 8, fastFallSpeed 13, airSpeed 6). Measured by
@@ -62,7 +62,7 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
     otherwise a full one: a quick tap is one however late in the crouch it ends.
   - **Short-hop aerial:** attack pressed with jump (the same frame, or up to `jumpAttackWindow` (1)
     frame into jumpsquat) forces a short hop and starts the aerial on the takeoff frame, aimed by
-    the direction held then (`fighter.hopAttack`). Up + attack is still the up strong (tap-jump).
+    the direction held then (`fighter.hopAttack`): with ▲ it is the up aerial. Without a jump, ▲ + attack is the up strong.
     An attack pressed later in jumpsquat keeps the old behaviour (buffered; full hop if held).
   - **Coyote time:** walking, running or sliding off an edge (from `idle`, `run` or `landing`)
     gives `coyoteFrames` (4) frames (`fighter.coyote`) in which a jump press is still the ground
@@ -82,6 +82,17 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
     of before the move can start, it still counts, unless another one is held by then.
   - A *fresh* down press while standing on a pass-through platform drops through it. Holding down
     does not. A buffered attack beats the drop (down + attack is the down strong).
+  - **Duck** (`duck`; `ducks`, `ducked` in fighter.js): ▼ held on the ground. John, 2027-01-02: "let make down be duck
+    like in smash (also so you can t-bag)". So it is down on the press and up on the step it is let go, with nothing to wait for
+    either way; the shortest tap stays down `duckLeast` (4) steps, or it would not be seen, unless a way is held.
+    - After `duckFrames` (2) the hurtbox is `duckHeight` (0.65) of its height, feet where they were: as low as the fighters
+      are drawn. What is thrown goes over it at some distances (Chud's ball, the Slugger's fungo, the Professor's note), and so do
+      the wrecking ball higher up its swing and Juice Boy's jab and strongs over Napoleon. Low strongs and grabs never miss it.
+    - Out of a run it slides to a stop on `groundFriction` (20 to 35 wu), facing the way it went. ◀ ▶ do nothing down there.
+    - Jump, attack (the down strong), special, shield, grab and super come straight out of it, on the press.
+    - On a drop-through platform a fresh press still drops; held through the landing, it ducks there.
+    - Whoever has something, or somebody, over their head stands: ▼ + attack throws it down.
+    - Left out on purpose: crouch cancelling (a ducked fighter is launched like any other) and crawling. CPUs don't duck ([cpu.md](cpu.md)).
   - **Fast-fall:** in `air`, an aerial `attack` or `helpless`, a fresh down press while `vy >= 0`
     sets `fastFalling`: vy becomes `fastFallSpeed`, which is also the fall cap. Pressed up to
     `inputBufferFrames` before the top of the jump it waits for it (`downBuffer`; a ▼ attack uses it up).
@@ -127,7 +138,7 @@ The fixed-step loop, units, players, one step's order, fighter states, movement,
     (set by being grounded, being hit or respawning, cleared by a grab). Letting go, a ledge jump or
     the auto drop after `ledgeHangMax` (150) start `ledgeRegrab` (30 frames) with no grab.
   - **Options** after `ledgeActDelay` (6) frames (presses made earlier stay buffered): jump →
-    ledge jump (straight up, `ledgeJumpVelocity`; the up key is tap-jump, so it jumps), attack →
+    ledge jump (straight up, `ledgeJumpVelocity`), attack →
     the `ledgeAttack` moveset slot from standing on the edge (brawler: a sweep, move-level
     `intangible: [0, 14]`; without one, attack climbs), ▼ or away → let go (`ledgedrop`), ▲ held or
     toward the stage → `ledgeclimb` (`ledgeClimbFrames` 20: up the wall, then in onto the edge,

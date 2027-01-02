@@ -20,6 +20,7 @@ import { Stride } from '../stride.js';
 export const SLOT_COLORS = [0xff4d6d, 0x3da5ff, 0xffc93c, 0x4be07a];
 // On the front page: how far whoever is picked steps forward, how long they show off, and how often.
 const SHOW = { forward: 62, hops: Math.round((Math.PI * 8) / CHEER_RATE), again: 460 };
+const RUB_IN = 50; // steps after ducking before a winner dances (again): there may be more ducking to come
 /**
  * Moves that go round and round, and which way (1: from ahead of them to the back of the picture and on). Whoever one of them
  * catches is caught by the end of it, on whichever side of them they are: it goes on round to there, or back if it is only just past.
@@ -84,6 +85,7 @@ class FighterView {
     this.THREE = THREE;
     this.id = f.id;
     this.cheer = null; // steps into the win dance
+    this.ducked = 0; // steps left of not starting one
     this.struck = 0; // steps of being struck, during its freeze
     this.key = looksLike(f.p);
     this.alt = alt; // in the other colours
@@ -187,7 +189,8 @@ class FighterView {
     const rollK = clamp(f.stateFrame / (f.p.rollIntangible?.[1] ?? 1), 0, 1);
     const roll = f.state === 'roll' ? f.dodgeDir * f.facing * (1 - (1 - rollK) * (1 - rollK)) * Math.PI * 2 : 0;
     // The winner dances, whenever they're stood still after the match.
-    const still = f.grounded && !f.move && (f.state === 'idle' || f.state === 'run') && Math.abs(f.vx) < 1.5 && !this.grapple.body.active;
+    this.ducked = f.state === 'duck' ? RUB_IN : Math.max(0, this.ducked - 1);
+    const still = f.grounded && !f.move && !this.ducked && (f.state === 'idle' || f.state === 'run') && Math.abs(f.vx) < 1.5 && !this.grapple.body.active;
     const won = game.phase === 'over' && game.winner === f.id && game.frame - game.overFrame > 14;
     const showing = shown !== null && shown % SHOW.again < SHOW.hops;
     this.cheer = (won || showing) && still ? (this.cheer === null ? 0 : this.cheer + 1) : null;

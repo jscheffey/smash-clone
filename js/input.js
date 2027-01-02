@@ -101,7 +101,7 @@ export class InputState {
 
 /**
  * Feed keyboard events into `input` using `bindings` ({ action: [KeyboardEvent.code, ...] }).
- * One key may drive several actions (tap-jump: the up key is both `up` and `jump`).
+ * One key may drive several actions (a super's key is both `attack` and `special`).
  */
 export function attachKeyboard(input, bindings, target = window) {
   const actionsByCode = new Map(); // code → [action, ...]

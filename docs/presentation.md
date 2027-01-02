@@ -214,6 +214,13 @@ and never downloads it (main.js `await import`s render3d.js only when `?render=3
     put on the corner by `armTo` and held there exactly (`EXACT` springs).
   - Landing, knees and arms take the weight and he gets up out of it; captured stances (Chud, the Slugger)
     wait for that (`ChudClips.settle`).
+  - **Ducking** (`duck` in each animator's `stand`): Chud on one knee behind his fists, Juice Boy squatting and spread, the Slugger in
+    a catcher's crouch (bat cocked for a tap, trailed on the floor once he stays down), Napoleon with a hand on his hat (both on his
+    head without one), the Professor with both arms over his hair. About two thirds as tall as standing, which is what the hurtbox says too
+    (`duckHeight`). It has to be tapped as fast as a thumb goes: down on the `duck` spring (four fifths of the way in 3 steps), up on
+    `quick` for `UP` steps, the captured stances out of the way at once (`DUCKING`), no blend over it (`STAND`, js/flow.js), and the
+    feet where the stance has them, so that nothing shuffles. A winner who ducks isn't made to dance until `RUB_IN` steps after
+    (js/demolition/fighters.js).
   - Attacks are hand-set key poses per move id (`movePose`: phases 'w'/'a'/'r' of the move's own
     startup/active/recovery, so the strike lands with the hitbox). Change a move's feel in its `TRACKS`
     (js/chudmoves.js, js/juicemoves.js). Moves without a track use the generic poses.

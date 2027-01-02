@@ -36,7 +36,7 @@ export const ELBOW = {
   run: 2.5,
   soft: 0.3, // of what is left, each step
 };
-const ON_FEET = ['idle', 'run', 'landing', 'jumpsquat', 'attack', 'shield'];
+const ON_FEET = ['idle', 'run', 'duck', 'landing', 'jumpsquat', 'attack', 'shield'];
 
 export const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 

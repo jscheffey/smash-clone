@@ -1,4 +1,4 @@
-// Move system v2: input slots, tap-jump, charge, several hitboxes, motion, landing lag, helpless,
+// Move system v2: input slots, up and jump together, charge, several hitboxes, motion, landing lag, helpless,
 // armor, onLand, fast-fall, weight and the up/special input actions.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -102,42 +102,52 @@ test('aerials: nair, fair (toward facing), bair (away, no turn), uair, dair', ()
   }
 });
 
-test('tap-jump: up + attack on the ground is the up strong, not a jump; also from jumpsquat', () => {
-  // Up is also jump on the keyboard, so the press arrives as jump + up + attack.
+test('up only aims: alone it does nothing on the ground or in the air, with a button it is the up move', () => {
   const { game, p } = duel();
-  game.step(ATTACK({ ...UP, jump: true, jumpPressed: true }));
-  assert.equal(p.state, 'attack');
+  for (let i = 0; i < 20; i++) game.step(input({ ...UP, upPressed: i === 0 }));
+  assert.equal(p.state, 'idle');
+  game.step(ATTACK(UP));
   assert.equal(p.moveId, 'up');
-  assert.equal(p.jumpBuffer, 0, 'the jump press is used up');
   assert.ok(p.grounded);
-
-  // Up first (a jump starts), attack a frame later while up is still held.
   const b = duel();
-  b.game.step(input({ ...UP, jump: true, jumpPressed: true }));
-  assert.equal(b.p.state, 'jumpsquat');
-  b.game.step(ATTACK({ ...UP, jump: true }));
-  assert.equal(b.p.state, 'attack');
-  assert.equal(b.p.moveId, 'up');
-  assert.ok(b.p.grounded);
+  b.game.step(SPECIAL(UP));
+  assert.equal(b.p.moveId, 'uspecial');
 
-  // Up + special likewise.
-  const c = duel();
-  c.game.step(SPECIAL({ ...UP, jump: true, jumpPressed: true }));
-  assert.equal(c.p.moveId, 'uspecial');
-
-  // A jump with Space and an attack without up still jumps, and the aerial comes out in the air.
-  const d = duel();
-  d.game.step(input({ jump: true, jumpPressed: true }));
-  d.game.step(ATTACK({ jump: true }));
-  assert.equal(d.p.state, 'jumpsquat');
+  const air = new Game({ opponent: null });
+  const f = airborne(air);
+  air.step(input({ ...UP, upPressed: true }));
+  assert.equal(f.airJumpsLeft, FIGHTER.airJumps, 'no double jump');
+  air.step(ATTACK(UP));
+  assert.equal(f.moveId, 'uair');
 });
 
-test('in the air, up + attack is the up aerial rather than the double jump', () => {
+test('a jump press always jumps, up or not: with an attack the up aerial comes out of it', () => {
+  const upOffTheGround = (...frames) => {
+    const { game, p } = duel();
+    for (const f of frames) game.step(f);
+    assert.equal(p.state, 'jumpsquat');
+    for (let i = 0; i < 10 && p.grounded; i++) game.step(input({ ...UP, jump: true }));
+    assert.ok(!p.grounded);
+    for (let i = 0; i < 3 && p.state === 'air'; i++) game.step(input({ ...UP, jump: true }));
+    return p;
+  };
+  assert.equal(upOffTheGround(ATTACK({ ...UP, jump: true, jumpPressed: true })).moveId, 'uair', 'all at once');
+  assert.equal(upOffTheGround(input({ jump: true, jumpPressed: true }), ATTACK({ ...UP, jump: true })).moveId, 'uair', 'the attack a step later');
+  assert.equal(upOffTheGround(SPECIAL({ ...UP, jump: true, jumpPressed: true })).moveId, 'uspecial', 'the special too');
+
+  // In the air it is the double jump, then the attack.
   const game = new Game({ opponent: null });
   const p = airborne(game);
   game.step(ATTACK({ ...UP, jump: true, jumpPressed: true }));
+  assert.equal(p.airJumpsLeft, FIGHTER.airJumps - 1);
+  game.step(input({ ...UP, jump: true }));
   assert.equal(p.moveId, 'uair');
-  assert.equal(p.airJumpsLeft, FIGHTER.airJumps, 'kept the double jump');
+  // But the way home comes first: the jump would only be wasted under it.
+  const home = new Game({ opponent: null });
+  const q = airborne(home);
+  home.step(SPECIAL({ ...UP, jump: true, jumpPressed: true }));
+  assert.equal(q.moveId, 'uspecial');
+  assert.equal(q.airJumpsLeft, FIGHTER.airJumps, 'kept the double jump');
 });
 
 test('specials by direction; the side special turns; a missing special does nothing', () => {

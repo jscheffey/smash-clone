@@ -68,7 +68,7 @@ export class PracticePanel {
     this.list.textContent = '';
     this.rows = new Map();
     for (const group of moveList(key)) {
-      const box = make('section', '', '', this.list);
+      const box = make('section', group.paired ? 'p-pairs' : '', '', this.list);
       const h = make('h3', '', group.title, box);
       if (group.note) make('small', '', group.note, h);
       for (const row of group.rows) {

@@ -57,7 +57,7 @@ export const NETPLAY = {
  */
 export const ONLINE = {
   // Bump when the messages between two pages change: pages on different versions refuse to play.
-  protocol: 16,
+  protocol: 17,
   maxPlayers: 4, // fighters in an online match, people and CPUs together
   // The room server (server/, a Cloudflare Worker, deployed 2026-12-20). Empty would turn online
   // play off. ?server=<url> overrides it, for a local `wrangler dev`.
@@ -85,14 +85,14 @@ export const RENDER = {
 
 /**
  * Keyboard bindings by KeyboardEvent.code: physical keys, so they work on any layout. A key may be
- * in several actions: up is tap-jump (ArrowUp/KeyW are both `up` and `jump`); Space only jumps.
+ * in several actions (the supers' keys are attack and special at once). Up only aims: Space jumps.
  */
 export const KEY_BINDINGS = {
   left: ['ArrowLeft', 'KeyA'],
   right: ['ArrowRight', 'KeyD'],
   up: ['ArrowUp', 'KeyW'],
   down: ['ArrowDown', 'KeyS'],
-  jump: ['ArrowUp', 'KeyW', 'Space'],
+  jump: ['Space'],
   attack: ['KeyJ', 'KeyX', 'KeyI', 'KeyV'], // (I and V are both at once: the super)
   special: ['KeyL', 'KeyC', 'KeyI', 'KeyV'],
   shield: ['KeyK', 'KeyZ'],
@@ -100,7 +100,8 @@ export const KEY_BINDINGS = {
 
 /**
  * Two-player mode: one map per player, sharing one keyboard. Player 1 on the left half, player 2
- * on the arrows and the keys beside them. No key is in both maps. Touch controls drive player 1.
+ * on the arrows and the keys beside them. No key is in both maps: the Space bar is player 1's, so
+ * player 2 jumps with Enter, the big key beside their attacks. Touch controls drive player 1.
  */
 export const KEY_BINDINGS_2P = [
   {
@@ -108,7 +109,7 @@ export const KEY_BINDINGS_2P = [
     right: ['KeyD'],
     up: ['KeyW'],
     down: ['KeyS'],
-    jump: ['KeyW', 'Space'],
+    jump: ['Space'],
     attack: ['KeyF', 'KeyC', 'KeyT'], // (T is both at once: the super)
     special: ['KeyE', 'KeyB', 'KeyT'],
     shield: ['KeyG', 'KeyV'],
@@ -118,7 +119,7 @@ export const KEY_BINDINGS_2P = [
     right: ['ArrowRight'],
     up: ['ArrowUp'],
     down: ['ArrowDown'],
-    jump: ['ArrowUp'],
+    jump: ['Enter', 'NumpadEnter'],
     attack: ['Slash', 'Period', 'Numpad0', 'KeyL', 'Numpad3'], // (L and Numpad3: the super)
     special: ['Semicolon', 'Quote', 'Numpad2', 'KeyL', 'Numpad3'],
     shield: ['Comma', 'ShiftRight', 'Numpad1'],
@@ -441,7 +442,12 @@ export const CHARACTERS = {
     turnAccel: 3.8, // braking while the way held is against the way it is going...
     turnBurst: 0.6, // ...and this share of runSpeed the other way as soon as that is done
     stopFriction: 1.9, // braking with nothing held: about four frames from a full run
-    groundFriction: 0.9, // sliding: in a move, behind a shield, struck
+    groundFriction: 0.9, // sliding: in a move, behind a shield, ducked, struck
+
+    // Duck (▼ held on the ground)
+    duckHeight: 0.65, // the share of its hurtbox's height left: to the top of their heads, as drawn...
+    duckFrames: 2, // ...this many steps after the press
+    duckLeast: 4, // steps the quickest tap stays down for
 
     // Air: floaty. A full hop is airborne about 1.1 s.
     gravity: 0.42,

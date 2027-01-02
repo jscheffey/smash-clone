@@ -6,8 +6,8 @@ InputState and actions, keyboard bindings (one and two players), gamepads, the t
 
 - **Gamepads** (js/gamepad.js): main.js polls `navigator.getGamepads()` once per step; the n-th
   connected pad drives `inputs[n]` (pad 1 → P1 …) through `input.set('pad', …)`, beside the
-  keyboard and touch. Standard mapping: stick/d-pad move (stick up is also jump, a firm push),
-  A attack, B special, X/Y jump, LB/RB/LT/RT shield, the right stick pressed in is attack and special at once (the
+  keyboard and touch. Standard mapping: stick/d-pad move and aim (up doesn't jump; up and down want a firm push,
+  `TILT`, so that a run held a little low is not a duck), A attack, B special, X/Y jump, LB/RB/LT/RT shield, the right stick pressed in is attack and special at once (the
   super; the left one gets pressed by accident); Start confirms and Back leaves in menus. Pads
   also drive the title (d-pad + A), the select (their own slot) and the winner screen.
 - **Rumble** (js/rumble.js, pure: `rumbleFor(events, id)` → `{ strong, weak, ms }`): a pad shakes for the blows its
@@ -24,12 +24,15 @@ InputState and actions, keyboard bindings (one and two players), gamepads, the t
   -1/0/1; when both of a pair are held, the one pressed last wins. The fighter reads `dirY` (frames
   without it fall back to `up`/`down`).
 - One player uses `KEY_BINDINGS` (arrows or WASD, J/X attack, L/C special, K/Z shield, I/V both attack and special =
-  the super; ArrowUp/W are both `up` and `jump` = tap-jump, Space only jumps). Two players use `KEY_BINDINGS_2P`, one
-  map each: P1 WASD/Space + F/C attack + E/B special + G/V shield + T super, P2 arrows + `/` `.` Numpad0
+  the super). **Only Space jumps** (John, 2027-01-02); ArrowUp/W aim. Two players use `KEY_BINDINGS_2P`, one
+  map each: P1 WASD + Space jump + F/C attack + E/B special + G/V shield + T super, P2 arrows + Enter jump (there is one
+  Space bar; NumpadEnter too) + `/` `.` Numpad0
   attack + `;` `'` Numpad2 special + `,` Right Shift Numpad1 shield + L or Numpad3 super; no key is in both maps or in
   `UI_KEYS`. One key may drive several actions (`attachKeyboard` maps code → actions) and
   returns `setBindings(map)` for the switch. Touch always drives P1, so on a phone P2 stands
-  still. Touch ▲ is `up` only (no tap-jump): JUMP is its own button.
+  still. Touch ▲ is `up` only: JUMP is its own button.
+- The results of the 3D stages listen to keys and pads only after `SETTLE` (0.7 s; js/demolition/main.js): the last presses of the
+  fight are still coming then, and player two's jump is the key that chooses a button.
 - The keyboard binds by `KeyboardEvent.code` (physical keys), ignores keys
   pressed with Ctrl/Cmd/Alt, and releases everything on blur or when the tab is hidden.
 - Attack (J or X, the ATTACK button) and special (L or C) are one action each. The fighter picks

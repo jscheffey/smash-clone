@@ -247,13 +247,13 @@ function keyHelp(kind) {
   const lift = `grab, or lift ${venue.things}`;
   const page = [['Esc', kind === 'online' ? 'leave' : 'menu'], ...(kind === 'online' ? [] : [['R', 'restart'], ['P', 'other pace']])];
   if (kind === 'watch') return group(page, '', 'page');
-  if (kind === 'practice') return group([['← →', 'run'], ['↑', 'jump, twice for a second one'], ...page]);
+  if (kind === 'practice') return group([['← →', 'run'], ['Space', 'jump, twice for a second one'], ...page]);
   const tip = `${venue.tip ? `<div class="tip">${venue.tip}</div>` : ''}<div class="tip">Knocked limp? When your marker flashes, press any button to come round</div>`;
   if (kind === '2p') {
-    return group([['A D', 'run'], ['W', 'jump'], ['F', 'attack'], ['E', 'special'], ['T', 'super'], ['G', 'shield'], ['G + F', 'grab or lift']], 'P1')
-      + group([['← →', 'run'], ['↑', 'jump'], ['/', 'attack'], [';', 'special'], ['L', 'super'], [',', 'shield'], [', + /', 'grab or lift']], 'P2') + tip;
+    return group([['A D', 'run'], ['Space', 'jump'], ['S', 'duck'], ['F', 'attack'], ['E', 'special'], ['T', 'super'], ['G', 'shield'], ['G + F', 'grab or lift']], 'P1')
+      + group([['← →', 'run'], ['Enter', 'jump'], ['↓', 'duck'], ['/', 'attack'], [';', 'special'], ['L', 'super'], [',', 'shield'], [', + /', 'grab or lift']], 'P2') + tip;
   }
-  return group([['← →', 'run'], ['↑', 'jump'], ['J', 'attack'], ['L', 'special'], ['K', 'shield'], ['K + J', lift], ['I', 'super, once a life while your star is lit']]) + tip + group(page, '', 'page');
+  return group([['← →', 'run'], ['Space', 'jump'], ['↓', 'duck'], ['J', 'attack'], ['L', 'special'], ['K', 'shield'], ['K + J', lift], ['I', 'super, once a life while your star is lit']]) + tip + group(page, '', 'page');
 }
 
 /** Kept in this browser from one visit to the next (null if it isn't there, or storage is off). */
@@ -295,6 +295,10 @@ const panel = new PracticePanel($('practice'), venue.roster.map((key) => [key, C
 /** What each slot of an online match is called here. */
 const onlineLabels = (session, names = true) => session.spec.players.map((p, i) => (p.seat === null ? 'CPU' : p.seat === session.seat ? 'You' : (names && session.nameOf(p.seat)) || `P${i + 1}`));
 
+const SETTLE = 700; // ms that the results are up before a key or a pad can choose anything there
+let settled = 0; // when that is over
+const settling = () => screen === 'results' && performance.now() < settled;
+
 function results() {
   const online = mode === 'online';
   const labels = online ? onlineLabels(lobby.session) : labelsFor(mode, game.fighters.length);
@@ -323,7 +327,10 @@ function results() {
   $('again').disabled = false;
   show('results');
   fighterSound.won(game);
-  $('again').focus();
+  // The fight's last presses are still coming (Enter is player two's jump, and ▼ a last duck over whoever lost).
+  document.activeElement?.blur?.();
+  settled = performance.now() + SETTLE;
+  setTimeout(() => !settling() && screen === 'results' && $('again').focus(), SETTLE);
 }
 
 /** Online results: who has asked for another. */
@@ -501,6 +508,7 @@ function menuPads(edges) {
     if (edges.some((e) => e.attack || e.start || e.back)) reports.close();
     return;
   }
+  if (settling()) return;
   for (const e of edges) {
     if (screen === 'menu' || screen === 'online' || screen === 'results') {
       if (e.left) moveFocus(-1, 0);
@@ -560,6 +568,7 @@ window.addEventListener('keydown', (e) => {
     if (mode !== null && mode !== 'online') startMatch(mode); // no restarting an online match
   } else if (screen === 'menu' || screen === 'online' || screen === 'results') {
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+    if (settling() || (screen === 'results' && e.repeat && /Enter$/.test(e.code))) return e.preventDefault(); // (or still held since the fight)
     if (way && e.target.tagName !== 'INPUT') moveFocus(...way);
     else if (e.code === 'KeyJ') document.activeElement?.click?.();
     else return;

@@ -17,6 +17,10 @@ const TWINS = [1, 1.07, 0.93, 1.13];
 // A launch this fast (wu a step) has them screaming until something stops them: one in seven or so.
 const SCREAM = 23;
 
+// Ducking over and over, each within so many steps of the last, is rubbing it in: a taunt with the fourth, and not
+// again for another dozen and four.
+const BOBS = { within: 30, taunt: 4, again: 12 };
+
 // What a shot hits with, by its kind (config.js PROJECTILES).
 const SHOTS = {
   ball: ['ball', 'punch'], seed: ['acorn'], leafrang: ['slap'], baseball: ['crack'], cannonball: ['wallop'], siegeball: ['wallop'],
@@ -44,6 +48,7 @@ export class FighterSound {
     this.going = new Map(); // fighter → what can still be cut short: [{ swing | cry | loop, ... }]
     this.struck = new Map(); // fighter → who hit it last
     this.landed = new Map(); // fighter → the step it came down on last
+    this.ducked = new Map(); // fighter → { down, since: steps since it last went down, bobs: how many times in a row }
     this.shots = new Map(); // projectile → its kind
     this.soon = []; // [when, what to do]
     this.frame = -1;
@@ -166,6 +171,7 @@ export class FighterSound {
       if (f.out) continue;
       this.follow(f);
       this.footfall(f);
+      this.duck(f);
     }
   }
 
@@ -234,6 +240,21 @@ export class FighterSound {
       }
     } else ran.since = page.stride * 0.6; // (the first one comes soon)
     this.ran.set(f.id, ran);
+  }
+
+  /** Down on its haunches: the shoes. Up and down and up and down, and there may be something to say with it. */
+  duck(f) {
+    const page = SOUNDBOOK[f.p.voice];
+    const ducked = this.ducked.get(f.id) ?? { down: false, since: 0, bobs: 0 };
+    const down = f.state === 'duck';
+    ducked.since = down && !ducked.down ? 0 : ducked.since + 1;
+    if (ducked.since > BOBS.within) ducked.bobs = 0;
+    if (down && !ducked.down) {
+      if (page) this.play(f, 'step', { gain: page.step * 0.8, pitch: 0.85, vary: 0.07, room: 0.05 });
+      if (++ducked.bobs >= BOBS.taunt && this.cry(f, 'taunt', { chance: 1 })) ducked.bobs = -BOBS.again;
+    }
+    ducked.down = down;
+    this.ducked.set(f.id, ducked);
   }
 
   // ---- What happens to them -----------------------------------------------------------------------

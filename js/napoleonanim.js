@@ -44,6 +44,16 @@ export class NapoleonAnimator extends Animator {
         T.armN = T.armF = -DOWN + 0.75;
         T.bendN = T.bendF = 1.75;
         T.outN = T.outF = 0.95;
+      } else if (kind === 'duck') {
+        // Down on his haunches with one hand on his hat; with no hat on, both on his head.
+        const bare = f.hatOff > 0;
+        Object.assign(T, {
+          hipX: -0.06, hipY: 0.33 + Math.sin((t + f.slot * 23) * 0.07) * 0.006,
+          footNx: -0.2, footNy: 0.07, footNp: -0.7, footFx: 0.2, footFy: 0, footFp: 0,
+          lean: 0.52, twist: -0.05, hipTwist: 0, nod: 0.15,
+          armF: -DOWN + 0.1, bendF: 0.9, outF: 0.4, armN: bare ? -DOWN + 0.1 : DOWN - 0.5, bendN: bare ? 1.1 : 1.2, outN: 0.4,
+          sx: 1.04, sy: 0.95,
+        });
       }
       return;
     }

@@ -139,7 +139,7 @@ const FOLLOW = {
   pull: [0.13, 0.46],
 };
 const MIRRORED = ['yaw', 'lean', 'pull'];
-const AFOOT = ['idle', 'run', 'landing'];
+const AFOOT = ['idle', 'run', 'landing', 'duck'];
 
 export class Alive extends Legs {
   constructor(THREE, model, key) {
@@ -181,7 +181,8 @@ export class Alive extends Legs {
 
     const calm = !busy && cheer === null && !f.move && !f.carry && !f.lugs && game.phase !== 'over';
     const idle = calm && f.state === 'idle';
-    const onFoot = calm && f.grounded && (idle || f.state === 'run');
+    const ducks = calm && f.state === 'duck';
+    const onFoot = calm && f.grounded && (idle || ducks || f.state === 'run');
     const air = calm && f.state === 'air';
     const want = Object.fromEntries(Object.keys(FOLLOW).map((k) => [k, 0]));
 
@@ -211,14 +212,14 @@ export class Alive extends Legs {
     const fear = Math.max(seen?.fear ?? 0, this.startle);
     if (seen?.fear > this.startle && Math.abs(seen.x - f.x) > 20) this.from = Math.sign((seen.x - f.x) * f.facing);
     if (onFoot) {
-      want.cower = fear * (idle ? 1 : 0.55);
+      want.cower = fear * (f.state === 'run' ? 0.55 : 1);
       want.lean = -this.from * 0.3 * want.cower + 0.12 * want.cower;
       want.dip = 0.32 * want.cower;
     }
 
     // A gale: they lean into it, low, and waver in the gusts.
     if (wind && onFoot) {
-      const k = smooth(ALIVE.gale[0], ALIVE.gale[1], Math.abs(wind)) * (idle ? 1 : 0.7);
+      const k = smooth(ALIVE.gale[0], ALIVE.gale[1], Math.abs(wind)) * (idle ? 1 : ducks ? 0.4 : 0.7);
       want.lean -= Math.sign(wind) * f.facing * k * (0.5 + 0.09 * Math.sin(this.t * 0.31 + f.slot * 1.7) + 0.05 * Math.sin(this.t * 0.73));
       want.dip = Math.max(want.dip, 0.13 * k);
     }
@@ -242,7 +243,7 @@ export class Alive extends Legs {
 
     // Done in.
     const worn = weariness(f.percent);
-    want.tired = worn * (idle ? 1 : onFoot ? 0.6 : 0);
+    want.tired = worn * (idle ? 1 : onFoot && !ducks ? 0.6 : 0);
     // Left alone for a moment, the badly hurt double over, hands on their knees.
     this.still = idle && fear < 0.1 && !(seen && Math.abs(seen.x - f.x) < ALIVE.reach) ? this.still + 1 : 0;
     want.winded = this.still > ALIVE.rest ? smooth(0.35, 0.8, worn) : 0;
@@ -272,6 +273,7 @@ export class Alive extends Legs {
       for (const k of ['look', 'cower', 'dip', 'lean', 'tired', 'winded', 'teeter', 'flail', 'pedal', 'brace', 'pull']) now[k] *= 0.6;
     } else if (f.grounded) {
       for (const k of ['flail', 'pedal', 'brace']) now[k] *= 0.65; // feet down
+      if (ducks) for (const k of ['tired', 'winded', 'teeter']) now[k] *= 0.65;
     } else {
       for (const k of ['tired', 'winded', 'teeter', 'pull']) now[k] *= 0.85;
     }

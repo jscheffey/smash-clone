@@ -35,6 +35,9 @@ The rule-based CPU (js/cpu.js): its decision order, reaction delay, grabs, speci
     cooling down is never pressed); otherwise
     walk toward the target without walking off the main platform, full hop onto a platform the
     target stands on, drop through a platform to reach a target below.
+  - Against a ducked target it only counts on attacks that come in low enough (`lowEnough`), and waits for the first of those. It never ducks
+    itself: where ▼ alone would be a duck, it is let go (`think`). On the Demolition Site, over somebody a level below it, it
+    breaks through with its ground pound if it has one and with the down strong if not (`adjustCpu`, site.js).
   - It sees the target `CPU.reactionFrames` (8) steps late, and guesses where it has got to since:
     the old position carried on along the old velocity for `predict` (1) of the delay (a grounded
     target only sideways). A launched target (state `hitstun`) is seen only `comboReactionFrames`
